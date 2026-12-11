@@ -174,7 +174,7 @@ export default class Temps extends View {
     const lock = LOCK[d?.status?.[month]]; // the shown month's own state only: a neighbour day's month says nothing here
     const small = (id) => div().id(id).size(22).flex().items_center().justify_center().rounded(6).hover((s) => s.bg(t.hover ?? t.surface));
     const header = h_flex().h(34).flex_none().pl(12).pr(8).gap(4).items_center()
-      .child(div().text_size(11).font_semibold().text_color(t.dim).child("Temps ·"))
+      .child(div().text_size(13).font_bold().text_color(t.foreground).child("Temps"))
       .child(this.monthPicker(t, month, now))
       .when(Boolean(lock), (el) => el.child(div().id("temps-lock").tooltip(lock).child(icon("lock", 11, t.dim))))
       .child(div().flex_1())

@@ -138,7 +138,7 @@ export default class StatsPanel extends View {
       return v_flex().id("stats-panel").size_full().rounded(14).border_1().border_color(t.border).bg(islandFill(t.chrome)).text_color(t.foreground)
         .child(v_flex().id("stats-content").flex_none().p(12).gap(9).on_size_change((size) => fit(size.height))
           .child(h_flex().items_center().gap(8)
-            .child(div().flex_1().text_size(11).font_semibold().text_color(t.dim).child(local ? "Cette machine" : "Machine distante"))
+            .child(div().flex_1().text_size(13).font_bold().text_color(t.foreground).child(local ? "Cette machine" : "Machine distante"))
             .child(div().px(7).py(2).rounded_full().bg(t.foreground + "0d").text_size(11).text_color(t.muted)
               .child(machine ?? (window()?.platform === "macos" ? "mac" : window()?.platform === "windows" ? "pc" : "local"))))
           .child(s ? h_flex().gap(8).child(stat("CPU", s.cpu, t.ansi10)).child(stat("RAM", s.mem, t.accent)).child(stat("Disque", s.disk, t.done))

@@ -117,7 +117,7 @@ export default class PortForward extends View {
     const shown = rows.filter(([, st]) => st.forwarded.size > 0 || !st.up);
     const content = v_flex().id("pf-content").flex_none().gap(7).on_size_change((size) => this.fit(size.height))
       .child(h_flex().items_center().gap(8)
-        .child(div().flex_1().text_size(11).font_semibold().text_color(t.dim).child("Ports"))
+        .child(div().flex_1().text_size(13).font_bold().text_color(t.foreground).child("Ports"))
         .child(div().px(7).rounded_full().bg(t.foreground + "0d").text_size(11).text_color(t.muted).child(`${total} redirigé${total > 1 ? "s" : ""}`)))
       .children(rows.length === 0
         ? [div().text_size(11.5).text_color(t.dim).child("Aucune machine distante")]

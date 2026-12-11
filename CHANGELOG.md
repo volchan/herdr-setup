@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026.12.11.12
+- Mod Docker, titres d'îlots unifiés, onglets Changes et Git sans bordure
+
 ## 2026.12.11.11
 - Mod updates badge counts only updates to install; its icon is neutral at zero
 

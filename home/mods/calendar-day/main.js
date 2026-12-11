@@ -144,7 +144,7 @@ export default class CalendarDay extends View {
     const date = dayLabel(now);
     return v_flex().size_full().rounded(13).overflow_hidden().bg(islandFill(t.chrome)).px(10).py(10).gap(6).text_color(t.foreground)
       .child(h_flex().px(6).items_center().justify_between()
-        .child(div().text_size(11).font_semibold().text_color(t.dim).child("Aujourd'hui"))
+        .child(div().text_size(13).font_bold().text_color(t.foreground).child("Aujourd'hui"))
         .child(div().text_size(11).text_color(t.dim).tooltip(date).child(past > 0 ? `${past} terminé${past > 1 ? "s" : ""}` : date)))
       .child(v_flex().id("cal-list").flex_1().min_h(0).gap(2).overflow_y_scrollbar().children(body));
   }

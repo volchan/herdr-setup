@@ -1,6 +1,6 @@
 import { View, div, image, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { theme, run, props, window, shared, setShared, updates, layout, appHome, openOverlay, readTextFile, watchFolder, exec, notify } from "herdr";
+import { theme, run, props, window, shared, setShared, updates, layout, appHome, openOverlay, readTextFile, watchFolder, exec, notify, spaces, checking } from "herdr";
 
 // A #rrggbb color at an opacity (0..1), as #rrggbbaa. Other colors stay as they are.
 const fade = (c, o) => typeof o !== "number" || o >= 1 || !/^#[0-9a-f]{6}$/i.test(c)
@@ -121,7 +121,7 @@ export default class WorkspaceChrome extends View {
   // The header copy reads settings.json and shares both opacities with every islands mod,
   // again whenever the file changes.
   init(p, cx) {
-    if (p?.footer || props()?.footer) { this.watchPending(cx); this.watchSetup(cx); return; }
+    if (p?.footer || props()?.footer) { this.watchPending(cx); this.watchSetup(cx); this.watchDocker(cx); return; }
     if (p?.lights || props()?.lights) return;
     this.now = clock();
     cx.timer.every(1000, (cx) => { const n = clock(); // cheap check each second: it redraws only when the minute changes
@@ -178,6 +178,77 @@ export default class WorkspaceChrome extends View {
     cx.spawn(check);
     cx.timer.every(60000, (cx) => cx.spawn(check));
   }
+  // The Docker button shows when this computer or the active space's machine has the docker command;
+  // the foot block grows by one button for it.
+  // The Docker button follows the active space: shown when its machine has the docker command, or when
+  // it is a devcontainer without one whose host (this computer) has it, as the Docker window then
+  // falls back to the host. this.dockerOn names the machine whose Docker the window shows.
+  watchDocker(cx) {
+    this.docker = false; this.dockerOn = "";
+    this.watchDockerUpdate(cx);
+    if (checking()) return;
+    const probe = async (on) => {
+      try {
+        if (!on && window()?.platform === "windows") return { docker: (await exec("where", ["docker"])).code === 0 };
+        const out = (await exec("sh", ["-c", "command -v docker >/dev/null 2>&1 && echo docker; { [ -f /.dockerenv ] || [ -f /run/.containerenv ]; } && echo ctr"], { on, timeout: 20000 })).stdout;
+        return { docker: out.includes("docker"), container: out.includes("ctr") };
+      } catch { return { docker: false }; }
+    };
+    const known = new Map();
+    let last;
+    const check = async (cx, force) => {
+      const machine = spaces().find((s) => s.active)?.machine ?? null;
+      if (!force && machine === last) return;
+      last = machine;
+      if (force || !known.has(machine)) {
+        const here = await probe(machine);
+        let on = here.docker ? machine : null, found = here.docker;
+        if (!found && machine && here.container) found = (await probe(null)).docker;
+        known.set(machine, { found, on: on ?? "" });
+      }
+      if (machine !== last) return; // the space changed again while probing
+      const { found, on } = known.get(machine);
+      if (found !== this.docker) run("layout.resize", { id: "sidebar-footer", px: found ? 246 : 200 });
+      this.docker = found; this.dockerOn = on;
+      cx.notify();
+    };
+    cx.spawn((cx) => check(cx, true));
+    cx.timer.every(1000, (cx) => cx.spawn((cx) => check(cx, false)));
+    cx.timer.every(60000, (cx) => cx.spawn((cx) => check(cx, true)));
+  }
+  // Docker updates, hourly and when the active space's machine changes: Docker Desktop through its own
+  // CLI, a Linux engine through apt or dnf's cached package lists. Shared as { "<machine>|": {...} }
+  // for the Docker window, which runs the update.
+  watchDockerUpdate(cx) {
+    if (checking()) return;
+    const SCRIPT = `if docker desktop version >/dev/null 2>&1; then v=$(docker desktop update --check-only 2>&1 | sed -n 's/^Docker Desktop \\([0-9.]*\\) is available.*/\\1/p'); [ -n "$v" ] && echo "desktop $v"; exit 0; fi
+command -v docker >/dev/null 2>&1 || exit 0
+if command -v apt >/dev/null 2>&1; then v=$(apt list --upgradable 2>/dev/null | sed -n 's#^docker-ce/[^ ]* \\([^ ]*\\) .*#\\1#p' | head -1); [ -n "$v" ] && echo "engine $v apt"; exit 0; fi
+if command -v dnf >/dev/null 2>&1; then v=$(dnf -q check-update docker-ce 2>/dev/null | awk '/^docker-ce/{print $2; exit}'); [ -n "$v" ] && echo "engine $v dnf"; fi`;
+    const check = async (on) => {
+      try {
+        const r = on || window()?.platform !== "windows" ? await exec("sh", ["-c", SCRIPT], { on, timeout: 60000 })
+          : await exec("docker", ["desktop", "update", "--check-only"], { timeout: 60000 });
+        const out = r.stdout.trim();
+        const win = out.match(/Docker Desktop ([0-9.]+) is available/);
+        if (win) return { kind: "desktop", latest: win[1] };
+        const [kind, latest, pm] = out.split(" ");
+        return kind === "desktop" || kind === "engine" ? { kind, latest, pm } : null;
+      } catch { return null; }
+    };
+    let last, at = 0;
+    const tick = async (cx) => {
+      const machine = spaces().find((s) => s.active)?.machine ?? null;
+      if (machine === last && Date.now() - at < 3600000 && !shared("docker.recheck")) return;
+      last = machine; at = Date.now(); setShared("docker.recheck", false);
+      const found = {};
+      for (const on of machine ? [null, machine] : [null]) { const u = await check(on); if (u) found[on ?? ""] = u; }
+      setShared("docker.update", found);
+      cx.notify();
+    };
+    cx.spawn((cx) => tick(cx));
+    cx.timer.every(5000, (cx) => cx.spawn((cx) => tick(cx)));
+  }
   watchPending(cx) {
     this.pending = [];
     const read = async () => {
@@ -231,6 +302,11 @@ export default class WorkspaceChrome extends View {
         .when(!collapsed, (el) => el.child(div().flex_1().min_w(0).truncate().text_size(12.5).child(tip)));
       return v_flex().id("rail-foot").size_full().justify_end().gap(2).pb(8).pl(inset).when(!collapsed, (el) => el.pr(8))
         .on_hover((h, cx) => hover(h, cx))
+        .when(Boolean(this.docker), (el) => {
+          const update = shared("docker.update")?.[this.dockerOn];
+          return el.child(btn("docker", "docker", update ? `Docker · mise à jour ${update.latest.replace(/^\d+:/, "").split("-")[0]} disponible` : "Docker", () => openOverlay({ mod: "docker", kind: "dialog", width: 1160, height: 740 }), null,
+            update ? div().absolute().top(9).right(8).size(9).rounded(5).bg(t.accent).border_2().border_color(t.chrome) : null));
+        })
         .child(btn("mod-updates", "refresh", "Mod updates", () => openOverlay({ mod: "mod-updates", kind: "dialog", width: 900, height: 780 }), n > 0 ? t.accent : null,
           n > 0 ? div().absolute().top(4).right(4).min_w(15).h(15).px(3).rounded(8).bg(t.accent).text_color(t.background).text_size(10).font_bold().flex().items_center().justify_center().child(String(n)) : null))
         .child(btn("machine", "monitor", "Ajouter une machine", () => run("mod.open", { name: "machine-add" })))

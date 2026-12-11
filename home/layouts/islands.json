@@ -189,14 +189,20 @@
                               "id": "changes",
                               "type": "block",
                               "content": {
-                                "mod": "islands-changes"
+                                "mod": "islands-changes",
+                                "props": {
+                                  "bare": true
+                                }
                               }
                             },
                             {
                               "id": "git",
                               "type": "block",
                               "content": {
-                                "mod": "git-graph"
+                                "mod": "git-graph",
+                                "props": {
+                                  "bare": true
+                                }
                               }
                             }
                           ],

@@ -456,7 +456,7 @@ export default class Agents extends View {
             .flex_none()
             .items_center()
             .justify_between()
-            .child(div().text_size(11).font_semibold().text_color(t.dim).child("Agents"))
+            .child(div().text_size(13).font_bold().text_color(t.foreground).child("Agents"))
             .child(
               div()
                 .id("ag-sort")
