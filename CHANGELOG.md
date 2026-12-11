@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026.12.11.5
+- Mod updates always shows the setup: Publish on the source Mac, Update or the error on installed copies
+
 ## 2026.12.11.4
 - Setup update lives in the Mod updates dialog, no separate row or dialog
 

@@ -123,7 +123,20 @@ export default class WorkspaceChrome extends View {
   watchSetup(cx) {
     const check = async () => {
       let setup;
-      try { setup = JSON.parse(await readTextFile(`${appHome()}/setup.json`)); } catch { if (shared("setup.update")) setShared("setup.update", null); return; }
+      try { setup = JSON.parse(await readTextFile(`${appHome()}/setup.json`)); } catch {
+        // The machine the setup is published from: count what is not published yet.
+        let source = null;
+        try {
+          if (await readTextFile(`${appHome()}/.publish-repo`)) {
+            const r = await exec(window()?.platform === "windows" ? "python" : "python3", [`${appHome()}/bin/herdr-setup-export`, "--status"], { timeout: 60000 });
+            const st = JSON.parse(r.stdout);
+            source = { role: "source", update: st.pending.length > 0 || st.dirty > 0 };
+          }
+        } catch {}
+        setShared("setup.update", source);
+        cx.notify();
+        return;
+      }
       try {
         const py = window()?.platform === "windows" ? "python" : "python3";
         const r = await exec(py, [`${setup.source}/setup/configure.py`, "--check", "--home", appHome()], { timeout: 120000 });
