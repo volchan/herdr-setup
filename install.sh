@@ -1,8 +1,10 @@
 #!/bin/sh
 # Installs Herdr (if missing) and this setup, on macOS or Linux. Run from the cloned repository:
-#   ./install.sh                 asks which optional mods to keep
+#   ./install.sh                 asks which optional mods to keep (in a terminal)
 #   ./install.sh --all           every mod
 #   ./install.sh --mods a,b      only these (./install.sh --list for the ids)
+# Never waits for an answer when not in a terminal (an agent): it installs every mod unless --mods is given.
+# Exit codes: 0 done; 2 a person must do something first, said on a last line starting with "ACTION:"; 1 failure.
 set -eu
 cd "$(dirname "$0")"
 os=$(uname -s)
@@ -10,19 +12,29 @@ orig_path=$PATH
 export PATH="$HOME/.local/bin:$PATH"
 
 need() { command -v "$1" >/dev/null 2>&1; }
+action() { echo "ACTION: $*"; exit 2; }
+sudo_ok() { [ "$(id -u)" = 0 ] || sudo -n true 2>/dev/null || [ -t 0 ]; }
+as_root() { if [ "$(id -u)" = 0 ]; then "$@"; else sudo "$@"; fi; }
+
+case "${1:-}" in --list|--doctor|-h|--help)
+  exec python3 setup/configure.py "$@" ;;
+esac
 
 # Python 3 and git: the setup's scripts need them.
 if ! need python3 || ! python3 -c 'import sys' >/dev/null 2>&1 || ! need git; then
   if [ "$os" = Darwin ]; then
-    echo "Installe les Command Line Tools d'Apple (python3, git), puis relance ./install.sh"
-    xcode-select --install || true
-    exit 1
-  elif need apt-get; then sudo apt-get update && sudo apt-get install -y python3 git curl fontconfig
-  elif need dnf; then sudo dnf install -y python3 git curl fontconfig
-  elif need pacman; then sudo pacman -Sy --noconfirm python git curl fontconfig
-  elif need zypper; then sudo zypper install -y python3 git curl fontconfig
-  else echo "Installe python3 et git, puis relance ./install.sh"; exit 1
+    xcode-select --install >/dev/null 2>&1 || true
+    action "accepter l'installation des Command Line Tools d'Apple (fenêtre ouverte), puis relancer ./install.sh"
   fi
+  pkgs="python3 git curl fontconfig"
+  if need apt-get; then cmd="apt-get update && apt-get install -y $pkgs"
+  elif need dnf; then cmd="dnf install -y $pkgs"
+  elif need pacman; then pkgs="python git curl fontconfig"; cmd="pacman -Sy --noconfirm $pkgs"
+  elif need zypper; then cmd="zypper install -y $pkgs"
+  else action "installer python3 et git avec le gestionnaire de paquets, puis relancer ./install.sh"
+  fi
+  sudo_ok || action "lancer : sudo sh -c '$cmd' (mot de passe requis), puis relancer ./install.sh"
+  as_root sh -c "$cmd"
 fi
 
 if ! need herdr-app; then

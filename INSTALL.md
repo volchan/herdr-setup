@@ -1,19 +1,57 @@
-# Installer ce setup (pour un agent)
+# Installer ce setup (procédure pour un agent)
 
-Tu installes le setup Herdr de ce dépôt sur la machine de la personne.
+Tu installes le setup Herdr de ce dépôt sur la machine de la personne. Tout se lance sans question interactive ;
+quand il faut la personne (mot de passe, fenêtre système), le script s'arrête avec le code 2 et une dernière ligne
+`ACTION: …` : dis-lui exactement cette action, attends qu'elle l'ait faite, puis relance la même commande.
 
-1. Demande-lui quels mods optionnels garder : montre la sortie de `python3 setup/configure.py --list`
-   (`python` sur Windows ; si Python manque, montre le tableau « Mods » du README).
-2. Lance l'installeur depuis la racine du clone, sans question interactive :
-   - macOS / Linux : `./install.sh --mods <ids séparés par des virgules>`
-   - Windows : `.\install.ps1 --mods <ids>`
-   Il installe Herdr et ses dépendances si besoin, sauvegarde `~/.config/herdr-app`, copie le setup.
-   Sur macOS sans Command Line Tools, il lance leur installation et s'arrête : relance-le une fois finie.
-   Sur Linux, il utilise `sudo` pour installer python3 et git : préviens la personne.
-3. Vérifie : `herdr-app check ~/.config/herdr-app/mods/<mod>` pour chaque mod installé doit répondre « check passed ».
-4. Si Herdr est ouvert, `herdr-app do layout.switch '{"name":"islands"}'` ; sinon, dis-lui d'ouvrir Herdr.
-5. Mods à configurer ensuite, seulement s'ils ont été choisis :
-   - pull-requests : `gh auth login` (GitHub) ou `az login` (Azure DevOps) ;
-   - temps : suis `home/mods/temps/INSTALL.md` (connecteur Atimeus) ;
-   - calendar-day : macOS demande l'accès au Calendrier au premier affichage.
-6. Les mises à jour arrivent seules (notification dans Herdr). Ne modifie pas le clone à la main : il sert de source.
+`<install>` = `./install.sh` (macOS, Linux) ou `powershell -ExecutionPolicy Bypass -File .\install.ps1` (Windows).
+
+## 1. Le dépôt
+
+S'il n'est pas déjà cloné : il est privé, il faut un accès GitHub.
+- `gh repo clone <propriétaire>/herdr-setup ~/herdr-setup` si `gh auth status` est connecté,
+- sinon `git clone <url> ~/herdr-setup` (la personne te donne l'URL ; sur Windows, Git Credential Manager ouvre le navigateur).
+Travaille ensuite depuis la racine du clone, et garde-le : les mises à jour passent par lui.
+
+## 2. État de départ
+
+`<install> --doctor` (JSON) : outils présents (`git`, `herdr-app`, `hc`, `gh`, `az`, `devpod`, `ssh`, `claude`),
+police, version déjà installée (`installed_version`), et pour chaque mod optionnel `supported` et `missing`.
+S'il manque Python, la commande s'arrête sur une `ACTION:` (voir plus haut).
+
+## 3. Choisir les mods
+
+Montre à la personne la liste (`<install> --list`) avec ce que `--doctor` dit manquer pour chacun
+(ex. pull-requests sans `gh` ni `az`). Demande lesquels garder. Sans réponse, propose ceux dont rien ne manque.
+
+## 4. Installer
+
+`<install> --mods <ids séparés par des virgules>` (ou `--all`).
+Le script installe ce qui manque (Git, Python, Herdr et herdr-core via les scripts officiels de herdr.dev),
+sauvegarde le dossier Herdr existant dans `~/.config/herdr-app.backup-<date>`, copie le setup, retire du layout
+les panneaux des mods écartés, installe la police JetBrainsMono Nerd Font.
+
+- Code 0 : continue.
+- Code 2 : transmets la ligne `ACTION:`, puis relance.
+- Code 1 : lis l'erreur, corrige si c'est de ton ressort (réseau, droits sur un dossier), sinon rapporte-la telle quelle.
+
+## 5. Vérifier
+
+1. `<install> --doctor` : `ok` vrai, `installed_version` = `repo_version`, les mods choisis `installed`.
+2. Pour chaque mod installé : `herdr-app check ~/.config/herdr-app/mods/<id>` → `check passed`
+   (sur Linux sans bureau, `herdr-app` ne démarre pas : saute cette étape et dis-le).
+3. Si Herdr est ouvert : `herdr-app do layout.switch '{"name":"islands"}'`, puis `herdr-app status` → `"layout": "islands"`, `"errors": []`.
+   Sinon, dis à la personne d'ouvrir Herdr (le layout islands est déjà installé).
+
+## 6. Ce qui reste à la personne, selon les mods choisis
+
+- pull-requests : `gh auth login` (GitHub) ou `az login` (Azure DevOps).
+- temps : suivre `home/mods/temps/INSTALL.md` (connecteur Atimeus dans Claude).
+- calendar-day : autoriser l'accès au Calendrier quand macOS le demande.
+- `~/.local/bin` dans le PATH si l'installeur l'a signalé (macOS, Linux), nouveau terminal sur Windows.
+
+## Mises à jour
+
+Elles arrivent seules : Herdr vérifie le dépôt toutes les heures et propose la mise à jour dans Mod updates.
+À la main : `<install> --update` (garde les mods écartés, ajoute les nouveaux).
+Ne modifie pas le clone à la main.

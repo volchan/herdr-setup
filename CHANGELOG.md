@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026.12.11.8
+- Installation faisable par un agent : aucune question hors terminal, code 2 et ligne ACTION quand il faut la personne
+- Nouveau --doctor : diagnostic JSON des prérequis et de ce qui manque à chaque mod
+- INSTALL.md réécrit en procédure pour agent
+
 ## 2026.12.11.7
 - Setup check: a missing setup.json reads as null, not an error
 

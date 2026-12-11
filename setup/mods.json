@@ -1,16 +1,127 @@
 {
   "layout": "islands",
   "optional": [
-    { "id": "filetree", "label": "Arborescence de fichiers", "desc": "panneau Files : arbre du dossier du terminal actif, git status, recherche", "blocks": ["files"] },
-    { "id": "git-graph", "label": "Graphe git", "desc": "panneau Git : historique en graphe, branches, actions git", "blocks": ["git"] },
-    { "id": "stats-panel", "label": "Stats machine et Claude", "desc": "CPU, RAM, disque de la machine du space, quotas Claude Code", "blocks": ["stats-row"] },
-    { "id": "session-bar", "label": "Barre de session Claude Code", "desc": "barre sous le terminal : modèle, contexte, branche, quotas", "blocks": ["status"] },
-    { "id": "pull-requests", "label": "Pull requests", "desc": "PR GitHub ou Azure DevOps du dépôt actif, CI, votes, merge (gh ou az requis)", "blocks": ["pull-requests"], "files": ["bin/pr-status"] },
-    { "id": "devpod-controls", "label": "Contrôles DevPod", "desc": "démarrer, arrêter, reconstruire les workspaces DevPod (DevPod requis)", "blocks": ["devpod"], "files": ["bin/devpod-ssh-guard"] },
-    { "id": "port-forward", "label": "Ports redirigés", "desc": "redirige les ports ouverts des machines distantes vers ce poste (ssh requis)", "blocks": ["ports"] },
-    { "id": "calendar-day", "label": "Calendrier du jour", "desc": "événements du jour du Calendrier macOS", "blocks": ["calendar"], "files": ["data/calendar"], "os": ["macos"] },
-    { "id": "temps", "label": "Saisie des temps Atiméüs", "desc": "feuille de temps Atiméüs, commentaires rédigés par Claude (connecteur Atimeus requis, voir mods/temps/INSTALL.md)", "blocks": ["temps"] },
-    { "id": "auto-title", "label": "Titres automatiques", "desc": "nomme les onglets d'après la tâche de l'agent", "blocks": [] },
-    { "id": "revive", "label": "Revive", "desc": "rouvre les sessions d'agents (Claude Code, pi…) après un redémarrage", "blocks": [] }
+    {
+      "id": "filetree",
+      "label": "Arborescence de fichiers",
+      "desc": "panneau Files : arbre du dossier du terminal actif, git status, recherche",
+      "blocks": [
+        "files"
+      ]
+    },
+    {
+      "id": "git-graph",
+      "label": "Graphe git",
+      "desc": "panneau Git : historique en graphe, branches, actions git",
+      "blocks": [
+        "git"
+      ]
+    },
+    {
+      "id": "stats-panel",
+      "label": "Stats machine et Claude",
+      "desc": "CPU, RAM, disque de la machine du space, quotas Claude Code",
+      "blocks": [
+        "stats-row"
+      ]
+    },
+    {
+      "id": "session-bar",
+      "label": "Barre de session Claude Code",
+      "desc": "barre sous le terminal : modèle, contexte, branche, quotas",
+      "blocks": [
+        "status"
+      ],
+      "needs": [
+        [
+          "claude"
+        ]
+      ]
+    },
+    {
+      "id": "pull-requests",
+      "label": "Pull requests",
+      "desc": "PR GitHub ou Azure DevOps du dépôt actif, CI, votes, merge (gh ou az requis)",
+      "blocks": [
+        "pull-requests"
+      ],
+      "files": [
+        "bin/pr-status"
+      ],
+      "needs": [
+        [
+          "gh",
+          "az"
+        ]
+      ]
+    },
+    {
+      "id": "devpod-controls",
+      "label": "Contrôles DevPod",
+      "desc": "démarrer, arrêter, reconstruire les workspaces DevPod (DevPod requis)",
+      "blocks": [
+        "devpod"
+      ],
+      "files": [
+        "bin/devpod-ssh-guard"
+      ],
+      "needs": [
+        [
+          "devpod"
+        ]
+      ]
+    },
+    {
+      "id": "port-forward",
+      "label": "Ports redirigés",
+      "desc": "redirige les ports ouverts des machines distantes vers ce poste (ssh requis)",
+      "blocks": [
+        "ports"
+      ],
+      "needs": [
+        [
+          "ssh"
+        ]
+      ]
+    },
+    {
+      "id": "calendar-day",
+      "label": "Calendrier du jour",
+      "desc": "événements du jour du Calendrier macOS",
+      "blocks": [
+        "calendar"
+      ],
+      "files": [
+        "data/calendar"
+      ],
+      "os": [
+        "macos"
+      ]
+    },
+    {
+      "id": "temps",
+      "label": "Saisie des temps Atiméüs",
+      "desc": "feuille de temps Atiméüs, commentaires rédigés par Claude (connecteur Atimeus requis, voir mods/temps/INSTALL.md)",
+      "blocks": [
+        "temps"
+      ],
+      "needs": [
+        [
+          "claude"
+        ]
+      ]
+    },
+    {
+      "id": "auto-title",
+      "label": "Titres automatiques",
+      "desc": "nomme les onglets d'après la tâche de l'agent",
+      "blocks": []
+    },
+    {
+      "id": "revive",
+      "label": "Revive",
+      "desc": "rouvre les sessions d'agents (Claude Code, pi…) après un redémarrage",
+      "blocks": []
+    }
   ]
 }

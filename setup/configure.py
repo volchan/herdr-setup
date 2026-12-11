@@ -7,6 +7,7 @@ configure.py --mods a,b      keeps only these optional mods (ids from --list)
 configure.py --list          lists the optional mods
 configure.py --check         fetches the repository, prints {"current", "latest", "notes"} as JSON
 configure.py --update        pulls the repository and reinstalls, keeping the mods left out last time
+configure.py --doctor        prints as JSON what is installed and what each mod still needs (for agents)
 Also: --home <dir> (default: $HERDR_APP_HOME or ~/.config/herdr-app), --no-font.
 
 The current home is copied to <home>.backup-<date> first. Files of yours the setup does not ship
@@ -174,6 +175,20 @@ def update(home):
     sys.exit(subprocess.run([sys.executable, str(REPO / "setup" / "configure.py"), "--home", str(home), "--mods", keep, "--no-font"]).returncode)
 
 
+def doctor(home):
+    """Prerequisites and their state; "ok" is false when something blocks the setup itself."""
+    which = lambda c: shutil.which(c) or (str(Path.home() / ".local/bin" / c) if (Path.home() / ".local/bin" / c).exists() else None)
+    tools = {c: which(c) for c in ("git", "herdr-app", "hc", "gh", "az", "devpod", "ssh", "claude")}
+    setup = json.loads((home / "setup.json").read_text(encoding="utf-8")) if (home / "setup.json").exists() else None
+    mods = []
+    for m in CATALOGUE["optional"]:
+        missing = [" or ".join(alts) for alts in m.get("needs", []) if not any(tools.get(a) or shutil.which(a) for a in alts)]
+        mods.append({"id": m["id"], "supported": OS in m.get("os", [OS]), "installed": (home / "mods" / m["id"]).is_dir(), "missing": missing})
+    return {"ok": bool(tools["git"] and tools["herdr-app"]), "os": OS, "python": platform.python_version(), "tools": tools,
+            "font": bool(list(font_dir().glob("JetBrainsMonoNerdFont-*.ttf"))), "home": str(home),
+            "installed_version": setup and setup.get("version"), "repo_version": VERSION, "mods": mods}
+
+
 def main(argv):
     if "-h" in argv or "--help" in argv:
         print(__doc__)
@@ -185,6 +200,9 @@ def main(argv):
         return
     home = Path(argv[argv.index("--home") + 1]).expanduser() if "--home" in argv else \
         Path(os.environ.get("HERDR_APP_HOME") or Path.home() / ".config" / "herdr-app")
+    if "--doctor" in argv:
+        print(json.dumps(doctor(home), indent=2))
+        return
     if "--check" in argv:
         print(json.dumps(check(home), ensure_ascii=False))
         return

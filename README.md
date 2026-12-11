@@ -31,6 +31,9 @@ L'installeur :
 
 Tes fichiers que le setup ne fournit pas (`mods/*/config.json`, état des mods) sont gardés.
 
+**Par un agent** (Claude Code…) : donne-lui ce dépôt et dis « installe ce setup » ; il suit `INSTALL.md`
+(aucune question interactive, il te demande seulement ce qu'il ne peut pas faire seul).
+
 ## Mods
 
 Toujours installés : l'habillage islands (barres, onglets, sidebar, spaces, agents), Mod updates, Background.
