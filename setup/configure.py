@@ -17,6 +17,7 @@ import io
 import json
 import os
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -91,9 +92,12 @@ def install(home, keep):
         backup = home.with_name(f"{home.name}.backup-{time.strftime('%Y%m%d-%H%M%S')}")
         shutil.copytree(home, backup, symlinks=True)
         print(f"Sauvegarde : {backup}")
-        for old in sorted(home.parent.glob(f"{home.name}.backup-*"))[:-BACKUPS_KEPT]:
+        ours = re.compile(re.escape(home.name) + r"\.backup-\d{8}-\d{6}$")
+        for old in sorted(p for p in home.parent.iterdir() if ours.match(p.name))[:-BACKUPS_KEPT]:
             shutil.rmtree(old, ignore_errors=True)
-        mine = {f: (home / f).read_bytes() for f in USER_FILES if (home / f).is_file()}
+        # Only an update keeps them: a first install over Herdr's own defaults brings the setup's.
+        if (home / "setup.json").exists():
+            mine = {f: (home / f).read_bytes() for f in USER_FILES if (home / f).is_file()}
     shutil.copytree(SOURCE, home, dirs_exist_ok=True)
     for f, data in mine.items():
         (home / f).write_bytes(data)
@@ -146,11 +150,14 @@ def install_font():
 
 
 # Never a credential prompt or a browser window from the hourly background check: it fails instead.
-GIT_ENV = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never", "GIT_SSH_COMMAND": "ssh -o BatchMode=yes"}
+def git_env():
+    ssh = os.environ.get("GIT_SSH_COMMAND") or subprocess.run(["git", "-C", str(REPO), "config", "core.sshCommand"], capture_output=True, text=True).stdout.strip() or "ssh"
+    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never"}
+    return env if os.environ.get("GIT_SSH") else {**env, "GIT_SSH_COMMAND": f"{ssh} -o BatchMode=yes"}
 
 
 def git(*args):
-    return subprocess.run(["git", "-C", str(REPO), *args], capture_output=True, text=True, check=True, env=GIT_ENV, timeout=120).stdout.strip()
+    return subprocess.run(["git", "-C", str(REPO), *args], capture_output=True, text=True, check=True, env=git_env(), timeout=120).stdout.strip()
 
 
 def newer(a, b):

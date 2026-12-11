@@ -43,7 +43,8 @@ if ! need herdr-app; then
   echo "Installation de Herdr…"
   need curl || action "installer curl, puis relancer ./install.sh"
   # Downloaded whole first: a cut connection must not run half a script.
-  t=$(mktemp) && curl -fsSL https://releases.herdr.dev/app/install.sh -o "$t" && sh "$t"; r=$?; rm -f "$t"
+  if t=$(mktemp) && curl -fsSL https://releases.herdr.dev/app/install.sh -o "$t" && sh "$t"; then r=0; else r=1; fi
+  rm -f "$t"
   [ $r = 0 ] || { echo "L'installation de Herdr a échoué" >&2; exit 1; }
 fi
 
