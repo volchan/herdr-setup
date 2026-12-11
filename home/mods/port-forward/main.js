@@ -1,0 +1,135 @@
+import { View, div } from "gpui-kit";
+import { v_flex, h_flex } from "gpui-base";
+import { shared, exec, home, theme, checking, layout, run, window } from "herdr";
+
+// The islands' fill at the opacity set in islands-workspace-chrome/settings.json, like the islands mods.
+const islandFill = (c) => {
+  const o = seeThroughOpacity() ?? shared("islands.opacity");
+  if (typeof o !== "number" || o >= 1 || !/^#[0-9a-f]{6}$/i.test(c)) return c;
+  return c + Math.round(Math.max(0, o) * 255).toString(16).padStart(2, "0");
+};
+
+function seeThroughOpacity() {
+  const s = shared("backgrounds.seeThrough");
+  if (!s || typeof s !== "object" || s.layout !== shared("layout")) return null;
+  const root = layout();
+  if (!root || typeof root.background !== "object" || typeof root.background?.image !== "string") return null;
+  const o = Number(s.opacity);
+  return Number.isFinite(o) && o < 1 ? Math.max(0, o) : null;
+}
+
+
+// Forwards the TCP ports that user processes listen on, on each connected remote machine,
+// to 127.0.0.1 over one persistent ssh master per machine, and opens the ones in AUTO_OPEN
+// in the browser when they first appear (Plannotator's review server).
+const AUTO_OPEN = new Set([19432]);
+const BLOCK = "ports", PAD_Y = 10;
+const IGNORED_PROCESSES = new Set(["claude"]);
+const OPTS = "-o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=15 -o ServerAliveCountMax=3";
+const dir = () => `${home()}/.local/state/herdr-ports`;
+const sockOf = (name) => `${dir()}/${name.replace(/[^\w-]/g, "_")}.sock`;
+
+// `ss -ltnpH` rows: State Recv-Q Send-Q Local Peer Process. Only ports of a visible
+// (same-user) process count: that leaves out the machine's own services.
+function parsePorts(out) {
+  const ports = new Map();
+  for (const line of out.split("\n")) {
+    const f = line.trim().split(/\s+/);
+    const m = f.length >= 5 ? /^(.*):(\d+)$/.exec(f[3]) : null;
+    const proc = /\(\("([^"]+)"/.exec(line)?.[1];
+    if (!m || !proc || IGNORED_PROCESSES.has(proc)) continue;
+    const port = Number(m[2]);
+    if (port < 1024 || (/^127\./.test(m[1]) && m[1] !== "127.0.0.1")) continue;
+    ports.set(port, proc);
+  }
+  return ports;
+}
+
+const openUrl = (url) => {
+  const os = window()?.platform;
+  const [cmd, args] = os === "windows" ? ["cmd", ["/c", "start", "", url]] : [os === "linux" ? "xdg-open" : "open", [url]];
+  exec(cmd, args).catch(() => {});
+};
+
+export default class PortForward extends View {
+  init(_props, cx) {
+    this.machines = new Map();
+    this.busy = false;
+    if (checking()) return;
+    this.poll(cx);
+    cx.timer.every(5000, (cx) => this.poll(cx));
+  }
+
+  poll(cx) {
+    if (this.busy) return;
+    this.busy = true;
+    cx.spawn(async (cx) => {
+      try {
+        const r = await exec("hc", ["machine", "ls", "--json"]);
+        const list = (JSON.parse(r.stdout).machines ?? []).filter((m) => !m.temporary && m.state === "connected");
+        for (const name of [...this.machines.keys()]) if (!list.some((m) => m.name === name)) this.machines.delete(name);
+        for (const m of list) await this.sync(m).catch(() => {});
+      } catch {}
+      this.busy = false;
+      cx.notify();
+    });
+  }
+
+  async sync(m) {
+    const st = this.machines.get(m.name) ?? { up: false, forwarded: new Set(), failed: new Set(), baselined: false };
+    this.machines.set(m.name, st);
+    const sock = sockOf(m.name);
+    const ssh = (...args) => exec("ssh", ["-S", sock, ...args, m.target]);
+    await exec("mkdir", ["-p", dir()]);
+    let check = await ssh("-O", "check");
+    if (check.code !== 0) {
+      st.forwarded.clear(); st.failed.clear();
+      await exec("sh", ["-c", `ssh -fNM -S "${sock}" ${OPTS} "${m.target}" >/dev/null 2>&1`]);
+      check = await ssh("-O", "check");
+    }
+    st.up = check.code === 0;
+    if (!st.up) return;
+    const ss = await exec("sh", ["-c", "ss -ltnpH 2>/dev/null"], { on: m.name });
+    if (ss.code !== 0) return;
+    const ports = parsePorts(ss.stdout);
+    for (const p of [...st.forwarded]) {
+      if (!ports.has(p)) { await ssh("-O", "cancel", "-L", `127.0.0.1:${p}:localhost:${p}`); st.forwarded.delete(p); }
+    }
+    for (const p of [...st.failed]) if (!ports.has(p)) st.failed.delete(p);
+    for (const [p] of ports) {
+      if (st.forwarded.has(p) || st.failed.has(p)) continue;
+      const r = await ssh("-O", "forward", "-L", `127.0.0.1:${p}:localhost:${p}`);
+      if (r.code !== 0) { st.failed.add(p); continue; }
+      st.forwarded.add(p);
+      if (st.baselined && AUTO_OPEN.has(p)) openUrl(`http://localhost:${p}`);
+    }
+    st.baselined = true;
+  }
+
+  render(cx) {
+    const t = theme();
+    const rows = [...this.machines.entries()];
+    const chip = (port) =>
+      div().id(`pf-${port}`).h(22).px(8).flex().items_center().rounded(6).bg(t.raised).text_size(11.5).text_color(t.foreground)
+        .cursor_pointer().hover((s) => s.bg(t.hover)).on_click((_e, cx) => cx.open_url(`http://localhost:${port}`)).child(`:${port}`);
+    const content = v_flex().id("pf-content").flex_none().gap(6).on_size_change((size) => this.fit(size.height))
+      .child(div().text_size(13).font_bold().text_color(t.foreground).child("Ports"))
+      .children(rows.length === 0
+        ? [div().text_size(11.5).text_color(t.dim).child("No remote machine")]
+        : rows.map(([name, st]) =>
+            h_flex().gap(8).items_center().flex_wrap()
+              .child(div().text_size(11.5).text_color(st.up ? t.muted : t.ansi1).child(st.up ? name : `${name} · tunnel down`))
+              .children(st.forwarded.size === 0 && st.up
+                ? [div().text_size(11.5).text_color(t.dim).child("none")]
+                : [...st.forwarded].sort((a, b) => a - b).map(chip))));
+    return v_flex().size_full().rounded(13).overflow_hidden().bg(islandFill(t.chrome)).px(14).py(PAD_Y).justify_center().text_color(t.foreground)
+      .child(content);
+  }
+
+  fit(contentHeight) {
+    const px = Math.ceil(contentHeight) + 2 * PAD_Y + 2;
+    if (checking() || px === this.fittedPx) return;
+    this.fittedPx = px;
+    run("layout.resize", { id: BLOCK, px });
+  }
+}

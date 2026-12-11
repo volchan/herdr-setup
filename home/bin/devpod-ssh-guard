@@ -1,0 +1,29 @@
+#!/bin/bash
+# ProxyCommand wrapper: `devpod ssh` starts a stopped workspace, so refuse unless it is running.
+# Usage as ProxyCommand: devpod-ssh-guard <id> <devpod ssh args...>
+# Usage `devpod-ssh-guard --install`: point every devpod host of ~/.ssh/config at this wrapper (idempotent).
+DEVPOD=/Applications/DevPod.app/Contents/MacOS/devpod-cli
+SELF="$HOME/.config/herdr-app/bin/devpod-ssh-guard"
+if [ "$1" = "--install" ]; then
+  /usr/bin/python3 - "$SELF" "$DEVPOD" <<'P'
+import re, sys, os
+self, devpod = sys.argv[1:3]
+p = os.path.expanduser("~/.ssh/config")
+s = open(p).read()
+out = []
+for line in s.split("\n"):
+    m = re.match(r'(\s*ProxyCommand\s+)"' + re.escape(devpod) + r'" ssh (.*)$', line)
+    if m:
+        ws = re.search(r'--user \S+ (\S+)', m.group(2)).group(1)
+        line = f'{m.group(1)}"{self}" {ws} ssh {m.group(2)}'
+    out.append(line)
+new = "\n".join(out)
+if new != s:
+    open(p, "w").write(new)
+P
+  exit 0
+fi
+id="$1"; shift
+state=$("$DEVPOD" status "$id" --output json 2>/dev/null | /usr/bin/python3 -c 'import sys,json;print(json.load(sys.stdin).get("state",""))' 2>/dev/null)
+[ "$state" = "Running" ] || { echo "devpod $id is $state: not started by ssh" >&2; exit 1; }
+exec "$DEVPOD" "$@"

@@ -1,0 +1,407 @@
+#!/usr/bin/env python3
+"""pr-status <git remote url>: my open pull requests and every open PR by others (requested: my review is asked), as JSON.
+pr-status --action auto-on|auto-off|complete|approve|reject|reset <git remote url> <id> [merge|squash|rebase|rebaseMerge]: prints {"error"}.
+
+GitHub through `gh`, Azure DevOps through `az repos`. No agent involved. Prints:
+  {"provider", "repo", "url", "mine": [PR], "review": [PR], "error"}
+PR: {id, title, url, draft, branch, ci: running|failed|expired|passed|none, checks: [{name, state: ci}], conflicts: bool,
+     reviewers: [{name, state: approved|rejected|waiting|pending|commented, required}], target, created (ISO), auto, auto_by, review: approved|waiting|rejected|pending|none,
+     author, mine_state: pending|waiting|approved|rejected, rerequested}
+"""
+import json
+import os
+import re
+import subprocess
+import tempfile
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+CACHE = Path.home() / ".local/state/herdr-pr"
+TIMEOUT = 60
+
+
+def sh(*argv):
+    p = subprocess.run(argv, capture_output=True, text=True, timeout=TIMEOUT, stdin=subprocess.DEVNULL)
+    if p.returncode:
+        raise RuntimeError((p.stderr or p.stdout).strip().splitlines()[-1] if (p.stderr or p.stdout).strip() else f"{argv[0]} failed")
+    return p.stdout
+
+
+def parse(url: str):
+    url = url.strip()
+    m = re.match(r"(?:git@|ssh://git@|https?://(?:[^@/]+@)?)github\.com[:/]([^/]+)/([^/]+?)(?:\.git)?/?$", url)
+    if m:
+        return {"provider": "github", "owner": m[1], "name": m[2]}
+    m = re.match(r"(?:git@|ssh://git@)ssh\.dev\.azure\.com:v3/([^/]+)/([^/]+)/([^/]+?)/?$", url) or \
+        re.match(r"https?://(?:[^@/]+@)?dev\.azure\.com/([^/]+)/([^/]+)/_git/([^/]+?)/?$", url)
+    if m:
+        return {"provider": "azure", "org": m[1], "project": m[2], "name": m[3]}
+    m = re.match(r"https?://([^./]+)\.visualstudio\.com/(?:DefaultCollection/)?([^/]+)/_git/([^/]+?)/?$", url)
+    if m:
+        return {"provider": "azure", "org": m[1], "project": m[2], "name": m[3]}
+    return None
+
+
+# ── GitHub ───────────────────────────────────────────────────────────────────────────
+
+GH_FIELDS = "autoMergeRequest,number,title,url,isDraft,mergeable,baseRefName,createdAt,headRefName,reviewDecision,statusCheckRollup,author,reviews,reviewRequests"
+
+
+def gh_auto(p):
+    by = ((p.get("autoMergeRequest") or {}).get("enabledBy") or {}).get("login")
+    method = ((p.get("autoMergeRequest") or {}).get("mergeMethod") or "").lower()
+    return {"auto": bool(p.get("autoMergeRequest")), "auto_by": by or "", "auto_merge": method}
+
+
+def az_auto(p):
+    opts = p.get("completionOptions") or {}
+    strategy = opts.get("mergeStrategy") or ("squash" if opts.get("squashMerge") else "noFastForward")
+    method = next((m for m, s in AZ_STRATEGY.items() if s == strategy), "") if p.get("autoCompleteSetBy") else ""
+    return {"auto": bool(p.get("autoCompleteSetBy")), "auto_by": (p.get("autoCompleteSetBy") or {}).get("displayName", ""), "auto_merge": method}
+
+
+def gh_checks(rollup):
+    return [{"name": c.get("name") or c.get("context") or "?", "state": gh_ci([c]), "url": c.get("detailsUrl") or c.get("targetUrl") or ""} for c in rollup or []]
+
+
+def gh_reviewers(p):
+    state = {"APPROVED": "approved", "CHANGES_REQUESTED": "rejected", "COMMENTED": "commented"}
+    last = {(r.get("author") or {}).get("login", "?"): r.get("state") for r in p.get("reviews") or []}
+    asked = [r.get("login") or r.get("name") or r.get("slug") or "?" for r in p.get("reviewRequests") or []]
+    return [{"name": who, "state": state.get(st, "pending"), "required": False} for who, st in last.items()] + \
+        [{"name": who, "state": "pending", "required": False} for who in asked if who not in last]
+
+
+GH_FAILED = ("FAILURE", "ERROR", "TIMED_OUT", "CANCELLED", "STARTUP_FAILURE", "ACTION_REQUIRED")
+
+
+def gh_ci(rollup):
+    if not rollup:
+        return "none"
+    states = []
+    for c in rollup:
+        status = (c.get("status") or "").upper()
+        concl = (c.get("conclusion") or c.get("state") or "").upper()
+        if concl in GH_FAILED:
+            return "failed"
+        if status == "IN_PROGRESS" or concl == "PENDING":
+            states.append("running")
+        elif status in ("QUEUED", "PENDING", "WAITING", "REQUESTED"):
+            states.append("queued")
+        else:
+            states.append("passed")
+    return az_ci(states)
+
+
+GH_MERGES = (("merge", "mergeCommitAllowed"), ("squash", "squashMergeAllowed"), ("rebase", "rebaseMergeAllowed"))
+
+
+def gh_merges(slug):
+    allowed = json.loads(sh("gh", "repo", "view", slug, "--json", ",".join(k for _, k in GH_MERGES)))
+    return [m for m, k in GH_MERGES if allowed.get(k)]
+
+
+def github(repo):
+    slug = f"{repo['owner']}/{repo['name']}"
+    me = sh("gh", "api", "user", "-q", ".login").strip()
+    merges = gh_merges(slug)
+    ls = lambda *extra: json.loads(sh("gh", "pr", "list", "--repo", slug, "--state", "open", "--limit", "50", "--json", GH_FIELDS, *extra))
+    mine = [{
+        "id": p["number"], "title": p["title"], "url": p["url"], "draft": p["isDraft"], "branch": p["headRefName"],
+        **gh_auto(p), "ci": gh_ci(p.get("statusCheckRollup")), "checks": gh_checks(p.get("statusCheckRollup")), "reviewers": gh_reviewers(p), "target": p.get("baseRefName", ""), "created": p.get("createdAt", ""), "conflicts": p.get("mergeable") == "CONFLICTING",
+        "review": {"APPROVED": "approved", "CHANGES_REQUESTED": "rejected", "REVIEW_REQUIRED": "pending"}.get(p.get("reviewDecision") or "", "none"),
+        "author": me, "merges": merges, "mergeRule": True,
+    } for p in ls("--author", "@me")]
+    review = []
+    requested = {p["number"] for p in ls("--search", "review-requested:@me")}
+    admin = json.loads(sh("gh", "repo", "view", slug, "--json", "viewerPermission")).get("viewerPermission") in ("ADMIN", "MAINTAIN")
+    for p in [p for p in ls() if (p.get("author") or {}).get("login") != me]:
+        mine_reviews = [r for r in p.get("reviews", []) if (r.get("author") or {}).get("login") == me]
+        review.append({
+            "id": p["number"], "title": p["title"], "url": p["url"], "draft": p["isDraft"], "branch": p["headRefName"],
+            "ci": gh_ci(p.get("statusCheckRollup")), "checks": gh_checks(p.get("statusCheckRollup")), "reviewers": gh_reviewers(p), "target": p.get("baseRefName", ""), "created": p.get("createdAt", ""), "conflicts": p.get("mergeable") == "CONFLICTING", "author": (p.get("author") or {}).get("login", ""),
+            "mine_state": {"APPROVED": "approved", "CHANGES_REQUESTED": "rejected"}.get(mine_reviews[-1].get("state") if mine_reviews else "", "pending"),
+            "rerequested": bool(mine_reviews) and p["number"] in requested, "requested": p["number"] in requested, **gh_auto(p),
+            **({"admin": True, "merges": merges, "mergeRule": True} if admin else {}),
+            "review": {"APPROVED": "approved", "CHANGES_REQUESTED": "rejected", "REVIEW_REQUIRED": "pending"}.get(p.get("reviewDecision") or "", "none"),
+        })
+    return slug, f"https://github.com/{slug}", mine, review
+
+
+# ── Azure DevOps ─────────────────────────────────────────────────────────────────────
+
+def az(*args):
+    return json.loads(sh("az", *args, "--only-show-errors", "-o", "json") or "null")
+
+
+def az_review_state(reviewers, policy=None):
+    votes = [r.get("vote", 0) for r in reviewers if not r.get("isContainer")]
+    if any(v <= -10 for v in votes):
+        return "rejected"
+    if any(v == -5 for v in votes):
+        return "waiting"
+    if policy is not None:
+        return "approved" if policy == "approved" else "pending"
+    required = [r.get("vote", 0) for r in reviewers if r.get("isRequired") and not r.get("isContainer")]
+    if required and any(v < 5 for v in required):
+        return "pending"
+    return "approved" if any(v >= 5 for v in votes) else "pending"
+
+
+def az_reviewers(reviewers):
+    state = {10: "approved", 5: "approved", -5: "waiting", -10: "rejected"}
+    return [{"name": r.get("displayName", "?"), "state": state.get(r.get("vote", 0), "pending"), "required": bool(r.get("isRequired"))} for r in reviewers]
+
+
+def az_build_state(e):
+    """A build policy's state; Azure leaves an expired build "queued", but it has to be run again."""
+    if (e.get("context") or {}).get("isExpired") and e["status"] != "approved":
+        return "expired"
+    return {"approved": "passed", "rejected": "failed", "broken": "failed", "queued": "queued", "running": "running"}.get(e["status"], "none")
+
+
+def az_ci(states):
+    for state in ("failed", "expired", "running", "queued"):
+        if state in states:
+            return state
+    return "passed" if "passed" in states else "none"
+
+
+def az_build_url(org, project, e):
+    build = (e.get("context") or {}).get("buildId")
+    return f"{org}/{project}/_build/results?buildId={build}" if build else ""
+
+
+AZ_MERGES = (("merge", "allowNoFastForward"), ("squash", "allowSquash"), ("rebase", "allowRebase"), ("rebaseMerge", "allowRebaseMerge"))
+AZ_STRATEGY = {"merge": "noFastForward", "squash": "squash", "rebase": "rebase", "rebaseMerge": "rebaseMerge"}
+
+
+def az_merges(evals):
+    """Merge methods the target branch's "Require a merge strategy" policy allows; all of them without that policy."""
+    settings = next((e["configuration"]["settings"] for e in evals if "merge strategy" in e["configuration"]["type"]["displayName"].lower()), None)
+    if settings is None:
+        return [m for m, _ in AZ_MERGES]
+    return [m for m, k in AZ_MERGES if settings.get(k)] or ["merge"]
+
+
+def az_policies(org, project, pr_id):
+    """(CI state, state of the minimum-reviewers policy or None, build lines, merge methods) from the PR's policy evaluations."""
+    try:
+        evals = az("repos", "pr", "policy", "list", "--org", org, "--id", str(pr_id)) or []
+    except Exception:
+        return "none", None, [], []
+    name = lambda e: e["configuration"]["type"]["displayName"].lower()
+    blocking = [e["status"] for e in evals if "reviewer" in name(e) and e["configuration"].get("isBlocking")]
+    reviewers = next((st for st in blocking if st != "approved"), "approved") if blocking else None
+    checks = [{"name": (e.get("context") or {}).get("buildDefinitionName") or "Build", "state": az_build_state(e), "url": az_build_url(org, project, e), "build": (e.get("context") or {}).get("buildId")} for e in evals if "build" in name(e)]
+    ci = az_ci([c["state"] for c in checks])
+    rule = any("merge strategy" in name(e) for e in evals)
+    return ci, reviewers, checks, {"modes": az_merges(evals), "rule": rule}
+
+
+def az_started(org, project, results):
+    """Azure keeps a build policy "queued" while its build runs: asks the builds whether they have an agent yet."""
+    checks = [c for r in results for c in r[2]]
+    ids = sorted({c["build"] for c in checks if c["state"] in ("queued", "running") and c.get("build")})
+    status = {}
+    if ids:
+        try:
+            uri = f"{org}/{project}/_apis/build/builds?buildIds={','.join(map(str, ids))}&api-version=7.1"
+            status = {b["id"]: b["status"] for b in az("rest", "--resource", AZ_RESOURCE, "--uri", uri)["value"]}
+        except Exception:
+            pass
+    for c in checks:
+        build = status.get(c.pop("build", None))
+        if c["state"] in ("queued", "running") and build:
+            c["state"] = "queued" if build == "notStarted" else "running"
+    return [(az_ci([c["state"] for c in r[2]]) if r[2] else r[0], *r[1:]) for r in results]
+
+
+def az_open_threads(threads):
+    """Unresolved human comment threads (active or pending, not deleted, not system), newest first."""
+    out = []
+    for th in threads:
+        first = (th.get("comments") or [{}])[0]
+        if th.get("isDeleted") or th.get("status") not in ("active", "pending") or first.get("commentType") == "system":
+            continue
+        out.append({"author": (first.get("author") or {}).get("displayName", ""), "file": ((th.get("threadContext") or {}).get("filePath") or "").rsplit("/", 1)[-1],
+                    "text": " ".join((first.get("content") or "").split())[:160]})
+    return out[::-1]
+
+
+def az_threads(org, repo, pr_id):
+    try:
+        res = az("devops", "invoke", "--org", org, "--area", "git", "--resource", "pullRequestThreads", "--route-parameters",
+                 f"project={repo['project']}", f"repositoryId={repo['name']}", f"pullRequestId={pr_id}", "--api-version", "7.1")
+    except Exception:
+        return []
+    return az_open_threads((res or {}).get("value", []))
+
+
+AZ_RESOURCE = "499b84ac-1321-427f-aa17-267ca6975798"  # Azure DevOps' AAD resource id
+AZ_GIT_NAMESPACE = "2e9eb7ed-3c0a-47d4-87c1-0ffdd275fd87"
+AZ_ADMIN_BITS = 1 | 2048 | 8192  # Administer, EditPolicies, ManagePermissions
+
+
+def az_admin(org, me, repository):
+    token = f"repoV2/{repository['project']['id']}/{repository['id']}"
+    try:
+        aces = az("devops", "security", "permission", "show", "--org", org, "--namespace-id", AZ_GIT_NAMESPACE, "--subject", me, "--token", token)
+    except Exception:
+        return False
+    allow = max((((a.get("extendedInfo") or {}).get("effectiveAllow") or 0) for e in aces or [] for a in e["acesDictionary"].values()), default=0)
+    return bool(allow & AZ_ADMIN_BITS)
+
+
+def azure(repo):
+    org = f"https://dev.azure.com/{repo['org']}"
+    base = ["repos", "pr", "list", "--org", org, "--project", repo["project"], "--repository", repo["name"], "--status", "active", "--top", "50"]
+    me = json.loads(sh("az", "account", "show", "--only-show-errors", "-o", "json"))["user"]["name"]
+    web = f"{org}/{repo['project']}/_git/{repo['name']}/pullrequest"
+    mine_raw, review_raw = az(*base, "--creator", me), az(*base)
+    review_raw = [p for p in review_raw if p["createdBy"]["uniqueName"].lower() != me.lower()]
+    with ThreadPoolExecutor(8) as pool:
+        pols = list(pool.map(lambda p: az_policies(org, repo["project"], p["pullRequestId"]), mine_raw))
+        review_ci = list(pool.map(lambda p: az_policies(org, repo["project"], p["pullRequestId"]), review_raw))
+        threads = list(pool.map(lambda p: az_threads(org, repo, p["pullRequestId"]), mine_raw))
+        pols, review_ci = az_started(org, repo["project"], pols), az_started(org, repo["project"], review_ci)
+        admin = az_admin(org, me, (mine_raw + review_raw)[0]["repository"]) if mine_raw + review_raw else False
+    mine = [{
+        "id": p["pullRequestId"], "title": p["title"], "url": f"{web}/{p['pullRequestId']}", "draft": bool(p.get("isDraft")),
+        **az_auto(p), "branch": p["sourceRefName"].removeprefix("refs/heads/"), "ci": ci, "checks": checks, "reviewers": az_reviewers(p["reviewers"]), "target": p["targetRefName"].removeprefix("refs/heads/"), "created": p.get("creationDate", ""), "conflicts": p.get("mergeStatus") == "conflicts", "review": az_review_state(p["reviewers"], pol), "author": p["createdBy"]["displayName"],
+        "comments": th, "merges": merges["modes"] if merges else [], "mergeRule": bool(merges and merges["rule"]),
+    } for p, (ci, pol, checks, merges), th in zip(mine_raw, pols, threads)]
+    seen_file = CACHE / f"azure-{repo['org']}.json"
+    try:
+        seen = json.loads(seen_file.read_text())
+    except (FileNotFoundError, ValueError):
+        seen = {}
+    review, live = [], {}
+    for p, (ci, pol, checks, merges) in zip(review_raw, review_ci):
+        mine_vote = next((r.get("vote", 0) for r in p["reviewers"] if r.get("uniqueName", "").lower() == me.lower()), 0)
+        commit = (p.get("lastMergeSourceCommit") or {}).get("commitId", "")
+        key = str(p["pullRequestId"])
+        before = seen.get(key)
+        if mine_vote:
+            rerequested = bool(before and before["voted"] and before["commit"] != commit)
+            live[key] = {"voted": True, "commit": commit}
+        else:
+            rerequested = bool(before and before["voted"])
+            live[key] = before or {"voted": False, "commit": commit}
+        state = {0: "pending", -5: "waiting", -10: "rejected"}.get(mine_vote, "approved")
+        review.append({
+            "id": p["pullRequestId"], "title": p["title"], "url": f"{web}/{p['pullRequestId']}", "draft": bool(p.get("isDraft")),
+            "branch": p["sourceRefName"].removeprefix("refs/heads/"), "ci": ci, "checks": checks, "reviewers": az_reviewers(p["reviewers"]), "target": p["targetRefName"].removeprefix("refs/heads/"), "created": p.get("creationDate", ""), "conflicts": p.get("mergeStatus") == "conflicts", "author": p["createdBy"]["displayName"],
+            "mine_state": state, "rerequested": rerequested, "requested": any(r.get("uniqueName", "").lower() == me.lower() for r in p["reviewers"]), **az_auto(p),
+            **({"admin": True, "merges": merges["modes"] if merges else [], "mergeRule": bool(merges and merges["rule"])} if admin else {}),
+            "review": az_review_state(p["reviewers"], pol),
+        })
+    CACHE.mkdir(parents=True, exist_ok=True)
+    seen_file.write_text(json.dumps(live))
+    return f"{repo['project']}/{repo['name']}", web.removesuffix("/pullrequest"), mine, review
+
+
+def act(repo, action, pr_id, method=None):
+    if repo["provider"] == "github":
+        slug = f"{repo['owner']}/{repo['name']}"
+        if action == "auto-off":
+            return sh("gh", "pr", "merge", pr_id, "--repo", slug, "--disable-auto")
+        if action == "approve":
+            return sh("gh", "pr", "review", pr_id, "--repo", slug, "--approve")
+        if action == "reject":
+            return sh("gh", "pr", "review", pr_id, "--repo", slug, "--request-changes", "--body", "Changements demandés")
+        if action == "reset":
+            raise RuntimeError("GitHub ne permet pas de retirer un vote")
+        allowed = gh_merges(slug)
+        method = method if method in allowed else allowed[0]
+        return sh("gh", "pr", "merge", pr_id, "--repo", slug, f"--{method}", *(["--auto"] if action == "auto-on" else []))
+    org = f"https://dev.azure.com/{repo['org']}"
+    if action == "auto-off":
+        return az("repos", "pr", "update", "--org", org, "--id", pr_id, "--auto-complete", "false")
+    if action in ("approve", "reject", "reset"):
+        return az("repos", "pr", "set-vote", "--org", org, "--id", pr_id, "--vote", action)
+    allowed = az_merges(az("repos", "pr", "policy", "list", "--org", org, "--id", pr_id) or [])
+    method = method if method in allowed else allowed[0]
+    url = f"{org}/{repo['project']}/_apis/git/repositories/{repo['name']}/pullrequests/{pr_id}?api-version=7.1"
+    rest = ["rest", "--resource", AZ_RESOURCE, "--uri", url]
+    pr = az(*rest)
+    body = {"completionOptions": {**(pr.get("completionOptions") or {}), "mergeStrategy": AZ_STRATEGY[method], "squashMerge": method == "squash",
+                                 "authorizedSourceCommitId": pr["lastMergeSourceCommit"]["commitId"]}}
+    if action == "auto-on":
+        me = az("rest", "--resource", AZ_RESOURCE, "--uri", f"{org}/_apis/connectionData")["authenticatedUser"]["id"]
+        body["autoCompleteSetBy"] = {"id": me}
+    else:
+        body["status"] = "completed"
+        body["lastMergeSourceCommit"] = pr["lastMergeSourceCommit"]
+    with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
+        json.dump(body, f)
+    try:
+        return az(*rest, "--method", "patch", "--body", f"@{f.name}", "--headers", "Content-Type=application/json")
+    finally:
+        os.unlink(f.name)
+
+
+def friendly(e):
+    if isinstance(e, FileNotFoundError):
+        return f"{e.filename} introuvable"
+    msg = str(e)
+    if "Bad credentials" in msg or "gh auth login" in msg:
+        return "gh non connecté : gh auth login"
+    if "az login" in msg or "AADSTS" in msg:
+        return "az non connecté : az login"
+    return msg[:200]
+
+
+def main():
+    if sys.argv[1:2] == ["--action"] and len(sys.argv) in (5, 6):
+        repo = parse(sys.argv[3])
+        try:
+            act(repo, sys.argv[2], sys.argv[4], sys.argv[5] if len(sys.argv) == 6 else None) if repo else None
+            print(json.dumps({"error": None if repo else "Remote non reconnu"}))
+        except Exception as e:
+            print(json.dumps({"error": friendly(e)}, ensure_ascii=False))
+        return
+    out = {"provider": None, "repo": None, "url": None, "mine": [], "review": [], "error": None}
+    repo = parse(sys.argv[1]) if len(sys.argv) > 1 else None
+    if not repo:
+        out["error"] = "Remote non reconnu (GitHub ou Azure DevOps attendu)"
+    else:
+        out["provider"] = repo["provider"]
+        try:
+            out["repo"], out["url"], out["mine"], out["review"] = (github if repo["provider"] == "github" else azure)(repo)
+        except Exception as e:
+            out["error"] = friendly(e)
+    print(json.dumps(out, ensure_ascii=False))
+
+
+def demo():
+    assert gh_reviewers({"reviews": [{"author": {"login": "a"}, "state": "COMMENTED"}, {"author": {"login": "a"}, "state": "APPROVED"}],
+                         "reviewRequests": [{"login": "b"}]}) == [{"name": "a", "state": "approved", "required": False}, {"name": "b", "state": "pending", "required": False}]
+    assert az_reviewers([{"displayName": "X", "vote": -10, "isRequired": True}]) == [{"name": "X", "state": "rejected", "required": True}]
+    assert gh_auto({"autoMergeRequest": {"enabledBy": {"login": "x"}}}) == {"auto": True, "auto_by": "x", "auto_merge": ""}
+    assert gh_auto({"autoMergeRequest": {"mergeMethod": "SQUASH"}})["auto_merge"] == "squash"
+    assert az_auto({"autoCompleteSetBy": {"displayName": "S"}, "completionOptions": {"mergeStrategy": "rebaseMerge"}})["auto_merge"] == "rebaseMerge"
+    assert az_auto({"autoCompleteSetBy": {"id": "u"}, "completionOptions": {"squashMerge": True}})["auto_merge"] == "squash"
+    expired = {"status": "queued", "context": {"isExpired": True}}
+    assert az_build_state(expired) == "expired" and az_build_state({"status": "queued", "context": {}}) == "queued"
+    assert az_ci(["passed", "expired", "running"]) == "expired" and az_ci(["passed", "none"]) == "passed" and az_ci([]) == "none"
+    assert gh_ci([{"status": "QUEUED"}]) == "queued" and gh_ci([{"status": "QUEUED"}, {"status": "IN_PROGRESS"}]) == "running" and gh_ci([{"state": "PENDING"}]) == "running"
+    assert az_started("o", "P", [("running", None, [{"state": "queued", "build": None}], [])])[0][0] == "queued"
+    assert az_auto({}) == {"auto": False, "auto_by": "", "auto_merge": ""}
+    assert az_build_url("https://o", "P", {"context": {"buildId": 7}}) == "https://o/P/_build/results?buildId=7" and az_build_url("o", "P", {}) == ""
+    policy = lambda **kw: [{"configuration": {"type": {"displayName": "Require a merge strategy"}, "settings": kw}}]
+    assert az_merges(policy(allowSquash=True)) == ["squash"] and az_merges([]) == ["merge", "squash", "rebase", "rebaseMerge"]
+    assert az_merges(policy(allowRebase=True, allowNoFastForward=True)) == ["merge", "rebase"]
+    threads = [{"status": "active", "comments": [{"commentType": "text", "author": {"displayName": "A"}, "content": "a\n b"}], "threadContext": {"filePath": "/x/y.ts"}},
+               {"status": "fixed", "comments": [{"commentType": "text"}]}, {"status": "active", "comments": [{"commentType": "system"}]},
+               {"status": "active", "isDeleted": True, "comments": [{"commentType": "text"}]}]
+    assert az_open_threads(threads) == [{"author": "A", "file": "y.ts", "text": "a b"}]
+    assert gh_checks([{"name": "lint", "status": "COMPLETED", "conclusion": "FAILURE"}]) == [{"name": "lint", "state": "failed", "url": ""}]
+
+
+if __name__ == "__main__" and sys.argv[1:] == ["--demo"]:
+    demo()
+    print("ok")
+elif __name__ == "__main__":
+    main()

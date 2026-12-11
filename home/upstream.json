@@ -1,0 +1,77 @@
+{
+  "note": "Upstream sources and the commit each local mod was copied from. Managed by bin/herdr-mod-update.",
+  "mods": {
+    "filetree": {
+      "repo": "https://github.com/cybertron288/herdr-mods.git",
+      "cache": "herdr-mods-cybertron",
+      "path": "filetree/mods/filetree",
+      "base": "4b642553e669df62d2bbbd1a3d05032f76e371ba"
+    },
+    "file-icons": {
+      "repo": "https://github.com/cybertron288/herdr-mods.git",
+      "cache": "herdr-mods-cybertron",
+      "path": "file-icons/mods/file-icons",
+      "base": "4b642553e669df62d2bbbd1a3d05032f76e371ba"
+    },
+    "session-bar": {
+      "repo": "https://github.com/cybertron288/herdr-mods.git",
+      "cache": "herdr-mods-cybertron",
+      "path": "session-bar/mods/session-bar",
+      "base": "4b642553e669df62d2bbbd1a3d05032f76e371ba"
+    },
+    "git-graph": {
+      "repo": "https://github.com/rabeeh-ta/herdr-git-graph.git",
+      "cache": "herdr-git-graph",
+      "path": "mods/git-graph",
+      "base": "285dc20788e5e0a0d4383d758bfff80e9286f738"
+    },
+    "auto-title": {
+      "repo": "https://github.com/kryptamine/herdr-auto-title.git",
+      "cache": "herdr-auto-title",
+      "path": "mod/mods/auto-title",
+      "base": "32bd1b8c571b97e73287eb3c341823cfc6a826df"
+    },
+    "islands-agents": {
+      "repo": "https://github.com/CodeyPacker/herdr-mods.git",
+      "cache": "herdr-mods-codey",
+      "path": "islands/mods/islands-agents",
+      "base": "6e0420a81c2700334200de1b7fce872b5015b390"
+    },
+    "islands-pane": {
+      "repo": "https://github.com/CodeyPacker/herdr-mods.git",
+      "cache": "herdr-mods-codey",
+      "path": "islands/mods/islands-pane",
+      "base": "df88031fa3ad0e5c4641a78ea4292fd604aca96a"
+    },
+    "islands-spaces": {
+      "repo": "https://github.com/CodeyPacker/herdr-mods.git",
+      "cache": "herdr-mods-codey",
+      "path": "islands/mods/islands-spaces",
+      "base": "6e0420a81c2700334200de1b7fce872b5015b390"
+    },
+    "islands-tabs": {
+      "repo": "https://github.com/CodeyPacker/herdr-mods.git",
+      "cache": "herdr-mods-codey",
+      "path": "islands/mods/islands-tabs",
+      "base": "813c1395b85c965eb28b3baa830f7fd1abe4188f"
+    },
+    "islands-workspace-chrome": {
+      "repo": "https://github.com/CodeyPacker/herdr-mods.git",
+      "cache": "herdr-mods-codey",
+      "path": "islands/mods/islands-workspace-chrome",
+      "base": "6e0420a81c2700334200de1b7fce872b5015b390"
+    },
+    "islands-workspace-status": {
+      "repo": "https://github.com/CodeyPacker/herdr-mods.git",
+      "cache": "herdr-mods-codey",
+      "path": "islands/mods/islands-workspace-status",
+      "base": "6e0420a81c2700334200de1b7fce872b5015b390"
+    },
+    "layout:islands": {
+      "repo": "https://github.com/CodeyPacker/herdr-mods.git",
+      "cache": "herdr-mods-codey",
+      "path": "islands/layouts/islands.json",
+      "base": "3b0d6a188a10df3002e2052e722f42ba707b5fc5"
+    }
+  }
+}

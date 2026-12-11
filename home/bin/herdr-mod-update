@@ -1,0 +1,275 @@
+#!/usr/bin/env python3
+"""Update external Herdr mods without losing local patches (3-way merge per file).
+
+  herdr-mod-update status [--fetch] [--notify] [--json]   what changed upstream, what we patched
+  herdr-mod-update details <mod>                 JSON: upstream commits and what an update would do to each file (nothing is touched)
+  herdr-mod-update merge <mod>                   stage the merge in .merge/<mod>/ (nothing is touched)
+  herdr-mod-update apply <mod>                   copy the staged result in, after a backup
+  herdr-mod-update update <mod> [--json]         merge then apply; stops with the files in conflict if any
+
+Bases and sources live in upstream.json. A mod is "mods/<name>"; "layout:<name>" is layouts/<name>.json.
+"""
+import hashlib, json, os, shutil, subprocess, sys, tarfile, time
+
+HOME = os.path.expanduser("~")
+CFG = f"{HOME}/.config/herdr-app"
+CACHE = f"{HOME}/.cache/herdr-upstream"
+BACKUPS = f"{HOME}/.local/share/herdr-backups"
+STATE = f"{HOME}/.local/state/herdr-mod-update/notified.json"
+MARK = ("<<<<<<<", ">>>>>>>")
+
+
+def git(repo, *args, check=False, text=True):
+    r = subprocess.run(["git", "-C", repo, *args], capture_output=True, text=text)
+    if check and r.returncode:
+        raise SystemExit(f"git {' '.join(args)}: {r.stderr.strip()}")
+    return r
+
+
+def load():
+    return json.load(open(f"{CFG}/upstream.json"))
+
+
+def save(cfg):
+    json.dump(cfg, open(f"{CFG}/upstream.json", "w"), indent=2)
+    open(f"{CFG}/upstream.json", "a").write("\n")
+
+
+def local_root(name):
+    return f"{CFG}/layouts" if name.startswith("layout:") else f"{CFG}/mods/{name}"
+
+
+def is_file_kind(name):
+    return name.startswith("layout:")
+
+
+def repo_dir(m):
+    return f"{CACHE}/{m['cache']}"
+
+
+def ensure_repo(m, fetch):
+    d = repo_dir(m)
+    if not os.path.isdir(d):
+        os.makedirs(CACHE, exist_ok=True)
+        r = subprocess.run(["git", "clone", "-q", "--filter=blob:none", "--no-checkout", m["repo"], d], capture_output=True, text=True)
+        if r.returncode:
+            raise SystemExit(f"clone {m['repo']}: {r.stderr.strip()}")
+    elif fetch:
+        git(d, "fetch", "-q", "origin")
+    return d
+
+
+def head_of(d):
+    r = git(d, "rev-parse", "origin/HEAD")
+    if r.returncode:
+        r = git(d, "rev-parse", "HEAD")
+    return r.stdout.strip()
+
+
+def tree_at(d, rev, path):
+    """{relpath: blob sha} of path at rev (a file path gives one entry)."""
+    out = {}
+    for line in git(d, "ls-tree", "-r", rev, "--", path).stdout.splitlines():
+        meta, p = line.split("\t", 1)
+        out[os.path.relpath(p, path) if p != path else os.path.basename(p)] = meta.split()[2]
+    return out
+
+
+def blob(d, sha):
+    return git(d, "cat-file", "blob", sha, text=False).stdout
+
+
+def local_files(name):
+    root = local_root(name)
+    if is_file_kind(name):
+        f = f"{root}/{name.split(':', 1)[1]}.json"
+        return {os.path.basename(f): f} if os.path.exists(f) else {}
+    out = {}
+    for dp, _, fs in os.walk(root):
+        for f in fs:
+            if f == ".DS_Store":
+                continue
+            p = os.path.join(dp, f)
+            out[os.path.relpath(p, root)] = p
+    return out
+
+
+def git_sha(data):
+    return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+
+
+def sha_of_file(p):
+    return git_sha(open(p, "rb").read())
+
+
+def analyse(name, m, head):
+    d = repo_dir(m)
+    base, new = tree_at(d, m["base"], m["path"]), tree_at(d, head, m["path"])
+    ours = {k: sha_of_file(v) for k, v in local_files(name).items()}
+    upstream_changed = sorted(k for k in set(base) | set(new) if base.get(k) != new.get(k))
+    patched = sorted(k for k in set(base) | set(ours) if base.get(k) != ours.get(k))
+    return base, new, ours, upstream_changed, patched
+
+
+PENDING = f"{CFG}/data/mod-update/pending.json"
+
+
+def gather(fetch):
+    cfg = load(); rows = []
+    for name, m in cfg["mods"].items():
+        d = ensure_repo(m, fetch)
+        head = head_of(d)
+        base, new, ours, up, patched = analyse(name, m, head)
+        rows.append({"name": name, "update": bool(up), "upstream_changed": len(up), "patched": len(patched),
+                     "both": len(set(up) & set(patched)), "base": m["base"], "head": head})
+    os.makedirs(os.path.dirname(PENDING), exist_ok=True)
+    json.dump({"checked": int(time.time()), "pending": [r["name"] for r in rows if r["update"]]}, open(PENDING, "w"))
+    return rows
+
+
+def cmd_status(args):
+    rows = gather("--fetch" in args or "--notify" in args)
+    if "--json" in args:
+        print(json.dumps(rows)); return
+    for r in rows:
+        print(f"{r['name']:28} {'update' if r['update'] else 'current':8} upstream files changed: {r['upstream_changed']:3}  our patched files: {r['patched']:3}  both: {r['both']:3}  {r['base'][:7]}->{r['head'][:7]}")
+    news = [(r["name"], r["upstream_changed"], r["head"]) for r in rows if r["update"]]
+    if "--notify" in args and news:
+        os.makedirs(os.path.dirname(STATE), exist_ok=True)
+        seen = json.load(open(STATE)) if os.path.exists(STATE) else {}
+        fresh = [n for n in news if seen.get(n[0]) != n[2]]
+        if fresh:
+            names = ", ".join(n[0] for n in fresh)
+            msg = f"Update available: {names}. Open Mod updates in the Herdr sidebar."
+            if sys.platform == "darwin":
+                subprocess.run(["osascript", "-e", f'display notification "{msg}" with title "Herdr mods"'])
+            for n in fresh:
+                seen[n[0]] = n[2]
+            json.dump(seen, open(STATE, "w"))
+            print("notified:", names)
+
+
+def do_merge(name):
+    cfg = load(); m = cfg["mods"][name]
+    d = ensure_repo(m, True); head = head_of(d)
+    base, new, ours, up, patched = analyse(name, m, head)
+    stage = f"{CFG}/.merge/{name.replace(':', '_')}"
+    shutil.rmtree(stage, ignore_errors=True); os.makedirs(stage)
+    conflicts, report = 0, []
+    local = local_files(name)
+    for k in sorted(set(base) | set(new) | set(ours)):
+        b, n, o = base.get(k), new.get(k), ours.get(k)
+        out = f"{stage}/{k}"; os.makedirs(os.path.dirname(out), exist_ok=True)
+        if n == b:                      # upstream did not touch it: keep ours (or its absence)
+            if o is not None: shutil.copy(local[k], out)
+            report.append(("keep", k)); continue
+        if o == b:                      # we did not touch it: take upstream (or its removal)
+            if n is not None: open(out, "wb").write(blob(d, n))
+            report.append(("take upstream" if n else "removed upstream", k)); continue
+        if o == n:
+            shutil.copy(local[k], out); report.append(("same", k)); continue
+        if b is None or o is None or n is None:     # added/removed on one side and edited on the other
+            if o is not None: shutil.copy(local[k], out)
+            elif n is not None: open(out, "wb").write(blob(d, n))
+            conflicts += 1; report.append(("CONFLICT (add/remove)", k)); continue
+        tmp = f"{stage}/.tmp"; os.makedirs(tmp, exist_ok=True)
+        open(f"{tmp}/base", "wb").write(blob(d, b)); open(f"{tmp}/new", "wb").write(blob(d, n))
+        shutil.copy(local[k], f"{tmp}/ours")
+        r = subprocess.run(["git", "merge-file", "-p", "-L", "ours", "-L", "base", "-L", "upstream", f"{tmp}/ours", f"{tmp}/base", f"{tmp}/new"], capture_output=True)
+        open(out, "wb").write(r.stdout)
+        if r.returncode > 0:
+            conflicts += 1; report.append((f"CONFLICT x{r.returncode}", k))
+        else:
+            report.append(("merged", k))
+    shutil.rmtree(f"{stage}/.tmp", ignore_errors=True)
+    json.dump({"head": head}, open(f"{stage}/.meta.json", "w"))
+    return stage, report, conflicts
+
+
+def cmd_merge(args):
+    name = args[0]
+    stage, report, conflicts = do_merge(name)
+    for what, k in report:
+        if what != "keep":
+            print(f"  {what:24} {k}")
+    print(f"{name}: {sum(1 for w, _ in report if w != 'keep')} files changed, {conflicts} conflicts. Staged in {stage}")
+    if conflicts:
+        print("Fix the <<<<<<< markers in the staged files, then run: herdr-mod-update apply", name)
+    else:
+        print("Next: herdr-mod-update apply", name)
+
+
+def do_apply(name):
+    cfg = load(); m = cfg["mods"][name]
+    stage = f"{CFG}/.merge/{name.replace(':', '_')}"
+    if not os.path.isdir(stage):
+        raise SystemExit("nothing staged: run merge first")
+    head = json.load(open(f"{stage}/.meta.json"))["head"]
+    staged = {}
+    for dp, _, fs in os.walk(stage):
+        for f in fs:
+            if f == ".meta.json": continue
+            p = os.path.join(dp, f); staged[os.path.relpath(p, stage)] = p
+    bad = [k for k, p in staged.items() if any(x in open(p, errors="ignore").read() for x in MARK)]
+    if bad:
+        raise SystemExit("conflict markers left in: " + ", ".join(bad))
+    os.makedirs(BACKUPS, exist_ok=True)
+    bk = f"{BACKUPS}/{name.replace(':', '_')}-{time.strftime('%Y%m%d-%H%M%S')}.tgz"
+    with tarfile.open(bk, "w:gz") as t:
+        for k, p in local_files(name).items(): t.add(p, arcname=k)
+    local = local_files(name); root = local_root(name)
+    for k in set(local) - set(staged):
+        os.remove(local[k])
+    for k, p in staged.items():
+        dest = f"{root}/{k}"; os.makedirs(os.path.dirname(dest), exist_ok=True); shutil.copy(p, dest)
+    m["base"] = head; cfg["mods"][name] = m; save(cfg)
+    shutil.rmtree(stage)
+    if os.path.isdir(f"{CFG}/.git"):
+        subprocess.run(["git", "-C", CFG, "add", "-A"], capture_output=True)
+        subprocess.run(["git", "-C", CFG, "commit", "-q", "-m", f"Update {name} to upstream {head[:7]}"], capture_output=True)
+    return head, bk
+
+
+def cmd_apply(args):
+    head, bk = do_apply(args[0])
+    print(f"{args[0]} updated to {head[:7]}. Backup: {bk}")
+
+
+def cmd_update(args):
+    name = args[0]; as_json = "--json" in args
+    stage, report, conflicts = do_merge(name)
+    if conflicts:
+        bad = [k for w, k in report if w.startswith("CONFLICT")]
+        out = {"ok": False, "conflicts": bad, "stage": stage}
+    else:
+        head, bk = do_apply(name)
+        out = {"ok": True, "head": head, "backup": bk, "files": len([1 for w, _ in report if w != "keep"])}
+    if as_json:
+        print(json.dumps(out))
+    elif out["ok"]:
+        print(f"{name} updated to {out['head'][:7]}. Backup: {out['backup']}")
+    else:
+        print(f"{name}: {len(out['conflicts'])} conflicts, nothing applied. Staged in {stage}: " + ", ".join(out["conflicts"]))
+    raise SystemExit(0 if out["ok"] else 2)
+
+
+def cmd_details(args):
+    name = args[0]
+    m = load()["mods"][name]
+    stage, report, conflicts = do_merge(name)
+    d = repo_dir(m); head = head_of(d)
+    log = git(d, "log", "--no-merges", "--pretty=%h\t%s\t%an\t%as", f"{m['base']}..{head}", "--", m["path"]).stdout.splitlines()
+    commits = [dict(zip(("sha", "subject", "author", "date"), l.split("\t"))) for l in log if l]
+    shutil.rmtree(stage, ignore_errors=True)
+    files = [{"file": k, "action": w} for w, k in report if w != "keep"]
+    print(json.dumps({"name": name, "base": m["base"], "head": head, "commits": commits, "files": files,
+                      "conflicts": [f["file"] for f in files if f["action"].startswith("CONFLICT")]}))
+
+
+def main():
+    if len(sys.argv) < 2 or sys.argv[1] not in ("status", "merge", "apply", "update", "details"):
+        print(__doc__); raise SystemExit(1)
+    {"status": cmd_status, "merge": cmd_merge, "apply": cmd_apply, "update": cmd_update, "details": cmd_details}[sys.argv[1]](sys.argv[2:])
+
+
+main()

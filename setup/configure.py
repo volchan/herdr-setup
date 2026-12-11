@@ -1,0 +1,222 @@
+#!/usr/bin/env python3
+"""Copies this Herdr setup into the Herdr home, with the mods you pick.
+
+configure.py                 asks which optional mods to keep
+configure.py --all           keeps every mod this system can run
+configure.py --mods a,b      keeps only these optional mods (ids from --list)
+configure.py --list          lists the optional mods
+configure.py --check         fetches the repository, prints {"current", "latest", "notes"} as JSON
+configure.py --update        pulls the repository and reinstalls, keeping the mods left out last time
+Also: --home <dir> (default: $HERDR_APP_HOME or ~/.config/herdr-app), --no-font.
+
+The current home is copied to <home>.backup-<date> first. Files of yours the setup does not ship
+(mods/*/config.json, data/, state) stay.
+"""
+import io
+import json
+import os
+import platform
+import shutil
+import subprocess
+import sys
+import time
+import urllib.request
+import zipfile
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+SOURCE = REPO / "home"
+CATALOGUE = json.loads((REPO / "setup" / "mods.json").read_text(encoding="utf-8"))
+OS = {"Darwin": "macos", "Windows": "windows"}.get(platform.system(), "linux")
+VERSION = (REPO / "VERSION").read_text().strip() if (REPO / "VERSION").exists() else "0"
+FONT_URL = "https://github.com/ryanoasis/nerd-fonts/releases/latest/download/JetBrainsMono.zip"
+
+
+def available():
+    return [m for m in CATALOGUE["optional"] if OS in m.get("os", [OS])]
+
+
+def ask(mods):
+    keep = {m["id"] for m in mods}
+    while True:
+        print("\nMods optionnels (numéro pour cocher ou décocher, Entrée pour valider) :")
+        for i, m in enumerate(mods, 1):
+            print(f"  {i:2}. [{'x' if m['id'] in keep else ' '}] {m['label']}: {m['desc']}")
+        answer = input("> ").strip().lower()
+        if not answer:
+            return keep
+        for token in answer.replace(",", " ").split():
+            if token == "a":
+                keep = {m["id"] for m in mods}
+            elif token == "n":
+                keep = set()
+            elif token.isdigit() and 1 <= int(token) <= len(mods):
+                keep ^= {mods[int(token) - 1]["id"]}
+            else:
+                print(f"  ignoré : {token} (numéro, a = tout, n = rien)")
+
+
+def prune(node, drop):
+    """The layout without the blocks in drop; columns and stacks left empty go too."""
+    if not isinstance(node, dict):
+        return node
+    kids = node.get("children")
+    if kids is None:
+        return None if node.get("id") in drop else node
+    kids = [k for k in (prune(k, drop) for k in kids) if k is not None]
+    if not kids and node.get("type") in ("column", "row", "stack"):
+        return None
+    node = {**node, "children": kids}
+    if node.get("type") == "stack" and node.get("active") not in {k.get("id") for k in kids}:
+        node["active"] = kids[0].get("id")
+    return node
+
+
+def remove(path):
+    if path.is_dir():
+        shutil.rmtree(path)
+    elif path.exists():
+        path.unlink()
+
+
+def install(home, keep):
+    if home.exists() and any(home.iterdir()):
+        backup = home.with_name(f"{home.name}.backup-{time.strftime('%Y%m%d-%H%M%S')}")
+        shutil.copytree(home, backup, symlinks=True)
+        print(f"Sauvegarde : {backup}")
+    shutil.copytree(SOURCE, home, dirs_exist_ok=True)
+    drop = [m for m in CATALOGUE["optional"] if m["id"] not in keep]
+    for m in drop:
+        remove(home / "mods" / m["id"])
+        for f in m.get("files", []):
+            remove(home / f)
+    layout = home / "layouts" / f"{CATALOGUE['layout']}.json"
+    tree = json.loads(layout.read_text(encoding="utf-8"))
+    layout.write_text(json.dumps(prune(tree, {b for m in drop for b in m["blocks"]}), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    for f in (home / "bin").glob("*"):
+        f.chmod(0o755)
+    if OS == "macos" and (home / "data/calendar/today").exists():
+        (home / "data/calendar/today").chmod(0o755)
+    skip = sorted(m["id"] for m in CATALOGUE["optional"] if m["id"] not in keep)
+    (home / "setup.json").write_text(json.dumps({"source": str(REPO), "version": VERSION, "skip": skip}, indent=2) + "\n", encoding="utf-8")
+
+
+def font_dir():
+    if OS == "macos":
+        return Path.home() / "Library/Fonts"
+    if OS == "windows":
+        return Path(os.environ["LOCALAPPDATA"]) / "Microsoft/Windows/Fonts"
+    return Path.home() / ".local/share/fonts"
+
+
+def install_font():
+    target = font_dir()
+    if list(target.glob("JetBrainsMonoNerdFont-*.ttf")):
+        return
+    print("Police JetBrainsMono Nerd Font…")
+    try:
+        data = urllib.request.urlopen(FONT_URL, timeout=120).read()
+    except OSError as e:
+        print(f"  pas téléchargée ({e}) : installe « JetBrainsMono Nerd Font » à la main")
+        return
+    target.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        names = [n for n in z.namelist() if n.startswith("JetBrainsMonoNerdFont-") and n.endswith(".ttf")]
+        for n in names:
+            (target / n).write_bytes(z.read(n))
+    if OS == "windows":
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows NT\CurrentVersion\Fonts", 0, winreg.KEY_SET_VALUE) as key:
+            for n in names:
+                winreg.SetValueEx(key, f"{Path(n).stem} (TrueType)", 0, winreg.REG_SZ, str(target / n))
+    elif OS == "linux" and shutil.which("fc-cache"):
+        subprocess.run(["fc-cache", "-f", str(target)], capture_output=True)
+
+
+def git(*args):
+    return subprocess.run(["git", "-C", str(REPO), *args], capture_output=True, text=True, check=True).stdout.strip()
+
+
+def newer(a, b):
+    key = lambda v: [int(x) if x.isdigit() else 0 for x in v.split(".")]
+    return key(a) > key(b)
+
+
+def changes(changelog, since):
+    """Changelog lines of the versions newer than since, newest first: {"version", "notes": [...]}."""
+    out, cur = [], None
+    for line in changelog.splitlines():
+        if line.startswith("## "):
+            cur = {"version": line[3:].strip(), "notes": []}
+            if newer(cur["version"], since):
+                out.append(cur)
+            else:
+                cur = None
+        elif cur is not None and line.startswith("- "):
+            cur["notes"].append(line[2:].strip())
+    return out
+
+
+def check(home):
+    installed = json.loads((home / "setup.json").read_text(encoding="utf-8"))["version"]
+    branch = git("rev-parse", "--abbrev-ref", "HEAD")
+    git("fetch", "-q", "origin", branch)
+    latest = git("show", f"origin/{branch}:VERSION")
+    log = git("show", f"origin/{branch}:CHANGELOG.md") if newer(latest, installed) else ""
+    return {"current": installed, "latest": latest, "update": newer(latest, installed), "notes": changes(log, installed)}
+
+
+def update(home):
+    skip = json.loads((home / "setup.json").read_text(encoding="utf-8")).get("skip", [])
+    git("pull", "-q", "--ff-only")
+    fresh = json.loads((REPO / "setup" / "mods.json").read_text(encoding="utf-8"))["optional"]
+    keep = ",".join(m["id"] for m in fresh if m["id"] not in skip) or "-"
+    sys.exit(subprocess.run([sys.executable, str(REPO / "setup" / "configure.py"), "--home", str(home), "--mods", keep, "--no-font"]).returncode)
+
+
+def main(argv):
+    if "-h" in argv or "--help" in argv:
+        print(__doc__)
+        return
+    mods = available()
+    if "--list" in argv:
+        for m in mods:
+            print(f"{m['id']:16} {m['label']}: {m['desc']}")
+        return
+    home = Path(argv[argv.index("--home") + 1]).expanduser() if "--home" in argv else \
+        Path(os.environ.get("HERDR_APP_HOME") or Path.home() / ".config" / "herdr-app")
+    if "--check" in argv:
+        print(json.dumps(check(home), ensure_ascii=False))
+        return
+    if "--update" in argv:
+        return update(home)
+    if "--mods" in argv:
+        keep = {x.strip() for x in argv[argv.index("--mods") + 1].split(",") if x.strip() and x.strip() != "-"}
+        unknown = keep - {m["id"] for m in CATALOGUE["optional"]}
+        if unknown:
+            sys.exit(f"Mods inconnus : {', '.join(sorted(unknown))} (voir --list)")
+    elif "--all" in argv or not sys.stdin.isatty():
+        keep = {m["id"] for m in mods}
+    else:
+        keep = ask(mods)
+    keep &= {m["id"] for m in mods}
+    install(home, keep)
+    if "--no-font" not in argv:
+        install_font()
+    print(f"Setup installé dans {home} avec : {', '.join(sorted(keep)) or 'aucun mod optionnel'}")
+
+
+def demo():
+    tree = {"id": "root", "type": "row", "children": [
+        {"id": "a", "type": "block"},
+        {"id": "s", "type": "stack", "active": "x", "children": [{"id": "x", "type": "block"}, {"id": "y", "type": "block"}]},
+        {"id": "c", "type": "column", "children": [{"id": "z", "type": "block"}]}]}
+    assert newer("2026.12.11.2", "2026.12.11.1") and not newer("2026.12.9.1", "2026.12.11.1")
+    log = "# Changelog\n\n## 2026.12.12.1\n- b\n\n## 2026.12.11.1\n- a\n"
+    assert changes(log, "2026.12.11.1") == [{"version": "2026.12.12.1", "notes": ["b"]}]
+    out = prune(tree, {"x", "z"})
+    assert [k["id"] for k in out["children"]] == ["a", "s"] and out["children"][1]["active"] == "y"
+
+
+if __name__ == "__main__":
+    demo() if sys.argv[1:] == ["--demo"] else main(sys.argv[1:])
