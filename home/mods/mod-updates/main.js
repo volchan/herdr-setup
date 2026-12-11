@@ -1,9 +1,15 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { exec, theme, props, appHome, closeOverlay, checking, run, spaces, window } from "herdr";
+import { exec, theme, props, appHome, closeOverlay, checking, run, spaces, window, shared, setShared, readTextFile } from "herdr";
 
 const SPACE = "Mod updates";
 const PATHENV = "PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin";
+// The shared setup's own updates (setup.json, written by its installer), through its configure.py.
+const setupRun = async (args) => {
+  const setup = JSON.parse(await readTextFile(`${appHome()}/setup.json`));
+  const py = window()?.platform === "windows" ? "python" : "python3";
+  return exec(py, [`${setup.source}/setup/configure.py`, ...args, "--home", appHome()], { timeout: 600000 });
+};
 const sh = (args) => (window()?.platform === "windows"
   ? exec("python", [`${appHome()}/bin/herdr-mod-update`, ...args], { timeout: 180000 })
   : exec("env", [PATHENV, "python3", `${appHome()}/bin/herdr-mod-update`, ...args], { timeout: 180000 }));
@@ -11,11 +17,35 @@ const sh = (args) => (window()?.platform === "windows"
 export default class ModUpdates extends View {
   init(_p, cx) {
     this.rows = null; this.open = new Set(); this.details = {}; this.busy = null; this.error = null; this.results = {}; this.checking = false;
+    this.setup = shared("setup.update") ?? null; this.setupResult = null;
     if (checking()) return;
     this.load(cx, true);
   }
 
+  checkSetup(cx) {
+    cx.spawn(async (cx) => {
+      try { this.setup = JSON.parse((await setupRun(["--check"])).stdout); setShared("setup.update", this.setup); }
+      catch { this.setup = null; }
+      cx.notify();
+    });
+  }
+
+  updateSetup(cx) {
+    if (this.busy) return;
+    this.busy = "setup"; cx.notify();
+    cx.spawn(async (cx) => {
+      try {
+        const r = await setupRun(["--update"]);
+        this.setupResult = r.code === 0 ? { ok: true } : { ok: false, error: (r.stderr || r.stdout).trim().split("\n").pop() };
+      } catch (e) { this.setupResult = { ok: false, error: String(e?.message ?? e) }; }
+      this.busy = null;
+      if (this.setupResult.ok) { this.setup = { ...this.setup, update: false, current: this.setup.latest }; setShared("setup.update", this.setup); }
+      cx.notify();
+    });
+  }
+
   load(cx, fetch) {
+    this.checkSetup(cx);
     this.checking = true; this.error = null; cx.notify();
     cx.spawn(async (cx) => {
       try {
@@ -122,6 +152,25 @@ export default class ModUpdates extends View {
         }))
         .when(d.conflicts.length > 0, (el) => el.child(div().pt(4).text_size(11.5).text_color(t.ansi1).child("Conflicts: the update stops for this mod and nothing is applied.")));
     };
+    const setupRow = () => {
+      const s = this.setup, res = this.setupResult, open = this.open.has("setup");
+      return v_flex().gap(4).py(8).border_b(1).border_color(t.border)
+        .child(h_flex().gap(10).items_center()
+          .child(h_flex().id("mu-open-setup").flex_1().min_w(0).gap(8).items_center().cursor_pointer()
+            .on_click((_e, cx) => { if (open) this.open.delete("setup"); else this.open.add("setup"); cx.notify(); })
+            .child(svg(`mods/mod-updates/chevron-${open ? "down" : "right"}.svg`).size(12).flex_none().text_color(t.dim))
+            .child(v_flex().flex_1().min_w(0).gap(1)
+              .child(div().text_size(13).font_semibold().truncate().child("Setup Herdr"))
+              .child(div().text_size(11.5).text_color(t.dim).truncate().child(s.update ? `${s.current} → ${s.latest}` : `${s.current}, up to date`))))
+          .when(Boolean(s.update), (el) => el.child(button("mu-setup", this.busy === "setup" ? "Updating…" : "Update", (_e, cx) => this.updateSetup(cx), true, this.busy === "setup")))
+          .when(Boolean(res?.ok), (el) => el.child(button("mu-setup-restart", "Restart Herdr", () => run("app.restart"), true))))
+        .when(open, (el) => el.child(v_flex().gap(2).pb(4).children((s.notes ?? []).map((v) => v_flex().gap(1)
+          .child(div().pt(6).text_size(10.5).font_semibold().text_color(t.dim).child(v.version))
+          .children(v.notes.map((n) => div().text_size(11.5).whitespace_normal().child(`• ${n}`)))))))
+        .when(Boolean(res?.ok), (el) => el.child(div().text_size(11.5).text_color(t.ansi2).child("Updated. Backup kept. Restart Herdr to reload the layout and settings.")))
+        .when(Boolean(res && !res.ok), (el) => el.child(div().text_size(11.5).text_color(t.ansi1).child(res.error || "Update failed")));
+    };
+    const setupPending = Boolean(this.setup?.update || this.setupResult);
     const row = (r) => {
       const res = this.results[r.name], open = this.open.has(r.name);
       const det = this.details[r.name], conflict = Boolean(det?.conflicts?.length) || Boolean(res && !res.ok && res.conflicts?.length);
@@ -153,7 +202,8 @@ export default class ModUpdates extends View {
       .child(v_flex().id("mu-list").flex_1().min_h(0).justify_start().overflow_y_scrollbar()
         .when(this.rows === null && !this.error, (el) => el.child(div().py(10).text_color(t.dim).child("Checking GitHub…")))
         .when(Boolean(this.error), (el) => el.child(div().py(10).text_color(t.ansi1).child(this.error)))
-        .when(this.rows !== null && pending.length === 0, (el) => el.child(div().py(10).text_color(t.dim).child("Everything is up to date.")))
+        .when(setupPending, (el) => el.child(setupRow()))
+        .when(this.rows !== null && pending.length === 0 && !setupPending, (el) => el.child(div().py(10).text_color(t.dim).child("Everything is up to date.")))
         .children(pending.map(row))
         .when(current.length > 0 && pending.length > 0, (el) => el.child(div().pt(10).text_size(11.5).text_color(t.dim).child(`${current.length} other mods are up to date.`))))
       .child(h_flex().gap(8).justify_end()

@@ -1,1 +1,1 @@
-{ "place": "none", "title": "Mod updates" }
+{ "place": "none", "title": "Mod updates", "overlay": { "kind": "dialog", "width": 900, "height": 780 } }

@@ -54,8 +54,8 @@ Au choix :
 ## Mises à jour
 
 Chaque installation regarde ce dépôt toutes les heures. Quand une version plus récente existe, Herdr affiche une
-notification et une ligne « Setup <version> » en bas de la sidebar : un clic montre ce qui a changé et propose
-**Installer** (puis **Redémarrer Herdr**). Les mods que tu avais écartés restent écartés, les nouveaux mods sont ajoutés.
+notification et « Mod updates (1) » en bas de la sidebar : la ligne « Setup Herdr » de cette fenêtre montre ce qui a changé et propose
+**Update** (puis **Restart Herdr**). Les mods que tu avais écartés restent écartés, les nouveaux mods sont ajoutés.
 
 À la main : `python3 setup/configure.py --check` puis `--update` (sur Windows : `python`).
 

@@ -132,20 +132,13 @@ export default class WorkspaceChrome extends View {
         if (u.update && this.notified !== u.latest) {
           this.notified = u.latest;
           notify({ title: "Mise à jour du setup Herdr", body: `Version ${u.latest} disponible (installée : ${u.current})`, level: "info", timeout: 15000,
-            action: { name: "mod.open", args: { name: "setup-update" } } });
+            action: { name: "mod.open", args: { name: "mod-updates" } } });
         }
         cx.notify();
       } catch {}
     };
     cx.spawn(check);
     cx.timer.every(3600000, () => cx.spawn(check));
-  }
-  setupRow(row) {
-    const u = shared("setup.update");
-    if (!u?.update) return null;
-    const t = theme();
-    return row("setup-update", "refresh", `Setup ${u.latest}`, false, () => run("mod.open", { name: "setup-update" }))
-      .text_color(t.accent).font_semibold().bg(t.accent + "1f").hover((s) => s.bg(t.accent + "33"));
   }
   watchPending(cx) {
     this.pending = [];
@@ -158,7 +151,7 @@ export default class WorkspaceChrome extends View {
     cx.timer.every(20000, () => cx.spawn(read));
   }
   updatesRow(row, collapsed) {
-    const t = theme(), n = this.pending?.length ?? 0;
+    const t = theme(), n = (this.pending?.length ?? 0) + (shared("setup.update")?.update ? 1 : 0);
     const open = () => openOverlay({ mod: "mod-updates", kind: "dialog", width: 900, height: 780 });
     const base = row("mod-updates", "refresh", n ? `Mod updates (${n})` : "Mod updates", !n, open);
     return n ? base.text_color(t.accent).font_semibold().bg(t.accent + "1f").hover((s) => s.bg(t.accent + "33")) : base;
@@ -179,8 +172,7 @@ export default class WorkspaceChrome extends View {
           .when(Boolean(updates().app.ready), el => el.child(div().size(6).rounded_full().bg(t.accent))))
         .child(row("background", "settings", "Background", true, () => run("mod.open", { name: "background-settings" })))
         .child(row("machine", "plus", "Add machine", true, () => run("mod.open", { name: "machine-add" })))
-        .child(this.updatesRow(row, collapsed))
-        .when(Boolean(shared("setup.update")?.update), (el) => el.child(this.setupRow(row)));
+        .child(this.updatesRow(row, collapsed));
     }
     const lights = window()?.platform === "macos" && !window()?.fullscreen;
     const left = lights ? 92 : 14;
