@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026.12.11.10
+- Stop tracking runtime layout state; setup status ignores files the export never publishes
+
 ## 2026.12.11.9
 - Redesign complet : rail et drawer, barre du haut, colonnes, dialogues, toasts
 

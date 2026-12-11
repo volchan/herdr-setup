@@ -183,7 +183,7 @@ export default class ModUpdates extends View {
       const plural = (n, one, many) => `${n} ${n > 1 ? many : one}`;
       let summary;
       if (s.error) summary = sub(s.error, t.ansi1);
-      else if (source) summary = sub(changes ? `${s.version} publié · ${plural(s.pending.length, "changement non publié", "changements non publiés")}${s.dirty ? ` · ${plural(s.dirty, "fichier non commité", "fichiers non commités")}` : ""}` : `${s.version} publié, rien de nouveau`);
+      else if (source) summary = sub(changes ? [`${s.version} publié`, s.pending.length ? plural(s.pending.length, "changement non publié", "changements non publiés") : null, s.dirty ? plural(s.dirty, "fichier non commité", "fichiers non commités") : null].filter(Boolean).join(" · ") : `${s.version} publié, rien de nouveau`);
       else if (s.update) summary = h_flex().gap(4).font_family(mono).text_size(11.5).text_color(t.muted).child(`${s.current} →`).child(div().text_color(t.accent).child(s.latest));
       else summary = sub(`${s.current}, à jour`);
       const action = source ? changes > 0 : Boolean(s.update);
