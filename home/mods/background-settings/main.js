@@ -3,7 +3,7 @@ import { v_flex, h_flex } from "gpui-base";
 import { exec, theme, props, layout, run, appHome, closeOverlay } from "herdr";
 
 const IMAGE_EXT = /\.(png|jpe?g|webp|gif|bmp|avif)$/i;
-const FITS = [["cover", "Fill"], ["contain", "Fit"]];
+const FITS = [["cover", "Remplir"], ["contain", "Ajuster"]];
 
 const current = () => {
   const bg = layout()?.background;
@@ -23,16 +23,16 @@ export default class BackgroundSettings extends View {
   choose(cx) {
     cx.spawn(async (cx) => {
       try {
-        const r = await exec("osascript", ["-e", 'POSIX path of (choose file of type {"public.image"} with prompt "Background image")'], { timeout: 300000 });
+        const r = await exec("osascript", ["-e", 'POSIX path of (choose file of type {"public.image"} with prompt "Fond d’écran")'], { timeout: 300000 });
         const src = r.code === 0 ? r.stdout.trim() : "";
         if (src) {
-          if (!IMAGE_EXT.test(src)) throw new Error("Pick a png, jpg, webp, gif, bmp or avif image");
+          if (!IMAGE_EXT.test(src)) throw new Error("Choisis une image png, jpg, webp, gif, bmp ou avif");
           this.busy = true; this.problem = null; cx.notify();
           const ext = src.split(".").pop().toLowerCase();
           const rel = `backgrounds/bg-${Date.now().toString(36)}.${ext}`;
           await exec("mkdir", ["-p", `${appHome()}/backgrounds`]);
           const c = await exec("hc", ["exec", "cp", "-f", src, `${appHome()}/${rel}`], { timeout: 60000 });
-          if (c.code !== 0) throw new Error((c.stderr || "Copy failed").trim().split("\n").pop());
+          if (c.code !== 0) throw new Error((c.stderr || "La copie a échoué").trim().split("\n").pop());
           const old = current()?.image;
           apply({ image: rel, fit: current()?.fit ?? "cover" });
           if (old && old !== rel && old.startsWith("backgrounds/bg-")) exec("rm", ["-f", `${appHome()}/${old}`]);
@@ -56,28 +56,35 @@ export default class BackgroundSettings extends View {
 
   render() {
     const t = theme(), c = current(), close = () => closeOverlay(props().overlay);
-    const button = (id, label, onClick, primary) => div().id(id).h(32).px(14).flex().items_center().rounded(8).cursor_pointer().text_size(12.5)
-      .bg(primary ? t.accent : t.raised).text_color(primary ? t.accent_foreground ?? t.background : t.foreground).hover((s) => s.bg(primary ? t.accent : t.hover)).on_click(onClick).child(label);
+    const button = (id, label, kind, onClick) => div().id(id).h(30).px(14).flex().items_center().justify_center().rounded(8).cursor_pointer().text_size(12.5).font_semibold()
+      .bg(kind === "primary" ? t.accent : t.foreground + "12")
+      .text_color(kind === "primary" ? t.accent_foreground ?? t.background : kind === "danger" ? t.ansi1 : kind === "quiet" ? t.dim : t.foreground)
+      .hover((s) => s.opacity(0.88)).on_click(onClick).child(label);
     const seg = ([key, label]) => {
       const on = c?.fit === key;
-      return div().id(`bg-fit-${key}`).h(28).px(12).flex().items_center().rounded(7).cursor_pointer().text_size(12.5)
-        .bg(on ? t.selected : t.raised).text_color(on ? t.foreground : t.muted).hover((s) => s.bg(t.hover))
-        .on_click(() => this.fit(key)).child(label);
+      return div().id(`bg-fit-${key}`).flex_1().h(26).flex().items_center().justify_center().rounded(6).text_size(12.5).font_semibold()
+        .when(on, (el) => el.bg(t.accent + "26").text_color(t.foreground))
+        .when(!on, (el) => el.text_color(t.dim).when(Boolean(c), (el) => el.cursor_pointer().hover((s) => s.text_color(t.foreground)).on_click(() => this.fit(key))))
+        .child(label);
     };
-    return v_flex().id("bg-settings").size_full().min_h(0).p(16).gap(12).bg(t.popover ?? t.surface).text_color(t.foreground)
-      .child(h_flex().items_center().justify_between()
-        .child(div().text_size(14).font_bold().child("Background"))
-        .child(div().id("x-close").size(24).flex_none().flex().items_center().justify_center().rounded(6).cursor_pointer().text_color(t.dim)
-          .hover((s) => s.bg(t.hover).text_color(t.foreground)).on_click(() => close()).child(svg("mods/background-settings/x.svg").size(14).text_color(t.dim))))
-      .child(div().h(160).flex_none().rounded(10).overflow_hidden().border_1().border_color(t.border).bg(t.canvas ?? t.background)
-        .child(c ? image(c.image).size_full() : div().size_full().flex().items_center().justify_center().text_size(12.5).text_color(t.dim).child("No image: plain theme color")))
-      .child(h_flex().gap(8).items_center()
-        .child(div().text_size(12).text_color(t.dim).w(60).child("Fit"))
-        .children(FITS.map(seg)))
-      .when(Boolean(this.problem), (el) => el.child(div().text_size(12).text_color(t.ansi1).child(this.problem)))
-      .child(div().flex_1())
-      .child(h_flex().gap(8).justify_end()
-        .when(Boolean(c), (el) => el.child(button("bg-remove", "Remove", () => this.remove())))
-        .child(button("bg-choose", this.busy ? "Copying…" : "Choose image…", (_e, cx) => { if (!this.busy) this.choose(cx); }, true)));
+    return v_flex().id("bg-settings").size_full().min_h(0).bg(t.popover ?? t.surface).text_color(t.foreground)
+      .child(h_flex().px(16).pt(14).items_center().gap(10)
+        .child(div().size(28).flex_none().rounded(8).bg(t.accent + "26").flex().items_center().justify_center().child(svg("mods/background-settings/image.svg").size(15).text_color(t.accent)))
+        .child(div().flex_1().text_size(14.5).font_semibold().child("Fond d'écran"))
+        .child(div().id("x-close").flex_none().px(5).rounded(5).border_1().border_color(t.foreground + "24").cursor_pointer().font_family("JetBrainsMono Nerd Font").text_size(10.5).text_color(t.dim)
+          .hover((s) => s.text_color(t.foreground)).tooltip("Fermer").on_click(() => close()).child("Esc")))
+      .child(h_flex().flex_1().min_h(0).px(16).py(12).gap(14).items_start()
+        .child(div().w(190).h(110).flex_none().rounded(10).overflow_hidden().border_1().border_color(t.foreground + "24").bg(t.canvas ?? t.background)
+          .child(c ? image(c.image).size_full() : div().size_full().flex().items_center().justify_center().text_size(11.5).text_color(t.dim).child("Couleur du thème")))
+        .child(v_flex().flex_1().min_w(0).gap(8)
+          .child(div().text_size(10.5).font_semibold().text_color(t.dim).child("Ajustement"))
+          .child(h_flex().gap(4).p(3).rounded(8).bg(t.foreground + "0a").children(FITS.map(seg)))
+          .child(button("bg-choose", this.busy ? "Copie…" : "Choisir une image…", "ghost", (_e, cx) => { if (!this.busy) this.choose(cx); }))
+          .child(c ? button("bg-plain", "Couleur unie du thème", "quiet", () => this.remove())
+            : div().h(30).flex().items_center().justify_center().rounded(8).bg(t.accent + "1a").text_size(12.5).text_color(t.accent).child("Couleur unie du thème"))
+          .when(Boolean(this.problem), (el) => el.child(div().text_size(11.5).text_color(t.ansi1).child(this.problem)))))
+      .child(h_flex().px(16).py(12).gap(8).justify_end().border_t(1).border_color(t.foreground + "14")
+        .when(Boolean(c), (el) => el.child(button("bg-remove", "Retirer", "danger", () => this.remove())))
+        .child(button("bg-done", "Terminé", "primary", () => close())));
   }
 }

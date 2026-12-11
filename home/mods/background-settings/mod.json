@@ -1,1 +1,1 @@
-{ "place": "none", "title": "Background", "overlay": { "kind": "dialog", "width": 460, "height": 372 } }
+{ "place": "none", "title": "Fond d’écran", "overlay": { "kind": "dialog", "width": 480, "height": 300 } }

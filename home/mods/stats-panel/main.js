@@ -1,6 +1,6 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { shared, exec, readTextFile, focused, panes, spaces, theme, home, run, checking, layout, window } from "herdr";
+import { shared, exec, readTextFile, focused, panes, spaces, theme, home, run, checking, layout, window, props } from "herdr";
 
 // The islands' fill at the opacity set in islands-workspace-chrome/settings.json, like the islands mods.
 const islandFill = (c) => {
@@ -105,6 +105,7 @@ export default class StatsPanel extends View {
   }
 
   measured(width, cx) {
+    if (props()?.machine) return;
     const w = Math.floor(width);
     if (w === this.width) return;
     this.width = w;
@@ -123,6 +124,26 @@ export default class StatsPanel extends View {
     const { terminal } = focusedTerminal();
     if (terminal !== this.for) { this.for = terminal; this.info = null; this.readInfo(cx); }
 
+    // props.machine (redesign): only this machine, as the mockup's "Cette machine" card.
+    if (props()?.machine) {
+      const s = this.stats;
+      const level = (v, base) => (v >= 95 ? t.ansi1 : v >= 80 ? t.ansi3 : base);
+      const stat = (label, v, base) => v_flex().flex_1().min_w(0)
+        .child(div().font_family("JetBrainsMono Nerd Font").text_size(15).font_bold().text_color(t.foreground).child(`${v}%`))
+        .child(div().text_size(11).text_color(t.dim).child(label))
+        .child(div().mt(5).w_full().h(3).rounded(2).bg(t.foreground + "14")
+          .child(div().h(3).rounded(2).bg(level(v, base)).w(`${Math.max(2, Math.min(v, 100))}%`)));
+      const local = !machine;
+      const fit = (h) => { const px = Math.ceil(h) + 2; if (checking() || px === this.fittedPx) return; this.fittedPx = px; run("layout.resize", { id: BLOCK, px }); };
+      return v_flex().id("stats-panel").size_full().rounded(14).border_1().border_color(t.border).bg(islandFill(t.chrome)).text_color(t.foreground)
+        .child(v_flex().id("stats-content").flex_none().p(12).gap(9).on_size_change((size) => fit(size.height))
+          .child(h_flex().items_center().gap(8)
+            .child(div().flex_1().text_size(11).font_semibold().text_color(t.dim).child(local ? "Cette machine" : "Machine distante"))
+            .child(div().px(7).py(2).rounded_full().bg(t.foreground + "0d").text_size(11).text_color(t.muted)
+              .child(machine ?? (window()?.platform === "macos" ? "mac" : window()?.platform === "windows" ? "pc" : "local"))))
+          .child(s ? h_flex().gap(8).child(stat("CPU", s.cpu, t.ansi10)).child(stat("RAM", s.mem, t.accent)).child(stat("Disque", s.disk, t.done))
+            : div().text_size(11.5).text_color(t.dim).child("Lecture…")));
+    }
     const stacked = this.stacked === true;
     const color = (v, base) => (v >= 95 ? t.ansi1 : v >= 80 ? t.ansi3 : base);
     const cell = (label, v, base) =>

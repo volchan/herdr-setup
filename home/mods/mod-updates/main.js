@@ -70,6 +70,7 @@ export default class ModUpdates extends View {
         const r = await sh(["status", "--json", ...(fetch ? ["--fetch"] : [])]);
         if (r.code !== 0) throw new Error(r.stderr.trim().split("\n").pop() || "check failed");
         this.rows = JSON.parse(r.stdout);
+        this.checkedAt = Date.now();
       } catch (e) { this.error = String(e?.message ?? e); }
       this.checking = false;
       cx.notify();
@@ -138,105 +139,118 @@ export default class ModUpdates extends View {
 
   render() {
     const t = theme(), close = () => closeOverlay(props().overlay);
-    const button = (id, label, onClick, primary, busy) => div().id(id).h(26).px(12).gap(6).flex().items_center().flex_none().rounded(7).cursor_pointer().text_size(12)
-      .bg(primary && !busy ? t.accent : t.raised).text_color(primary && !busy ? t.accent_foreground ?? t.background : t.foreground)
-      .hover((s) => s.bg(primary && !busy ? t.accent : t.hover)).on_click(onClick)
+    const mono = "JetBrainsMono Nerd Font";
+    // ghost: neutral fill; primary: accent fill with dark text, like the mockup.
+    const button = (id, label, onClick, primary, busy) => div().id(id).h(30).px(14).gap(6).flex().items_center().flex_none().rounded(8).cursor_pointer().text_size(12.5).font_semibold()
+      .bg(primary && !busy ? t.accent : t.foreground + "12").text_color(primary && !busy ? t.accent_foreground ?? t.background : t.foreground)
+      .hover((s) => s.opacity(0.9)).on_click(onClick)
       .when(Boolean(busy), (el) => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
       .child(label);
+    const sub = (text, color) => div().text_size(11.5).text_color(color ?? t.dim).child(text);
+    const lbl = (text) => div().text_size(11).font_semibold().text_color(t.dim).child(text);
+    const card = (id, tone) => v_flex().id(id).flex_none().gap(8).px(14).py(12).rounded(12).border_1()
+      .border_color(tone ? tone + "66" : t.foreground + "1a").when(Boolean(tone), (el) => el.bg(tone + "0f"));
+    const chev = (open) => div().size(22).flex_none().flex().items_center().justify_center().child(svg(`mods/mod-updates/chevron-${open ? "down" : "right"}.svg`).size(12).text_color(t.dim));
     const pending = (this.rows ?? []).filter((r) => r.update || this.results[r.name]);
     const todo = (this.rows ?? []).filter((r) => r.update);
     const conflicts = this.conflicting();
     const clean = todo.filter((r) => !conflicts.includes(r.name));
     const current = (this.rows ?? []).filter((r) => !pending.includes(r));
-    const ACTION = { "take upstream": ["new", t.ansi2], merged: ["merged", t.ansi4 ?? t.accent], same: ["same", t.dim], "removed upstream": ["removed", t.ansi3] };
+    const ACTION = { "take upstream": ["nouveau", t.ansi2], merged: ["fusionné", t.ansi4 ?? t.accent], same: ["identique", t.dim], "removed upstream": ["retiré", t.ansi3] };
     const detail = (r) => {
       const d = this.details[r.name];
-      if (!d || d.loading) return div().py(6).text_size(11.5).text_color(t.dim).child("Loading details…");
-      if (d.error) return div().py(6).text_size(11.5).text_color(t.ansi1).child(d.error);
-      const label = (text) => div().pt(6).text_size(10.5).font_semibold().text_color(t.dim).child(text);
-      return v_flex().gap(2).pb(4)
-        .child(label(`UPSTREAM COMMITS (${d.commits.length})`))
-        .children(d.commits.length ? d.commits.map((c) => h_flex().gap(8).items_start().text_size(11.5)
-          .child(div().flex_none().w(52).text_color(t.dim).child(c.sha))
+      if (!d || d.loading) return sub("Lecture des détails…");
+      if (d.error) return sub(d.error, t.ansi1);
+      return v_flex().pl(32).gap(3)
+        .child(lbl(`Commits d'origine (${d.commits.length})`))
+        .children(d.commits.length ? d.commits.map((c) => h_flex().gap(8).items_start().text_size(12)
+          .child(div().flex_none().w(56).font_family(mono).text_size(11).text_color(t.dim).child(c.sha))
           .child(div().flex_1().min_w(0).child(c.subject))
-          .child(div().flex_none().text_color(t.dim).child(c.date))) : [div().text_size(11.5).text_color(t.dim).child("No commit touches this mod's files.")])
-        .child(label(`WHAT AN UPDATE DOES (${d.files.length} files)`))
+          .child(div().flex_none().text_size(11).text_color(t.dim).child(c.date))) : [sub("Aucun commit ne touche les fichiers de ce mod.")])
+        .child(div().mt(6).child(lbl(`Ce que fait la mise à jour (${d.files.length} fichiers)`)))
         .children(d.files.map((f) => {
           const conflict = f.action.startsWith("CONFLICT");
-          const [text, color] = conflict ? ["conflict", t.ansi1] : (ACTION[f.action] ?? [f.action, t.dim]);
-          return h_flex().gap(8).items_center().text_size(11.5)
-            .child(div().flex_none().w(58).text_color(color).font_semibold().child(text))
-            .child(div().flex_1().min_w(0).truncate().child(f.file));
+          const [text, color] = conflict ? ["conflit", t.ansi1] : (ACTION[f.action] ?? [f.action, t.dim]);
+          return h_flex().gap(8).items_center().text_size(12)
+            .child(div().flex_none().w(66).text_size(11).text_color(color).font_semibold().child(text))
+            .child(div().flex_1().min_w(0).truncate().font_family(mono).text_size(11.5).child(f.file));
         }))
-        .when(d.conflicts.length > 0, (el) => el.child(div().pt(4).text_size(11.5).text_color(t.ansi1).child("Conflicts: the update stops for this mod and nothing is applied.")));
+        .when(d.conflicts.length > 0, (el) => el.child(sub("Conflit : la mise à jour s'arrête pour ce mod, rien n'est appliqué.", t.ansi1)));
     };
-    const setupRow = () => {
+    const setupCard = () => {
       const s = this.setup, res = this.setupResult, open = this.open.has("setup"), source = s.role === "source";
       const changes = source ? (s.pending?.length ?? 0) + (s.dirty ? 1 : 0) : 0;
+      const plural = (n, one, many) => `${n} ${n > 1 ? many : one}`;
       let summary;
-      if (s.error) summary = s.error;
-      else if (source) summary = changes ? `${s.version} published · ${s.pending.length} change${s.pending.length === 1 ? "" : "s"} not published${s.dirty ? ` · ${s.dirty} uncommitted file${s.dirty === 1 ? "" : "s"}` : ""}` : `${s.version} published, nothing new`;
-      else summary = s.update ? `${s.current} → ${s.latest}` : `${s.current}, up to date`;
-      const action = source ? (changes > 0) : Boolean(s.update);
-      const label = this.busy === "setup" ? (source ? "Publishing…" : "Updating…") : (source ? "Publish" : "Update");
-      const notes = source ? [{ version: "Not published yet", notes: s.pending ?? [] }] : (s.notes ?? []);
-      return v_flex().gap(4).py(8).border_b(1).border_color(t.border)
+      if (s.error) summary = sub(s.error, t.ansi1);
+      else if (source) summary = sub(changes ? `${s.version} publié · ${plural(s.pending.length, "changement non publié", "changements non publiés")}${s.dirty ? ` · ${plural(s.dirty, "fichier non commité", "fichiers non commités")}` : ""}` : `${s.version} publié, rien de nouveau`);
+      else if (s.update) summary = h_flex().gap(4).font_family(mono).text_size(11.5).text_color(t.muted).child(`${s.current} →`).child(div().text_color(t.accent).child(s.latest));
+      else summary = sub(`${s.current}, à jour`);
+      const action = source ? changes > 0 : Boolean(s.update);
+      const label = this.busy === "setup" ? (source ? "Publication…" : "Mise à jour…") : (source ? "Publier" : "Mettre à jour");
+      const notes = source ? [{ version: "Pas encore publié", notes: s.pending ?? [] }] : (s.notes ?? []);
+      return card("mu-setup-card", !source && s.update ? t.accent : null)
         .child(h_flex().gap(10).items_center()
-          .child(h_flex().id("mu-open-setup").flex_1().min_w(0).gap(8).items_center().cursor_pointer()
+          .child(h_flex().id("mu-open-setup").flex_1().min_w(0).gap(10).items_center().cursor_pointer()
             .on_click((_e, cx) => { if (open) this.open.delete("setup"); else this.open.add("setup"); cx.notify(); })
-            .child(svg(`mods/mod-updates/chevron-${open ? "down" : "right"}.svg`).size(12).flex_none().text_color(t.dim))
+            .child(chev(open))
             .child(v_flex().flex_1().min_w(0).gap(1)
-              .child(div().text_size(13).font_semibold().truncate().child(source ? "Setup Herdr (source)" : "Setup Herdr"))
-              .child(div().text_size(11.5).text_color(s.error ? t.ansi1 : t.dim).truncate().child(summary))))
+              .child(div().text_size(13.5).font_semibold().truncate().child(source ? "Setup Herdr (source)" : "Setup Herdr"))
+              .child(summary)))
           .when(action && !res?.ok, (el) => el.child(button("mu-setup", label, (_e, cx) => this.runSetup(cx), true, this.busy === "setup")))
-          .when(Boolean(res?.ok) && !source, (el) => el.child(button("mu-setup-restart", "Restart Herdr", () => run("app.restart"), true))))
-        .when(open, (el) => el.child(v_flex().gap(2).pb(4).children(notes.filter((v) => v.notes.length).map((v) => v_flex().gap(1)
-          .child(div().pt(6).text_size(10.5).font_semibold().text_color(t.dim).child(v.version))
-          .children(v.notes.map((n) => div().text_size(11.5).whitespace_normal().child(`• ${n}`)))))))
-        .when(Boolean(res?.ok), (el) => el.child(div().text_size(11.5).text_color(t.ansi2)
-          .child(source ? `Published (${res.text}). Installed copies see it within the hour.` : "Updated. Backup kept. Restart Herdr to reload the layout and settings.")))
-        .when(Boolean(res && !res.ok), (el) => el.child(div().text_size(11.5).whitespace_normal().text_color(t.ansi1).child(res.error || "Failed")));
+          .when(source, (el) => el.child(div().flex_none().text_size(10.5).text_color(t.dim).child("vue sur le Mac source")))
+          .when(Boolean(res?.ok) && !source, (el) => el.child(button("mu-setup-restart", "Redémarrer Herdr", () => run("app.restart"), false))))
+        .when(open, (el) => el.child(v_flex().pl(32).gap(3).children(notes.filter((v) => v.notes.length).map((v) => v_flex().gap(3)
+          .child(div().mt(2).child(lbl(v.version)))
+          .children(v.notes.map((n) => div().text_size(12).text_color(t.muted).whitespace_normal().child(`• ${n}`)))))))
+        .when(Boolean(res?.ok), (el) => el.child(sub(source ? `Publié (${res.text}). Les installations le voient dans l'heure.` : "Mis à jour. Sauvegarde conservée. Redémarre Herdr pour recharger la mise en page et les réglages.", t.ansi2)))
+        .when(Boolean(res && !res.ok), (el) => el.child(sub(res?.error || "Échec", t.ansi1).whitespace_normal()));
     };
-    const setupPending = Boolean(this.setup);
-    const row = (r) => {
+    const modCard = (r) => {
       const res = this.results[r.name], open = this.open.has(r.name);
       const det = this.details[r.name], conflict = Boolean(det?.conflicts?.length) || Boolean(res && !res.ok && res.conflicts?.length);
       const checkingConflict = r.update && r.both > 0 && (!det || det.loading);
-      const summary = r.update ? `${r.upstream_changed} upstream file${r.upstream_changed === 1 ? "" : "s"} changed · ${r.patched} patched here${r.both ? ` · ${r.both} touched by both` : ""}` : "Up to date";
-      return v_flex().gap(4).py(8).border_b(1).border_color(t.border)
+      if (res?.ok) return card(`mu-card-${r.name}`, null).border_color(t.ansi2 + "55")
         .child(h_flex().gap(10).items_center()
-          .child(h_flex().id(`mu-open-${r.name}`).flex_1().min_w(0).gap(8).items_center().cursor_pointer().on_click((_e, cx) => this.toggle(r.name, cx))
-            .child(svg(`mods/mod-updates/chevron-${open ? "down" : "right"}.svg`).size(12).flex_none().text_color(t.dim))
+          .child(div().flex_1().text_size(12.5).text_color(t.ansi2).child(`${r.name} mis à jour (${res.files} fichiers). Sauvegarde conservée.`))
+          .child(button(`mu-restart-${r.name}`, "Redémarrer Herdr", () => run("app.restart"), false)));
+      let summary;
+      if (conflict) summary = `Conflit${det?.conflicts?.length ? ` sur ${det.conflicts.join(", ")}` : ""} · à résoudre avec Claude`;
+      else if (r.update) summary = `Version d'origine plus récente · ${r.upstream_changed} fichier${r.upstream_changed > 1 ? "s" : ""} changé${r.upstream_changed > 1 ? "s" : ""}${r.patched ? ` · tes ${r.patched} modification${r.patched > 1 ? "s" : ""} seront conservées` : ""}${r.both ? ` · ${r.both} touché${r.both > 1 ? "s" : ""} des deux côtés` : ""}`;
+      else summary = "À jour";
+      return card(`mu-card-${r.name}`, null)
+        .child(h_flex().gap(10).items_center()
+          .child(h_flex().id(`mu-open-${r.name}`).flex_1().min_w(0).gap(10).items_center().cursor_pointer().on_click((_e, cx) => this.toggle(r.name, cx))
+            .child(chev(open))
             .child(v_flex().flex_1().min_w(0).gap(1)
-              .child(h_flex().gap(8).items_center()
-                .child(div().text_size(13).font_semibold().truncate().child(r.name))
-                .when(conflict, (el) => el.child(div().flex_none().h(17).px(6).flex().items_center().rounded(5).bg(t.ansi3 + "26").text_size(10).font_semibold().text_color(t.ansi3).child("Conflict")))
-                .when(checkingConflict, (el) => el.child(div().flex_none().text_size(10.5).text_color(t.dim).child("checking conflicts…"))))
-              .child(div().text_size(11.5).text_color(t.dim).truncate().child(summary))))
-          .when(r.update && conflict, (el) => el.child(button(`mu-fix-${r.name}`, "Resolve with Claude", () => this.resolveWithClaude([r.name]), true)))
-          .when(r.update && !conflict, (el) => el.child(button(`mu-${r.name}`, this.busy === r.name ? "Updating…" : this.all && clean.includes(r) && !this.results[r.name] ? "Queued" : "Update", (_e, cx) => this.update([r.name], cx), true, this.busy === r.name))))
+              .child(div().text_size(13.5).font_semibold().truncate().child(r.name))
+              .child(sub(checkingConflict ? "Recherche de conflits…" : summary, conflict ? t.ansi3 : t.dim).truncate())))
+          .when(r.update && conflict, (el) => el.child(button(`mu-fix-${r.name}`, "Résoudre avec Claude", () => this.resolveWithClaude([r.name]), false)))
+          .when(r.update && !conflict, (el) => el.child(button(`mu-${r.name}`, this.busy === r.name ? "Mise à jour…" : this.all && clean.includes(r) && !this.results[r.name] ? "En file" : "Mettre à jour", (_e, cx) => this.update([r.name], cx), false, this.busy === r.name))))
         .when(open && r.update, (el) => el.child(detail(r)))
-        .when(Boolean(res?.ok), (el) => el.child(div().text_size(11.5).text_color(t.ansi2).child(`Updated (${res.files} files). Backup kept. The mod reloads by itself.`)))
-        .when(res && !res.ok, (el) => el.child(div().text_size(11.5).text_color(t.ansi1)
-          .child(res.error ?? `${res.conflicts.length} conflict${res.conflicts.length === 1 ? "" : "s"} in ${res.conflicts.join(", ")}. Nothing was applied: ask Claude to resolve them in ~/.config/herdr-app/.merge/${r.name}.`)));
+        .when(res && !res.ok, (el) => el.child(sub(res.error ?? `${res.conflicts.length} conflit${res.conflicts.length > 1 ? "s" : ""} dans ${res.conflicts.join(", ")}. Rien n'a été appliqué : demande à Claude de les résoudre dans ~/.config/herdr-app/.merge/${r.name}.`, t.ansi1).whitespace_normal()));
     };
-    return v_flex().id("mod-updates").size_full().min_h(0).p(16).gap(8).bg(t.popover ?? t.surface).text_color(t.foreground)
-      .child(h_flex().items_center().gap(10)
-        .child(div().flex_1().text_size(14).font_semibold().child("Mod updates"))
-        .child(div().id("x-close").size(24).flex_none().flex().items_center().justify_center().rounded(6).cursor_pointer().text_color(t.dim)
-          .hover((s) => s.bg(t.hover).text_color(t.foreground)).on_click(() => close()).child(svg("mods/mod-updates/x.svg").size(14).text_color(t.dim))))
-      .child(div().text_size(11.5).text_color(t.dim).child("Click a mod to see its changes. An update merges the original's changes with our patches, after a backup. Conflicts stop it before anything is written."))
-      .child(v_flex().id("mu-list").flex_1().min_h(0).justify_start().overflow_y_scrollbar()
-        .when(this.rows === null && !this.error, (el) => el.child(div().py(10).text_color(t.dim).child("Checking GitHub…")))
-        .when(Boolean(this.error), (el) => el.child(div().py(10).text_color(t.ansi1).child(this.error)))
-        .when(setupPending, (el) => el.child(setupRow()))
-        .when(this.rows !== null && pending.length === 0, (el) => el.child(div().py(10).text_color(t.dim).child("Every other mod is up to date.")))
-        .children(pending.map(row))
-        .when(current.length > 0 && pending.length > 0, (el) => el.child(div().pt(10).text_size(11.5).text_color(t.dim).child(`${current.length} other mods are up to date.`))))
-      .child(h_flex().gap(8).justify_end()
+    const ago = this.checkedAt ? Math.round((Date.now() - this.checkedAt) / 60000) : null;
+    const updates = todo.length;
+    return v_flex().id("mod-updates").size_full().min_h(0).bg(t.popover ?? t.surface).text_color(t.foreground)
+      .child(h_flex().px(18).pt(16).pb(4).items_center().gap(10)
+        .child(div().size(30).flex_none().rounded(8).bg(t.accent + "26").flex().items_center().justify_center().child(svg("mods/mod-updates/refresh-cw.svg").size(15).text_color(t.accent)))
+        .child(div().flex_1().text_size(16).font_semibold().child("Mod updates"))
+        .when(ago !== null && !this.checking, (el) => el.child(sub(ago < 1 ? "vérifié à l'instant" : `vérifié il y a ${ago} min`)))
+        .child(div().id("x-close").flex_none().px(5).rounded(5).border_1().border_color(t.foreground + "24").cursor_pointer().font_family(mono).text_size(10.5).text_color(t.dim)
+          .hover((s) => s.text_color(t.foreground)).tooltip("Fermer").on_click(() => close()).child("Esc")))
+      .child(div().pl(58).pr(18).pb(12).text_size(11.5).text_color(t.dim).child("Clique sur un mod pour voir ses changements. Une mise à jour fusionne les changements d'origine avec tes modifications, après une sauvegarde. En cas de conflit, rien n'est appliqué."))
+      .child(v_flex().id("mu-list").flex_1().min_h(0).px(18).py(4).gap(10).justify_start().overflow_y_scrollbar()
+        .when(Boolean(this.setup), (el) => el.child(lbl("Setup")).child(setupCard()))
+        .when(this.rows === null && !this.error, (el) => el.child(sub("Vérification sur GitHub…")))
+        .when(Boolean(this.error), (el) => el.child(sub(this.error, t.ansi1)))
+        .when(this.rows !== null && pending.length > 0, (el) => el.child(div().mt(6).child(lbl(`Mods · ${updates} mise${updates > 1 ? "s" : ""} à jour`))))
+        .children(pending.map(modCard))
+        .when(this.rows !== null, (el) => el.child(div().px(2).py(4).child(sub(pending.length ? (current.length ? "Tous les autres mods sont à jour." : "") : "Tous les mods sont à jour.")))))
+      .child(h_flex().px(18).py(12).gap(8).justify_end().border_t(1).border_color(t.foreground + "14")
+        .when(conflicts.length > 0, (el) => el.child(button("mu-resolve", conflicts.length > 1 ? `Résoudre les ${conflicts.length} avec Claude` : "Résoudre avec Claude", () => this.resolveWithClaude(conflicts), false)))
         .child(div().flex_1())
-        .when(conflicts.length > 0, (el) => el.child(button("mu-resolve", conflicts.length > 1 ? `Resolve all ${conflicts.length} with Claude` : "Resolve with Claude", () => this.resolveWithClaude(conflicts), false)))
-        .when(clean.length > 1, (el) => el.child(button("mu-all", this.all ? `Updating ${this.busy}…` : `Update ${conflicts.length ? "the other " : "all "}${clean.length}`, (_e, cx) => this.update(clean.map((r) => r.name), cx), true, this.all)))
-        .child(button("mu-check", this.checking ? "Checking…" : "Check again", (_e, cx) => { if (!this.checking && !this.busy) this.load(cx, true); }, false, this.checking)));
+        .child(button("mu-check", this.checking ? "Vérification…" : "Vérifier à nouveau", (_e, cx) => { if (!this.checking && !this.busy) this.load(cx, true); }, false, this.checking))
+        .when(clean.length > 0, (el) => el.child(button("mu-all", this.all ? `Mise à jour de ${this.busy}…` : conflicts.length ? `Mettre à jour les ${clean.length} autres` : "Tout mettre à jour", (_e, cx) => this.update(clean.map((r) => r.name), cx), true, this.all))));
   }
 }

@@ -173,7 +173,7 @@ export const EDITOR = {
       ...d.tasks.filter((x) => x.group === g).map(option)]));
     const q = round(r.qty), qtys = QTYS.includes(q) ? QTYS : [...QTYS, q];
     const pr = this.proposal(day, r.taskId);
-    return v_flex().p(10).gap(8).rounded(10).border_1().border_color(t.border).bg(t.surface)
+    return v_flex().px(12).py(10).gap(8).rounded(10).border_1().border_color(t.foreground + "1a")
       .child(h_flex().gap(8).items_center()
         .child(dropdown(this, `task-${k}`, trigger, list).flex_1().min_w(0))
         .child(segmented(t, `q-${k}`, qtys.map((v) => [v, QTY_LABELS[v] ?? fmt(v)]), q, (v, cx) => { r.qty = v; cx.notify(); }, { w: 40 }))
@@ -201,16 +201,22 @@ export const EDITOR = {
     const [stateIcon, stateText] = this.dayState(d, day, total, dirty, st);
     const stateColor = locked ? t.muted : !open ? t.foreground : stateText === "déclaré" ? t.ansi2 : warn;
     const next = this.nextTodo(), week = days.slice(i - (i % 5), i - (i % 5) + 5);
+    let left = `Reste ${fmt(round(1 - total))} j à saisir`, leftColor = total > 0 ? t.working : t.dim;
+    if (total >= 0.999) { left = "Journée complète"; leftColor = t.ansi2; }
+    if (total > 1.0001) { left = `${fmt(round(total - 1))} j en trop`; leftColor = warn; }
     const top = v_flex().gap(10)
       .child(h_flex().gap(6).items_center()
-        .child(iconButton(t, "prev", "chevron-left", (_e, cx) => this.move(-1, cx), { off: i <= 0 }))
-        .child(div().text_size(16).font_semibold().child(longDay(day)))
-        .child(iconButton(t, "next", "chevron-right", (_e, cx) => this.move(1, cx), { off: i >= days.length - 1 }))
+        .child(div().size(28).flex_none().mr(4).rounded(8).bg(t.accent + "26").flex().items_center().justify_center().child(icon("calendar", 15, t.accent)))
+        .child(div().text_size(14.5).font_semibold().child(longDay(day)))
+        .child(iconButton(t, "prev", "chevron-left", (_e, cx) => this.move(-1, cx), { off: i <= 0, size: 24, iconSize: 13 }))
+        .child(iconButton(t, "next", "chevron-right", (_e, cx) => this.move(1, cx), { off: i >= days.length - 1, size: 24, iconSize: 13 }))
         .child(div().flex_1())
         .child(h_flex().gap(5).items_center().px(8).py(2).rounded(6).text_size(11).font_semibold()
           .bg((locked ? t.dim : !open ? styles.holiday.line : stateColor) + "30").text_color(stateColor)
           .when(Boolean(stateIcon), (el) => el.child(icon(stateIcon, 11, t.muted))).child(stateText))
-        .child(iconButton(t, "close", "x", () => closeOverlay(props().overlay))))
+        .child(div().id("ed-total").font_family("JetBrainsMono Nerd Font").text_size(12).text_color(total > 1.0001 ? warn : t.dim).tooltip(left).child(`${fmt(total)} / 1 j`))
+        .child(div().id("x-close").flex_none().px(5).rounded(5).border_1().border_color(t.foreground + "24").cursor_pointer().font_family("JetBrainsMono Nerd Font").text_size(10.5).text_color(t.dim)
+          .hover((s) => s.text_color(t.foreground)).tooltip("Fermer").on_click(() => closeOverlay(props().overlay)).child("Esc")))
       .child(h_flex().gap(4).items_center()
         .child(div().text_size(11).text_color(t.dim).w(40).child(`S${isoWeek(day)}`))
         .children(week.map(dayChip))
@@ -225,51 +231,46 @@ export const EDITOR = {
     const fill = (rows) => (_e, cx) => { this.fill(rows); cx.notify(); };
     const prevDay = days.slice(0, i).reverse().find((x) => (d.entries?.[x] ?? []).some((e) => !isLeave(e.label)));
     const leaveTask = d.tasks?.find((x) => /cong[ée]s pay[ée]s/i.test(x.label));
-    const shortcuts = h_flex().gap(8).flex_wrap()
-      .when(Boolean(d.defaultTask), (el) => el.child(button(t, "sc-day", `Journée sur ${d.defaultTask.label.split(" · ")[0]}`,
-        fill([{ taskId: d.defaultTask.taskId, qty: 1, comment: this.proposal(day, d.defaultTask.taskId)?.text ?? "" }]))))
-      .when(Boolean(prevDay), (el) => el.child(button(t, "sc-copy", `Copier ${dayName(prevDay)}`, fill((d.entries[prevDay] ?? []).map((e) => ({ taskId: e.taskId, qty: e.qty, comment: "" }))))))
-      .when(Boolean(leaveTask), (el) => el.child(button(t, "sc-leave", "Congé", fill([{ taskId: leaveTask.taskId, qty: 1, comment: "" }]))));
+    const shortcuts = h_flex().gap(6).flex_wrap().items_center()
+      .child(div().text_size(10.5).font_semibold().text_color(t.dim).child("Raccourcis"))
+      .when(Boolean(d.defaultTask), (el) => el.child(button(t, "sc-day", "Journée complète",
+        fill([{ taskId: d.defaultTask.taskId, qty: 1, comment: this.proposal(day, d.defaultTask.taskId)?.text ?? "" }]), { h: 24 }).tooltip(`Journée sur ${d.defaultTask.label}`)))
+      .when(Boolean(prevDay), (el) => el.child(button(t, "sc-copy", `Copier ${dayName(prevDay)}`, fill((d.entries[prevDay] ?? []).map((e) => ({ taskId: e.taskId, qty: e.qty, comment: "" }))), { h: 24 })))
+      .when(Boolean(leaveTask), (el) => el.child(button(t, "sc-leave", "Congé", fill([{ taskId: leaveTask.taskId, qty: 1, comment: "" }]), { h: 24 })));
     const body = v_flex().id("ed-body").absolute().inset_0().gap(8).pb(8).overflow_y_scroll()
       .when(locked, (el) => el.children(values.length ? values.map(readCard) : [div().text_size(12).text_color(t.dim).child("Rien de déclaré ce jour-là.")]))
       .when(!locked, (el) => el
         .children(rows.map((r, k) => this.projectCard(t, d, day, rows, r, k)))
-        .when(rows.length === 0, (el) => el.child(v_flex().p(14).gap(10).rounded(10).border_1().border_color(t.border)
-          .child(div().text_size(12.5).text_color(t.muted).child(open ? "Rien de déclaré. Pars d'un raccourci ou ajoute un projet :" : "Jour férié : rien à déclarer, sauf exception."))
-          .child(shortcuts)))
-        .child(div().id("add-row").h(34).flex().items_center().justify_center().rounded(10).border_1().border_color(t.border).text_size(12.5).font_semibold().text_color(t.muted)
-          .cursor_pointer().hover((s) => s.bg(t.surface).text_color(t.foreground)).on_click((_e, cx) => this.addRow(cx))
-          .child(h_flex().gap(6).items_center().child(icon("plus", 14, t.muted)).child("Ajouter un projet"))));
+        .when(rows.length === 0, (el) => el.child(div().text_size(12.5).text_color(t.muted).child(open ? "Rien de déclaré. Pars d'un raccourci ou ajoute un projet." : "Jour férié : rien à déclarer, sauf exception.")))
+        .child(div().id("add-row").h(30).px(14).self_start().flex().items_center().rounded(8).border_1().border_dashed().border_color(t.foreground + "33").text_size(12.5).font_semibold().text_color(t.dim)
+          .cursor_pointer().hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => this.addRow(cx))
+          .child(h_flex().gap(6).items_center().child(icon("plus", 13, t.dim)).child("Ajouter un projet")))
+        .child(shortcuts));
 
-    let left = `Reste ${fmt(round(1 - total))} j à saisir`, leftColor = total > 0 ? t.working : t.dim;
-    if (total >= 0.999) { left = "Journée complète"; leftColor = t.ansi2; }
-    if (total > 1.0001) { left = `${fmt(round(total - 1))} j en trop`; leftColor = warn; }
     let note = "", noteColor = t.dim;
-    if (dirty && !busy && st !== "Enregistré") note = "⌘ Entrée pour enregistrer";
+    if (dirty && !busy && st !== "Enregistré") { note = "Modifié, pas encore enregistré · ⌘ Entrée"; noteColor = t.ansi3; }
     if (st?.startsWith("Erreur") || st === "Rien à changer") { note = st; noteColor = st.startsWith("Erreur") ? warn : t.dim; }
     if (values.some((r) => !r.taskId)) note = "Choisis un projet pour chaque ligne.";
     if (total > 1.0001) { note = "Plus d'une journée : baisse une quantité."; noteColor = warn; }
     const clearing = !locked && values.length === 0 && this.saved(day).length > 0;
     const action = clearing
       ? button(t, "clear", this.confirmClear ? "Confirmer la suppression" : "Tout supprimer",
-        (_e, cx) => { if (this.confirmClear) this.save(cx); else { this.confirmClear = true; cx.notify(); } }, { variant: "danger", off: busy })
+        (_e, cx) => { if (this.confirmClear) this.save(cx); else { this.confirmClear = true; cx.notify(); } }, { variant: this.confirmClear ? "danger" : "quiet-danger", off: busy })
       : button(t, "save", busy ? "Enregistrement…" : "Enregistrer", (_e, cx) => this.save(cx), { variant: "solid", off: busy || !dirty || !valid });
-    const foot = h_flex().gap(10).items_center().pt(10).border_t(1).border_color(t.border)
-      .child(v_flex().gap(4).w(150).flex_none()
-        .child(div().text_size(12.5).font_semibold().text_color(leftColor).child(left))
-        .child(div().h(4).w_full().rounded(2).bg(t.surface).child(div().h_full().rounded(2).bg(leftColor).w(Math.round(Math.min(1, total) * 150)))))
-      .child(div().flex_1().min_w(0).whitespace_normal().text_size(11.5).text_color(noteColor).child(note))
+    const foot = h_flex().gap(8).items_center().px(16).py(12).border_t(1).border_color(t.foreground + "14")
+      .child(div().flex_1().min_w(0).whitespace_normal().text_size(11.5).text_color(note ? noteColor : leftColor).child(note || left))
+      .when(!locked && !clearing && values.length > 0, (el) => el.child(button(t, "clear-all", "Tout supprimer", fill([]), { variant: "quiet-danger", off: busy })))
       .when(!locked && dirty, (el) => el.child(button(t, "reset", "Annuler", fill(this.saved(day)))))
       .when(!locked, (el) => el.child(action));
 
-    return v_flex().id("temps-editor").size_full().min_h(0).p(16).gap(12).text_size(13).text_color(t.foreground)
+    return v_flex().id("temps-editor").size_full().min_h(0).gap(12).text_size(13).text_color(t.foreground)
       .track_focus(this.focus).on_key_down((e, cx) => {
         if (e.key === "escape") { if (this.openDrop) { this.openDrop = null; cx.notify(); } else closeOverlay(props().overlay); cx.stop_propagation(); }
         else if (e.key === "enter" && e.modifiers.platform) { this.save(cx); cx.stop_propagation(); }
         else if (e.modifiers.alt && (e.key === "left" || e.key === "right")) { this.move(e.key === "left" ? -1 : 1, cx); cx.stop_propagation(); }
       })
-      .child(top)
-      .child(div().flex_1().min_h(0).relative().child(body).child(Scrollbar.vertical("ed-body").absolute().inset_0()))
+      .child(top.px(16).pt(14))
+      .child(div().flex_1().min_h(0).mx(16).relative().child(body).child(Scrollbar.vertical("ed-body").absolute().inset_0()))
       .child(foot);
   },
 };

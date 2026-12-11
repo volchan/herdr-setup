@@ -425,7 +425,7 @@ export default class FileTree extends View {
     this.sizes = new Map(); this.sizing = new Set(); this.visible = [];
     this.chip = null; this.branchFlash = null; this.width = 320; this.query = ""; this.hits = null; this.searchSeq = 0;
     this.seenAt = Date.now() - 2000; this.seenPreview = shared(`${NAME}.preview`)?.n ?? 0; this.seenView = shared(`${NAME}.view`)?.n ?? 0;
-    this.input = InputState.new({ placeholder: "Filter files" });
+    this.input = InputState.new({ placeholder: props()?.bare ? "Filtrer" : "Filter files" });
     this.input.on("change", (_e, cx) => this.search(this.input.value(), cx));
     this.input.on("submit", (_e, cx) => this.jump(cx));
     this.input.on("focus", (_e, cx) => { this.typing = true; cx.notify(); });
@@ -891,7 +891,7 @@ export default class FileTree extends View {
 
   openMenu(rel, dir) {
     const abs = join(this.root, rel);
-    openOverlay({ mod: NAME, kind: "popup", width: 210, height: ((dir ? 8 : 10) + (!dir && MD_RE.test(rel) ? 1 : 0)) * 28 + 10, props: { menu: { root: this.root, on: this.on ?? null, rel, abs, dir, local: !this.on } } });
+    openOverlay({ mod: NAME, kind: "popup", width: 210, height: ((dir ? 7 : 9) + (!dir && MD_RE.test(rel) ? 1 : 0)) * 28 + 10 + 18, props: { menu: { root: this.root, on: this.on ?? null, rel, abs, dir, local: !this.on } } });
   }
 
   // Where a drop lands: the selected folder, the folder of the selected file, else the root.
@@ -926,24 +926,44 @@ export default class FileTree extends View {
     });
   }
 
+  // The redesign's dialog: tinted icon tile, title, Esc key, body, then buttons over a bordered footer.
+  dialog(id, { icon, tone, title, body, buttons }) {
+    const t = theme(), close = () => closeOverlay(props().overlay);
+    return v_flex().id(id).size_full().min_h(0).bg(t.popover ?? t.surface).text_color(t.foreground)
+      .track_focus(this.handle).on_key_down((e, cx) => { if (e.key === "escape") { close(); cx.stop_propagation(); } })
+      .child(h_flex().px(16).pt(14).items_center().gap(10)
+        .when(Boolean(icon), (el) => el.child(div().size(28).flex_none().rounded(8).bg(tone + "26").flex().items_center().justify_center().child(svg(icon).size(15).text_color(tone))))
+        .child(div().flex_1().min_w(0).truncate().text_size(14.5).font_semibold().child(title))
+        .child(div().id("x-close").flex_none().px(5).rounded(5).border_1().border_color(t.foreground + "24").cursor_pointer().font_family("JetBrainsMono Nerd Font").text_size(10.5).text_color(t.dim)
+          .hover((s) => s.text_color(t.foreground)).tooltip("Fermer").on_click(() => close()).child("Esc")))
+      .child(v_flex().flex_1().min_h(0).px(16).py(10).gap(6).text_size(12.5).line_height(1.5).text_color(t.muted).children(body))
+      .child(h_flex().px(16).py(12).gap(8).justify_end().border_t(1).border_color(t.foreground + "14").children(buttons));
+  }
+
+  dialogButton(id, label, kind, onClick) {
+    const t = theme();
+    const bg = kind === "primary" ? t.accent : kind === "danger" ? t.ansi1 : t.foreground + "12";
+    const fg = kind === "primary" ? t.accent_foreground ?? t.background : kind === "danger" ? t.background : t.foreground;
+    return div().id(id).h(30).px(14).flex().items_center().rounded(8).cursor_pointer().bg(bg).text_color(fg).text_size(12.5).font_semibold()
+      .hover((s) => s.opacity(0.88)).on_click(onClick);
+  }
+
   renderCreate() {
     const t = theme(), c = this.create, close = () => closeOverlay(props().overlay);
-    const where = c.dir || "the root folder";
-    return v_flex().id("ft-create").size_full().min_h(0).p(16).gap(10).bg(t.popover ?? t.surface).text_color(t.foreground)
-      .track_focus(this.handle).on_key_down((e, cx) => { if (e.key === "escape") { close(); cx.stop_propagation(); } })
-      .child(h_flex().items_start().gap(10)
-        .child(v_flex().flex_1().min_w(0).gap(2)
-          .child(div().text_size(14).font_semibold().child(c.kind === "dir" ? "New folder" : "New file"))
-          .child(div().text_size(11.5).text_color(t.dim).truncate().child(`in ${where}`)))
-        .child(div().id("x-close").size(24).flex_none().flex().items_center().justify_center().rounded(6).cursor_pointer().text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground)).on_click(() => close()).child(svg("mods/pane/close.svg").size(13))))
-      .child(div().h(32).px(10).flex().items_center().rounded(8).bg(t.canvas ?? t.background).border_1().border_color(t.accent)
-        .child(Input.new(this.input).flex_1().h_full().text_size(13).text_color(t.foreground)))
-      .child(div().h(16).text_size(11.5).text_color(t.ansi1).child(this.problem ?? ""))
-      .child(h_flex().gap(8).justify_end()
-        .child(div().id("ft-create-cancel").h(32).px(14).flex().items_center().rounded(8).cursor_pointer().bg(t.raised).text_size(12.5)
-          .hover((st) => st.bg(t.hover)).on_click(() => close()).child("Cancel"))
-        .child(div().id("ft-create-go").h(32).px(14).flex().items_center().rounded(8).cursor_pointer().bg(t.accent).text_color(t.accent_foreground ?? t.background)
-          .text_size(12.5).font_medium().hover((st) => st.opacity(0.88)).on_click((_e, cx) => this.submitCreate(cx)).child(this.busy ? "Creating…" : "Create")));
+    const where = c.dir || baseOf(c.root);
+    return this.dialog("ft-create", {
+      icon: "mods/filetree/file-plus.svg", tone: t.accent, title: c.kind === "dir" ? "Nouveau dossier" : "Nouveau fichier",
+      body: [
+        div().text_size(11.5).text_color(t.dim).truncate().child(`Dans ${where}`),
+        div().h(32).px(10).flex().items_center().rounded(8).bg(t.foreground + "0a").border_1().border_color(this.problem ? t.ansi1 : t.foreground + "1f")
+          .child(Input.new(this.input).flex_1().h_full().font_family("JetBrainsMono Nerd Font").text_size(12.5).text_color(t.foreground)),
+        div().text_size(11.5).text_color(t.ansi1).child(this.problem ?? ""),
+      ],
+      buttons: [
+        this.dialogButton("ft-create-cancel", "Annuler", "ghost", () => close()).child("Annuler"),
+        this.dialogButton("ft-create-go", "Créer", "primary", (_e, cx) => this.submitCreate(cx)).child(this.busy ? "Création…" : "Créer"),
+      ],
+    });
   }
 
   submitRemove(cx) {
@@ -962,19 +982,17 @@ export default class FileTree extends View {
   renderRemove() {
     const t = theme(), r = this.remove, close = () => closeOverlay(props().overlay);
     const name = r.rel.split("/").pop();
-    return v_flex().id("ft-remove").size_full().min_h(0).p(16).gap(10).bg(t.popover ?? t.surface).text_color(t.foreground)
-      .track_focus(this.handle).on_key_down((e, cx) => { if (e.key === "escape") { close(); cx.stop_propagation(); } })
-      .child(h_flex().items_start().gap(10)
-        .child(v_flex().flex_1().min_w(0).gap(2)
-          .child(div().text_size(14).font_semibold().truncate().child(`Delete ${r.isDir ? "folder" : "file"} “${name}”?`))
-          .child(div().text_size(11.5).text_color(r.on ? t.ansi1 : t.dim).child(r.on ? "On a remote machine there is no Trash: this is permanent." : "It goes to the Trash.")))
-        .child(div().id("x-close").size(24).flex_none().flex().items_center().justify_center().rounded(6).cursor_pointer().text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground)).on_click(() => close()).child(svg("mods/pane/close.svg").size(13))))
-      .child(div().flex_1().text_size(11.5).text_color(t.ansi1).child(this.problem ?? (r.isDir ? "Everything inside goes with it." : "")))
-      .child(h_flex().gap(8).justify_end()
-        .child(div().id("ft-remove-cancel").h(32).px(14).flex().items_center().rounded(8).cursor_pointer().bg(t.raised).text_size(12.5)
-          .hover((st) => st.bg(t.hover)).on_click(() => close()).child("Cancel"))
-        .child(div().id("ft-remove-go").h(32).px(14).flex().items_center().rounded(8).cursor_pointer().bg(t.ansi1).text_color(t.background)
-          .text_size(12.5).font_medium().hover((st) => st.opacity(0.88)).on_click((_e, cx) => this.submitRemove(cx)).child(this.busy ? "Deleting…" : "Delete")));
+    return this.dialog("ft-remove", {
+      icon: "mods/filetree/trash.svg", tone: t.ansi1, title: `Supprimer ${r.isDir ? "le dossier" : "le fichier"} ${name} ?`,
+      body: [
+        div().text_color(r.on ? t.ansi1 : t.muted).child(r.on ? "Sur une machine distante il n'y a pas de corbeille : c'est définitif." : "Il part à la corbeille."),
+        div().text_size(11.5).text_color(t.ansi1).child(this.problem ?? (r.isDir ? "Tout son contenu part avec lui." : "")),
+      ],
+      buttons: [
+        this.dialogButton("ft-remove-cancel", "Annuler", "ghost", () => close()).child("Annuler"),
+        this.dialogButton("ft-remove-go", "Supprimer", "danger", (_e, cx) => this.submitRemove(cx)).child(this.busy ? "Suppression…" : "Supprimer"),
+      ],
+    });
   }
 
   // The install runs in a visible pane, so its output and any sudo prompt are seen.
@@ -1002,19 +1020,14 @@ export default class FileTree extends View {
 
   renderInstall() {
     const t = theme(), i = this.install, close = () => closeOverlay(props().overlay);
-    return v_flex().id("ft-install").size_full().min_h(0).p(16).gap(10).bg(t.popover ?? t.surface).text_color(t.foreground)
-      .track_focus(this.handle).on_key_down((e, cx) => { if (e.key === "escape") { close(); cx.stop_propagation(); } })
-      .child(h_flex().items_start().gap(10)
-        .child(v_flex().flex_1().min_w(0).gap(2)
-          .child(div().text_size(14).font_semibold().child("Neovim is not installed"))
-          .child(div().text_size(11.5).text_color(t.dim).child(`Install it${i.on ? ` on ${i.on}` : ""} now? It runs in a new pane.`)))
-        .child(div().id("x-close").size(24).flex_none().flex().items_center().justify_center().rounded(6).cursor_pointer().text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground)).on_click(() => close()).child(svg("mods/pane/close.svg").size(13))))
-      .child(div().flex_1())
-      .child(h_flex().gap(8).justify_end()
-        .child(div().id("ft-install-cancel").h(32).px(14).flex().items_center().rounded(8).cursor_pointer().bg(t.raised).text_size(12.5)
-          .hover((st) => st.bg(t.hover)).on_click(() => close()).child("Cancel"))
-        .child(div().id("ft-install-go").h(32).px(14).flex().items_center().rounded(8).cursor_pointer().bg(t.accent).text_color(t.accent_foreground ?? t.background)
-          .text_size(12.5).font_medium().hover((st) => st.opacity(0.88)).on_click(() => this.submitInstall()).child("Install")));
+    return this.dialog("ft-install", {
+      icon: "mods/filetree/keyboard.svg", tone: t.accent, title: "Neovim n'est pas installé",
+      body: [div().child(`L'installer${i.on ? ` sur ${i.on}` : ""} maintenant ? Ça se passe dans un nouveau pane.`)],
+      buttons: [
+        this.dialogButton("ft-install-cancel", "Annuler", "ghost", () => close()).child("Annuler"),
+        this.dialogButton("ft-install-go", "Installer", "primary", () => this.submitInstall()).child("Installer"),
+      ],
+    });
   }
 
   drop(paths, cx) {
@@ -1230,6 +1243,7 @@ export default class FileTree extends View {
 
   // Branch, totals, a bar of modified / new / deleted, and its legend.
   summary(t) {
+    if (props()?.bare) return this.branchLine(t);
     const g = this.git, b = g.branch, tone = tones(t);
     if (!g.top) return h_flex().h(28).flex_none().px(10).gap(6).items_center().text_size(11.5).text_color(t.dim).border_b(1).border_color(t.border)
       .child(div().truncate().child(this.root ? "± no git repo · git status starts after git init" : ""));
@@ -1255,6 +1269,23 @@ export default class FileTree extends View {
         .child(div().flex_1().min_w(0).truncate().text_right().child(b?.upstream ?? "")));
   }
 
+  // Redesign: the branch, ahead/behind, change counts and line totals on one mono line.
+  branchLine(t) {
+    const g = this.git, b = g.branch;
+    const line = h_flex().h(24).flex_none().px(12).gap(6).items_center().border_t(1).border_b(1).border_color(t.border)
+      .font_family("JetBrainsMono Nerd Font").text_size(11).text_color(t.dim);
+    if (!g.top) return line.child(div().truncate().child(this.root ? "pas de dépôt git" : ""));
+    const c = g.counts.get("") ?? [0, 0, 0], totals = g.diff.get("") ?? [0, 0];
+    const parts = [[c[1], "modifié"], [c[0], "nouveau"], [c[2], "supprimé"]].filter(([n]) => n > 0)
+      .map(([n, w]) => `${n} ${w}${n > 1 ? (w === "nouveau" ? "x" : "s") : ""}`);
+    return line.tooltip(b?.upstream ?? "")
+      .child(div().flex_none().text_color(t.accent).child(b?.head ?? "…"))
+      .when(Boolean(b?.ahead), (el) => el.child(div().flex_none().child(`↑${b.ahead}`)))
+      .when(Boolean(b?.behind), (el) => el.child(div().flex_none().child(`↓${b.behind}`)))
+      .child(div().min_w(0).truncate().child(parts.length ? `· ${parts.join(" · ")}` : "· propre"))
+      .when(Boolean(totals[0] || totals[1]), (el) => el.child(div().flex_none().child(`· +${totals[0]} −${totals[1]}`)));
+  }
+
   footer(t) {
     const c = this.chip, tone = tones(t);
     if (!this.cursor && !c) return null;
@@ -1270,20 +1301,25 @@ export default class FileTree extends View {
   renderMenu(cx) {
     const t = theme(), m = this.menu, R = frameLook().radius;
     const close = () => closeOverlay(props().overlay);
-    const item = (id, label, act) => div().id(id).h(28).px(10).flex().items_center().rounded(R).cursor_pointer().text_size(12.5)
-      .hover((s) => s.bg(t.hover)).on_click((_e, cx) => { close(); act(cx); }).child(label);
+    const item = (id, label, act, icon, danger) => h_flex().id(id).h(28).px(10).gap(9).items_center().rounded(7).cursor_pointer().text_size(12.5)
+      .text_color(danger ? t.ansi1 : t.foreground).hover((s) => s.bg(danger ? t.ansi1 + "1a" : t.accent + "26"))
+      .on_click((_e, cx) => { close(); act(cx); })
+      .child(svg(ICON(icon)).size(14).flex_none().text_color(danger ? t.ansi1 : t.muted)).child(label);
+    const sep = () => div().h(1).mx(6).my(4).bg(t.foreground + "14");
     const items = [];
-    if (!m.dir && MD_RE.test(m.rel)) items.push(item("m-md", "Open formatted preview", () => openViewer(m.abs, m.on)));
-    if (!m.dir) items.push(item("m-preview", "Preview", () => setShared(`${NAME}.preview`, { root: m.root, rel: m.rel, n: Date.now() })));
-    if (!m.dir && m.local) items.push(item("m-open", "Open in default app", () => openExternal(m.abs).catch((e) => notify({ title: "Could not open the file", body: String(e?.message ?? e), level: "error" }))));
-    if (m.local) items.push(item("m-reveal", window()?.platform === "macos" ? "Reveal in Finder" : "Show in folder", () => revealExternal(m.abs).catch(() => {})));
-    items.push(item("m-rel", "Copy relative path", (cx) => copy(cx, m.rel)));
-    items.push(item("m-abs", "Copy absolute path", (cx) => copy(cx, m.abs)));
-    items.push(item("m-send", "Send to agent", (cx) => sendToAgent(cx, m.abs)));
+    if (!m.dir && MD_RE.test(m.rel)) items.push(item("m-md", "Aperçu formaté", () => openViewer(m.abs, m.on), "book-open"));
+    if (!m.dir) items.push(item("m-preview", "Aperçu", () => setShared(`${NAME}.preview`, { root: m.root, rel: m.rel, n: Date.now() }), "eye"));
+    if (!m.dir && m.local) items.push(item("m-open", "Ouvrir avec l'app par défaut", () => openExternal(m.abs).catch((e) => notify({ title: "Impossible d'ouvrir le fichier", body: String(e?.message ?? e), level: "error" })), "external-link"));
+    if (m.local) items.push(item("m-reveal", window()?.platform === "macos" ? "Afficher dans le Finder" : "Afficher dans le dossier", () => revealExternal(m.abs).catch(() => {}), "folder-open"));
+    items.push(item("m-rel", "Copier le chemin relatif", (cx) => copy(cx, m.rel), "copy"));
+    items.push(item("m-abs", "Copier le chemin absolu", (cx) => copy(cx, m.abs), "copy"));
+    items.push(item("m-send", "Envoyer à l'agent", (cx) => sendToAgent(cx, m.abs), "send"));
     const into = m.dir ? m.rel : dirOf(m.rel);
-    items.push(item("m-newfile", "New file…", () => openCreateDialog(m, into, "file")));
-    items.push(item("m-newdir", "New folder…", () => openCreateDialog(m, into, "dir")));
-    items.push(item("m-delete", "Delete…", () => openRemoveDialog(m, m.rel, m.dir)));
+    items.push(sep());
+    items.push(item("m-newfile", "Nouveau fichier…", () => openCreateDialog(m, into, "file"), "file-plus"));
+    items.push(item("m-newdir", "Nouveau dossier…", () => openCreateDialog(m, into, "dir"), "folder-plus"));
+    items.push(sep());
+    items.push(item("m-delete", "Supprimer…", () => openRemoveDialog(m, m.rel, m.dir), "trash", true));
     return v_flex().id("ft-menu").size_full().p(5).gap(0).bg(t.popover ?? t.surface).text_color(t.foreground).children(items);
   }
 
@@ -1340,10 +1376,18 @@ export default class FileTree extends View {
       btn("ft-forget", "⊘", "Clear the list", false, () => { this.history = []; try { localStorage.setItem("history", "[]"); } catch {} }),
     ];
 
-    const root = v_flex().id(NAME).size_full().min_h(0).rounded(14).overflow_hidden().on_drop((e, cx) => this.drop(e.paths, cx)).bg(t.background).border_1().border_color(t.border).text_color(t.foreground).text_size(13)
+    const bare = props()?.bare === true;
+    const viewChips = h_flex().flex_none().gap(4).items_center().children(VIEWS.map(([id, label]) => {
+      const on = this.view === id;
+      return div().id(`ft-chip-${id}`).px(7).rounded_full().text_size(11).cursor_pointer()
+        .bg(on ? t.accent + "26" : t.foreground + "0d").text_color(on ? t.foreground : t.muted)
+        .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => this.setView(id, cx))
+        .child(id === "tree" ? "Tree" : "Récents");
+    }));
+    const root = v_flex().id(NAME).size_full().min_h(0).rounded(14).overflow_hidden().on_drop((e, cx) => this.drop(e.paths, cx)).when(!props()?.bare, (el) => el.bg(t.background).border_1().border_color(t.border)).text_color(t.foreground).text_size(13)
       .track_focus(this.handle).on_key_down((e, cx) => this.key(e, cx))
       .on_size_change((size, cx) => { if (Math.abs(size.width - this.width) > 4) { this.width = size.width; cx.notify(); } })
-      .child(header);
+      .when(!bare || Boolean(this.file), (el) => el.child(header));
 
     if (this.file) {
       return root.child(this.code ? Editor.new(this.code).flex_1().min_h(0)
@@ -1355,15 +1399,18 @@ export default class FileTree extends View {
     const note = this.error || (!this.root ? "No folder"
       : this.view === "recent" ? (rows.length ? null : q ? "No matches" : "Files Claude reads and writes here show up in this list")
       : this.searching && !rows.length ? "Searching…" : this.hits ? (rows.length ? null : "No matches") : this.loading && !rows.length ? "Loading files…" : !rows.length ? "Empty folder" : null);
-    return root
-      .child(this.summary(t))
-      .child(h_flex().flex_none().mx(6).mt(6).mb(4).gap(2).items_center()
+    const filterRow = h_flex().flex_none().mx(bare ? 10 : 6).mt(bare ? 0 : 6).mb(bare ? 8 : 4).gap(bare ? 6 : 2).items_center()
         .child(h_flex().flex_1().min_w(0).h(26).px(8).gap(6).items_center().rounded(R).bg(t.canvas ?? t.background).border_1().border_color(this.typing ? t.accent : t.input ?? t.border).cursor_text()
           .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
           .child(svg(ICON("search")).size(12).flex_none().text_color(t.dim))
           .child(Input.new(this.input).flex_1().h_full().text_size(12).text_color(t.foreground))
           .when(Boolean(this.query), (el) => el.child(div().id("ft-clear").flex_none().text_size(12).text_color(t.dim).cursor_pointer().hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => this.clearSearch(cx)).child("×"))))
-        .children(tools))
+        .when(bare, (el) => el.child(viewChips).child(btn("ft-more", "⋯", "Outils", Boolean(this.showTools), (cx) => { this.showTools = !this.showTools; cx?.notify?.(); })))
+        .when(!bare, (el) => el.children(tools));
+    const toolsRow = () => h_flex().flex_none().mx(10).mb(6).gap(2).items_center().children(tools);
+    return root
+      .when(bare, (el) => el.child(filterRow).when(Boolean(this.showTools), (el) => el.child(toolsRow())).child(this.summary(t)))
+      .when(!bare, (el) => el.child(this.summary(t)).child(filterRow))
       .child(div().flex_1().min_h(0).relative().px(4).on_drop((e, cx) => this.drop(e.paths, cx))
         .child(v_virtual_list("ft-rows", rows.length, ROW, (i) => rows[i]?.rel ?? String(i), (range) => {
           const shown = rows.slice(range.start, range.end);

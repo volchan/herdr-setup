@@ -162,10 +162,27 @@ export default class Tabs extends View {
     const fit = this.fitTabs(shown, width);
     // props.joined: all tabs share one pill with a thin divider between them, instead of a pill each.
     const joined = props()?.joined === true;
+    // props.bare (redesign top bar): no card of its own, the space's name first, tabs as flat pills.
+    const bare = props()?.bare === true;
     // compact: icon only (first letter without one), name in a tooltip. faded: more tabs are hidden past it.
     // first, last: this tab sits at that end of the joined pill.
     const item = (c, i, compact, faded, first = false, last = false) => {
       const { program, name } = info(c);
+      if (bare) return h_flex().id(`tab-${c.id}`).h(30).px(compact ? 9 : 12).gap(7).items_center().flex_none().rounded(8).border_1().text_size(12.5)
+        .when(compact, el => el.tooltip(name)).when(faded, el => el.opacity(0.4))
+        .when(c.active, el => el.bg(t.accent + "26").border_color(t.accent + "66").text_color(t.foreground))
+        .when(!c.active, el => el.border_color("#00000000").text_color(t.muted).hover(s => s.bg(hoverFill(t))))
+        .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.pressed = i; if (e.click_count === 2) run("tab.rename", { id: c.id }); })
+        .on_mouse_up("left", () => {
+          const from = this.pressed; this.pressed = null;
+          if (from !== null && from !== i) run("tab.move", { id: shown[from].id, index: space.tabs.findIndex(x => x.id === c.id) + 1 });
+          else run("tab.select", { id: c.id });
+        })
+        .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "islands-menu", kind: "popup", width: 200, props: { tab: "tab", target: { id: c.id, space: space.id } } }); })
+        .when(["working", "blocked", "done"].includes(c.status), el => el.child(div().size(7).flex_none().rounded_full().bg(t[c.status])))
+        .when(Boolean(program?.icon) && compact, el => el.child(program.tint ? svg(program.icon).size(14).text_color(t.muted) : image(program.icon).size(14)))
+        .when(!compact || !program?.icon, el => el.child(div().max_w(200).truncate().child(compact ? name.slice(0, 1) : name)))
+        .when(c.active, el => el.child(div().id(`close-${c.id}`).text_color(t.dim).hover(s => s.text_color(t.foreground)).on_mouse_down("left", stop).on_click((_e, cx) => { cx.stop_propagation(); run("tab.close", { id: c.id }); }).child(svg("mods/pane/close.svg").size(11))));
       return h_flex().id(`tab-${c.id}`).h_full().px(compact ? 10 : 14).gap(7).items_center().flex_none().text_size(12)
         .when(compact, el => el.tooltip(name)).when(faded, el => el.opacity(0.4))
         // Every tab is a pill, as tall and round as the Herdr card. When joined, the one shared pill around them draws that instead.
@@ -181,7 +198,7 @@ export default class Tabs extends View {
           if (from !== null && from !== i) run("tab.move", { id: shown[from].id, index: space.tabs.findIndex(x => x.id === c.id) + 1 });
           else run("tab.select", { id: c.id });
         })
-        .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "menu", kind: "popup", width: 200, props: { tab: "tab", target: { id: c.id, space: space.id } } }); })
+        .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "islands-menu", kind: "popup", width: 200, props: { tab: "tab", target: { id: c.id, space: space.id } } }); })
         .when(Boolean(program?.icon), el => el.child(program.tint ? svg(program.icon).size(14).text_color(c.active ? t.ansi3 : t.muted) : image(program.icon).size(14)))
         .when(!compact || !program?.icon, el => el.child(div().max_w(170).truncate().child(compact ? name.slice(0, 1) : name)))
         .when(c.status === "working", el => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
@@ -212,12 +229,30 @@ export default class Tabs extends View {
           .child(button("minimize", w.platform === "windows" ? svg("mods/islands-tabs/win-min.svg").size(16) : "−", () => run("window.minimize")))
           .child(button("maximize", w.platform === "windows" ? svg(`mods/islands-tabs/${w.maximized ? "win-restore" : "win-max"}.svg`).size(16) : "□", () => run("window.maximize")))
           .child(button("close-window", w.platform === "windows" ? svg("mods/islands-tabs/win-close.svg").size(16) : svg("mods/pane/close.svg").size(13), () => run("window.close"))));
+    // Redesign: segmented buttons inside the files island, French labels, the change count as a chip.
+    const segment = (id, label, count) => {
+      const on = panel && !panel.hidden && body?.active === id;
+      return h_flex().id(`panel-${id}`).flex_1().min_w(0).h(28).gap(6).items_center().justify_center().rounded(7).text_size(12)
+        .when(on, el => el.bg(t.accent + "26").text_color(t.foreground))
+        .when(!on, el => el.text_color(t.dim).hover(s => s.text_color(t.foreground)))
+        .on_mouse_down("left", stop)
+        .on_click(() => { if (!on) { run("layout.select", { stack: "panel-body", child: id }); run("layout.show", { id: "panel" }); } })
+        .child(div().truncate().child(label))
+        .when(Boolean(count), el => el.child(div().px(7).rounded_full().bg(t.foreground + "0d").text_size(11).text_color(t.muted).child(String(count))));
+    };
+    if (part === "panels" && props()?.bare) return h_flex().id("panel-buttons").size_full().px(8).gap(4).items_center()
+      .when(enabled.includes("files"), el => el.child(segment("files", "Fichiers")))
+      .when(enabled.includes("changes"), el => el.child(segment("changes", "Changes", shared("changes.count"))))
+      .when(enabled.includes("git"), el => el.child(segment("git", "Git")));
     const panels = h_flex().id("panel-buttons").size_full().px(8).gap(4).items_center().rounded(14).overflow_hidden().bg(islandFill(t.chrome)).border(1).border_color(edge(t))
         .when(enabled.includes("files"), el => el.child(panelButton("files", "mods/files/file.svg", "Files")))
         .when(enabled.includes("changes"), el => el.child(panelButton("changes", "mods/changes/changes.svg", "Changes")))
         .when(enabled.includes("git"), el => el.child(panelButton("git", "mods/git-graph/icons/graph.svg", "Git")));
     if (part === "panels") return panels;
-    const newTab = div().id("tab-new").h_full().w(36).flex_none().flex().items_center().justify_center().rounded(14).text_color(t.muted).text_size(16)
+    const newTab = bare ? div().id("tab-new").size(28).flex_none().flex().items_center().justify_center().rounded(7).text_color(t.dim).text_size(16)
+        .hover(s => s.bg(hoverFill(t)).text_color(t.foreground)).tooltip("Nouvel onglet")
+        .on_mouse_down("left", stop).on_click(() => openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 })).child("+")
+      : div().id("tab-new").h_full().w(36).flex_none().flex().items_center().justify_center().rounded(14).text_color(t.muted).text_size(16)
         .border(1).border_color(edge(t)).bg(islandFill(t.surface)).hover(s => s.bg(hoverFill(t)).text_color(t.foreground))
         .on_mouse_down("left", stop).on_click(() => openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 })).child("+");
     if (part === "actions") return h_flex().size_full().justify_end().items_center().child(actions);
@@ -230,13 +265,14 @@ export default class Tabs extends View {
       ? [h_flex().id("tab-pill").h_full().flex_none().items_center().rounded(14).overflow_hidden().border(1).border_color(edge(t)).bg(islandFill(t.surface))
           .children(tabItems.flatMap((el, k) => (k === 0 ? [el] : [div().w(1).h(14).flex_none().bg(edge(t)), el])))]
       : tabItems;
-    return h_flex().size_full().min_w(0).pl(lightsPadding).on_drop((e) => { if (e.paths?.length) openDropped(e.paths); }).gap(3).items_center() // no fill: the canvas shows through
+    return h_flex().size_full().min_w(0).pl(bare ? 14 : lightsPadding).on_drop((e) => { if (e.paths?.length) openDropped(e.paths); }).gap(3).items_center() // no fill: the canvas shows through
       .on_mouse_up("left", () => { this.pressed = null; })
       .on_scroll_wheel(e => { if (Math.abs(e.delta.y) >= 1) run(e.delta.y > 0 ? "tab.prev" : "tab.next"); })
-      .child(h_flex().id("tab-scroll").flex_1().min_w(0).h_full().items_center().gap(3).overflow_x_scrollbar()
+      .when(bare, el => el.child(div().flex_none().mr(10).text_size(13).font_semibold().text_color(t.foreground).child(space?.name ?? "")))
+      .child(h_flex().id("tab-scroll").flex_1().when(bare, el => el.gap(4)).min_w(0).h_full().items_center().gap(3).overflow_x_scrollbar()
         .on_size_change((s, cx) => { const w = Math.floor(s.width); if (w !== this.stripWidth) { this.stripWidth = w; cx.notify(); } })
-        .children(strip))
-      .child(newTab)
+        .children(strip).when(bare, el => el.child(newTab)))
+      .when(!bare, el => el.child(newTab))
       .when(part !== "tabs", el => el.child(actions));
   }
 }

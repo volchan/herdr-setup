@@ -36,10 +36,10 @@ const ACTIONS = {
   create: { argv: (r) => [DEVPOD, "up", r.source, ...(r.name ? ["--id", r.name] : []), ...UP], busy: "Creating…", done: "created" },
 };
 const WORDS = {
-  stop: ["Stop", "What runs in it is cut: terminals and agents of its space."],
-  restart: ["Restart", "A stop then a start. What runs in it is cut."],
-  rebuild: ["Rebuild", "The container is recreated. What runs in it is cut, and it can take several minutes."],
-  delete: ["Delete", "The DevPod workspace and its container are removed."],
+  stop: ["Arrêter", "Le workspace DevPod s'arrête : les terminaux et agents de son space sont coupés."],
+  restart: ["Redémarrer", "Un arrêt puis un démarrage. Ce qui tourne dedans est coupé."],
+  rebuild: ["Reconstruire", "Le conteneur est recréé. Ce qui tourne dedans est coupé, et cela peut prendre plusieurs minutes."],
+  delete: ["Supprimer", "Le workspace DevPod et son conteneur sont supprimés."],
 };
 const json = (text) => { const i = String(text).search(/[\[{]/); return JSON.parse(String(text).slice(i)); };
 const request = (r) => setShared("devpod.request", { ...r, n: Date.now() });
@@ -53,10 +53,10 @@ const openLogs = (key) => openOverlay({ mod: "devpod-controls", kind: "dialog", 
 const menuItems = ({ id, state, busy }) => [
   ["logs", "Logs", "logs", () => openLogs(id)],
   ...(busy ? [] : [
-    state === "Running" ? ["stop", "Stop", "stop", () => ask("stop", id)] : ["start", "Start", "play", () => ask("start", id)],
-    ["restart", "Restart", "restart", () => ask("restart", id)],
-    ["rebuild", "Rebuild", "rebuild", () => ask("rebuild", id)],
-    ["delete", "Delete", "trash", () => ask("delete", id), true],
+    state === "Running" ? ["stop", "Arrêter", "stop", () => ask("stop", id)] : ["start", "Démarrer", "play", () => ask("start", id)],
+    ["restart", "Redémarrer", "restart", () => ask("restart", id)],
+    ["rebuild", "Reconstruire", "rebuild", () => ask("rebuild", id)],
+    ["delete", "Supprimer", "trash", () => ask("delete", id), true],
   ]),
 ];
 const ANSI = /\x1b\[[0-9;?]*[ -\/]*[@-~]|\x1b\][^\x07]*\x07/g;
@@ -154,13 +154,14 @@ export default class DevpodControls extends View {
     const kebab = (w, busy) =>
       div().id(`dp-kebab-${w.id}`).size(22).flex_none().flex().items_center().justify_center().rounded(6).cursor_pointer().tooltip("Actions")
         .text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground))
-        .on_click(() => openOverlay({ mod: "devpod-controls", kind: "popup", width: 180, height: menuItems({ ...w, busy }).length * 28 + 10, props: { menu: { id: w.id, state: w.state, busy: Boolean(busy) } } }))
-        .child(svg(ICON("kebab")).size(16));
+        .on_click(() => openOverlay({ mod: "devpod-controls", kind: "popup", width: 180, height: menuItems({ ...w, busy }).length * 28 + 10 + (busy ? 0 : 9), props: { menu: { id: w.id, state: w.state, busy: Boolean(busy) } } }))
+        .child("⋯");
     const row = (w) => {
       const busy = this.busy.get(w.id);
       return h_flex().id(`dp-${w.id}`).h(28).flex_none().px(4).gap(6).items_center().rounded(6)
         .child(div().size(7).flex_none().rounded(4).bg(busy ? t.ansi3 : color(w.state)))
-        .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(t.foreground).font_medium().tooltip(w.state).child(w.id))
+        .child(div().flex_1().min_w(0).truncate().text_size(12.5).text_color(w.state === "Running" || busy ? t.foreground : t.dim).tooltip(w.state).child(w.id))
+        .when(!busy, (el) => el.child(div().flex_none().px(7).rounded_full().bg(t.foreground + "0d").text_size(11).text_color(t.muted).child((w.state ?? "unknown").toLowerCase())))
         .when(Boolean(busy), (el) => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).mx(1).flex_none().text_color(t.working).spin(900)).child(div().text_size(11).text_color(t.dim).child(busy)))
         .child(kebab(w, busy));
     };
@@ -186,11 +187,12 @@ export default class DevpodControls extends View {
   // ── the actions menu (a popup) ────────────────────────────────────────────────────
   renderMenu() {
     const t = theme(), close = () => closeOverlay(props().overlay);
-    const items = menuItems(this.menu).map(([key, label, icon, act, danger]) =>
-      h_flex().id(`dp-menu-${key}`).h(28).px(10).gap(8).items_center().rounded(6).cursor_pointer().text_size(12.5)
-        .text_color(danger ? t.ansi1 : t.foreground).hover((s) => s.bg(t.hover))
+    const items = menuItems(this.menu).flatMap(([key, label, icon, act, danger]) => [
+      ...(danger ? [div().h(1).mx(6).my(4).bg(t.foreground + "14")] : []),
+      h_flex().id(`dp-menu-${key}`).h(28).px(10).gap(9).items_center().rounded(7).cursor_pointer().text_size(12.5)
+        .text_color(danger ? t.ansi1 : t.foreground).hover((s) => s.bg(danger ? t.ansi1 + "1a" : t.accent + "26"))
         .on_click(() => { close(); act(); })
-        .child(svg(ICON(icon)).size(15).flex_none().text_color(danger ? t.ansi1 : t.muted)).child(label));
+        .child(svg(ICON(icon)).size(14).flex_none().text_color(danger ? t.ansi1 : t.muted)).child(label)]);
     return v_flex().id("dp-menu").size_full().p(5).bg(t.popover ?? t.surface).text_color(t.foreground).children(items);
   }
 
@@ -240,19 +242,20 @@ export default class DevpodControls extends View {
     const t = theme(), { action, id } = this.confirm, close = () => closeOverlay(props().overlay);
     const [verb, warning] = WORDS[action];
     const danger = action === "delete" || action === "stop";
-    return v_flex().id("dp-confirm").size_full().min_h(0).p(16).gap(10).bg(t.popover ?? t.surface).text_color(t.foreground)
+    const tone = danger ? t.ansi1 : t.accent;
+    return v_flex().id("dp-confirm").size_full().min_h(0).bg(t.popover ?? t.surface).text_color(t.foreground)
       .track_focus(this.handle).on_key_down((e, cx) => { if (e.key === "escape") { close(); cx.stop_propagation(); } })
-      .child(h_flex().items_start().gap(10)
-        .child(v_flex().flex_1().min_w(0).gap(4)
-          .child(div().text_size(14).font_semibold().truncate().child(`${verb} “${id}”?`))
-          .child(div().text_size(12).text_color(action === "delete" ? t.ansi1 : t.muted).child(warning)))
-        .child(div().id("x-close").size(24).flex_none().flex().items_center().justify_center().rounded(6).cursor_pointer().text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground)).on_click(() => close()).child(svg("mods/pane/close.svg").size(13))))
-      .child(div().flex_1())
-      .child(h_flex().gap(8).justify_end()
-        .child(div().id("dp-cancel").h(32).px(14).flex().items_center().rounded(8).cursor_pointer().bg(t.raised).text_size(12.5)
-          .hover((s) => s.bg(t.hover)).on_click(() => close()).child("Cancel"))
-        .child(div().id("dp-go").h(32).px(14).flex().items_center().rounded(8).cursor_pointer().bg(danger ? t.ansi1 : t.accent).text_color(danger ? t.background : (t.accent_foreground ?? t.background))
-          .text_size(12.5).font_medium().hover((s) => s.opacity(0.88)).on_click(() => { request({ action, id }); close(); }).child(verb)));
+      .child(h_flex().px(16).pt(14).items_center().gap(10)
+        .child(div().size(28).flex_none().rounded(8).bg(tone + "26").flex().items_center().justify_center().child(svg(danger ? "mods/devpod-controls/alert.svg" : "mods/devpod-controls/info.svg").size(15).text_color(tone)))
+        .child(div().flex_1().min_w(0).truncate().text_size(14.5).font_semibold().child(`${verb} ${id} ?`))
+        .child(div().id("x-close").flex_none().px(5).rounded(5).border_1().border_color(t.foreground + "24").cursor_pointer().font_family("JetBrainsMono Nerd Font").text_size(10.5).text_color(t.dim)
+          .hover((s) => s.text_color(t.foreground)).tooltip("Fermer").on_click(() => close()).child("Esc")))
+      .child(div().flex_1().px(16).py(10).text_size(12.5).line_height(1.5).text_color(action === "delete" ? t.ansi1 : t.muted).child(warning))
+      .child(h_flex().px(16).py(12).gap(8).justify_end().border_t(1).border_color(t.foreground + "14")
+        .child(div().id("dp-cancel").h(30).px(14).flex().items_center().rounded(8).cursor_pointer().bg(t.foreground + "12").text_size(12.5).font_semibold()
+          .hover((s) => s.opacity(0.85)).on_click(() => close()).child("Annuler"))
+        .child(div().id("dp-go").h(30).px(14).flex().items_center().rounded(8).cursor_pointer().bg(tone).text_color(danger ? t.background : (t.accent_foreground ?? t.background))
+          .text_size(12.5).font_semibold().hover((s) => s.opacity(0.88)).on_click(() => { request({ action, id }); close(); }).child(verb)));
   }
 
   // The source: "owner/repo" is read as a GitHub repository; a URL stays as typed; a folder is a path.

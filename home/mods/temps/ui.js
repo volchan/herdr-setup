@@ -7,11 +7,13 @@ export const icon = (name, size, color) => svg(`mods/temps/${name}.svg`).size(si
 export const spinner = (size, color) => svg("mods/workspace-chrome/spinner.svg").size(size).text_color(color).spin(900);
 
 // variant: "solid" (main action), "accent", "danger", "raised" (secondary); off: drawn dim, not clickable.
-export const button = (t, id, label, on, { variant = "raised", off = false, h = 28 } = {}) => {
-  const bg = { solid: t.solid, accent: t.accent, danger: t.blocked, raised: t.raised }[variant];
-  const fg = variant === "raised" ? t.foreground : t.solid_foreground;
-  return h_flex().id(id).h(h).px(h < 28 ? 10 : 12).flex_none().items_center().rounded(7).text_size(h < 28 ? 11.5 : 12).font_semibold()
-    .bg(off ? t.raised : bg).text_color(off ? t.dim : fg)
+// raised: neutral ghost; solid/accent: the accent fill; danger: red fill; quiet-danger: ghost with red text.
+export const button = (t, id, label, on, { variant = "raised", off = false, h = 30 } = {}) => {
+  const ghost = t.foreground + "12";
+  const bg = { solid: t.accent, accent: t.accent, danger: t.blocked, raised: ghost, "quiet-danger": ghost }[variant];
+  const fg = { raised: t.foreground, "quiet-danger": t.blocked }[variant] ?? t.accent_foreground ?? t.background;
+  return h_flex().id(id).h(h).px(h < 28 ? 10 : 14).flex_none().items_center().rounded(8).text_size(h < 28 ? 11.5 : 12.5).font_semibold()
+    .bg(off ? ghost : bg).text_color(off ? t.dim : fg)
     .when(!off, (el) => el.cursor_pointer().hover((s) => s.opacity(0.85)).on_click(on)).child(label);
 };
 

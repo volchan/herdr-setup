@@ -28,6 +28,18 @@ function applyMainOpacity() {
 }
 
 /** See-through panes: the main pane frame at the theme's background and the panes' opacity. */
+// The islands the layout draws itself (rail, top bar, files) take the same fill as the mods' islands:
+// the theme's chrome at the islands' opacity, so they look alike and follow the setting.
+const LAYOUT_ISLANDS = ["sidebar", "topbar", "files-island"];
+function syncIslands() {
+  const root = layout();
+  const want = islandFill(theme().chrome);
+  if (!root || LAYOUT_ISLANDS.every((id) => !find(root, id) || find(root, id).background === want)) return;
+  const next = JSON.parse(JSON.stringify(root));
+  for (const id of LAYOUT_ISLANDS) { const n = find(next, id); if (n) n.background = want; }
+  run("layout.set", { layout: next });
+}
+
 function syncSeeThrough() {
   const root = layout();
   const pane = find(root, "main")?.content?.pane;
@@ -72,6 +84,20 @@ function seeThroughOpacity() {
 }
 
 // The sidebar's rail goes by its width, not a flag: dragging its edge narrows it too.
+// Slides the rail to `to` px in about 180 ms (ease-out). A newer slide, from either rail mod, stops this one.
+function slideRail(cx, to) {
+  const from = find(layout(), "sidebar")?.size?.px ?? to;
+  if (from === to) return;
+  const token = Date.now() + Math.random(), start = Date.now(), ms = 180;
+  setShared("rail.anim", token);
+  const task = cx.timer.every(16, () => {
+    if (shared("rail.anim") !== token) { task.cancel(); return; }
+    const k = Math.min(1, (Date.now() - start) / ms), eased = 1 - Math.pow(1 - k, 3);
+    run("layout.resize", { id: "sidebar", px: Math.round(from + (to - from) * eased) });
+    if (k >= 1) task.cancel();
+  });
+}
+
 const narrow = () => (find(layout(), "sidebar")?.size?.px ?? Infinity) < 100;
 
 // To the rail (on macOS wide enough for the traffic lights), or back to the width it had.
@@ -96,6 +122,7 @@ export default class WorkspaceChrome extends View {
   // again whenever the file changes.
   init(p, cx) {
     if (p?.footer || props()?.footer) { this.watchPending(cx); this.watchSetup(cx); return; }
+    if (p?.lights || props()?.lights) return;
     this.now = clock();
     cx.timer.every(1000, (cx) => { const n = clock(); // cheap check each second: it redraws only when the minute changes
       if (n !== this.now) { this.now = n; cx.notify(); } });
@@ -171,20 +198,58 @@ export default class WorkspaceChrome extends View {
     const t = theme();
     const collapsed = props()?.footer ? narrow() : false; // the brand row sits by the window buttons: never a rail
     if (!props()?.footer) syncSeeThrough();
+    if (props()?.top) syncIslands();
     if (props()?.footer) {
-      // Bigger icons on the macOS rail, matching the space tiles.
-      const big = collapsed && (find(layout(), "sidebar")?.size?.px ?? 0) >= 70;
-      const row = (id, icon, label, dim, action) => h_flex().id(id).h(28).px(collapsed ? 6 : 8).gap(9).items_center().rounded(8).when(collapsed, el => el.justify_center())
-        .text_color(dim ? t.dim : t.muted).hover(s => s.bg(t.hover).text_color(t.foreground)).cursor_pointer()
-        .on_click(action).child(svg(`mods/islands-workspace-chrome/${icon}.svg`).size(big ? 18 : 14))
-        .when(!collapsed, el => el.child(div().min_w(0).truncate().child(label)));
-      return v_flex().size_full().rounded(13).overflow_hidden().bg(islandFill(t.chrome)).px(collapsed ? 5 : 8).py(8).text_size(13) // its own card, no divider
-        .child(row("settings", "settings", "Settings", false, () => run("app.settings"))
-          .when(Boolean(updates().app.ready), el => el.child(div().size(6).rounded_full().bg(t.accent))))
-        .child(row("background", "settings", "Background", true, () => run("mod.open", { name: "background-settings" })))
-        .child(row("machine", "plus", "Add machine", true, () => run("mod.open", { name: "machine-add" })))
-        .child(this.updatesRow(row, collapsed));
+      // The rail's foot: 44 px icon buttons, at the same place folded or unfolded (the drawer only adds the labels).
+      const n = (this.pending?.length ?? 0) + (shared("setup.update")?.update ? 1 : 0);
+      const rail = window()?.platform === "macos" ? 78 : 64;
+      const inset = Math.round((rail - 2) / 2 - 22);
+      const hover = (h, cx) => {
+        setShared("rail.footer", h);
+        this.railTask?.cancel();
+        if (!h) this.railTask = cx.timer.after(250, (cx) => {
+          if (shared("rail.spaces") || shared("rail.footer") || !shared("rail.opened")) return;
+          setShared("rail.opened", false);
+          slideRail(cx, rail);
+        });
+      };
+      // A dialog covers the drawer, which then never hears the mouse leave: fold it before opening one.
+      const fold = (cx) => {
+        setShared("rail.footer", false); setShared("rail.spaces", false);
+        if (!shared("rail.opened")) return;
+        setShared("rail.opened", false);
+        slideRail(cx, rail);
+      };
+      const btn = (id, icon, tip, action, color, badge) => h_flex().id(id).h(44).gap(4).items_center().rounded(10)
+        .when(collapsed, (el) => el.w(44)).when(!collapsed, (el) => el.w_full().pr(10))
+        .text_color(color ?? (collapsed ? t.dim : t.muted)).cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground))
+        .on_click((e, cx) => { fold(cx); action(e, cx); })
+        .when(collapsed, (el) => el.tooltip(tip))
+        .child(h_flex().relative().size(44).flex_none().items_center().justify_center()
+          .child(svg(`mods/islands-workspace-chrome/${icon}.svg`).size(18))
+          .when(Boolean(badge), (el) => el.child(badge)))
+        .when(!collapsed, (el) => el.child(div().flex_1().min_w(0).truncate().text_size(12.5).child(tip)));
+      return v_flex().id("rail-foot").size_full().justify_end().gap(2).pb(8).pl(inset).when(!collapsed, (el) => el.pr(8))
+        .on_hover((h, cx) => hover(h, cx))
+        .child(btn("mod-updates", "refresh", "Mod updates", () => openOverlay({ mod: "mod-updates", kind: "dialog", width: 900, height: 780 }), t.accent,
+          n > 0 ? div().absolute().top(4).right(4).min_w(15).h(15).px(3).rounded(8).bg(t.accent).text_color(t.background).text_size(10).font_bold().flex().items_center().justify_center().child(String(n)) : null))
+        .child(btn("machine", "monitor", "Ajouter une machine", () => run("mod.open", { name: "machine-add" })))
+        .child(btn("background", "image", "Fond d'écran", () => run("mod.open", { name: "background-settings" })))
+        .child(btn("settings", "settings", "Réglages", () => run("app.settings"), null,
+          updates().app.ready ? div().absolute().top(8).right(8).size(6).rounded_full().bg(t.accent) : null));
     }
+    // Redesign: the rail's top keeps room for the window buttons; the top bar's right end holds the
+    // command box (the palette) and the clock.
+    if (props()?.lights) return div().size_full();
+    if (props()?.top) return h_flex().size_full().pr(14).gap(14).items_center().justify_end()
+      .child(h_flex().id("commands").w(250).h(30).px(10).gap(8).items_center().rounded(8).bg(t.foreground + "0a").border_1().border_color(t.foreground + "1a")
+        .text_size(12.5).text_color(t.dim).cursor_pointer().hover((s) => s.text_color(t.foreground))
+        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+        .on_click(() => run("app.palette"))
+        .child(svg("mods/islands-workspace-chrome/search.svg").size(14))
+        .child(div().flex_1().child("Commandes"))
+        .child(div().font_family("JetBrainsMono Nerd Font").text_size(11).child(window()?.platform === "macos" ? "⇧⌘P" : "Ctrl Shift P")))
+      .child(div().flex_none().font_family("JetBrainsMono Nerd Font").text_size(12).text_color(t.dim).child(this.now ?? clock()));
     const lights = window()?.platform === "macos" && !window()?.fullscreen;
     const left = lights ? 92 : 14;
     const width = find(layout(), "sidebar")?.size?.px ?? Infinity;

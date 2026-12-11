@@ -1,5 +1,5 @@
 // Settings dialog: every change is written to config.json at once and shared with the panel.
-import { div } from "gpui-kit";
+import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { theme, props, setShared, closeOverlay, spaces } from "herdr";
 import { CONFIG, setConfigLocal, loadConfig, saveConfig, hhmm, shiftTime, parseTime, dataOf, linkOf, modeOf, linkedTo, linkPlace, placeOf } from "./data.js";
@@ -106,9 +106,9 @@ export const SETTINGS = {
       .child(v_flex().flex_1().min_w(0).child(div().text_size(12.5).font_semibold().child(title)).child(div().whitespace_normal().text_size(11).text_color(t.dim).child(sub)))
       .child(control);
     const on = CONFIG.remind !== false;
-    const toggle = div().id("remind").w(36).h(20).flex_none().rounded(10).p(2).cursor_pointer().bg(on ? t.solid : t.raised)
+    const toggle = div().id("remind").w(36).h(20).flex_none().rounded(10).p(2).cursor_pointer().bg(on ? t.accent : t.foreground + "1f")
       .on_click((_e, cx) => this.setConfig({ remind: !on }, cx))
-      .child(div().size(16).rounded(8).bg(on ? t.solid_foreground : t.muted).when(on, (el) => el.ml(16)));
+      .child(div().size(16).rounded(8).bg(on ? t.accent_foreground ?? t.background : t.muted).when(on, (el) => el.ml(16)));
     const bad = Object.values(this.bad).some(Boolean);
     let note = "Tape l'heure ou utilise − / +. Enregistré automatiquement.";
     if (bad) note = "Heure attendue : 17:30, 17h30 ou 1730.";
@@ -119,9 +119,11 @@ export const SETTINGS = {
         if (this.openDrop) { this.openDrop = null; cx.notify(); } else this.closeSettings();
         cx.stop_propagation();
       })
-      .child(h_flex().items_center().pb(6)
-        .child(div().flex_1().text_size(15).font_semibold().child("Réglages du temps"))
-        .child(iconButton(t, "settings-close", "x", () => this.closeSettings())))
+      .child(h_flex().items_center().gap(10).pb(6)
+        .child(div().size(28).flex_none().rounded(8).bg(t.accent + "26").flex().items_center().justify_center().child(svg("mods/temps/clock.svg").size(15).text_color(t.accent)))
+        .child(div().flex_1().text_size(14.5).font_semibold().child("Réglages du temps"))
+        .child(div().id("settings-close").flex_none().px(5).rounded(5).border_1().border_color(t.foreground + "24").cursor_pointer().font_family("JetBrainsMono Nerd Font").text_size(10.5).text_color(t.dim)
+          .hover((s) => s.text_color(t.foreground)).tooltip("Fermer").on_click(() => this.closeSettings()).child("Esc")))
       .child(row("Mise à jour automatique", "Chaque jour à cette heure, le panneau relit Atiméüs.", time("refresh")))
       .child(row("Demander la journée en cours", "Avant cette heure, aujourd'hui n'est pas compté comme à saisir.", time("askToday")))
       .child(row("Notification de rappel", "Après la mise à jour automatique, s'il reste des jours à saisir.", toggle))

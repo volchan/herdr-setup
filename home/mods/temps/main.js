@@ -2,7 +2,7 @@
 // (editor.js) and the settings (settings.js). temps.py runs on the devpod and caches its reads in atimeus.json there.
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, Popup } from "gpui-base";
-import { theme, props, shared, setShared, openOverlay, readTextFile, appHome, notify } from "herdr";
+import { theme, props, shared, setShared, openOverlay, readTextFile, appHome, notify, run, checking } from "herdr";
 import {
   MONTHS, LOCK, STYLES, TODAY, CONFIG, setConfigLocal, loadConfig, hhmm, evening, today, isoWeek, dayName, fmt, islandFill,
   runPy, readCache, dropStatus, setStatus, gatherCommits, unlinked, todoDays, dayKind, dayLabel, LONG_MONTH, shiftMonth, isoLocal, machineOf, offline,
@@ -171,17 +171,27 @@ export default class Temps extends View {
     const hm = (ms) => { const x = new Date(ms); return `${x.getHours()}h${String(x.getMinutes()).padStart(2, "0")}`; };
     const month = this.viewed();
     const monthLabel = LONG_MONTH(month) + (month.slice(0, 4) === now.slice(0, 4) ? "" : ` ${month.slice(0, 4)}`);
-    const header = h_flex().h(34).flex_none().pl(16).pr(10).gap(6).items_center()
-      .child(div().text_size(13).font_bold().text_color(t.foreground).child("Temps"))
+    const lock = LOCK[d?.status?.[month]]; // the shown month's own state only: a neighbour day's month says nothing here
+    const small = (id) => div().id(id).size(22).flex().items_center().justify_center().rounded(6).hover((s) => s.bg(t.hover ?? t.surface));
+    const header = h_flex().h(34).flex_none().pl(12).pr(8).gap(4).items_center()
+      .child(div().text_size(11).font_semibold().text_color(t.dim).child("Temps ·"))
       .child(this.monthPicker(t, month, now))
+      .when(Boolean(lock), (el) => el.child(div().id("temps-lock").tooltip(lock).child(icon("lock", 11, t.dim))))
       .child(div().flex_1())
-      .when(Boolean(d?.at) && !this.loading, (el) => el.child(div().text_size(10.5).text_color(t.dim)
+      .when(Boolean(d?.at) && !this.loading, (el) => el.child(div().font_family("JetBrainsMono Nerd Font").text_size(12).text_color(t.foreground)
         .tooltip(`Dernière lecture d'Atiméüs · mise à jour auto à ${hhmm(CONFIG.refresh)}`).child(hm(d.at))))
       .child(this.loading ? spinner(12, t.working)
         : div().id("temps-reload").size(22).flex().items_center().justify_center().rounded(6).cursor_pointer()
-          .hover((s) => s.bg(t.hover ?? t.surface)).tooltip("Actualiser").on_click((_e, cx) => this.refresh(cx)).child(icon("refresh", 12, t.dim)));
+          .hover((s) => s.bg(t.hover ?? t.surface)).tooltip("Actualiser").on_click((_e, cx) => this.refresh(cx)).child(icon("refresh", 12, t.dim)))
+      .child(Popup.new("temps-legend-pop", small("temps-legend").on_hover((on, cx) => { this.legend = on; cx.notify(); }).child(icon("info", 12, t.dim)))
+        .anchor("top_right").when(Boolean(this.legend), (el) => el.content(div().id("temps-legend-card").mt(6)
+          .on_hover((on, cx) => { if (!on) { this.legend = false; cx.notify(); } }).child(legendCard(t)))))
+      .child(small("temps-settings-btn").cursor_pointer().tooltip("Réglages").on_click(() => this.openSettings()).child(icon("settings", 13, t.dim)));
+    // The island takes the height of what it shows (5 or 6 weeks, a waiting or error line).
+    const fit = (h) => { const px = Math.ceil(h) + 2; if (checking() || px === this.fittedPx) return; this.fittedPx = px; run("layout.resize", { id: "temps", px }); };
     const card = (...body) => v_flex().size_full().min_h(0).rounded(13).overflow_hidden().bg(islandFill(t.chrome)).border_1().border_color(t.border)
-      .text_color(t.foreground).text_size(13).child(header).children(body);
+      .text_color(t.foreground).text_size(13)
+      .child(v_flex().id("temps-content").flex_none().pb(12).on_size_change((size) => fit(size.height)).child(header).children(body));
     if (!d?.entries) return card(div().px(16).py(10).text_size(12).text_color(this.error ? t.blocked : t.dim).child(this.error ?? this.waiting ?? "Lecture d'Atiméüs…"));
 
     const locked = new Set(d.locked ?? []), late = new Set(todoDays(d, now).filter((x) => x < now));
@@ -190,7 +200,7 @@ export default class Temps extends View {
       let tip = `${dayName(x)} · ${dayLabel(d, x, kind)}`;
       if (locked.has(x)) tip += ` · ${LOCK[d.status?.[x.slice(0, 7)]] ?? "mois verrouillé"}`;
       if (n > 1) tip += ` · ${n} projets`;
-      return div().id(`temps-day-${x}`).w(30).h(24).flex_none().flex().items_center().justify_center().rounded(6)
+      return div().id(`temps-day-${x}`).flex_1().h(22).font_family("JetBrainsMono Nerd Font").flex().items_center().justify_center().rounded(6)
         .bg(s.bg).border_1().border_color(x === now ? TODAY : s.line).text_size(11).font_semibold().text_color(s.fg)
         .when(locked.has(x) || x.slice(0, 7) !== month, (el) => el.opacity(x.slice(0, 7) !== month ? 0.4 : 0.6))
         .when(kind !== "holiday" || n > 0, (el) => el.cursor_pointer().hover((st) => st.border_color(t.foreground)).on_click((_e, cx) => this.openEditor(x, cx)))
@@ -199,41 +209,25 @@ export default class Temps extends View {
     const weekRow = (w) => {
       const open = w.filter((x) => d.openDays.includes(x)), done = open.reduce((s, x) => s + Math.min(1, d.declared[x] ?? 0), 0);
       const full = open.length > 0 && done >= open.length - 0.001, start = new Date(w[0] + "T12:00:00");
-      return h_flex().gap(5).items_center()
-        .child(v_flex().w(58).flex_none()
-          .child(div().text_size(11.5).font_semibold().text_color(w.includes(now) ? t.foreground : t.muted).child(`S${isoWeek(w[0])}`))
-          .child(div().text_size(9.5).text_color(t.dim).child(`${start.getDate()} ${MONTHS[start.getMonth()]}`)))
-        .child(div().flex_1())
+      return h_flex().id(`temps-week-${w[0]}`).gap(5).items_center()
+        .child(div().id(`temps-wk-${w[0]}`).w(30).flex_none().font_family("JetBrainsMono Nerd Font").text_size(10.5).text_color(w.includes(now) ? t.foreground : t.dim)
+          .tooltip(`semaine du ${start.getDate()} ${MONTHS[start.getMonth()]}`).child(`S${isoWeek(w[0])}`))
         .children(w.map(cell))
-        .child(div().flex_1())
-        .child(h_flex().w(58).flex_none().justify_end().text_size(11).font_semibold().text_color(w.some((x) => late.has(x)) ? t.blocked : t.dim)
-          .child(full ? icon("check", 13, t.ansi2) : `${fmt(done)}/${open.length}`));
+        .child(h_flex().w(26).flex_none().justify_end().text_size(11).text_color(w.some((x) => late.has(x)) ? t.blocked : t.dim)
+          .child(full ? icon("check", 12, t.ansi2) : `${fmt(done)}/${open.length}`));
     };
     const weeks = [];
     for (let i = 0; i < d.days.length; i += 5) weeks.push(d.days.slice(i, i + 5));
 
     const h = this.todo(d, now, t);
-    const hero = h_flex().mx(12).mt(4).px(12).py(8).gap(10).items_center().rounded(10).bg(h.color + "18").border_1().border_color(h.color + "45")
-      .child(v_flex().flex_1().min_w(0)
-        .child(h_flex().gap(6).items_center()
-          .when(!h.act || h.alert, (el) => el.child(icon(h.alert ? "triangle-alert" : "check", 14, h.color)))
-          .child(div().text_size(13).font_semibold().text_color(h.color).child(h.title)))
-        .child(div().truncate().text_size(11).text_color(t.dim).child(h.sub)))
-      .child(h.act ? button(t, "temps-act", h.act, (_e, cx) => h.go(cx), { variant: "solid", h: 26 })
-        : div().id("temps-detail").text_size(11).text_color(t.dim).cursor_pointer().hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => h.go(cx)).child("Ouvrir"));
+    const hero = h_flex().id("temps-hero").mx(12).px(10).py(6).gap(8).items_center().rounded(8).bg(h.color + "14")
+      .cursor_pointer().on_click((_e, cx) => h.go(cx)).tooltip(h.sub)
+      .when(Boolean(h.alert), (el) => el.child(icon("triangle-alert", 12, h.color)))
+      .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(h.color).child(h.sub ? `${h.title} · ${h.sub}` : h.title))
+      .when(Boolean(h.act), (el) => el.child(div().flex_none().px(8).rounded_full().bg(h.color + "26").text_size(11).text_color(h.color).child(h.act)));
 
-    const lock = LOCK[d.status?.[month]]; // the shown month's own state only: a neighbour day's month says nothing here
-    const grid = v_flex().px(14).pt(10).gap(4)
-      .child(h_flex().gap(5).child(div().w(58).flex_none()).child(div().flex_1()).children(["lun", "mar", "mer", "jeu", "ven"].map((l) => div().w(30).flex_none().text_center().text_size(9.5).text_color(t.dim).child(l))).child(div().flex_1()).child(div().w(58).flex_none()))
-      .children(weeks.map(weekRow));
-    const small = (id) => div().id(id).size(18).flex().items_center().justify_center().rounded(5).hover((s) => s.bg(t.hover ?? t.surface));
-    const foot = h_flex().px(16).pt(8).gap(6).items_center().text_size(10).text_color(t.dim)
-      .child(h_flex().flex_1().min_w(0).gap(4).items_center().when(Boolean(lock), (el) => el.child(icon("lock", 10, t.dim)).child(div().min_w(0).truncate().child(lock))))
-      .child(div().flex_none().child(`auto ${hhmm(CONFIG.refresh)}`))
-      .child(Popup.new("temps-legend-pop", small("temps-legend").on_hover((on, cx) => { this.legend = on; cx.notify(); }).child(icon("info", 12, t.dim)))
-        .anchor("bottom_right").when(Boolean(this.legend), (el) => el.content(legendCard(t))))
-      .child(small("temps-settings-btn").cursor_pointer().tooltip("Réglages").on_click(() => this.openSettings()).child(icon("settings", 12, t.dim)));
-    return card(hero, grid, foot, ...(this.waiting ? [div().px(16).pt(4).text_size(11).text_color(t.dim).truncate().child(this.waiting)] : []), ...(this.error ? [div().px(16).pt(4).text_size(11).text_color(t.blocked).truncate().child(this.error)] : []));
+    const grid = v_flex().px(12).pt(8).gap(4).children(weeks.map(weekRow));
+    return card(hero, grid, ...(this.waiting ? [div().px(16).pt(4).text_size(11).text_color(t.dim).truncate().child(this.waiting)] : []), ...(this.error ? [div().px(16).pt(4).text_size(11).text_color(t.blocked).truncate().child(this.error)] : []));
   }
 }
 

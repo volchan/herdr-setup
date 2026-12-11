@@ -73,12 +73,12 @@ export default class CalendarDay extends View {
   }
 
   // The popup's height is not automatic: one line per field, capped (the card scrolls).
+  // Header 42, a 22 px line per field, the bordered footer 54; the body scrolls past 560.
   detailsHeight(e) {
     const att = Math.min(e.attendees?.length ?? 0, 12);
-    const notes = e.notes ? Math.min(Math.ceil(e.notes.length / 52), 12) : 0;
-    const h = 24 + 26 + 22 + 16 + (e.location ? 22 : 0) + (e.organizer ? 22 : 0) + (firstLink(e) ? 40 : 0)
-      + (att ? 28 + att * 18 : 0) + (notes ? 28 + notes * 16 : 0) + 24;
-    return Math.max(150, Math.min(h, 560));
+    const notes = e.notes ? Math.min(Math.ceil(e.notes.length / 48), 12) : 0;
+    const h = 42 + 20 + 22 + 22 + (e.location ? 30 : 0) + (e.organizer ? 30 : 0) + (att ? 8 + att * 20 : 0) + (notes ? 8 + notes * 19 : 0) + 54;
+    return Math.max(300, Math.min(h, 560));
   }
 
   open(e) {
@@ -88,28 +88,35 @@ export default class CalendarDay extends View {
   renderDetails() {
     const t = theme(), e = props().event, close = () => closeOverlay(props().overlay);
     const start = new Date(e.start), end = new Date(e.end);
-    const when = e.allDay ? `${dayLabel(start)} · toute la journée` : `${dayLabel(start)} · ${hhmm(start)} – ${hhmm(end)}`;
     const link = firstLink(e);
-    const label = (text) => div().pt(10).pb(3).text_size(10.5).font_semibold().text_color(t.dim).child(text);
     const attendees = e.attendees ?? [];
-    return v_flex().id("cal-details").size_full().min_h(0).p(18).bg(t.popover).text_color(t.foreground).text_size(12.5)
-      .child(h_flex().items_start().gap(10)
-        .child(div().flex_1().min_w(0).text_size(15).font_semibold().child(e.title))
-        .child(div().id("x-close").size(24).flex_none().flex().items_center().justify_center().rounded(6).cursor_pointer().text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground)).on_click(() => close()).child(svg("mods/pane/close.svg").size(13))))
-      .child(div().pt(4).text_color(t.muted).child(when))
-      .child(div().pt(2).text_size(11).text_color(t.dim).child(e.calendar))
-      .child(v_flex().id("cal-details-body").flex_1().min_h(0).overflow_y_scrollbar()
-        .when(Boolean(e.location), (el) => el.child(label("LIEU")).child(div().text_color(t.foreground).child(e.location)))
-        .when(Boolean(e.organizer), (el) => el.child(label("ORGANISATEUR")).child(div().child(e.organizer)))
-        .when(Boolean(link), (el) => el.child(label("LIEN")).child(
-          h_flex().id("cal-open-link").h(30).px(12).items_center().rounded(8).cursor_pointer().bg(t.raised).self_start()
-            .hover((s) => s.bg(t.hover)).on_click(() => { exec("open", [link]); close(); }).child("Ouvrir la réunion")))
-        .when(attendees.length > 0, (el) => el.child(label(`PARTICIPANTS (${attendees.length})`)).children(attendees.slice(0, 12).map((a) =>
-          h_flex().gap(8).h(18).items_center()
+    const mono = "JetBrainsMono Nerd Font";
+    const field = (label, value) => h_flex().gap(12).items_start()
+      .child(div().w(96).flex_none().pt(2).text_size(10.5).font_semibold().text_color(t.dim).child(label))
+      .child(div().flex_1().min_w(0).child(value));
+    const button = (id, label, primary, onClick) => div().id(id).h(30).px(14).flex().items_center().rounded(8).cursor_pointer().text_size(12.5).font_semibold()
+      .bg(primary ? t.accent : t.foreground + "12").text_color(primary ? t.accent_foreground ?? t.background : t.foreground).hover((s) => s.opacity(0.88)).on_click(onClick).child(label);
+    return v_flex().id("cal-details").size_full().min_h(0).bg(t.popover).text_color(t.foreground).text_size(12.5)
+      .child(h_flex().px(16).pt(14).items_center().gap(10)
+        .child(div().size(28).flex_none().rounded(8).bg(t.done + "26").flex().items_center().justify_center().child(svg("mods/calendar-day/calendar.svg").size(15).text_color(t.done)))
+        .child(div().flex_1().min_w(0).truncate().text_size(14.5).font_semibold().tooltip(e.title).child(e.title))
+        .child(div().id("x-close").flex_none().px(5).rounded(5).border_1().border_color(t.foreground + "24").cursor_pointer().font_family(mono).text_size(10.5).text_color(t.dim)
+          .hover((s) => s.text_color(t.foreground)).tooltip("Fermer").on_click(() => close()).child("Esc")))
+      .child(v_flex().id("cal-details-body").flex_1().min_h(0).px(16).pt(12).pb(10).gap(8).overflow_y_scrollbar()
+        .child(field("Quand", div().text_color(t.foreground)
+          .child(e.allDay ? `${dayLabel(start)} · toute la journée` : h_flex().gap(6).child(div().font_family(mono).child(`${hhmm(start)} – ${hhmm(end)}`)).child(div().text_color(t.dim).child(dayLabel(start))))))
+        .child(field("Agenda", div().text_color(t.muted).child(e.calendar ?? "")))
+        .when(Boolean(e.location), (el) => el.child(field("Lieu", div().text_color(t.foreground).child(e.location))))
+        .when(Boolean(e.organizer), (el) => el.child(field("Organisateur", div().text_color(t.foreground).child(e.organizer))))
+        .when(attendees.length > 0, (el) => el.child(field(`Participants (${attendees.length})`, v_flex().gap(2)
+          .children(attendees.slice(0, 12).map((a) => h_flex().gap(8).h(18).items_center()
             .child(svg(`mods/calendar-day/${STATUS[a.status]?.[0] ?? "minus"}.svg`).size(12).flex_none().text_color(a.status === 2 ? t.ansi2 : a.status === 3 ? t.ansi1 : t.dim))
-            .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(a.name || "—")))))
-        .when(attendees.length > 12, (el) => el.child(div().pt(2).text_size(11).text_color(t.dim).child(`+ ${attendees.length - 12} autres`)))
-        .when(Boolean(e.notes), (el) => el.child(label("NOTES")).child(div().text_color(t.muted).text_size(12).child(e.notes.slice(0, 600)))));
+            .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(a.name || "—"))))
+          .when(attendees.length > 12, (el) => el.child(div().text_size(11).text_color(t.dim).child(`+ ${attendees.length - 12} autres`))))))
+        .when(Boolean(e.notes), (el) => el.child(field("Notes", div().text_color(t.muted).line_height(1.5).child(e.notes.slice(0, 600))))))
+      .child(h_flex().px(16).py(12).gap(8).justify_end().border_t(1).border_color(t.foreground + "14")
+        .child(button("cal-close", "Fermer", false, () => close()))
+        .when(Boolean(link), (el) => el.child(button("cal-open-link", "Ouvrir la réunion", true, () => { exec("open", [link]); close(); }))));
   }
 
   render() {
@@ -119,24 +126,26 @@ export default class CalendarDay extends View {
     const d = this.data;
     const upcoming = (d?.events ?? []).filter((e) => e.allDay || new Date(e.end) > now);
     const past = (d?.events ?? []).length - upcoming.length;
+    const firstNext = (d?.events ?? []).findIndex((e) => !e.allDay && new Date(e.end) > now);
     const row = (e, i) => {
       const live = !e.allDay && new Date(e.start) <= now && now < new Date(e.end);
+      const over = !e.allDay && new Date(e.end) <= now;
       return h_flex().id(`cal-ev-${i}`).gap(8).items_center().min_h(24).px(6).rounded(6).flex_none().cursor_pointer()
         .when(live, (el) => el.bg(t.raised)).hover((s) => s.bg(t.hover)).on_click(() => this.open(e))
-        .child(div().w(44).flex_none().text_size(11.5).text_color(live ? t.accent : t.dim).child(e.allDay ? "jour" : hhmm(new Date(e.start))))
-        .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(live ? t.foreground : t.muted).font_medium().child(e.title));
+        .child(div().w(44).flex_none().font_family("JetBrainsMono Nerd Font").text_size(11.5).text_color(live || (!over && i === firstNext) ? t.accent : t.dim).child(e.allDay ? "jour" : hhmm(new Date(e.start))))
+        .child(div().flex_1().min_w(0).truncate().text_size(12.5).text_color(over ? t.dim : t.foreground).when(over, (el) => el.line_through()).child(e.title));
     };
     let body;
     if (this.unsupported) body = [div().text_size(11.5).text_color(t.dim).child("Calendrier macOS uniquement")];
     else if (this.failed || d?.error) body = [div().text_size(11.5).text_color(t.ansi1).child(d?.error === "denied" ? "Accès au calendrier refusé" : "Calendrier indisponible")];
     else if (!d) body = [div().text_size(11.5).text_color(t.dim).child("Lecture…")];
-    else if (upcoming.length === 0) body = [div().text_size(11.5).text_color(t.dim).child("Aucun événement")];
-    else body = upcoming.map(row);
+    else if (!d.events?.length) body = [div().text_size(11.5).text_color(t.dim).child("Aucun événement")];
+    else body = d.events.map(row);
     const date = dayLabel(now);
     return v_flex().size_full().rounded(13).overflow_hidden().bg(islandFill(t.chrome)).px(10).py(10).gap(6).text_color(t.foreground)
       .child(h_flex().px(6).items_center().justify_between()
-        .child(div().text_size(13).font_bold().text_color(t.foreground).child("Aujourd'hui"))
-        .child(div().text_size(10.5).text_color(t.dim).child(past > 0 ? `${past} terminé${past > 1 ? "s" : ""} · ${date}` : date)))
+        .child(div().text_size(11).font_semibold().text_color(t.dim).child("Aujourd'hui"))
+        .child(div().text_size(11).text_color(t.dim).tooltip(date).child(past > 0 ? `${past} terminé${past > 1 ? "s" : ""}` : date)))
       .child(v_flex().id("cal-list").flex_1().min_h(0).gap(2).overflow_y_scrollbar().children(body));
   }
 }

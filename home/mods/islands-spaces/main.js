@@ -53,6 +53,20 @@ function find(node, id) {
 }
 
 // The sidebar's rail goes by its width, not a flag: dragging its edge narrows it too.
+// Slides the rail to `to` px in about 180 ms (ease-out). A newer slide, from either rail mod, stops this one.
+function slideRail(cx, to) {
+  const from = find(layout(), "sidebar")?.size?.px ?? to;
+  if (from === to) return;
+  const token = Date.now() + Math.random(), start = Date.now(), ms = 180;
+  setShared("rail.anim", token);
+  const task = cx.timer.every(16, () => {
+    if (shared("rail.anim") !== token) { task.cancel(); return; }
+    const k = Math.min(1, (Date.now() - start) / ms), eased = 1 - Math.pow(1 - k, 3);
+    run("layout.resize", { id: "sidebar", px: Math.round(from + (to - from) * eased) });
+    if (k >= 1) task.cancel();
+  });
+}
+
 const narrow = () => (find(layout(), "sidebar")?.size?.px ?? Infinity) < 100;
 
 // Where a space is now: its first terminal's live folder, else where it was made.
@@ -283,7 +297,7 @@ export default class Spaces extends View {
 
   menu(w) {
     // A popup is as tall as its items; height is only the most.
-    openOverlay({ mod: "menu", kind: "popup", width: 200, height: 260, props: { tab: "space", target: { id: w.id } } });
+    openOverlay({ mod: "islands-menu", kind: "popup", width: 200, height: 260, props: { tab: "space", target: { id: w.id } } });
   }
 
   orderingDue(now) {
@@ -411,14 +425,15 @@ export default class Spaces extends View {
     return v_flex()
       .relative()
       .id(`space-${w.id}`)
-      .px(10)
-      .h(tail ? 50 : rowHeight({ tree })) // taller only when the pill goes under the name
+      .pl(tree ? 30 : 6).pr(10)
+      .h(tree ? 40 : 52)
       .flex_none()
-      .my(2) // 4px between spaces
+      .my(1)
       .justify_center()
-      .rounded(8)
-      .when(on, (el) => el.bg(t.selected))
-      .when(!on, (el) => el.hover((s) => s.bg(t.hover)))
+      .rounded(10)
+      .border_1()
+      .when(on, (el) => el.bg(t.accent + "1f").border_color(t.accent + "66"))
+      .when(!on, (el) => el.border_color("#00000000").hover((s) => s.bg(t.hover)))
       .when(this.pressed === w.id && this.over !== w.id, (el) => el.opacity(0.5))
       .when(this.pressed !== null && this.over === w.id && this.pressed !== w.id, (el) => el.child(
         div().absolute().left(0).right(0).h(2).bg(t.accent)
@@ -452,36 +467,65 @@ export default class Spaces extends View {
       // The name sits level with the letter; the pill goes under the name, lined up with it.
       .child(
         h_flex()
-          .gap(9)
+          .gap(12)
           .items_center()
-          .when(Boolean(tree), el => el.pl(22).child(svg("mods/workspace-chrome/branch.svg").size(13).text_color(t.dim)))
-          .when(!tree, el => el.child(h_flex().size(18).flex_none().rounded(5).bg(fill).items_center().justify_center().text_size(10.5).font_bold().text_color("#ffffff").child([...w.name][0]?.toUpperCase() ?? "?")))
-          .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(w.name)),
-      )
-      .when(Boolean(tail), el => el.child(h_flex().min_w(0).mt(3).pl(tree ? 44 : 27).child(tail)));
+          .when(Boolean(tree), el => el.child(h_flex().size(28).flex_none().rounded(8).bg(t.foreground + "08").items_center().justify_center()
+            .child(svg("mods/workspace-chrome/branch.svg").size(12).text_color(t.dim))))
+          .when(!tree, el => el.child(h_flex().relative().size(40).flex_none().rounded(10).items_center().justify_center().text_size(14).font_semibold()
+            .bg(on ? t.accent + "33" : t.foreground + "0d").text_color(on ? t.foreground : t.muted)
+            .child([...w.name][0]?.toUpperCase() ?? "?")
+            .when(Boolean(w.status && w.status !== "idle"), (el) => el.child(div().absolute().top(3).right(3).size(7).rounded_full().bg(t[w.status] ?? t.unknown)))))
+          .child(v_flex().flex_1().min_w(0).gap(2)
+            .child(div().min_w(0).truncate().text_size(tree ? 12.5 : 13).when(on, (el) => el.font_semibold()).text_color(t.foreground).child(w.name))
+            .when(Boolean(tail), el => el.child(h_flex().min_w(0).child(tail)))
+            .when(!tail && !tree, el => el.child(div().min_w(0).truncate().text_size(11).text_color(t.dim)
+              .child(w.status === "working" ? "agent en cours" : w.status === "done" ? "agent terminé" : w.status === "blocked" ? "agent bloqué" : w.branch ?? (w.folder || "~"))))),
+      );
   }
 
-  // The rail: the space's letter tile, like the wide list.
-  // Rounded and inset so the hover fill stays inside the card.
+  // The rail (redesign): neutral 40px tiles, the shown space tinted with the accent, the most urgent
+  // agent status as a dot, machine labels between groups, a dashed tile for a new space.
   compact({ w }, t) {
-    const colors = shared("space.colors") ?? {};
-    const color = colors[w.id] ?? "ansi6";
-    const fill = color.startsWith("#") ? color : (MARK[color] ?? t[color]);
-    // The macOS rail (78 px, wide enough for the window buttons) has room for bigger tiles.
-    const big = (find(layout(), "sidebar")?.size?.px ?? 0) >= 70;
+    const dot = w.status && w.status !== "idle" ? t[w.status] ?? t.unknown : null;
     return h_flex()
       .id(`space-${w.id}`)
-      .size(big ? 40 : 28)
+      .relative()
+      .size(40)
       .flex_none()
-      .my(2) // 4px between spaces
       .items_center()
       .justify_center()
-      .rounded(big ? 9 : 6)
-      .when(w.active, (el) => el.bg(t.selected))
-      .when(!w.active, (el) => el.hover((s) => s.bg(t.hover)))
+      .rounded(10)
+      .border_1()
+      .text_size(14)
+      .font_semibold()
+      .when(w.active, (el) => el.bg(t.accent + "33").border_color(t.accent).text_color(t.foreground))
+      .when(!w.active, (el) => el.bg(t.foreground + "0d").border_color("#00000000").text_color(t.muted).hover((s) => s.bg(t.foreground + "1a")))
+      .cursor_pointer()
+      .tooltip(w.branch ? `${w.name} · ${w.branch}` : w.name)
       .on_click(() => run("space.select", { id: w.id }))
       .on_mouse_down("right", () => this.menu(w))
-      .child(h_flex().size(big ? 28 : 18).flex_none().rounded(big ? 7 : 5).bg(fill).items_center().justify_center().text_size(big ? 14 : 10.5).font_bold().text_color("#ffffff").child([...w.name][0]?.toUpperCase() ?? "?"));
+      .child([...w.name][0]?.toUpperCase() ?? "?")
+      .when(Boolean(dot), (el) => el.child(div().absolute().top(3).right(3).size(7).rounded_full().bg(dot)));
+  }
+
+  railItems(t) {
+    const rows = this.ordered();
+    const remote = [...new Set([...rows.map((r) => r.w.machine).filter(Boolean), ...this.machines.map((m) => m.name)])].sort();
+    const label = (text, m) => div().id(`rail-machine-${m ?? "local"}`).max_w(64).truncate().font_family("JetBrainsMono Nerd Font").text_size(9.5).text_color(t.dim)
+      .cursor_pointer().tooltip(m ?? "This computer")
+      .on_click((_e, cx) => { this.folded.has(m) ? this.folded.delete(m) : this.folded.add(m); localStorage.setItem("machines.folded", JSON.stringify([...this.folded])); cx.notify(); })
+      .child(text);
+    const groups = remote.length ? [null, ...remote] : [null];
+    const out = [];
+    groups.forEach((m, i) => {
+      if (i) out.push(div().w(28).h(1).flex_none().my(2).bg(t.border));
+      if (remote.length) out.push(label(m ?? (window()?.platform === "macos" ? "mac" : window()?.platform === "windows" ? "pc" : "local"), m));
+      if (!this.folded.has(m)) out.push(...rows.filter((r) => (r.w.machine ?? null) === m).map((r) => this.compact(r, t)));
+    });
+    out.push(div().id("space-new").size(40).flex_none().flex().items_center().justify_center().rounded(10).border_1().border_dashed().border_color(t.foreground + "33")
+      .text_color(t.dim).text_size(18).cursor_pointer().hover((s) => s.text_color(t.foreground)).tooltip("Nouveau space")
+      .on_click(() => run("space.new", newSpaceArgs(null))).child("+"));
+    return out;
   }
 
   render() {
@@ -499,7 +543,60 @@ export default class Spaces extends View {
       changed = true;
     }
     if (changed) setShared("space.colors", kept);
-    return v_flex().size_full().min_h(0).rounded(13).overflow_hidden().bg(islandFill(t.chrome)).text_size(13) // rounded so the card corners stay clean
+    // Hovering the rail unfolds it into the full list (the drawer); leaving folds it back.
+    // Hovering the rail for a moment unfolds it into the drawer; leaving the rail (list and foot) folds it back.
+    // Hover intent: the rail unfolds once the pointer rests on it for 350 ms, after being seen moving
+    // on it for a while. A sweep through to the left (to another screen) gives one to three moves in a
+    // few ms, often fast and leftward; the window hears nothing once the pointer has left it.
+    const rest = (e, cx) => {
+      const now = Date.now();
+      this.railMoves = [...(this.railMoves ?? []).filter((m) => now - m.t < 600), { x: e.position.x, t: now }];
+      if (!collapsed || shared("rail.opened")) return;
+      this.railTask?.cancel();
+      this.railTask = cx.timer.after(350, (cx) => open(cx));
+    };
+    const intends = () => {
+      const moves = this.railMoves ?? [];
+      if (moves.length < 3) return false;
+      const last = moves[moves.length - 1], first = moves.find((m) => last.t - m.t <= 150) ?? moves[0];
+      if (last.t - moves[0].t < 80) return false;
+      const vx = (last.x - first.x) / Math.max(1, last.t - first.t);
+      if (vx < -0.15 || last.x < 20) return false;
+      const at = globalThis.window?.mouse_position?.();
+      return !at || at.x >= 14;
+    };
+    const open = (cx) => {
+        if (!shared("rail.spaces") || !intends()) return;
+        const width = shared("sidebar.width") ?? 300;
+        setShared("rail.opened", true);
+        slideRail(cx, width);
+        // Hover-out is not always heard (a dialog over the drawer, the pointer leaving the window):
+        // while open, fold as soon as the pointer is outside the drawer.
+        this.railWatch?.cancel();
+        this.railWatch = cx.timer.every(250, (cx) => {
+          if (!shared("rail.opened")) { this.railWatch?.cancel(); this.railWatch = null; return; }
+          const at = globalThis.window?.mouse_position?.();
+          const view = globalThis.window?.viewport_size?.();
+          if (!at || !view) return;
+          const inside = at.x >= 0 && at.x <= width + 12 && at.y >= 0 && at.y <= view.height;
+          if (inside) return;
+          setShared("rail.spaces", false); setShared("rail.footer", false); setShared("rail.opened", false);
+          slideRail(cx, window()?.platform === "macos" ? 78 : 64);
+        });
+    };
+    const unfold = (h, cx) => {
+      setShared("rail.spaces", h);
+      this.railTask?.cancel();
+      if (!h) this.railMoves = [];
+      if (!h) this.railTask = cx.timer.after(250, (cx) => {
+        if (shared("rail.spaces") || shared("rail.footer") || !shared("rail.opened")) return;
+        setShared("rail.opened", false);
+        slideRail(cx, window()?.platform === "macos" ? 78 : 64);
+      });
+    };
+    if (collapsed) return v_flex().id("rail").size_full().min_h(0).items_center().gap(8).pt(4).pb(8).overflow_y_scrollbar().on_hover((h, cx) => unfold(h, cx)).on_mouse_move((e, cx) => rest(e, cx)).children(this.railItems(t));
+    return v_flex().id("spaces-wide").size_full().min_h(0).rounded(13).overflow_hidden().when(!props()?.bare, (el) => el.bg(islandFill(t.chrome))).text_size(13) // rounded so the card corners stay clean
+      .on_hover((h, cx) => unfold(h, cx))
       .when(collapsed, el => el.pt(10))
       .child(h_flex().h(31).when(collapsed, el => el.justify_center()).when(!collapsed, el => el.pl(16).pr(10).justify_between()).items_center().text_size(11.5).text_color(t.dim)
         .when(!collapsed, el => el.child(div().text_size(13).font_bold().text_color(t.foreground).child("Spaces")))

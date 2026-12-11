@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026.12.11.9
+- Redesign complet : rail et drawer, barre du haut, colonnes, dialogues, toasts
+
 ## 2026.12.11.8
 - Installation faisable par un agent : aucune question hors terminal, code 2 et ligne ACTION quand il faut la personne
 - Nouveau --doctor : diagnostic JSON des prérequis et de ce qui manque à chaque mod

@@ -109,20 +109,24 @@ export default class PortForward extends View {
   render(cx) {
     const t = theme();
     const rows = [...this.machines.entries()];
+    const mono = "JetBrainsMono Nerd Font";
     const chip = (port) =>
-      div().id(`pf-${port}`).h(22).px(8).flex().items_center().rounded(6).bg(t.raised).text_size(11.5).text_color(t.foreground)
-        .cursor_pointer().hover((s) => s.bg(t.hover)).on_click((_e, cx) => cx.open_url(`http://localhost:${port}`)).child(`:${port}`);
-    const content = v_flex().id("pf-content").flex_none().gap(6).on_size_change((size) => this.fit(size.height))
-      .child(div().text_size(13).font_bold().text_color(t.foreground).child("Ports"))
+      div().id(`pf-${port}`).px(7).rounded_full().bg(t.ansi10 + "1a").font_family(mono).text_size(11).text_color(t.ansi10)
+        .cursor_pointer().hover((s) => s.bg(t.ansi10 + "33")).tooltip(`http://localhost:${port}`).on_click((_e, cx) => cx.open_url(`http://localhost:${port}`)).child(`:${port}`);
+    const total = rows.reduce((n, [, st]) => n + st.forwarded.size, 0);
+    const shown = rows.filter(([, st]) => st.forwarded.size > 0 || !st.up);
+    const content = v_flex().id("pf-content").flex_none().gap(7).on_size_change((size) => this.fit(size.height))
+      .child(h_flex().items_center().gap(8)
+        .child(div().flex_1().text_size(11).font_semibold().text_color(t.dim).child("Ports"))
+        .child(div().px(7).rounded_full().bg(t.foreground + "0d").text_size(11).text_color(t.muted).child(`${total} redirigé${total > 1 ? "s" : ""}`)))
       .children(rows.length === 0
-        ? [div().text_size(11.5).text_color(t.dim).child("No remote machine")]
-        : rows.map(([name, st]) =>
-            h_flex().gap(8).items_center().flex_wrap()
-              .child(div().text_size(11.5).text_color(st.up ? t.muted : t.ansi1).child(st.up ? name : `${name} · tunnel down`))
-              .children(st.forwarded.size === 0 && st.up
-                ? [div().text_size(11.5).text_color(t.dim).child("none")]
-                : [...st.forwarded].sort((a, b) => a - b).map(chip))));
-    return v_flex().size_full().rounded(13).overflow_hidden().bg(islandFill(t.chrome)).px(14).py(PAD_Y).justify_center().text_color(t.foreground)
+        ? [div().text_size(11.5).text_color(t.dim).child("Aucune machine distante")]
+        : shown.length === 0 ? [div().text_size(11.5).text_color(t.dim).child("Aucun port ouvert")]
+        : shown.map(([name, st]) =>
+            h_flex().gap(6).items_center().flex_wrap()
+              .child(div().w(84).flex_none().truncate().font_family(mono).text_size(11.5).text_color(st.up ? t.dim : t.ansi1).tooltip(st.up ? name : `${name} · tunnel coupé`).child(st.up ? name : `${name} ✕`))
+              .children([...st.forwarded].sort((a, b) => a - b).map(chip))));
+    return v_flex().size_full().rounded(13).overflow_hidden().bg(islandFill(t.chrome)).px(12).py(PAD_Y).justify_center().text_color(t.foreground)
       .child(content);
   }
 

@@ -19,8 +19,8 @@
     },
     {
       "id": "stats-panel",
-      "label": "Stats machine et Claude",
-      "desc": "CPU, RAM, disque de la machine du space, quotas Claude Code",
+      "label": "Stats machine",
+      "desc": "carte Cette machine : CPU, RAM, disque de la machine du space",
       "blocks": [
         "stats-row"
       ]

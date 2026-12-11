@@ -27,6 +27,8 @@ function where() {
 const folderName = (cwd) => (!cwd ? null : cwd === home() ? "~" : cwd.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || "/");
 
 // "claude-opus-4-8[1m]" → "Opus 4.8"; anything else as given.
+const tilde = (p) => (p ? p.replace(/^\/(?:Users|home)\/[^/]+/, "~").replace(/^[A-Za-z]:\\Users\\[^\\]+/, "~") : null);
+
 function modelName(id) {
   const m = /(opus|sonnet|haiku|fable)[-_ ]?(\d+)?(?:[-.](\d+))?/i.exec(id ?? "");
   if (!m) return id ?? "";
@@ -223,8 +225,9 @@ export default class SessionBar extends View {
   }
 
   // ── drawing ──────────────────────────────────────────────────────────────────────────
-  chip(id, t, R, { icon, iconColor, color, tip, onClick }, ...kids) {
-    return h_flex().id(id).h(20).px(7).gap(5).flex_none().items_center().rounded(R)
+  chip(id, t, R, { icon, iconColor, color, tip, onClick, pill }, ...kids) {
+    return h_flex().id(id).h(20).px(7).gap(5).flex_none().items_center().rounded(pill ? 999 : R)
+      .when(Boolean(pill), (el) => el.bg(t.foreground + "0d"))
       .text_size(11.5).text_color(color ?? t.muted)
       .when(Boolean(tip), (el) => el.tooltip(tip))
       .when(Boolean(onClick), (el) => el.cursor_pointer().hover((s) => s.bg(t.hover)).on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => { onClick(cx); cx.notify(); }))
@@ -237,7 +240,7 @@ export default class SessionBar extends View {
   }
 
   track(t, pct, color, w = 46, h = 4) {
-    return div().w(w).h(h).flex_none().bg(t.raised).child(div().h_full().w(Math.max(pct > 0 ? 2 : 0, (w * pct) / 100)).bg(color));
+    return div().w(w).h(h).flex_none().rounded(2).bg(t.foreground + "14").child(div().h_full().rounded(2).w(Math.max(pct > 0 ? 2 : 0, (w * pct) / 100)).bg(color));
   }
 
   renderPopup() {
@@ -285,14 +288,14 @@ export default class SessionBar extends View {
     const branch = g?.branch ?? w.pane?.branch ?? w.space?.branch ?? null;
     const chip = (id, opts, ...kids) => this.chip(id, t, R, opts, ...kids);
     const left = [
-      name ? h_flex().id("sb-folder").gap(6).flex_none().items_center().tooltip(w.cwd ?? "").child(svg(ICON("folder")).size(13).text_color(ink)).child(div().max_w(180).truncate().child(name)) : null,
-      branch ? chip("sb-branch", { icon: "git-branch", iconColor: ink, color: t.foreground, tip: g?.upstream ? `Tracks ${g.upstream} · click to copy` : "Click to copy", onClick: (cx) => { cx.write_to_clipboard(branch); notify({ title: "Copied", body: branch, timeout: 1500 }); } }, div().max_w(wide ? 260 : 160).truncate().child(branch)) : null,
-      g?.ahead ? chip("sb-ahead", { icon: "arrow-up", color: t.ansi6, tip: `${g.ahead} to push`, onClick: () => this.openPopup("git", g.behind ? 3 * 44 + 10 : 2 * 44 + 10) }, String(g.ahead)) : null,
-      g?.behind ? chip("sb-behind", { icon: "arrow-down", color: t.ansi4, tip: `${g.behind} to pull`, onClick: () => this.openPopup("git", g.ahead ? 3 * 44 + 10 : 2 * 44 + 10) }, String(g.behind)) : null,
-      g?.changed ? chip("sb-changed", { icon: "pencil", color: t.ansi11 ?? t.ansi3, tip: `${g.changed} uncommitted (${g.untracked} untracked) · open Changed`, onClick: () => this.openChanged() }, String(g.changed)) : null,
-      g?.staged && mid ? chip("sb-staged", { icon: "plus", color: t.ansi2, tip: `${g.staged} staged` }, String(g.staged)) : null,
-      g?.conflicts ? chip("sb-conflicts", { icon: "triangle-alert", color: t.ansi1, tip: `${g.conflicts} with conflicts · open Changed`, onClick: () => this.openChanged() }, String(g.conflicts)) : null,
-      g?.stash && mid ? chip("sb-stash", { icon: "archive", color: t.dim, tip: `${g.stash} stash${g.stash === 1 ? "" : "es"}` }, String(g.stash)) : null,
+      name ? h_flex().id("sb-folder").flex_none().items_center().tooltip(w.cwd ?? "").child(div().max_w(260).truncate().child(tilde(w.cwd) ?? name)) : null,
+      branch ? chip("sb-branch", { color: ink, tip: g?.upstream ? `Tracks ${g.upstream} · click to copy` : "Click to copy", onClick: (cx) => { cx.write_to_clipboard(branch); notify({ title: "Copied", body: branch, timeout: 1500 }); } }, div().max_w(wide ? 260 : 160).truncate().child(branch)) : null,
+      g?.ahead ? chip("sb-ahead", { pill: true, icon: "arrow-up", color: t.ansi6, tip: `${g.ahead} to push`, onClick: () => this.openPopup("git", g.behind ? 3 * 44 + 10 : 2 * 44 + 10) }, String(g.ahead)) : null,
+      g?.behind ? chip("sb-behind", { pill: true, icon: "arrow-down", color: t.ansi4, tip: `${g.behind} to pull`, onClick: () => this.openPopup("git", g.ahead ? 3 * 44 + 10 : 2 * 44 + 10) }, String(g.behind)) : null,
+      g?.changed ? chip("sb-changed", { pill: true, icon: "pencil", color: t.ansi11 ?? t.ansi3, tip: `${g.changed} uncommitted (${g.untracked} untracked) · open Changed`, onClick: () => this.openChanged() }, String(g.changed)) : null,
+      g?.staged && mid ? chip("sb-staged", { pill: true, icon: "plus", color: t.ansi2, tip: `${g.staged} staged` }, String(g.staged)) : null,
+      g?.conflicts ? chip("sb-conflicts", { pill: true, icon: "triangle-alert", color: t.ansi1, tip: `${g.conflicts} with conflicts · open Changed`, onClick: () => this.openChanged() }, String(g.conflicts)) : null,
+      g?.stash && mid ? chip("sb-stash", { pill: true, icon: "archive", color: t.dim, tip: `${g.stash} stash${g.stash === 1 ? "" : "es"}` }, String(g.stash)) : null,
     ].filter(Boolean);
     const meters = (i?.meters ?? []).filter((m) => wide || m.label === "ctx");
     const router = isClaude(w.pane) ? this.routerState() : null;
@@ -300,17 +303,16 @@ export default class SessionBar extends View {
     const routerChip = router ? chip("sb-router", { icon: "route", iconColor: router.on ? t.ansi2 : t.dim, color: router.on ? t.foreground : t.dim, tip: router.label, onClick: i ? claudeCard : null },
       div().child("Router"), div().text_color(router.on ? t.ansi2 : t.dim).child(router.word)) : null;
     const account = isClaude(w.pane) ? this.account ?? null : null;
-    const accountChip = account ? chip("sb-account", { icon: "user", iconColor: account === "Pro" ? t.ansi4 : t.ansi5, color: t.foreground, tip: account === "Pro" ? "Claude account: Pro (CLAUDE_CONFIG_DIR=~/.claude-pro)" : "Claude account: Perso (~/.claude)" }, div().child(account)) : null;
+    const accountChip = account ? chip("sb-account", { color: t.muted, tip: account === "Pro" ? "Claude account: Pro (CLAUDE_CONFIG_DIR=~/.claude-pro)" : "Claude account: Perso (~/.claude)" }, div().child(account)) : null;
     const right = i && isClaude(w.pane) ? [
       accountChip,
       routerChip,
-      chip("sb-model", { icon: "sparkles", iconColor: t.ansi3, color: t.foreground, tip: i.model, onClick: claudeCard },
-        div().child(modelName(i.model)),
-        mid ? div().text_color(t.dim).child([i.effort, wide ? windowLabel(i.window) : null].filter(Boolean).join(" · ")) : null),
+      chip("sb-model", { color: ink, tip: [i.model, windowLabel(i.window)].filter(Boolean).join(" · "), onClick: claudeCard },
+        div().child([modelName(i.model), mid ? i.effort : null].filter(Boolean).join(" · "))),
       ...meters.map((m) => chip(`sb-m-${m.label}`, { onClick: claudeCard, tip: `${m.label}: ${m.percent}% used` },
-        div().text_color(t.dim).child(m.label), this.track(t, m.percent, this.meterColor(t, m.label, m.percent)), div().child(`${m.percent}%`))),
+        div().child(m.label === "7d" ? "7j" : m.label), this.track(t, m.percent, this.meterColor(t, m.label, m.percent), 54), div().child(`${m.percent}%`))),
     ].filter(Boolean) : [accountChip, routerChip].filter(Boolean);
-    return h_flex().id(NAME).size_full().px(14).gap(8).items_center().overflow_hidden().bg(t.chrome).text_size(12).text_color(t.muted)
+    return h_flex().id(NAME).size_full().px(14).gap(8).items_center().overflow_hidden().bg(t.chrome).font_family("JetBrainsMono Nerd Font").text_size(11.5).text_color(t.dim)
       .on_size_change((size, cx) => { if (Math.abs(size.width - this.width) > 8) { this.width = size.width; cx.notify(); } })
       .children(left)
       .child(div().flex_1().min_w(8))
