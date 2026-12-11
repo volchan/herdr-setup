@@ -80,12 +80,23 @@ def remove(path):
         path.unlink()
 
 
+# Files people change on their own machine: shipped on the first install, never overwritten afterwards.
+USER_FILES = ["settings.json", "keys.json", "mods/islands-workspace-chrome/settings.json"]
+BACKUPS_KEPT = 5
+
+
 def install(home, keep):
+    mine = {}
     if home.exists() and any(home.iterdir()):
         backup = home.with_name(f"{home.name}.backup-{time.strftime('%Y%m%d-%H%M%S')}")
         shutil.copytree(home, backup, symlinks=True)
         print(f"Sauvegarde : {backup}")
+        for old in sorted(home.parent.glob(f"{home.name}.backup-*"))[:-BACKUPS_KEPT]:
+            shutil.rmtree(old, ignore_errors=True)
+        mine = {f: (home / f).read_bytes() for f in USER_FILES if (home / f).is_file()}
     shutil.copytree(SOURCE, home, dirs_exist_ok=True)
+    for f, data in mine.items():
+        (home / f).write_bytes(data)
     drop = [m for m in CATALOGUE["optional"] if m["id"] not in keep]
     for m in drop:
         remove(home / "mods" / m["id"])
@@ -124,18 +135,22 @@ def install_font():
     with zipfile.ZipFile(io.BytesIO(data)) as z:
         names = [n for n in z.namelist() if n.startswith("JetBrainsMonoNerdFont-") and n.endswith(".ttf")]
         for n in names:
-            (target / n).write_bytes(z.read(n))
+            (target / Path(n).name).write_bytes(z.read(n))
     if OS == "windows":
         import winreg
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows NT\CurrentVersion\Fonts", 0, winreg.KEY_SET_VALUE) as key:
             for n in names:
-                winreg.SetValueEx(key, f"{Path(n).stem} (TrueType)", 0, winreg.REG_SZ, str(target / n))
+                winreg.SetValueEx(key, f"{Path(n).stem} (TrueType)", 0, winreg.REG_SZ, str(target / Path(n).name))
     elif OS == "linux" and shutil.which("fc-cache"):
         subprocess.run(["fc-cache", "-f", str(target)], capture_output=True)
 
 
+# Never a credential prompt or a browser window from the hourly background check: it fails instead.
+GIT_ENV = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never", "GIT_SSH_COMMAND": "ssh -o BatchMode=yes"}
+
+
 def git(*args):
-    return subprocess.run(["git", "-C", str(REPO), *args], capture_output=True, text=True, check=True).stdout.strip()
+    return subprocess.run(["git", "-C", str(REPO), *args], capture_output=True, text=True, check=True, env=GIT_ENV, timeout=120).stdout.strip()
 
 
 def newer(a, b):
