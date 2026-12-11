@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026.12.11.11
+- Mod updates badge counts only updates to install; its icon is neutral at zero
+
 ## 2026.12.11.10
 - Stop tracking runtime layout state; setup status ignores files the export never publishes
 

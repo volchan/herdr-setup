@@ -189,7 +189,7 @@ export default class WorkspaceChrome extends View {
     cx.timer.every(20000, () => cx.spawn(read));
   }
   updatesRow(row, collapsed) {
-    const t = theme(), n = (this.pending?.length ?? 0) + (shared("setup.update")?.update ? 1 : 0);
+    const t = theme(), n = (this.pending?.length ?? 0) + (shared("setup.update")?.update && shared("setup.update")?.role !== "source" ? 1 : 0);
     const open = () => openOverlay({ mod: "mod-updates", kind: "dialog", width: 900, height: 780 });
     const base = row("mod-updates", "refresh", n ? `Mod updates (${n})` : "Mod updates", !n, open);
     return n ? base.text_color(t.accent).font_semibold().bg(t.accent + "1f").hover((s) => s.bg(t.accent + "33")) : base;
@@ -201,7 +201,7 @@ export default class WorkspaceChrome extends View {
     if (props()?.top) syncIslands();
     if (props()?.footer) {
       // The rail's foot: 44 px icon buttons, at the same place folded or unfolded (the drawer only adds the labels).
-      const n = (this.pending?.length ?? 0) + (shared("setup.update")?.update ? 1 : 0);
+      const n = (this.pending?.length ?? 0) + (shared("setup.update")?.update && shared("setup.update")?.role !== "source" ? 1 : 0);
       const rail = window()?.platform === "macos" ? 78 : 64;
       const inset = Math.round((rail - 2) / 2 - 22);
       const hover = (h, cx) => {
@@ -231,7 +231,7 @@ export default class WorkspaceChrome extends View {
         .when(!collapsed, (el) => el.child(div().flex_1().min_w(0).truncate().text_size(12.5).child(tip)));
       return v_flex().id("rail-foot").size_full().justify_end().gap(2).pb(8).pl(inset).when(!collapsed, (el) => el.pr(8))
         .on_hover((h, cx) => hover(h, cx))
-        .child(btn("mod-updates", "refresh", "Mod updates", () => openOverlay({ mod: "mod-updates", kind: "dialog", width: 900, height: 780 }), t.accent,
+        .child(btn("mod-updates", "refresh", "Mod updates", () => openOverlay({ mod: "mod-updates", kind: "dialog", width: 900, height: 780 }), n > 0 ? t.accent : null,
           n > 0 ? div().absolute().top(4).right(4).min_w(15).h(15).px(3).rounded(8).bg(t.accent).text_color(t.background).text_size(10).font_bold().flex().items_center().justify_center().child(String(n)) : null))
         .child(btn("machine", "monitor", "Ajouter une machine", () => run("mod.open", { name: "machine-add" })))
         .child(btn("background", "image", "Fond d'écran", () => run("mod.open", { name: "background-settings" })))
