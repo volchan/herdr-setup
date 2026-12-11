@@ -150,8 +150,16 @@ export default class WorkspaceChrome extends View {
         cx.notify();
       } catch {}
     };
-    cx.spawn(check);
-    cx.timer.every(3600000, () => cx.spawn(check));
+    // The source's status is local and cheap; an installed copy fetches from GitHub, so at most hourly.
+    let fetched = 0;
+    const tick = async () => {
+      const installed = await readTextFile(`${appHome()}/setup.json`).then(() => true, () => false);
+      if (installed && Date.now() - fetched < 3600000) return;
+      if (installed) fetched = Date.now();
+      await check();
+    };
+    cx.spawn(tick);
+    cx.timer.every(60000, () => cx.spawn(tick));
   }
   watchPending(cx) {
     this.pending = [];

@@ -36,6 +36,7 @@ export default class ModUpdates extends View {
         } else if ((await readTextFile(`${appHome()}/.publish-repo`).catch(() => null))) {
           const r = await exec(python(), [`${appHome()}/bin/herdr-setup-export`, "--status"], { timeout: 60000 });
           setup = r.code === 0 ? { role: "source", ...JSON.parse(r.stdout) } : { role: "source", error: lastLine(r) };
+          if (!setup.error) setShared("setup.update", { role: "source", update: setup.pending.length > 0 || setup.dirty > 0 });
         }
       } catch (e) { setup = { role: "install", error: String(e?.message ?? e) }; }
       this.setup = setup;

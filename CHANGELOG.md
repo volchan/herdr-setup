@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026.12.11.6
+- Setup status in the sidebar refreshes every minute on the source Mac
+
 ## 2026.12.11.5
 - Mod updates always shows the setup: Publish on the source Mac, Update or the error on installed copies
 
