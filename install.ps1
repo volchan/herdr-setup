@@ -13,7 +13,8 @@ function Refresh-Path {
 }
 function Action($text) { Write-Host "ACTION: $text"; exit 2 }
 # The real Python, not the Microsoft Store shortcut that only opens the Store.
-function Have-Python { (Have python) -and ((& python -c "print(1)" 2>$null) -eq "1") }
+# The Store shortcut writes to stderr: with ErrorActionPreference Stop, Windows PowerShell 5.1 would end the script.
+function Have-Python { if (-not (Have python)) { return $false }; try { (& python -c "print(1)" 2>$null) -eq "1" } catch { $false } }
 function Winget($id, $scope) {
     if (-not (Have winget)) { Action "installer $id à la main (winget absent), puis relancer .\install.ps1" }
     $extra = if ($scope) { @("--scope", $scope) } else { @() }
@@ -23,6 +24,10 @@ function Winget($id, $scope) {
 
 # PowerShell turns "--mods a,b" into an array: hand it back as "a,b".
 $pass = @($args | ForEach-Object { if ($_ -is [array]) { $_ -join "," } else { "$_" } })
+
+# --list and --doctor only look: they never install anything.
+$look = $pass -contains "--list" -or $pass -contains "--doctor"
+if ($look -and -not ((Have git) -and (Have-Python))) { Action "installer Git et Python 3 : relancer .\install.ps1 sans option les installe" }
 
 # Git for Windows brings sh, bash and the usual tools the mods run; Python runs the setup's scripts.
 if (-not (Have git)) { Winget "Git.Git" $null }

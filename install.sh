@@ -17,6 +17,8 @@ sudo_ok() { [ "$(id -u)" = 0 ] || sudo -n true 2>/dev/null || [ -t 0 ]; }
 as_root() { if [ "$(id -u)" = 0 ]; then "$@"; else sudo "$@"; fi; }
 
 case "${1:-}" in --list|--doctor|-h|--help)
+  # Only looks: without Python there is nothing to run, so it says what to do instead of failing.
+  need python3 && python3 -c 'import sys' >/dev/null 2>&1 || action "installer python3 (relancer ./install.sh sans option s'en charge), puis relancer"
   exec python3 setup/configure.py "$@" ;;
 esac
 
@@ -39,7 +41,10 @@ fi
 
 if ! need herdr-app; then
   echo "Installation de Herdr…"
-  curl -fsSL https://releases.herdr.dev/app/install.sh | sh
+  need curl || action "installer curl, puis relancer ./install.sh"
+  # Downloaded whole first: a cut connection must not run half a script.
+  t=$(mktemp) && curl -fsSL https://releases.herdr.dev/app/install.sh -o "$t" && sh "$t"; r=$?; rm -f "$t"
+  [ $r = 0 ] || { echo "L'installation de Herdr a échoué" >&2; exit 1; }
 fi
 
 python3 setup/configure.py "$@"
