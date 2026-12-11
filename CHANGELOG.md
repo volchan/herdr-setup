@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026.12.11.14
+- Pull requests: a running CI turns (spinner), a queued one is a still ring
+- Pull requests: compact rows (one 26 px line per PR: CI dot, number, title, then conflict, comments, auto-merge, vote and author initial as icons); flat section headers; the hover card keeps the detail
+
 ## 2026.12.11.13
 - Dead code: space.colors writer, sidebar.collapsed flag, stale see-through comments, unused layout imports and 3 unused icons removed; spaces git dirs without the old shim; one Python launcher in Mod updates (the status check now gets brew's PATH too)
 - Docker: volume export mounts only ~/docker-exports, never overwrites (dated name) and gives the archive back to the user; sudo rule refused unless docker's real binary and its folder are root-owned and not writable by others

@@ -36,6 +36,13 @@ const ACTION_PATCH = {
   approve: { mine_state: "approved", rerequested: false }, reject: { mine_state: "rejected", rerequested: false }, reset: { mine_state: "pending" },
 };
 
+// An author's initial on a stable tone (same name, same color in the rows and the card).
+const avatar = (t, who, size = 18) => {
+  const tones = [t.ansi4, t.ansi5, t.ansi6, t.ansi2, t.ansi3];
+  const w = (who ?? "?").trim(), c = tones[[...w].reduce((n, ch) => n + ch.charCodeAt(0), 0) % tones.length];
+  return div().size(size).flex_none().rounded_full().bg(c + "26").text_color(c).text_size(size / 2 + 0.5).font_bold().flex().items_center().justify_center().child(w.slice(0, 1).toUpperCase());
+};
+
 const REVIEW_ORDER ={ pending: 1, waiting: 2, rejected: 3, approved: 4 };
 const reviewRank = (p) => (p.rerequested ? 0 : REVIEW_ORDER[p.mine_state] ?? 5);
 
@@ -295,12 +302,9 @@ export default class PullRequests extends View {
 
   card(t, p, mine) {
     const mono = "JetBrainsMono Nerd Font";
-    const tones = [t.ansi4, t.ansi5, t.ansi6, t.ansi2, t.ansi3];
-    const avatar = (who) => { const w = (who ?? "?").trim(), c = tones[[...w].reduce((n, ch) => n + ch.charCodeAt(0), 0) % tones.length];
-      return div().size(18).flex_none().rounded_full().bg(c + "26").text_color(c).text_size(9.5).font_bold().flex().items_center().justify_center().child(w.slice(0, 1).toUpperCase()); };
     const line = (glyph, color, name, right, who, rightMono) => h_flex().gap(8).items_center().min_h(20)
       .child(div().w(14).flex_none().text_size(12).font_bold().text_color(color).child(glyph))
-      .when(Boolean(who), (el) => el.child(avatar(who)))
+      .when(Boolean(who), (el) => el.child(avatar(t, who)))
       .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(t.foreground).child(name))
       .when(Boolean(right), (el) => el.child(div().flex_none().max_w(150).truncate().text_size(11).text_color(t.dim).when(Boolean(rightMono), (el) => el.font_family(mono)).child(right)));
     const section = (label, summary, color, rows, empty) => v_flex().gap(3)
@@ -316,7 +320,7 @@ export default class PullRequests extends View {
       .child(v_flex().gap(6)
         .child(h_flex().gap(6).items_center()
           .when(mine, (el) => el.child(badge).child(div().flex_1().min_w(0).truncate().font_family(mono).text_size(11).text_color(t.dim).child(`#${p.id} · ${p.branch} → ${p.target ?? ""}`)))
-          .when(!mine, (el) => el.child(avatar(p.author)).child(div().max_w(110).truncate().text_size(11).text_color(t.muted).child(p.author ?? ""))
+          .when(!mine, (el) => el.child(avatar(t, p.author)).child(div().max_w(110).truncate().text_size(11).text_color(t.muted).child(p.author ?? ""))
             .child(div().font_family(mono).text_size(11).text_color(t.dim).child(`#${p.id}`)).child(badge)))
         .child(div().whitespace_normal().text_size(14).font_semibold().line_height(1.35).child(p.title))
         .when(chips.length > 0 || Boolean(p.created), (el) => el.child(h_flex().gap(5).items_center().flex_wrap()
@@ -345,38 +349,33 @@ export default class PullRequests extends View {
         .child(this.reviewActions(t, p)));
   }
 
-  // Two-line rows: a 22 px state disc, the title, then #id, author and status chips.
-  rowMeta(t, p, mine) {
-    const chips = this.statusChips(t, p, mine, true);
-    if (["failed", "expired"].includes(p.ci)) chips.unshift(this.chip(t, CI_LABEL[p.ci] ?? p.ci, CI_STYLE(t)[p.ci][1]));
-    return h_flex().mt(3).gap(5).items_center().flex_wrap().text_size(11).text_color(t.dim)
-      .child(div().font_family("JetBrainsMono Nerd Font").child(`#${p.id}`))
-      .when(!mine && Boolean(p.author), (el) => el.child(div().max_w(90).truncate().child(p.author.split(" ")[0])))
-      .children(chips);
-  }
-
-  rowShell(t, p, id, mine, lead) {
-    return h_flex().id(id).on_hover((h, cx) => this.hoverRow(p.id, h, cx)).px(8).py(8).gap(10).items_start().rounded(9).cursor_pointer()
-      .when(mine, (el) => el.border_1().border_color(p.auto ? t.accent + "40" : t.foreground + "14").when(p.auto, (el) => el.bg(t.accent + "14")))
-      .hover((s) => s.bg(mine ? t.accent + "1f" : t.hover))
-      .on_click((_e, cx) => cx.open_url(p.url))
-      .child(lead)
-      .child(v_flex().flex_1().min_w(0)
-        .child(div().truncate().text_size(12.5).font_medium().text_color(t.foreground).child(p.title))
-        .child(this.rowMeta(t, p, mine)));
-  }
-
-  mineRow(t, p) {
-    const [glyph, color] = CI_STYLE(t)[p.ci] ?? CI_STYLE(t).none;
-    return this.rowShell(t, p, `pr-m-${p.id}`, true,
-      div().id(`pr-mci-${p.id}`).tooltip(CI_LABEL[p.ci] ?? CI_LABEL.none).size(22).flex_none().rounded_full().bg(color + "1f").flex().items_center().justify_center().child(glyph));
-  }
-
-  reviewRow(t, p) {
-    const [glyph, color] = CI_STYLE(t)[p.ci] ?? CI_STYLE(t).none;
-    return this.rowShell(t, p, `pr-r-${p.id}`, false,
-      div().id(`pr-rci-${p.id}`).size(22).flex_none().rounded_full().bg(color + "1f").flex().items_center().justify_center()
-        .tooltip(CI_LABEL[p.ci] ?? CI_LABEL.none).child(glyph));
+  // One 26 px line per PR: CI dot, #id, title, then what needs attention as icons; the card holds the detail.
+  row(t, p, mine) {
+    const [, ci] = CI_STYLE(t)[p.ci] ?? CI_STYLE(t).none;
+    // Running turns; queued is a still ring in the same color; no CI is a grey ring.
+    const ring = p.ci === "queued" || !CI_STYLE(t)[p.ci] || p.ci === "none";
+    const mark = (key, tip, child) => div().id(`pr-${key}-${p.id}`).flex_none().flex().items_center().tooltip(tip).child(child);
+    const vote = mine ? p.review : p.mine_state;
+    const voted = { approved: ["check", t.ansi2, mine ? "Validée" : "Tu as validé"], rejected: ["x", t.ansi1, mine ? "Refusée" : "Tu as refusé"],
+      waiting: ["pause", t.ansi3, mine ? "En attente" : "Tu attends l'auteur"], pending: ["clock", t.dim, "Relecture en attente"] }[vote];
+    const marks = [];
+    if (p.conflicts) marks.push(mark("conf", "Conflit avec la branche cible", icon("triangle-alert", t.ansi1, 13)));
+    if (p.comments?.length) marks.push(mark("com", `${p.comments.length} commentaire${p.comments.length > 1 ? "s" : ""} non résolu${p.comments.length > 1 ? "s" : ""}`,
+      h_flex().gap(2).items_center().text_size(10.5).text_color(t.ansi3).child(icon("message-square", t.ansi3, 12)).child(String(p.comments.length))));
+    if (mine && p.auto) marks.push(mark("auto", this.data?.provider === "github" ? "Auto-merge actif" : "Auto-complete actif", icon("git-merge", t.accent, 13)));
+    if (!mine && p.rerequested) marks.push(mark("new", "Nouveaux commits depuis ton vote",
+      div().h(15).px(5).flex().items_center().rounded_full().bg(t.ansi3 + "1f").text_size(9.5).text_color(t.ansi3).child("nouv.")));
+    if (!mine && p.requested && p.mine_state === "pending") marks.push(mark("ask", "Ta relecture est demandée", icon("eye", t.ansi3, 13)));
+    else if (voted && !(mine && p.draft)) marks.push(mark("vote", voted[2], icon(voted[0], voted[1], 13)));
+    if (!mine && p.author) marks.push(mark("who", p.author, avatar(t, p.author, 16)));
+    return h_flex().id(`pr-${mine ? "m" : "r"}-${p.id}`).on_hover((h, cx) => this.hoverRow(p.id, h, cx)).h(26).px(6).gap(7).items_center().rounded(7).cursor_pointer()
+      .hover((s) => s.bg(t.hover)).on_click((_e, cx) => cx.open_url(p.url))
+      .child(div().id(`pr-ci-${p.id}`).tooltip(CI_LABEL[p.ci] ?? CI_LABEL.none).size(10).flex_none().flex().items_center().justify_center()
+        .child(p.ci === "running" ? svg("mods/pull-requests/loader-circle.svg").size(10).text_color(ci).spin(900)
+          : div().size(8).rounded_full().when(ring, (el) => el.border_2().border_color(ci)).when(!ring, (el) => el.bg(ci))))
+      .child(div().flex_none().font_family("JetBrainsMono Nerd Font").text_size(10.5).text_color(t.dim).child(`#${p.id}`))
+      .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(p.draft ? t.dim : t.foreground).when(Boolean(p.draft), (el) => el.italic()).child(p.title))
+      .child(h_flex().flex_none().gap(5).items_center().children(marks));
   }
 
   render(cx) {
@@ -388,30 +387,29 @@ export default class PullRequests extends View {
     if (stale) this.load(cx, true);
     if ((now !== this.key && now !== this.scheduled) || stuck) { this.scheduled = now; if (stuck && !this.loading) this.key = null; this.load(cx, false); }
     const d = this.data;
-    const title = (text, n, mineSection) => h_flex().h(20).mt(10).mb(4).px(4).items_center().gap(8).text_size(12).font_bold()
-      .text_color(mineSection ? t.accent : t.foreground)
-      .child(icon(mineSection ? "git-pull-request" : "eye", mineSection ? t.accent : t.muted, 13)).child(text)
-      .child(div().px(7).rounded_full().text_size(10.5).bg((mineSection ? t.accent + "26" : t.foreground + "14"))
+    const title = (text, n, mineSection) => h_flex().h(22).mt(4).px(6).items_center().gap(6).text_size(10.5).font_bold()
+      .text_color(mineSection ? t.accent : t.dim).child(text.toUpperCase())
+      .child(div().px(6).rounded_full().text_size(10.5).bg((mineSection ? t.accent + "26" : t.foreground + "14"))
         .text_color(mineSection ? t.accent : t.muted).child(String(n)));
     const body = [];
     if (d?.error) body.push(div().px(6).text_size(11.5).text_color(d.error.startsWith("Pas de") ? t.dim : t.ansi1).child(d.error));
     else if (d) {
       body.push(title("Mes PR", d.mine.length, true));
       if (!d.mine.length) body.push(div().px(6).text_size(11.5).text_color(t.dim).child("Aucune PR ouverte"));
-      body.push(...d.mine.map((p, i) => this.mineRow(t, p).when(i > 0, (el) => el.mt(4))));
+      body.push(...d.mine.map((p) => this.row(t, p, true)));
       const all = this.everyone(this.context());
       const review = all ? d.review : d.review.filter((p) => p.requested);
       const scopeOption = (label, value, tip) => div().id(`pr-scope-${value}`).h(17).px(6).flex().items_center().rounded(4).text_size(10)
         .when(all === value, (el) => el.bg(t.accent + "33").text_color(t.accent))
         .when(all !== value, (el) => el.text_color(t.dim).cursor_pointer().hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => this.setScope(cx, value)))
         .tooltip(tip).child(label);
-      body.push(div().h(1).mx(4).mt(12).bg(t.foreground + "14"));
+      body.push(div().h(1).mx(6).my(6).bg(t.foreground + "14"));
       body.push(h_flex().items_center().justify_between().child(title(all ? "Autres PR" : "À relire", review.length, false))
-        .child(h_flex().gap(2).p(2).mr(4).mt(6).rounded(6).bg(t.foreground + "0d")
+        .child(h_flex().gap(2).p(1).mr(2).mt(4).rounded(6).bg(t.foreground + "0d")
           .child(scopeOption("Assignées", false, "Seulement les PR où ta relecture est demandée, pour ce space"))
           .child(scopeOption("Toutes", true, "Toutes les PR ouvertes du dépôt, pour ce space"))));
       if (!review.length) body.push(div().px(6).text_size(11.5).text_color(t.dim).child("Rien à relire"));
-      body.push(...[...review].sort((a, b) => reviewRank(a) - reviewRank(b) || b.id - a.id).map((p) => this.reviewRow(t, p)));
+      body.push(...[...review].sort((a, b) => reviewRank(a) - reviewRank(b) || b.id - a.id).map((p) => this.row(t, p, false)));
     } else body.push(div().px(6).text_size(11.5).text_color(t.dim).child("Chargement…"));
     const card = this.hoveredCard(t);
     const corner = Popup.new("pr-popup", div().size(0)).absolute().top(0)
