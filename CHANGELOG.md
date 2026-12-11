@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026.12.11.7
+- Setup check: a missing setup.json reads as null, not an error
+
 ## 2026.12.11.6
 - Setup status in the sidebar refreshes every minute on the source Mac
 

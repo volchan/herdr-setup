@@ -121,45 +121,35 @@ export default class WorkspaceChrome extends View {
   // Mods with an upstream update, from the daily check's pending.json; read on the first draw, then every 20 s.
   // An installed copy of the shared setup (setup.json, written by its installer) checks its GitHub repository hourly.
   watchSetup(cx) {
-    const check = async () => {
-      let setup;
-      try { setup = JSON.parse(await readTextFile(`${appHome()}/setup.json`)); } catch {
-        // The machine the setup is published from: count what is not published yet.
-        let source = null;
-        try {
-          if (await readTextFile(`${appHome()}/.publish-repo`)) {
-            const r = await exec(window()?.platform === "windows" ? "python" : "python3", [`${appHome()}/bin/herdr-setup-export`, "--status"], { timeout: 60000 });
-            const st = JSON.parse(r.stdout);
-            source = { role: "source", update: st.pending.length > 0 || st.dirty > 0 };
-          }
-        } catch {}
-        setShared("setup.update", source);
-        cx.notify();
-        return;
-      }
-      try {
-        const py = window()?.platform === "windows" ? "python" : "python3";
-        const r = await exec(py, [`${setup.source}/setup/configure.py`, "--check", "--home", appHome()], { timeout: 120000 });
-        const u = JSON.parse(r.stdout);
-        setShared("setup.update", u);
-        if (u.update && this.notified !== u.latest) {
-          this.notified = u.latest;
-          notify({ title: "Mise à jour du setup Herdr", body: `Version ${u.latest} disponible (installée : ${u.current})`, level: "info", timeout: 15000,
-            action: { name: "mod.open", args: { name: "mod-updates" } } });
-        }
-        cx.notify();
-      } catch {}
-    };
-    // The source's status is local and cheap; an installed copy fetches from GitHub, so at most hourly.
+    const py = () => (window()?.platform === "windows" ? "python" : "python3");
+    const readJson = async (path) => { try { return JSON.parse(await readTextFile(path)); } catch { return null; } }; // null when missing
+    // An installed copy fetches from GitHub, so at most hourly; the source's status is local and cheap.
     let fetched = 0;
-    const tick = async () => {
-      const installed = await readTextFile(`${appHome()}/setup.json`).then(() => true, () => false);
-      if (installed && Date.now() - fetched < 3600000) return;
-      if (installed) fetched = Date.now();
-      await check();
+    const check = async (cx) => {
+      const setup = await readJson(`${appHome()}/setup.json`);
+      let state = null;
+      try {
+        if (setup?.source) {
+          if (Date.now() - fetched < 3600000) return;
+          fetched = Date.now();
+          const r = await exec(py(), [`${setup.source}/setup/configure.py`, "--check", "--home", appHome()], { timeout: 120000 });
+          state = JSON.parse(r.stdout);
+          if (state.update && this.notified !== state.latest) {
+            this.notified = state.latest;
+            notify({ title: "Mise à jour du setup Herdr", body: `Version ${state.latest} disponible (installée : ${state.current})`, level: "info", timeout: 15000,
+              action: { name: "mod.open", args: { name: "mod-updates" } } });
+          }
+        } else if (await readTextFile(`${appHome()}/.publish-repo`).catch(() => null)) {
+          const r = await exec(py(), [`${appHome()}/bin/herdr-setup-export`, "--status"], { timeout: 60000 });
+          const st = JSON.parse(r.stdout);
+          state = { role: "source", update: st.pending.length > 0 || st.dirty > 0 };
+        }
+      } catch { return; }
+      setShared("setup.update", state);
+      cx.notify();
     };
-    cx.spawn(tick);
-    cx.timer.every(60000, () => cx.spawn(tick));
+    cx.spawn(check);
+    cx.timer.every(60000, (cx) => cx.spawn(check));
   }
   watchPending(cx) {
     this.pending = [];
