@@ -123,7 +123,7 @@ export default class WorkspaceChrome extends View {
   watchSetup(cx) {
     const check = async () => {
       let setup;
-      try { setup = JSON.parse(await readTextFile(`${appHome()}/setup.json`)); } catch { return; }
+      try { setup = JSON.parse(await readTextFile(`${appHome()}/setup.json`)); } catch { if (shared("setup.update")) setShared("setup.update", null); return; }
       try {
         const py = window()?.platform === "windows" ? "python" : "python3";
         const r = await exec(py, [`${setup.source}/setup/configure.py`, "--check", "--home", appHome()], { timeout: 120000 });
