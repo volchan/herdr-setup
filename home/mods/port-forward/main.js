@@ -1,22 +1,14 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { shared, exec, home, theme, checking, layout, run, window } from "herdr";
+import { shared, exec, home, theme, checking, run, window } from "herdr";
 
 // The islands' fill at the opacity set in islands-workspace-chrome/settings.json, like the islands mods.
 const islandFill = (c) => {
-  const o = seeThroughOpacity() ?? shared("islands.opacity");
+  const o = shared("islands.opacity");
   if (typeof o !== "number" || o >= 1 || !/^#[0-9a-f]{6}$/i.test(c)) return c;
   return c + Math.round(Math.max(0, o) * 255).toString(16).padStart(2, "0");
 };
 
-function seeThroughOpacity() {
-  const s = shared("backgrounds.seeThrough");
-  if (!s || typeof s !== "object" || s.layout !== shared("layout")) return null;
-  const root = layout();
-  if (!root || typeof root.background !== "object" || typeof root.background?.image !== "string") return null;
-  const o = Number(s.opacity);
-  return Number.isFinite(o) && o < 1 ? Math.max(0, o) : null;
-}
 
 
 // Forwards the TCP ports that user processes listen on, on each connected remote machine,
@@ -67,7 +59,11 @@ export default class PortForward extends View {
       try {
         const r = await exec("hc", ["machine", "ls", "--json"]);
         const list = (JSON.parse(r.stdout).machines ?? []).filter((m) => !m.temporary && m.state === "connected");
-        for (const name of [...this.machines.keys()]) if (!list.some((m) => m.name === name)) this.machines.delete(name);
+        for (const [name, st] of [...this.machines]) {
+          if (list.some((m) => m.name === name)) continue;
+          if (st.target) await exec("ssh", ["-S", sockOf(name), "-O", "exit", "--", st.target]).catch(() => {});
+          this.machines.delete(name);
+        }
         for (const m of list) await this.sync(m).catch(() => {});
       } catch {}
       this.busy = false;
@@ -77,14 +73,16 @@ export default class PortForward extends View {
 
   async sync(m) {
     const st = this.machines.get(m.name) ?? { up: false, forwarded: new Set(), failed: new Set(), baselined: false };
+    st.target = m.target;
     this.machines.set(m.name, st);
     const sock = sockOf(m.name);
-    const ssh = (...args) => exec("ssh", ["-S", sock, ...args, m.target]);
+    const ssh = (...args) => exec("ssh", ["-S", sock, ...args, "--", m.target]);
     await exec("mkdir", ["-p", dir()]);
     let check = await ssh("-O", "check");
     if (check.code !== 0) {
       st.forwarded.clear(); st.failed.clear();
-      await exec("sh", ["-c", `ssh -fNM -S "${sock}" ${OPTS} "${m.target}" >/dev/null 2>&1`]);
+      // A socket left by a dead master makes ssh fall back to a plain connection that never exits.
+      await exec("sh", ["-c", 's=$1 t=$2; shift 2; rm -f "$s"; ssh -fNM -S "$s" "$@" -- "$t" >/dev/null 2>&1', "sh", sock, m.target, ...OPTS.split(" ").filter(Boolean)]);
       check = await ssh("-O", "check");
     }
     st.up = check.code === 0;

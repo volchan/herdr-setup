@@ -1,6 +1,6 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
-import { exec, theme, props, closeOverlay, checking, run, spaces, window, shared, setShared } from "herdr";
+import { exec, theme, props, closeOverlay, checking, run, spaces, window, shared, setShared, home } from "herdr";
 
 // Docker for the active space's machine: every command runs there through exec({ on }), so a remote
 // space shows its own engine. Terminals and long-running logs open as Herdr panes in that space.
@@ -231,6 +231,21 @@ export default class Docker extends View {
 
   say(text, error) { this.flash = { text, error, at: Date.now() }; }
 
+  // The archive lands in the home folder of the machine the engine runs on.
+  exportVolume(cx, key, name) {
+    cx.spawn(async (cx) => {
+      const dir = this.local() ? home() : (await exec("sh", ["-c", 'printf %s "$HOME"'], { on: this.machine }).catch(() => ({ stdout: "" }))).stdout.trim();
+      if (!dir.startsWith("/") && !/^[A-Za-z]:/.test(dir)) return this.say("Dossier personnel introuvable sur la machine", true);
+      // Only ~/docker-exports is mounted, a dated name never overwrites, and the archive is given back to the user.
+      const ids = this.local() && window()?.platform === "windows" ? ""
+        : (await exec("sh", ["-c", 'printf %s:%s "$(id -u)" "$(id -g)"'], { on: this.machine }).catch(() => ({ stdout: "" }))).stdout.trim();
+      const out = `${dir}/docker-exports`, file = `${name}-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.tar.gz`;
+      this.act(cx, key, ["run", "--rm", "-v", `${name}:/data:ro`, "-v", `${out}:/out`, "alpine", "sh", "-c",
+        'tar czf "/out/$1" -C /data . && { [ -z "$2" ] || chown "$2" /out "/out/$1"; }', "sh", file, ids],
+        () => this.say(`Exporté : ${out}/${file}`));
+    });
+  }
+
   act(cx, key, args, after) {
     if (this.busy.has(key)) return;
     this.busy.add(key);
@@ -239,7 +254,7 @@ export default class Docker extends View {
       const r = await this.d(args, 600000).catch((e) => ({ code: 1, stderr: String(e?.message ?? e) }));
       this.busy.delete(key);
       if (r.code) this.say(lastLine(r) || `docker ${args[0]} a échoué`, true);
-      else after?.(r);
+      else after?.(r, cx);
       await this.load(cx);
     });
   }
@@ -418,7 +433,7 @@ export default class Docker extends View {
     const health = this.inspect?.State?.Health?.Status;
     return v_flex().size_full().min_h(0).px(16).pt(12).pb(14).gap(10)
       .child(h_flex().gap(6).text_size(12).text_color(t.dim)
-        .child(h_flex().id("back").gap(5).items_center().cursor_pointer().hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { this.detail = null; this.load(cx); cx.notify(); })
+        .child(h_flex().id("back").gap(5).items_center().cursor_pointer().hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { this.detail = null; cx.spawn((cx) => this.load(cx)); cx.notify(); })
           .child(u.icon("arrow-left", 13)).child("Conteneurs"))
         .when(Boolean(c.project), (el) => el.child("/").child(c.project)).child("/").child(div().text_color(t.foreground).child(c.service ?? c.Names)))
       .child(h_flex().gap(12).items_center()
@@ -504,9 +519,7 @@ export default class Docker extends View {
             .child(div().w(240).flex_none().truncate().text_size(12).text_color(by.length ? t.foreground : t.ansi3).child(by.length ? by.join(", ") : "Inutilisé"))
             .child(h_flex().w(170).flex_none().justify_end().gap(2)
               .child(u.ib(k("browse"), "folder-open", "Parcourir dans un pane", () => this.term(["docker", "run", "--rm", "-it", "-v", `${v.Name}:/data`, "-w", "/data", "alpine", "sh"])))
-              .child(u.ib(k("export"), "download", "Exporter en .tar.gz dans le dossier personnel", (_e, cx) => this.act(cx, k("export"),
-                ["run", "--rm", "-v", `${v.Name}:/data:ro`, "-v", `${this.local() ? "$HOME" : "~"}:/out`.replace("$HOME", shared("home") ?? "/tmp"), "alpine", "tar", "czf", `/out/${v.Name}.tar.gz`, "-C", "/data", "."],
-                () => this.say(`${v.Name}.tar.gz exporté dans le dossier personnel`)), null, this.busy.has(k("export"))))
+              .child(u.ib(k("export"), "download", "Exporter en .tar.gz dans le dossier personnel", (_e, cx) => this.exportVolume(cx, k("export"), v.Name), null, this.busy.has(k("export"))))
               .child(u.ib(k("rm"), "trash-2", "Supprimer", () => this.ask(`Supprimer le volume ${v.Name} ?`, by.length ? `Utilisé par ${by.join(", ")} : supprime ces conteneurs d'abord.` : "Ses données sont perdues. Irréversible.", "Supprimer", (cx) => this.act(cx, k("rm"), ["volume", "rm", v.Name])))));
         })));
   }
@@ -552,13 +565,13 @@ export default class Docker extends View {
     const engine = [
       h_flex().gap(6).flex_wrap().children((this.data.contexts ?? []).map((c) => div().id(`ctx-${c.Name}`).h(26).px(9).flex().items_center().rounded(6).cursor_pointer().font_family(MONO).text_size(11.5)
         .bg(c.Current ? t.accent + "26" : t.foreground + "0d").text_color(c.Current ? t.foreground : t.muted).tooltip(c.DockerEndpoint)
-        .on_click((_e, cx) => { if (!c.Current) this.act(cx, `ctx-${c.Name}`, ["context", "use", c.Name], () => this.refresh(cx)); }).child(c.Name))),
+        .on_click((_e, cx) => { if (!c.Current) this.act(cx, `ctx-${c.Name}`, ["context", "use", c.Name], (_r, cx) => this.refresh(cx)); }).child(c.Name))),
       u.sub(`${info.OperatingSystem ?? ""} · ${info.NCPU ?? "?"} CPU · ${info.MemTotal ? (info.MemTotal / 1073741824).toFixed(1).replace(".", ",") + " Go" : "?"} · ${info.Name ?? ""}`),
       div().mt(4).child(u.head("Disque")), ...disk,
     ];
     const engineActions = desktop
-      ? [u.btn("eng-restart", "Redémarrer", (_e, cx) => this.act(cx, "eng-restart", ["desktop", "restart"], () => this.refresh(cx)), null, this.busy.has("eng-restart")),
-        u.btn("eng-stop", "Arrêter", () => this.ask("Arrêter Docker Desktop ?", "Tous les conteneurs s'arrêtent.", "Arrêter", (cx) => this.act(cx, "eng-stop", ["desktop", "stop"], () => this.refresh(cx)), "danger", "square"))]
+      ? [u.btn("eng-restart", "Redémarrer", (_e, cx) => this.act(cx, "eng-restart", ["desktop", "restart"], (_r, cx) => this.refresh(cx)), null, this.busy.has("eng-restart")),
+        u.btn("eng-stop", "Arrêter", () => this.ask("Arrêter Docker Desktop ?", "Tous les conteneurs s'arrêtent.", "Arrêter", (cx) => this.act(cx, "eng-stop", ["desktop", "stop"], (_r, cx) => this.refresh(cx)), "danger", "square"))]
       : [u.btn("eng-restart", "Redémarrer", () => this.term(["sudo", "systemctl", "restart", "docker"]))];
     const builds = this.data.builds;
     const models = this.data.models;
@@ -598,7 +611,7 @@ export default class Docker extends View {
         this.local() || this.engine?.container ? null : ["Installer Docker", () => this.term(["sh", "-c", "curl -fsSL https://get.docker.com | sh && sudo usermod -aG docker \"$USER\" && echo 'Docker installé. Reconnecte-toi à la machine pour utiliser le groupe docker.'"])]],
       denied: ["Accès refusé au moteur", `Docker tourne sur ${where}, mais ton utilisateur n'a pas accès à son socket. Soit tu rejoins le groupe docker, soit le mod passe par sudo : il faut alors que sudo docker ne demande pas de mot de passe.`,
         ["Rejoindre le groupe docker", () => this.term(["sh", "-c", "sudo usermod -aG docker \"$USER\" && echo 'Fait. Reconnecte-toi à la machine pour que le groupe prenne effet.'"])],
-        ["Autoriser sudo docker sans mot de passe", () => this.term(["sh", "-c", "echo \"$USER ALL=(root) NOPASSWD: $(command -v docker)\" | sudo tee /etc/sudoers.d/herdr-docker >/dev/null && sudo chmod 440 /etc/sudoers.d/herdr-docker && echo 'Fait. Rouvre la fenêtre Docker.'"])]],
+        ["Autoriser sudo docker sans mot de passe", () => this.ask("Autoriser sudo docker sans mot de passe ?", "Équivaut à un accès root sans mot de passe pour ton utilisateur sur cette machine : un conteneur peut monter / et tout modifier. Le groupe docker donne le même pouvoir ; le mode rootless est le seul vraiment isolé.", "Autoriser", () => this.term(["sh", "-c", "d=$(command -v docker); case \"$d\" in /usr/bin/docker|/usr/local/bin/docker|/bin/docker) ;; *) echo \"Refusé : docker est à $d, hors de /usr/bin ou /usr/local/bin.\" >&2; exit 1;; esac; r=$(readlink -f \"$d\") && [ -z \"$(find \"$r\" \"$(dirname \"$r\")\" -maxdepth 0 \\( ! -user 0 -o -perm -020 -o -perm -002 \\))\" ] || { echo \"Refusé : $d (ou son dossier) n'appartient pas à root ou est modifiable par d'autres.\" >&2; exit 1; }; t=$(mktemp) && echo \"$USER ALL=(root) NOPASSWD: $d\" > \"$t\" && sudo visudo -cf \"$t\" && sudo install -m 440 -o root \"$t\" /etc/sudoers.d/herdr-docker; r=$?; rm -f \"$t\"; [ $r = 0 ] && echo 'Fait. Rouvre la fenêtre Docker.'"]))]],
       down: ["Le moteur Docker est arrêté", `Docker est installé sur ${where} mais ne répond pas.`,
         mac ? ["Démarrer Docker Desktop", (_e, cx) => { exec("open", ["-a", "Docker"]).catch(() => {}); this.say("Docker Desktop démarre…"); cx.timer.after(8000, (cx) => this.refresh(cx)); }]
           : this.local() ? null : ["Démarrer Docker", () => this.term(["sudo", "systemctl", "enable", "--now", "docker"])]],
@@ -628,7 +641,7 @@ export default class Docker extends View {
         return;
       }
       const cmd = up.pm === "dnf" ? `sudo dnf upgrade -y ${PKGS}` : `sudo apt-get update && sudo apt-get install -y --only-upgrade ${PKGS}`;
-      setShared("docker.recheck", true);
+      setShared("docker.recheck", Date.now() + 180000); // looked at again once the upgrade has had time to run
       this.term(["sh", "-c", `${cmd} && echo 'Docker est à jour.'`]);
     };
     return h_flex().h(40).flex_none().px(16).gap(10).items_center().bg(t.accent + "14").border_b(1).border_color(t.accent + "33")

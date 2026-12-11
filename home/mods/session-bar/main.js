@@ -7,7 +7,7 @@
 // Claude chips open a card with every number. Colors come from theme().
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, home, layout, props, run, notify, openOverlay, closeOverlay, setShared } from "herdr";
+import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, home, layout, props, run, notify, openOverlay, closeOverlay, setShared, window } from "herdr";
 
 const NAME = "session-bar";
 const ICON = (name) => `mods/${NAME}/${name}.svg`;
@@ -98,7 +98,7 @@ export default class SessionBar extends View {
     this.popup = props()?.popup ?? null;
     if (this.popup) return;
     this.git = null; this.info = null; this.width = 1000;
-    cx.timer.every(8000, (cx) => this.refresh(cx));
+    cx.timer.every(8000, (cx) => { if (window()?.visible !== false) this.refresh(cx); });
     this.watchInfo(cx);
   }
 

@@ -1,11 +1,10 @@
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { spaces, panes, run, openOverlay, theme, window, shared, layout, settings, props } from "herdr";
+import { spaces, panes, run, openOverlay, theme, window, shared, layout, props } from "herdr";
 
 // The islands' fill at the opacity in islands-workspace-chrome/settings.json (1 when unset).
-// Over a background picture with see-through terminals, at the terminals' opacity instead.
 const islandFill = (c) => {
-  const o = wallpaperOpacity() ?? shared("islands.opacity");
+  const o = shared("islands.opacity");
   if (typeof o !== "number" || o >= 1 || !/^#[0-9a-f]{6}$/i.test(c)) return c;
   return c + Math.round(Math.max(0, o) * 255).toString(16).padStart(2, "0");
 };
@@ -21,38 +20,10 @@ function openDropped(paths) {
   for (const file of paths.slice(0, 4)) run("pane.split", { direction: "right", pane: target.pane, mod: "file-viewer", props: { file, on: null } });
 }
 
-// The panes' opacity when the background picker made them see-through on the shown layout: it
-// records { layout, opacity } in shared state, clears the terminals and gives the pane frame the
-// theme's background at that opacity. Null otherwise, so other setups look as they always have.
-// Same as seeThroughOpacity in the mods' kit/theme.js.
-// The opacity the Wallpaper mod recorded for the shown layout, 1 (solid) included, so its 100%
-// wins over islands.opacity. Null when it recorded none for this layout.
-function wallpaperOpacity() {
-  const s = shared("backgrounds.seeThrough");
-  if (!s || typeof s !== "object" || s.layout !== shared("layout")) return null;
-  const o = Number(s.opacity);
-  return Number.isFinite(o) ? Math.min(1, Math.max(0, o)) : null;
-}
-
-function seeThroughOpacity() {
-  const s = shared("backgrounds.seeThrough");
-  if (!s || typeof s !== "object" || s.layout !== shared("layout")) return null;
-  const root = layout();
-  if (!root || typeof root.background !== "object" || typeof root.background?.image !== "string") return null;
-  const o = Number(s.opacity);
-  return Number.isFinite(o) && o < 1 ? Math.max(0, o) : null;
-}
-
 // The borders' color: light or dark when the background picker wrote one of its two into the
 // layout's main pane frame, else the theme's. Other custom colors there don't change the mods.
-// None in the Wallpaper mod hides them: it records borders: "none" for the shown layout.
-const wallpaperBordersHidden = () => {
-  const s = shared("backgrounds.seeThrough");
-  return Boolean(s && typeof s === "object" && s.layout === shared("layout") && s.borders === "none");
-};
 const PICKER_BORDERS = ["#ffffff26", "#00000059"];
 const edge = (t) => {
-  if (wallpaperBordersHidden()) return "#00000000";
   const c = find(layout(), "main")?.content?.pane?.border?.color;
   return PICKER_BORDERS.includes(c) ? c : t.border;
 };
@@ -80,44 +51,19 @@ function find(node, id) {
 export default class Tabs extends View {
   init() {
     this.pressed = null;
-    this.panels = JSON.parse(localStorage.getItem("panels") ?? "{}");
   }
 
-  // The side panel is remembered per space: switching shows that space's choice
-  // (closed if it never had one), and opening or closing it records it.
-  syncPanel(space, panel, body, enabled) {
+  // The side panel stays open: a hidden one is shown again.
+  syncPanel(panel) {
     if (panel?.hidden) run("layout.show", { id: "panel" });
-    return; // the side panel stays open
-    if (!space || !panel) return;
-    const now = panel.hidden ? null : body?.active ?? null;
-    if (space.id !== this.space) {
-      const first = this.space === undefined;
-      this.space = space.id; this.pending = null;
-      if (!(first && !(space.id in this.panels))) {
-        const stored = this.panels[space.id] ?? null, want = enabled.includes(stored) ? stored : null;
-        if (want !== now) {
-          this.pending = { want, until: Date.now() + 1000 };
-          if (want) { run("layout.select", { stack: "panel-body", child: want }); run("layout.show", { id: "panel" }); }
-          else run("layout.hide", { id: "panel" });
-          return;
-        }
-      }
-    }
-    // Until the restore lands (or something else won), the old state isn't a choice.
-    if (this.pending) {
-      if (this.pending.want !== now && Date.now() < this.pending.until) return;
-      this.pending = null;
-    }
-    if (this.panels[space.id] === now) return;
-    this.panels[space.id] = now;
-    localStorage.setItem("panels", JSON.stringify(this.panels));
   }
 
   // Which tabs the strip shows. All at full width when they fit. Otherwise the others shrink to
   // icons, and if even that is too wide, the run around the active tab that fits. The wheel and
   // clicks on the faded edge tabs reach the rest.
   fitTabs(tabs, width) {
-    const room = this.stripWidth, gap = 3;
+    // Bare: the + button (28 px) sits inside the strip, with a 4 px gap between items.
+    const bare = props()?.bare === true, gap = bare ? 4 : 3, room = this.stripWidth && this.stripWidth - (bare ? 28 + gap : 0);
     const full = tabs.map(c => width(c, false));
     if (!room || full.reduce((n, w) => n + w + gap, -gap) <= room) return { compact: false, from: 0, to: tabs.length };
     const w = tabs.map((c, i) => c.active ? full[i] : width(c, true));
@@ -175,7 +121,7 @@ export default class Tabs extends View {
         .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.pressed = i; if (e.click_count === 2) run("tab.rename", { id: c.id }); })
         .on_mouse_up("left", () => {
           const from = this.pressed; this.pressed = null;
-          if (from !== null && from !== i) run("tab.move", { id: shown[from].id, index: space.tabs.findIndex(x => x.id === c.id) + 1 });
+          if (from !== null && from !== i && shown[from]) run("tab.move", { id: shown[from].id, index: space.tabs.findIndex(x => x.id === c.id) + 1 });
           else run("tab.select", { id: c.id });
         })
         .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "islands-menu", kind: "popup", width: 200, props: { tab: "tab", target: { id: c.id, space: space.id } } }); })
@@ -195,7 +141,7 @@ export default class Tabs extends View {
         .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.pressed = i; if (e.click_count === 2) run("tab.rename", { id: c.id }); })
         .on_mouse_up("left", () => {
           const from = this.pressed; this.pressed = null;
-          if (from !== null && from !== i) run("tab.move", { id: shown[from].id, index: space.tabs.findIndex(x => x.id === c.id) + 1 });
+          if (from !== null && from !== i && shown[from]) run("tab.move", { id: shown[from].id, index: space.tabs.findIndex(x => x.id === c.id) + 1 });
           else run("tab.select", { id: c.id });
         })
         .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "islands-menu", kind: "popup", width: 200, props: { tab: "tab", target: { id: c.id, space: space.id } } }); })
@@ -213,7 +159,7 @@ export default class Tabs extends View {
     const enabled = [...new Set([...(shared("workspace.panels") ?? ["files", "changes"]), "git"])].filter(present);
     // props.part: "tabs" draws only the tab strip, "actions" only the button card, unset both.
     const part = props()?.part;
-    if (part !== "tabs") this.syncPanel(space, panel, body, enabled);
+    if (part !== "tabs") this.syncPanel(panel);
     const panelButton = (id, icon, label) => {
       const on = panel && !panel.hidden && body?.active === id;
       return h_flex().id(`panel-${id}`).flex_1().min_w(0).h(28).gap(6).items_center().justify_center().rounded(8)
@@ -267,7 +213,14 @@ export default class Tabs extends View {
       : tabItems;
     return h_flex().size_full().min_w(0).pl(bare ? 14 : lightsPadding).on_drop((e) => { if (e.paths?.length) openDropped(e.paths); }).gap(3).items_center() // no fill: the canvas shows through
       .on_mouse_up("left", () => { this.pressed = null; })
-      .on_scroll_wheel(e => { if (Math.abs(e.delta.y) >= 1) run(e.delta.y > 0 ? "tab.prev" : "tab.next"); })
+      // One tab per gesture: a trackpad swipe sends a burst of events (momentum included), so only the
+      // first event after 250 ms of quiet switches; separate wheel notches each switch.
+      .on_scroll_wheel(e => {
+        if (Math.abs(e.delta.y) < 1) return; // horizontal scroll or a sub-pixel start: not a tab swipe
+        const now = Date.now(), quiet = now - (this.wheelAt ?? 0) > 250;
+        this.wheelAt = now;
+        if (quiet) run(e.delta.y > 0 ? "tab.prev" : "tab.next");
+      })
       .when(bare, el => el.child(div().flex_none().mr(10).text_size(13).font_semibold().text_color(t.foreground).child(space?.name ?? "")))
       .child(h_flex().id("tab-scroll").flex_1().when(bare, el => el.gap(4)).min_w(0).h_full().items_center().gap(3).overflow_x_scrollbar()
         .on_size_change((s, cx) => { const w = Math.floor(s.width); if (w !== this.stripWidth) { this.stripWidth = w; cx.notify(); } })

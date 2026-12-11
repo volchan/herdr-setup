@@ -1,22 +1,13 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState, ScrollHandle } from "gpui-base";
-import { exec, theme, settings, props, home, openOverlay, closeOverlay, shared, setShared, notify, checking, layout } from "herdr";
+import { exec, theme, settings, props, home, openOverlay, closeOverlay, shared, setShared, notify, checking, window } from "herdr";
 
 // The islands' fill at the opacity set in islands-workspace-chrome/settings.json, like the islands mods.
 const islandFill = (c) => {
-  const o = seeThroughOpacity() ?? shared("islands.opacity");
+  const o = shared("islands.opacity");
   if (typeof o !== "number" || o >= 1 || !/^#[0-9a-f]{6}$/i.test(c)) return c;
   return c + Math.round(Math.max(0, o) * 255).toString(16).padStart(2, "0");
 };
-
-function seeThroughOpacity() {
-  const s = shared("backgrounds.seeThrough");
-  if (!s || typeof s !== "object" || s.layout !== shared("layout")) return null;
-  const root = layout();
-  if (!root || typeof root.background !== "object" || typeof root.background?.image !== "string") return null;
-  const o = Number(s.opacity);
-  return Number.isFinite(o) && o < 1 ? Math.max(0, o) : null;
-}
 
 
 // DevPod workspaces: stop, start, restart, rebuild, delete and create, from a card.
@@ -42,7 +33,11 @@ const WORDS = {
   delete: ["Supprimer", "Le workspace DevPod et son conteneur sont supprimés."],
 };
 const json = (text) => { const i = String(text).search(/[\[{]/); return JSON.parse(String(text).slice(i)); };
-const request = (r) => setShared("devpod.request", { ...r, n: Date.now() });
+// A queue, not a slot: two clicks within the panel's 1 s tick both run.
+const request = (r) => {
+  const now = Date.now(), q = (shared("devpod.request")?.queue ?? []).filter((x) => now - x.n < 60000);
+  setShared("devpod.request", { queue: [...q, { ...r, n: Math.max(now, (q.at(-1)?.n ?? 0) + 1) }] });
+};
 const keyOf = (r) => r.id ?? r.name ?? r.source?.split("/").pop()?.replace(/\.git$/, "") ?? "new";
 function ask(action, id) {
   if (action === "start") { request({ action, id }); return; }
@@ -88,7 +83,7 @@ export default class DevpodControls extends View {
       this.repo.focus();
       return;
     }
-    this.ws = null; this.failed = false; this.busy = new Map(); this.seen = shared("devpod.request")?.n ?? 0;
+    this.ws = null; this.failed = false; this.busy = new Map(); this.seen = shared("devpod.request")?.queue?.at(-1)?.n ?? 0;
     this.runs = { ...(shared("devpod.runs") ?? {}) };
     if (checking()) return;
     this.poll(cx);
@@ -98,6 +93,8 @@ export default class DevpodControls extends View {
 
   // ── the card ──────────────────────────────────────────────────────────────────────
   poll(cx) {
+    if (this.polling || window()?.visible === false) return; // a slow provider never stacks two polls
+    this.polling = true;
     cx.spawn(async (cx) => {
       try {
         const l = await exec(DEVPOD, ["list", "--output", "json"]);
@@ -109,13 +106,13 @@ export default class DevpodControls extends View {
         }));
         this.failed = l.code !== 0;
       } catch { this.failed = true; }
+      this.polling = false;
       cx.notify();
     });
   }
 
   tick(cx) {
-    const r = shared("devpod.request");
-    if (r && r.n > this.seen) { this.seen = r.n; this.execute(r, cx); }
+    for (const r of shared("devpod.request")?.queue ?? []) if (r.n > this.seen) { this.seen = r.n; this.execute(r, cx); }
   }
 
   execute(r, cx) {
@@ -214,8 +211,10 @@ export default class DevpodControls extends View {
           text = r.stdout || r.stderr; status = "workspace logs";
         }
         const lines = text.replace(ANSI, "").split("\n").map((l) => l.replace(/\s+$/, ""));
-        const grew = !this.lines || lines.length !== this.lines.length;
-        this.lines = lines.slice(-400); this.status = status;
+        const kept = lines.slice(-400);
+        // Compared on what is shown: past 400 lines the raw count always differs from the kept one.
+        const grew = !this.lines || kept.length !== this.lines.length || kept[kept.length - 1] !== this.lines[this.lines.length - 1];
+        this.lines = kept; this.status = status;
         if (grew) { cx.notify(); this.followTail = true; }
       } catch (e) { this.lines = [String(e?.message ?? e)]; this.status = "error"; cx.notify(); }
     });

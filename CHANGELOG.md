@@ -1,5 +1,59 @@
 # Changelog
 
+## 2026.12.11.13
+- Dead code: space.colors writer, sidebar.collapsed flag, stale see-through comments, unused layout imports and 3 unused icons removed; spaces git dirs without the old shim; one Python launcher in Mod updates (the status check now gets brew's PATH too)
+- Docker: volume export mounts only ~/docker-exports, never overwrites (dated name) and gives the archive back to the user; sudo rule refused unless docker's real binary and its folder are root-owned and not writable by others
+- DevPod ssh guard keeps a symlinked ~/.ssh/config and creates its temp file with the final permissions; mod updates skip upstream paths that would leave the mod folder
+- Tabs swipe ignores sub-pixel and horizontal scrolls; Files search rescans after new files during a scan; Changes commit confirmation doesn't carry over to another space; Pull requests keeps its key while a slow first load runs
+- Top bar: one setup check at a time, a failed one retried in 5 minutes instead of every minute; unused image import, sidebar icon and recheck=true case removed
+- Temps: a tool Claude wasn't asked to use is journaled and reported instead of cutting the save short; a failed task-list refresh is retried in an hour; tasks.json never committed nor published
+- Pull requests: approve/reject refused when the PR got new commits since shown; merge modes read fresh when merging; own PRs fetched by author past 100 open PRs; who-am-I cached 10 min; a failed Azure rights check isn't cached; Azure URLs encode project names
+- Setup publish: a failed commit really restores VERSION/CHANGELOG/source; a run finishes a previous one's push, tag and release even without an upstream; release notes go through the personal-data scan
+- Files: "Envoyer à l'agent" from the menu puts the clipboard back (the panel sends it); Claude activity watch retries instead of stopping on the first error
+- Tabs: a trackpad swipe moves one tab instead of several; the + button's room is kept so the last tab no longer overflows; dragging a tab that just closed no longer throws
+- Space menu: one git call instead of two to know if the space is a worktree
+- Space menu: a click in the 400 ms after the worktree rows appear is ignored instead of hitting the row that moved in
+- DevPod: requests queue up, two quick clicks both run
+- DevPod ssh guard: ~/.ssh/config rewritten atomically with its permissions kept; a host without --user is left as is instead of crashing
+- Temps settings: saves run one after another, quick ± clicks no longer drop a value
+- Temps: save check tolerates the quantity format and comment spacing Claude sends (no false "appel(s) non demandé(s)")
+- Mod updates: a file deleted on one side and changed on the other leaves a .CONFLICT note that blocks apply until resolved
+- Pull requests: only the focused tab's folders pick the repo (no other space's PRs); Azure: seen-review state kept per repo ("Nouvelle review" no longer lost), project and repo names with spaces work
+- Mod updates: honours a custom Herdr home, upstream.json written atomically
+- Setup publish: gh identity checked before any file changes, version files restored on a failed commit, a failed push is retried on the next publish, gh found from the Mod updates window, a blocked publish shows what it found; Claude conflict tab works without zsh and with a custom home
+- Session bar: no git poll every 8 s while the window is hidden
+- Calendar: no Calendar read every minute while the window is hidden
+- Docker updates: checked once an hour per machine (switching spaces reuses the answer); after an apt/dnf upgrade the check waits 3 minutes instead of seeing the old version
+- DevPod: logs past 400 lines no longer jump back to the bottom every second; workspace poll never overlaps and pauses while hidden
+- Git graph: no 15 s refresh while the window is hidden
+- Files: with a working folder watch, the full reload runs once a minute instead of every 10 s; none while hidden; stale watches cancelled; one search scan at a time; remote search index refreshed
+- Temps: devpod cache read every 10 minutes instead of every minute, devpod state asked once a minute, an away machine is retried by refreshing (no more stuck "Connexion…")
+- Pull requests: who I am, merge modes and rights cached an hour, one PR list per refresh (GitHub 6 calls → 2, Azure 2 lists → 1), no refresh while the window is hidden
+- Spaces: branch check without walking untracked files, one cached rev-parse per place instead of two per check
+- Spaces: look for new spaces and finished commands every second instead of 4 times a second, and not while the window is hidden
+- Spaces: remove unused rowHeight, MARK/fill, glyph and tone
+- Islands menu: remove the pane and global item sets (only tabs and spaces open this menu)
+- Tabs: remove the unreachable per-space panel memory and an unused import
+- Chrome: remove the unreachable no-props bar, toggleSidebar, button(), updatesRow and the source Mac's unused setup check (a Python run every minute)
+- Remove 29 unused icons (chrome, docker, devpod)
+- Pull requests: remove unused dot/ciDot and the always-failing side detection (the island is always on the right)
+- Stats: keep only the machine card the layout shows (-85 lines, no hidden Claude reads every 4 s), no overlapping reads, no stale machine numbers after a space switch
+- Remove the dead see-through/wallpaper code from 12 mods (backgrounds.seeThrough is written by nothing); the main pane's faded color now follows a theme change
+- Remove dead mods: terminals-bar-edited, islands-workspace-status, sysstats, claude-quotas (in no layout, opened by nothing)
+- Temps: a space can be linked to several projects
+- Temps: a connector error no longer replaces the project list (validated before writing, unusable list retried hourly)
+- Windows and Linux: minimize, maximize and close at the right end of the top bar (the islands layout hides the title bar)
+- Revert tabs-strip window controls (they belong in the top bar)
+- Tabs: window controls drawn at the end of the tabs strip on Windows and Linux (the islands layout never placed the actions card)
+- Wallpaper: only delete files this dialog copied (strict name check)
+- Temps: claude runs without built-in tools (summaries without any MCP either) and stops on an unrequested tool, startup keeps config.json, Cmd-Enter follows the visible button (delete confirmation)
+- Setup export: scan catches tokens and private keys, uppercase and Windows home paths, accented blocklist words, and the -m notes
+- Changes: one folder watch at a time (no pile-up per pane switch), refresh requested mid-run reruns, commit asks before adding untracked files
+- Pull requests: actions target the repo of the shown list, merges pinned to the shown head commit, unknown actions refused, no stacked reloads, merge confirmation expires
+- Ports: no ssh connection leak on a stale socket, target passed without shell interpolation, master closed when a machine leaves
+- Docker: safe NOPASSWD rule (root-owned docker only, visudo check, root warning), working volume export, refresh after context/Desktop actions and Back
+- Mod updates: details stage in a temp folder (no longer wipes a conflict being resolved), commit only the updated mod
+
 ## 2026.12.11.12
 - Mod Docker, titres d'îlots unifiés, onglets Changes et Git sans bordure
 

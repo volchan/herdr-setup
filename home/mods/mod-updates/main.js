@@ -6,16 +6,17 @@ const SPACE = "Mod updates";
 const PATHENV = "PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin";
 // The shared setup: an installed copy (setup.json, written by its installer) checks and updates through its
 // configure.py; the machine it is published from (.publish-repo) shows what is not published yet.
-const python = () => (window()?.platform === "windows" ? "python" : "python3");
+// Python scripts, with brew's PATH on macOS/Linux so gh, git and az are found from the app.
+const py = (script, args, timeout) => (window()?.platform === "windows"
+  ? exec("python", [script, ...args], { timeout })
+  : exec("env", [PATHENV, "python3", script, ...args], { timeout }));
 const readJson = async (path) => { try { return JSON.parse(await readTextFile(path)); } catch { return null; } };
 const setupRun = async (args) => {
   const setup = await readJson(`${appHome()}/setup.json`);
-  return exec(python(), [`${setup.source}/setup/configure.py`, ...args, "--home", appHome()], { timeout: 600000 });
+  return py(`${setup.source}/setup/configure.py`, [...args, "--home", appHome()], 600000);
 };
 const lastLine = (r) => (r.stderr || r.stdout).trim().split("\n").pop();
-const sh = (args) => (window()?.platform === "windows"
-  ? exec("python", [`${appHome()}/bin/herdr-mod-update`, ...args], { timeout: 180000 })
-  : exec("env", [PATHENV, "python3", `${appHome()}/bin/herdr-mod-update`, ...args], { timeout: 180000 }));
+const sh = (args) => py(`${appHome()}/bin/herdr-mod-update`, args, 180000);
 
 export default class ModUpdates extends View {
   init(_p, cx) {
@@ -34,7 +35,7 @@ export default class ModUpdates extends View {
           setup = r.code === 0 ? { role: "install", ...JSON.parse(r.stdout) } : { role: "install", error: lastLine(r) };
           if (!setup.error) setShared("setup.update", setup);
         } else if ((await readTextFile(`${appHome()}/.publish-repo`).catch(() => null))) {
-          const r = await exec(python(), [`${appHome()}/bin/herdr-setup-export`, "--status"], { timeout: 60000 });
+          const r = await py(`${appHome()}/bin/herdr-setup-export`, ["--status"], 60000);
           setup = r.code === 0 ? { role: "source", ...JSON.parse(r.stdout) } : { role: "source", error: lastLine(r) };
           if (!setup.error) setShared("setup.update", { role: "source", update: setup.pending.length > 0 || setup.dirty > 0 });
         }
@@ -51,9 +52,11 @@ export default class ModUpdates extends View {
     cx.spawn(async (cx) => {
       try {
         const r = source
-          ? await exec(python(), [`${appHome()}/bin/herdr-setup-export`, "--push"], { timeout: 600000 })
+          ? await py(`${appHome()}/bin/herdr-setup-export`, ["--push"], 600000)
           : await setupRun(["--update"]);
-        this.setupResult = r.code === 0 ? { ok: true, text: lastLine(r) } : { ok: false, error: lastLine(r) };
+        // A blocked publish lists what it found: show the first lines, not only the last one.
+        const blocked = r.stdout.includes("Personal data left") ? r.stdout.trim().split("\n").slice(0, 6).join("\n") : null;
+        this.setupResult = r.code === 0 ? { ok: true, text: lastLine(r) } : { ok: false, error: blocked ?? lastLine(r) };
       } catch (e) { this.setupResult = { ok: false, error: String(e?.message ?? e) }; }
       this.busy = null;
       if (this.setupResult.ok && !source) setShared("setup.update", { ...this.setup, update: false, current: this.setup.latest });
@@ -105,8 +108,11 @@ export default class ModUpdates extends View {
   }
 
   resolveWithClaude(names) {
-    const script = 'cd "$HOME/.config/herdr-app" && exec claude "$(cat prompts/resolve-update-conflicts.md; printf "\\n\\nMods en conflit : %s\\n" "$1")"';
-    const argv = ["zsh", "-ic", script, "_", names.join(", ")];
+    // The tab opens in the app folder (appHome, custom homes included), through the login shell for claude's PATH.
+    const script = 'exec claude "$(cat prompts/resolve-update-conflicts.md; printf "\\n\\nMods en conflit : %s\\n" "$1")"';
+    const argv = window()?.platform === "windows"
+      ? ["bash", "-lc", script, "_", names.join(", ")]
+      : [window()?.platform === "macos" ? "zsh" : "bash", "-ic", script, "_", names.join(", ")];
     const folder = appHome();
     const home = spaces().find((x) => x.name === SPACE && !x.machine);
     if (home) run("tab.new", { space: home.id, folder, argv, name: names.length === 1 ? names[0] : "conflicts", focus: true });

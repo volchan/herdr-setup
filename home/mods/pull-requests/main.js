@@ -1,21 +1,12 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, Popup } from "gpui-base";
-import { exec, theme, spaces, panes, shared, appHome, checking, layout, readTextFile, writeTextFile, window } from "herdr";
+import { exec, theme, spaces, panes, focused, shared, appHome, checking, readTextFile, writeTextFile, window } from "herdr";
 
 const islandFill = (c) => {
-  const o = seeThroughOpacity() ?? shared("islands.opacity");
+  const o = shared("islands.opacity");
   if (typeof o !== "number" || o >= 1 || !/^#[0-9a-f]{6}$/i.test(c)) return c;
   return c + Math.round(Math.max(0, o) * 255).toString(16).padStart(2, "0");
 };
-
-function seeThroughOpacity() {
-  const s = shared("backgrounds.seeThrough");
-  if (!s || typeof s !== "object" || s.layout !== shared("layout")) return null;
-  const root = layout();
-  if (!root || typeof root.background !== "object" || typeof root.background?.image !== "string") return null;
-  const o = Number(s.opacity);
-  return Number.isFinite(o) && o < 1 ? Math.max(0, o) : null;
-}
 
 const REFRESH_MS = 60000;
 const CI_LABEL = { queued: "CI en file d'attente", running: "CI en cours", failed: "CI en échec", expired: "CI expirée", passed: "CI validée", none: "Pas de CI" };
@@ -50,7 +41,6 @@ const reviewRank = (p) => (p.rerequested ? 0 : REVIEW_ORDER[p.mine_state] ?? 5);
 
 export default class PullRequests extends View {
   init(_props, cx) {
-    this.onRight = true;
     this.key = null;
     this.data = null;
     this.loading = false;
@@ -73,12 +63,15 @@ export default class PullRequests extends View {
   ensureTimer(cx) {
     if (this.timerOn) return;
     this.timerOn = true;
-    cx.timer.every(REFRESH_MS, (cx) => { this.load(cx, true); cx.notify(); });
+    // Hidden window: no refresh; the render-time staleness check reloads as soon as it shows again.
+    cx.timer.every(REFRESH_MS, (cx) => { if (window()?.visible === false) return; this.load(cx, true); cx.notify(); });
   }
 
   context() {
     const s = spaces().find((x) => x.active);
-    const all = panes().filter((p) => p.cwd);
+    // The active space's shown tab only: panes() lists every space's panes.
+    const f = focused();
+    const all = panes().filter((p) => p.cwd && p.tab === f?.tab);
     const folder = (all.find((p) => p.focused) ?? all[0])?.cwd || s?.folder;
     return folder ? { folder, machine: s?.machine ?? null, space: s?.id ?? "" } : null;
   }
@@ -88,23 +81,26 @@ export default class PullRequests extends View {
   load(cx, force) {
     const ctx = this.context();
     const key = this.keyOf(ctx);
+    if (this.loading && key === this.loadingKey && Date.now() - this.startedAt < 130000) return;
     if (!force && key === this.key) return;
+    this.loadingKey = key;
     this.key = key;
     if (!force) this.data = null;
     const seq = ++this.seq;
     this.loading = true;
     this.startedAt = Date.now();
     cx.spawn(async (cx) => {
-      let data;
+      let data, url = null;
       try {
         if (!ctx) throw new Error("Pas de dossier");
         const remote = await exec("git", ["-C", ctx.folder, "remote", "get-url", "origin"], { on: ctx.machine, timeout: 20000 });
         if (remote.code !== 0) throw new Error("Pas de dépôt git");
-        this.remote = remote.stdout.trim();
-        const r = await exec(PYTHON(), [`${appHome()}/bin/pr-status`, remote.stdout.trim()], { timeout: 120000 });
+        url = remote.stdout.trim();
+        const r = await exec(PYTHON(), [`${appHome()}/bin/pr-status`, url], { timeout: 120000 });
         data = JSON.parse(r.stdout);
       } catch (e) { data = { error: String(e?.message ?? e), mine: [], review: [] }; }
       if (seq !== this.seq) return;
+      this.remote = url;
       this.data = data;
       this.loadedAt = Date.now();
       this.loading = false;
@@ -112,30 +108,8 @@ export default class PullRequests extends View {
     });
   }
 
-  locate(bounds, cx) {
-    let width;
-    try { width = window.viewport_size()?.width; } catch { return; }
-    const onRight = bounds.x + bounds.width / 2 > width / 2;
-    if (!width || onRight === this.onRight) return;
-    this.onRight = onRight;
-    cx.notify();
-  }
-
-  dot(t, color, key, spin) {
-    const el = spin
-      ? svg("mods/pull-requests/loader-circle.svg").size(11).flex_none().text_color(color).spin(900)
-      : div().size(8).flex_none().rounded(4).bg(color);
-    return div().id(key).size(12).flex_none().flex().items_center().justify_center().child(el);
-  }
-
   chip(t, text, color) {
     return div().flex_none().h(17).px(7).flex().items_center().rounded_full().bg(color + "1f").text_size(10.5).text_color(color).child(text);
-  }
-
-  ciDot(t, p, key) {
-    if (p.ci === "queued") return div().id(key).size(12).flex_none().flex().items_center().justify_center().child(icon("clock", t.ansi3, 11));
-    const color = { running: t.ansi3, failed: t.ansi1, expired: t.ansi1, passed: t.ansi2 }[p.ci] ?? t.dim;
-    return this.dot(t, color, key, p.ci === "running");
   }
 
   hoverRow(id, hovered, cx) {
@@ -180,7 +154,7 @@ export default class PullRequests extends View {
     const mine = d?.mine?.find((x) => x.id === this.hoverId);
     const p = mine ?? d?.review?.find((x) => x.id === this.hoverId);
     if (!p) return null;
-    return div().id("pr-card").when(this.onRight, (el) => el.pr(8)).when(!this.onRight, (el) => el.pl(8))
+    return div().id("pr-card").pr(8)
       .on_hover((h, cx) => { this.cardHovered = h; if (!h) this.scheduleClose(cx); }).child(this.card(t, p, Boolean(mine)));
   }
 
@@ -239,7 +213,8 @@ export default class PullRequests extends View {
     cx.spawn(async (cx) => {
       let error;
       try {
-        const method = action === "auto-on" || action === "complete" ? [this.mergeOf(p)].filter(Boolean) : [];
+        const method = action === "auto-on" || action === "complete" ? [this.mergeOf(p) ?? "", p.head ?? ""]
+          : action === "approve" || action === "reject" ? ["", p.head ?? ""] : [];
         const r = await exec(PYTHON(), [`${appHome()}/bin/pr-status`, "--action", action, this.remote, String(p.id), ...method], { timeout: 120000 });
         error = JSON.parse(r.stdout).error;
       } catch (e) { error = String(e?.message ?? e); }
@@ -311,7 +286,7 @@ export default class PullRequests extends View {
       .child(h_flex().gap(8)
         .child(this.button(t, `pr-auto-${p.id}`, busy(autoAction) ? spin : autoLabel, p.auto ? t.ansi1 : t.accent, (cx) => this.act(cx, p, autoAction)))
         .child(this.button(t, `pr-done-${p.id}`, busy("complete") ? spin : doneLabel, confirming ? t.ansi1 : t.ansi2, (cx) => {
-          if (confirming) return this.act(cx, p, "complete");
+          if (this.confirm?.id === p.id && Date.now() - this.confirm.at < 5000) return this.act(cx, p, "complete");
           this.confirm = { id: p.id, at: Date.now() };
           cx.notify();
         }, this.mergeBlocker(p))))
@@ -411,7 +386,7 @@ export default class PullRequests extends View {
     const stuck = !this.data && Date.now() - (this.startedAt ?? 0) > 30000;
     const stale = this.key && Date.now() - (this.loadedAt ?? 0) > REFRESH_MS * 1.5 && (!this.loading || Date.now() - (this.startedAt ?? 0) > 150000);
     if (stale) this.load(cx, true);
-    if ((now !== this.key && now !== this.scheduled) || stuck) { this.scheduled = now; if (stuck) this.key = null; this.load(cx, false); }
+    if ((now !== this.key && now !== this.scheduled) || stuck) { this.scheduled = now; if (stuck && !this.loading) this.key = null; this.load(cx, false); }
     const d = this.data;
     const title = (text, n, mineSection) => h_flex().h(20).mt(10).mb(4).px(4).items_center().gap(8).text_size(12).font_bold()
       .text_color(mineSection ? t.accent : t.foreground)
@@ -440,9 +415,9 @@ export default class PullRequests extends View {
     } else body.push(div().px(6).text_size(11.5).text_color(t.dim).child("Chargement…"));
     const card = this.hoveredCard(t);
     const corner = Popup.new("pr-popup", div().size(0)).absolute().top(0)
-      .when(this.onRight, (el) => el.left(0).anchor("top_right")).when(!this.onRight, (el) => el.right(0).anchor("top_left"))
+      .left(0).anchor("top_right")
       .when(Boolean(card), (el) => el.content(card));
-    return v_flex().id("pr-root").size_full().min_h(0).on_mouse_move((e, cx) => this.locate(e.bounds, cx)).rounded(13).overflow_hidden().bg(islandFill(t.chrome)).border_1().border_color(t.border).px(10).pt(10).pb(6).gap(4).text_color(t.foreground)
+    return v_flex().id("pr-root").size_full().min_h(0).rounded(13).overflow_hidden().bg(islandFill(t.chrome)).border_1().border_color(t.border).px(10).pt(10).pb(6).gap(4).text_color(t.foreground)
       .child(h_flex().px(4).h(20).items_center().gap(8)
         .child(div().text_size(13).font_bold().child("Pull requests"))
         .child(div().flex_1().min_w(0).truncate().font_family("JetBrainsMono Nerd Font").text_size(11).text_color(t.dim).child(d?.repo ?? ""))

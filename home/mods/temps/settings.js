@@ -42,7 +42,6 @@ export const SETTINGS = {
   },
 
   link(taskId, sp, cx) {
-    if (linkedTo(sp.id, taskId)) return; // a space feeds one project only
     this.linksChanged = true; this.openDrop = null;
     this.setConfig({ links: { ...CONFIG.links, [taskId]: { space: sp.id, name: sp.name, ...placeOf(sp) } } }, cx);
   },
@@ -67,12 +66,13 @@ export const SETTINGS = {
       .when(Boolean(l.machine), (el) => el.child(div().text_size(10).text_color(t.dim).child(l.machine)))
       .child(iconButton(t, `rm-${p.taskId}`, "x", (_e, cx) => this.unlink(p.taskId, cx), { size: 16, iconSize: 11 }));
     const option = (sp) => {
+      // A space can feed several projects: its commits then count for each of them.
       const owner = linkedTo(sp.id, p.taskId), ownerLabel = owner && (projects.find((x) => x.taskId === owner)?.label ?? "un autre projet");
       return h_flex().id(`sp-${p.taskId}-${sp.id}`).h(28).px(10).gap(8).items_center().rounded(6)
-        .when(Boolean(owner), (el) => el.opacity(0.45).tooltip(`Déjà lié à ${ownerLabel}`))
-        .when(!owner, (el) => el.cursor_pointer().hover((s) => s.bg(t.surface)).on_click((_e, cx) => this.link(p.taskId, sp, cx)))
+        .cursor_pointer().hover((s) => s.bg(t.surface)).on_click((_e, cx) => this.link(p.taskId, sp, cx))
+        .when(Boolean(owner), (el) => el.tooltip(`Aussi lié à ${ownerLabel} : ses commits compteront pour les deux projets`))
         .child(div().flex_1().min_w(0).truncate().text_size(12.5).child(sp.name))
-        .child(div().flex_none().text_size(10.5).text_color(t.dim).child(owner ? `lié à ${ownerLabel.split(" · ")[0]}` : sp.machine ?? "ce Mac"));
+        .child(div().flex_none().text_size(10.5).text_color(t.dim).child(owner ? `aussi ${ownerLabel.split(" · ")[0]}` : sp.machine ?? "ce Mac"));
     };
     const trigger = h_flex().id(`add-${p.taskId}`).h(24).px(8).gap(4).items_center().rounded(6).border_1().border_color(t.border)
       .text_size(11.5).text_color(t.muted).cursor_pointer().hover((s) => s.bg(t.surface))

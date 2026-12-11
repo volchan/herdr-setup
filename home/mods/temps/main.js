@@ -20,10 +20,11 @@ export default class Temps extends View {
     setShared("temps.loading", false); // a reload drops a refresh or a save in flight
     dropStatus("Enregistrement…");
     this.seen = shared("temps.refresh");
+    this.configSeen = shared("temps.config")?.n; // the persisted copy is older than config.json
     this.handled = shared("temps.request")?.id ?? null;
     cx.timer.every(1000, (cx) => this.poll(cx));
     cx.timer.every(60000, (cx) => this.read(cx));
-    cx.timer.every(10000, (cx) => { if (this.waiting && !this.loading) this.read(cx); });
+    cx.timer.every(10000, (cx) => { if (this.waiting && !this.loading) this.refresh(cx); }); // the machine was away: try again
     this.read(cx);
   }
 
@@ -52,10 +53,15 @@ export default class Temps extends View {
     cx.spawn(async (cx) => {
       await loadConfig();
       const month = this.viewed(), current = !this.month;
-      try {
-        const d = await readCache(month);
-        if (d?.month === this.viewed() && !d.error && d.at !== this.data?.at) { this.data = d; setShared("temps.data", d); }
-      } catch {}
+      // The cache on the machine changes when a refresh runs (here, or another computer's Temps):
+      // read it every 10 minutes; the checks below are local and run each minute.
+      if (this.data?.month !== month || Date.now() - (this.readAt ?? 0) > 600000) {
+        try {
+          const d = await readCache(month);
+          this.readAt = Date.now();
+          if (d?.month === this.viewed() && !d.error && d.at !== this.data?.at) { this.data = d; setShared("temps.data", d); }
+        } catch {}
+      }
       if (month !== this.viewed()) return;
       const stale = !this.data?.entries || (current && this.data.today !== today()), late = !stale && current && this.data.at < evening();
       const key = `${month}|${today()}|${evening()}`;

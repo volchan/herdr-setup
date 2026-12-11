@@ -9,10 +9,10 @@
 
 Bases and sources live in upstream.json. A mod is "mods/<name>"; "layout:<name>" is layouts/<name>.json.
 """
-import hashlib, json, os, shutil, subprocess, sys, tarfile, time
+import hashlib, json, os, shutil, subprocess, sys, tarfile, tempfile, time
 
 HOME = os.path.expanduser("~")
-CFG = f"{HOME}/.config/herdr-app"
+CFG = os.environ.get("HERDR_APP_HOME") or f"{HOME}/.config/herdr-app"
 CACHE = f"{HOME}/.cache/herdr-upstream"
 BACKUPS = f"{HOME}/.local/share/herdr-backups"
 STATE = f"{HOME}/.local/state/herdr-mod-update/notified.json"
@@ -31,8 +31,10 @@ def load():
 
 
 def save(cfg):
-    json.dump(cfg, open(f"{CFG}/upstream.json", "w"), indent=2)
-    open(f"{CFG}/upstream.json", "a").write("\n")
+    tmp = f"{CFG}/upstream.json.{os.getpid()}.tmp"
+    with open(tmp, "w") as f:
+        f.write(json.dumps(cfg, indent=2) + "\n")
+    os.replace(tmp, f"{CFG}/upstream.json")
 
 
 def local_root(name):
@@ -149,15 +151,18 @@ def cmd_status(args):
             print("notified:", names)
 
 
-def do_merge(name):
+def do_merge(name, stage=None, fetch=True):
     cfg = load(); m = cfg["mods"][name]
-    d = ensure_repo(m, True); head = head_of(d)
+    d = ensure_repo(m, fetch); head = head_of(d)
     base, new, ours, up, patched = analyse(name, m, head)
-    stage = f"{CFG}/.merge/{name.replace(':', '_')}"
-    shutil.rmtree(stage, ignore_errors=True); os.makedirs(stage)
+    if stage is None:
+        stage = f"{CFG}/.merge/{name.replace(':', '_')}"
+        shutil.rmtree(stage, ignore_errors=True)
+    os.makedirs(stage, exist_ok=True)
     conflicts, report = 0, []
     local = local_files(name)
-    for k in sorted(set(base) | set(new) | set(ours)):
+    # Upstream names are untrusted: none may leave the mod's folder.
+    for k in sorted(k for k in set(base) | set(new) | set(ours) if not (os.path.isabs(k) or ".." in k.split("/"))):
         b, n, o = base.get(k), new.get(k), ours.get(k)
         out = f"{stage}/{k}"; os.makedirs(os.path.dirname(out), exist_ok=True)
         if n == b:                      # upstream did not touch it: keep ours (or its absence)
@@ -171,6 +176,9 @@ def do_merge(name):
         if b is None or o is None or n is None:     # added/removed on one side and edited on the other
             if o is not None: shutil.copy(local[k], out)
             elif n is not None: open(out, "wb").write(blob(d, n))
+            # No markers possible: a note beside it blocks apply until someone decides and deletes the note.
+            side = "upstream deleted it, we changed it" if n is None else "we deleted it, upstream changed it" if o is None else "both added it differently"
+            open(f"{out}.CONFLICT", "w").write(f"{k}: {side}. Keep or delete {os.path.basename(k)}, then delete this note.\n")
             conflicts += 1; report.append(("CONFLICT (add/remove)", k)); continue
         tmp = f"{stage}/.tmp"; os.makedirs(tmp, exist_ok=True)
         open(f"{tmp}/base", "wb").write(blob(d, b)); open(f"{tmp}/new", "wb").write(blob(d, n))
@@ -210,7 +218,7 @@ def do_apply(name):
         for f in fs:
             if f == ".meta.json": continue
             p = os.path.join(dp, f); staged[os.path.relpath(p, stage)] = p
-    bad = [k for k, p in staged.items() if any(x in open(p, errors="ignore").read() for x in MARK)]
+    bad = [k for k, p in staged.items() if k.endswith(".CONFLICT") or any(x in open(p, errors="ignore").read() for x in MARK)]
     if bad:
         raise SystemExit("conflict markers left in: " + ", ".join(bad))
     os.makedirs(BACKUPS, exist_ok=True)
@@ -225,7 +233,7 @@ def do_apply(name):
     m["base"] = head; cfg["mods"][name] = m; save(cfg)
     shutil.rmtree(stage)
     if os.path.isdir(f"{CFG}/.git"):
-        subprocess.run(["git", "-C", CFG, "add", "-A"], capture_output=True)
+        subprocess.run(["git", "-C", CFG, "add", "-A", "--", os.path.relpath(local_root(name), CFG), "upstream.json"], capture_output=True)
         subprocess.run(["git", "-C", CFG, "commit", "-q", "-m", f"Update {name} to upstream {head[:7]}"], capture_output=True)
     return head, bk
 
@@ -256,7 +264,7 @@ def cmd_update(args):
 def cmd_details(args):
     name = args[0]
     m = load()["mods"][name]
-    stage, report, conflicts = do_merge(name)
+    stage, report, conflicts = do_merge(name, stage=tempfile.mkdtemp(prefix="herdr-details-"), fetch=False)
     d = repo_dir(m); head = head_of(d)
     log = git(d, "log", "--no-merges", "--pretty=%h\t%s\t%an\t%as", f"{m['base']}..{head}", "--", m["path"]).stdout.splitlines()
     commits = [dict(zip(("sha", "subject", "author", "date"), l.split("\t"))) for l in log if l]

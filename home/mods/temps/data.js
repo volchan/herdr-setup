@@ -1,5 +1,5 @@
 // Data side of the Temps mod: config, the devpod backend (temps.py), git commits of linked spaces, day states.
-import { exec, props, shared, setShared, readTextFile, writeTextFile, appHome, layout, spaces, panes } from "herdr";
+import { exec, props, shared, setShared, readTextFile, writeTextFile, appHome, spaces, panes } from "herdr";
 
 // Flat UI Colors, US palette.
 export const VIOLET = "#6c5ce7"; // "Exodus Fruit"
@@ -35,18 +35,10 @@ export const isLeave = (label) => /cong[ée]/i.test(label ?? "");
 
 // The islands' fill at the opacity set in shared "islands.opacity", like the other right-hand panels.
 export const islandFill = (c) => {
-  const o = seeThroughOpacity() ?? shared("islands.opacity");
+  const o = shared("islands.opacity");
   if (typeof o !== "number" || o >= 1 || !/^#[0-9a-f]{6}$/i.test(c)) return c;
   return c + Math.round(Math.max(0, o) * 255).toString(16).padStart(2, "0");
 };
-function seeThroughOpacity() {
-  const s = shared("backgrounds.seeThrough");
-  if (!s || typeof s !== "object" || s.layout !== shared("layout")) return null;
-  const root = layout();
-  if (!root || typeof root.background !== "object" || typeof root.background?.image !== "string") return null;
-  const o = Number(s.opacity);
-  return Number.isFinite(o) && o < 1 ? Math.max(0, o) : null;
-}
 
 // ── config.json (edited from the settings dialog) ──────────────────────────────────────
 // refresh / askToday: "HH:MM"; remind: notify after the daily update; links: { taskId: { space, name, folder, machine } };
@@ -61,10 +53,17 @@ export const setConfigLocal = (next) => {
 export const loadConfig = async () => {
   try { setConfigLocal(JSON.parse(await readTextFile(CONFIG_PATH()))); } catch { setConfigLocal({}); }
 };
-export const saveConfig = async (next) => {
-  let prev = null;
-  try { prev = await readTextFile(CONFIG_PATH()); } catch {}
-  await writeTextFile(CONFIG_PATH(), JSON.stringify(next, null, 2) + "\n", prev);
+// One write at a time: quick ± clicks would otherwise race on the compare-and-swap and drop a value.
+let saving = Promise.resolve();
+export const saveConfig = (next) => {
+  const write = async () => {
+    let prev = null;
+    try { prev = await readTextFile(CONFIG_PATH()); } catch {}
+    await writeTextFile(CONFIG_PATH(), JSON.stringify(next, null, 2) + "\n", prev);
+  };
+  const run = saving.then(write, write);
+  saving = run.catch(() => {});
+  return run;
 };
 const at = (t) => { const [h, m] = String(t).split(":").map(Number), e = new Date(); e.setHours(h || 0, m || 0, 0, 0); return e.getTime(); };
 export const hhmm = (v) => String(v).replace(":", "h");
@@ -84,12 +83,17 @@ const askToday = () => Date.now() >= at(CONFIG.askToday);
 // a Herdr machine name; null or absent means this computer.
 export const machineOf = () => (props()?.machine !== undefined ? props().machine : CONFIG.machine ?? null);
 const DEVPOD = "/Applications/DevPod.app/Contents/MacOS/devpod-cli";
+// The devpod's state, asked at most once a minute (each ask starts devpod-cli).
+let devpodSeen = { m: null, at: 0, state: "" };
 export const sh = async (script, args = [], timeout = 120000) => {
   const m = machineOf();
   if (m) {
-    let state = "";
-    try { state = JSON.parse((await exec(DEVPOD, ["status", m, "--output", "json"], { timeout: 30000 })).stdout).state ?? ""; } catch {}
-    if (state && state !== "Running") throw new Error(`Devpod ${m} arrêté`);
+    if (devpodSeen.m !== m || Date.now() - devpodSeen.at > 60000) {
+      let state = "";
+      try { state = JSON.parse((await exec(DEVPOD, ["status", m, "--output", "json"], { timeout: 30000 })).stdout).state ?? ""; } catch {}
+      devpodSeen = { m, at: Date.now(), state };
+    }
+    if (devpodSeen.state && devpodSeen.state !== "Running") throw new Error(`Devpod ${m} arrêté`);
   }
   return exec("bash", ["-lc", script, "_", ...args], { on: m, timeout });
 };

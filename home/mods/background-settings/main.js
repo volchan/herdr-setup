@@ -16,6 +16,9 @@ function apply(background) {
   run("layout.set", { layout: next });
 }
 
+// Only wallpapers this dialog copied in may be deleted: a layout value like bg-x/../../file must not match.
+const OWN = /^backgrounds\/bg-[a-z0-9]+\.[a-z0-9]+$/;
+
 export default class BackgroundSettings extends View {
   problem = null;
   busy = false;
@@ -35,7 +38,7 @@ export default class BackgroundSettings extends View {
           if (c.code !== 0) throw new Error((c.stderr || "La copie a échoué").trim().split("\n").pop());
           const old = current()?.image;
           apply({ image: rel, fit: current()?.fit ?? "cover" });
-          if (old && old !== rel && old.startsWith("backgrounds/bg-")) exec("rm", ["-f", `${appHome()}/${old}`]);
+          if (old && old !== rel && OWN.test(old)) exec("rm", ["-f", `${appHome()}/${old}`]);
         }
       } catch (e) { this.problem = String(e?.message ?? e); }
       this.busy = false;
@@ -51,7 +54,7 @@ export default class BackgroundSettings extends View {
   remove() {
     const old = current()?.image;
     apply("canvas");
-    if (old && old.startsWith("backgrounds/bg-")) exec("rm", ["-f", `${appHome()}/${old}`]);
+    if (old && OWN.test(old)) exec("rm", ["-f", `${appHome()}/${old}`]);
   }
 
   render() {

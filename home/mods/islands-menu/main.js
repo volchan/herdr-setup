@@ -5,7 +5,7 @@
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { run, props, closeOverlay, openOverlay, theme, keys, window, terminals, spaces, panes, exec } from "herdr";
+import { run, props, closeOverlay, openOverlay, theme, keys, window, spaces, panes, exec } from "herdr";
 
 // Where a space is now: its first terminal's live folder, else where it was made.
 function place(s) {
@@ -15,46 +15,16 @@ function place(s) {
 
 // A space's checkout: "main" (a repo's own), "linked" (a worktree), or null.
 async function checkout(folder, on) {
-  const top = await exec("git", ["rev-parse", "--show-toplevel"], { cwd: folder, on });
-  const common = await exec("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: folder, on });
-  if (top.code !== 0 || common.code !== 0) return null;
-  return common.stdout.trim() === `${top.stdout.trim()}/.git` ? "main" : "linked";
+  const r = await exec("git", ["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"], { cwd: folder, on });
+  const [top, common] = r.stdout.trim().split("\n");
+  if (r.code !== 0 || !common) return null;
+  return common === `${top}/.git` ? "main" : "linked";
 }
 
 function items(p, git) {
   p = p ?? {};
   const tg = p.target ?? {};
   switch (p.tab) {
-    case "pane": {
-      // A kept sub-agent can go back under its parent, still running.
-      const all = terminals();
-      const term = all.find((t) => t.address === tg.terminal);
-      const parent = term?.parent && all.find((t) => t.address === term.parent);
-      // Once they go to the program, Shift+right-click still opens this menu.
-      const toProgram = term?.labels?.["herdr.right-click"] === "program";
-      // A terminal shown outside a tab (a layout terminal block, a window) has
-      // no pane to split, zoom or close: its pane is the block's id.
-      const inTab = panes().some((pane) => pane.pane === tg.pane);
-      return [
-        ...(inTab
-          ? [
-              ["Renommer", "pane.rename", { pane: tg.pane }],
-              ["Diviser à droite", "pane.split", { direction: "right", pane: tg.pane }],
-              ["Diviser en bas", "pane.split", { direction: "down", pane: tg.pane }],
-              ["Agrandir", "pane.zoom", { pane: tg.pane }],
-            ]
-          : []),
-        ...(term
-          ? [
-              toProgram
-                ? ["Utiliser le menu Herdr au clic droit", "terminal.right_click", { terminal: term.address, to: "menu" }]
-                : ["Envoyer le clic droit au pane", "terminal.right_click", { terminal: term.address, to: "program" }],
-            ]
-          : []),
-        ...(parent ? [[`Renvoyer vers ${parent.name || parent.address}`, "terminal.park", { terminal: term.address }]] : []),
-        ...(inTab ? [["Fermer le pane", "pane.close", { pane: tg.pane }]] : []),
-      ];
-    }
     case "tab":
       return [
         ["Renommer", "tab.rename", { id: tg.id }],
@@ -69,14 +39,7 @@ function items(p, git) {
         ["Fermer le space", "space.close", { id: tg.id }],
       ];
     default:
-      return [
-        ["Nouveau space", "space.new", {}],
-        ["Raccourcis", "app.help", {}],
-        ["Thème : graphite", "app.theme", { name: "graphite" }],
-        ["Thème : ink", "app.theme", { name: "ink" }],
-        ["Thème : moss", "app.theme", { name: "moss" }],
-        ["Thème : atom one dark", "app.theme", { name: "atom-one-dark" }],
-      ];
+      return [];
   }
 }
 
@@ -152,11 +115,14 @@ export default class Menu extends View {
     if (folder)
       cx.spawn(async (cx) => {
         this.git = await checkout(folder, space.machine).catch(() => null);
+        if (this.git) this.shiftedAt = Date.now(); // rows just moved under the pointer
         cx.notify();
       });
   }
 
   choose(i, cx) {
+    // A click or Enter right after the worktree rows appeared was aimed at the row that moved away.
+    if (Date.now() - (this.shiftedAt ?? 0) < 400) return;
     const it = items(props(), this.git)[i];
     if (!it) return;
     closeOverlay(props()?.overlay);

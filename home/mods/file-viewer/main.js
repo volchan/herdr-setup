@@ -1,22 +1,13 @@
 import { View, div, image } from "gpui-kit";
 import { v_flex, Editor, EditorState, TextView } from "gpui-base";
-import { shared, exec, readTextFile, theme, settings, props, appHome, home, checking, layout } from "herdr";
+import { shared, exec, readTextFile, theme, settings, props, appHome, home, checking } from "herdr";
 
 // The islands' fill at the opacity set in islands-workspace-chrome/settings.json, like the islands mods.
 const islandFill = (c) => {
-  const o = seeThroughOpacity() ?? shared("islands.opacity");
+  const o = shared("islands.opacity");
   if (typeof o !== "number" || o >= 1 || !/^#[0-9a-f]{6}$/i.test(c)) return c;
   return c + Math.round(Math.max(0, o) * 255).toString(16).padStart(2, "0");
 };
-
-function seeThroughOpacity() {
-  const s = shared("backgrounds.seeThrough");
-  if (!s || typeof s !== "object" || s.layout !== shared("layout")) return null;
-  const root = layout();
-  if (!root || typeof root.background !== "object" || typeof root.background?.image !== "string") return null;
-  const o = Number(s.opacity);
-  return Number.isFinite(o) && o < 1 ? Math.max(0, o) : null;
-}
 
 
 // A file in a pane, opened by the file tree: highlighted text, rendered markdown or an image.

@@ -47,25 +47,35 @@ export default class Changes extends View {
     cx.timer.every(10000, (cx) => this.refresh(cx));
   }
 
+  // One live watch at a time: a token per loop, so switching panes never leaves an older loop running.
   watch(root, cx) {
     if (this.on || this.watched === root) return;
+    this.unwatch();
+    const token = this.watchToken = {};
     this.watched = root;
     cx.spawn(async (cx) => {
       try {
-        while (this.watched === root) {
-          await watchFolder(root);
-          if (this.watched === root) this.refresh(cx);
+        while (this.watchToken === token) {
+          this.watchHandle = watchFolder(root);
+          await this.watchHandle;
+          if (this.watchToken === token) this.refresh(cx);
         }
-      } catch { this.watched = null; }
+      } catch { if (this.watchToken === token) this.watched = null; }
     });
   }
 
+  unwatch() {
+    this.watchToken = null; this.watched = null;
+    this.watchHandle?.cancel(); this.watchHandle = null;
+  }
+
   refresh(cx) {
-    if (this.loading || this.busy) return;
+    if (this.loading || this.busy) { this.again = true; return; }
+    this.again = false;
     const { cwd, on } = location(), context = key();
     if (context !== this.context) {
       this.context = context; this.root = null; this.files = []; this.open = null;
-      this.setLines([]); this.message = ""; this.input.set_value(""); this.error = null; this.note = null; this.watched = null; this.closed = false; this.limited = false;
+      this.setLines([]); this.message = ""; this.input.set_value(""); this.error = null; this.note = null; this.unwatch(); this.closed = false; this.limited = false; this.confirmAt = null;
     }
     if (!cwd) return;
     this.loading = true;
@@ -110,7 +120,7 @@ export default class Changes extends View {
           catch { if (key() === context) this.setLines(["Cannot preview this diff (too large or unreadable)"]); }
         }
       } catch (e) { if (key() === context) this.error = String(e); }
-      finally { this.loading = false; cx.notify(); }
+      finally { this.loading = false; cx.notify(); if (this.again) this.refresh(cx); }
     });
   }
 
@@ -155,6 +165,15 @@ export default class Changes extends View {
   commit(cx) {
     if (!this.message.trim() || !this.root || this.busy || this.loading || this.context !== key()) return;
     const root = this.root, on = this.on, context = this.context, message = this.message.trim();
+    // git add -A takes new files too: say how many before the first commit that would include them.
+    const fresh = this.files.filter((f) => f.fresh).length;
+    if ((fresh || this.limited) && !(this.confirmAt && Date.now() - this.confirmAt < 8000)) {
+      this.confirmAt = Date.now();
+      this.note = `${this.limited ? "Plus de 1000 fichiers" : `${fresh} fichier${fresh > 1 ? "s" : ""} non suivi${fresh > 1 ? "s" : ""}`} seront ajoutés au commit. Entrée à nouveau pour confirmer.`;
+      cx.notify();
+      return;
+    }
+    this.confirmAt = null;
     this.busy = true; this.note = null;
     cx.spawn(async (cx) => {
       try {

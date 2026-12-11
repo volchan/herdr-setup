@@ -14,8 +14,10 @@ import re
 import subprocess
 import tempfile
 import sys
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from urllib.parse import quote, unquote
 
 CACHE = Path.home() / ".local/state/herdr-pr"
 TIMEOUT = 60
@@ -36,16 +38,16 @@ def parse(url: str):
     m = re.match(r"(?:git@|ssh://git@)ssh\.dev\.azure\.com:v3/([^/]+)/([^/]+)/([^/]+?)/?$", url) or \
         re.match(r"https?://(?:[^@/]+@)?dev\.azure\.com/([^/]+)/([^/]+)/_git/([^/]+?)/?$", url)
     if m:
-        return {"provider": "azure", "org": m[1], "project": m[2], "name": m[3]}
+        return {"provider": "azure", "org": unquote(m[1]), "project": unquote(m[2]), "name": unquote(m[3])}
     m = re.match(r"https?://([^./]+)\.visualstudio\.com/(?:DefaultCollection/)?([^/]+)/_git/([^/]+?)/?$", url)
     if m:
-        return {"provider": "azure", "org": m[1], "project": m[2], "name": m[3]}
+        return {"provider": "azure", "org": unquote(m[1]), "project": unquote(m[2]), "name": unquote(m[3])}
     return None
 
 
 # ── GitHub ───────────────────────────────────────────────────────────────────────────
 
-GH_FIELDS = "autoMergeRequest,number,title,url,isDraft,mergeable,baseRefName,createdAt,headRefName,reviewDecision,statusCheckRollup,author,reviews,reviewRequests"
+GH_FIELDS = "autoMergeRequest,number,title,url,isDraft,mergeable,baseRefName,createdAt,headRefName,headRefOid,reviewDecision,statusCheckRollup,author,reviews,reviewRequests"
 
 
 def gh_auto(p):
@@ -97,29 +99,57 @@ def gh_ci(rollup):
 GH_MERGES = (("merge", "mergeCommitAllowed"), ("squash", "squashMergeAllowed"), ("rebase", "rebaseMergeAllowed"))
 
 
-def gh_merges(slug):
-    allowed = json.loads(sh("gh", "repo", "view", slug, "--json", ",".join(k for _, k in GH_MERGES)))
+# Values that don't change between refreshes (who I am, a repo's merge modes and my rights), kept an hour.
+def cached(key, fn, ttl=3600):
+    path = CACHE / "static.json"
+    try:
+        store = json.loads(path.read_text())
+    except (OSError, ValueError):
+        store = {}
+    hit = store.get(key)
+    if hit and time.time() - hit["at"] < ttl:
+        return hit["value"]
+    value = fn()
+    if value is None:  # a failed lookup is asked again next time
+        return value
+    store[key] = {"at": time.time(), "value": value}
+    CACHE.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(f".{os.getpid()}.tmp")
+    tmp.write_text(json.dumps(store))
+    tmp.replace(path)
+    return value
+
+
+def gh_repo(slug, fresh=False):
+    return cached(f"gh-repo:{slug}", lambda: json.loads(sh("gh", "repo", "view", slug, "--json", ",".join([k for _, k in GH_MERGES] + ["viewerPermission"]))), 0 if fresh else 3600)
+
+
+def gh_merges(slug, fresh=False):
+    allowed = gh_repo(slug, fresh)
     return [m for m, k in GH_MERGES if allowed.get(k)]
 
 
 def github(repo):
     slug = f"{repo['owner']}/{repo['name']}"
-    me = sh("gh", "api", "user", "-q", ".login").strip()
+    me = cached("gh-me", lambda: sh("gh", "api", "user", "-q", ".login").strip(), 600)
     merges = gh_merges(slug)
-    ls = lambda *extra: json.loads(sh("gh", "pr", "list", "--repo", slug, "--state", "open", "--limit", "50", "--json", GH_FIELDS, *extra))
+    ls = lambda *extra: json.loads(sh("gh", "pr", "list", "--repo", slug, "--state", "open", "--limit", "100", "--json", GH_FIELDS, *extra))
+    everyone = ls()
+    # Past the list's cap, my own PRs could be cut off: ask for them by author.
+    mine_src = ls("--author", "@me") if len(everyone) >= 100 else [p for p in everyone if (p.get("author") or {}).get("login") == me]
     mine = [{
-        "id": p["number"], "title": p["title"], "url": p["url"], "draft": p["isDraft"], "branch": p["headRefName"],
+        "id": p["number"], "title": p["title"], "url": p["url"], "draft": p["isDraft"], "branch": p["headRefName"], "head": p.get("headRefOid"),
         **gh_auto(p), "ci": gh_ci(p.get("statusCheckRollup")), "checks": gh_checks(p.get("statusCheckRollup")), "reviewers": gh_reviewers(p), "target": p.get("baseRefName", ""), "created": p.get("createdAt", ""), "conflicts": p.get("mergeable") == "CONFLICTING",
         "review": {"APPROVED": "approved", "CHANGES_REQUESTED": "rejected", "REVIEW_REQUIRED": "pending"}.get(p.get("reviewDecision") or "", "none"),
         "author": me, "merges": merges, "mergeRule": True,
-    } for p in ls("--author", "@me")]
+    } for p in mine_src]
     review = []
     requested = {p["number"] for p in ls("--search", "review-requested:@me")}
-    admin = json.loads(sh("gh", "repo", "view", slug, "--json", "viewerPermission")).get("viewerPermission") in ("ADMIN", "MAINTAIN")
-    for p in [p for p in ls() if (p.get("author") or {}).get("login") != me]:
+    admin = gh_repo(slug).get("viewerPermission") in ("ADMIN", "MAINTAIN")
+    for p in [p for p in everyone if (p.get("author") or {}).get("login") != me]:
         mine_reviews = [r for r in p.get("reviews", []) if (r.get("author") or {}).get("login") == me]
         review.append({
-            "id": p["number"], "title": p["title"], "url": p["url"], "draft": p["isDraft"], "branch": p["headRefName"],
+            "id": p["number"], "title": p["title"], "url": p["url"], "draft": p["isDraft"], "branch": p["headRefName"], "head": p.get("headRefOid"),
             "ci": gh_ci(p.get("statusCheckRollup")), "checks": gh_checks(p.get("statusCheckRollup")), "reviewers": gh_reviewers(p), "target": p.get("baseRefName", ""), "created": p.get("createdAt", ""), "conflicts": p.get("mergeable") == "CONFLICTING", "author": (p.get("author") or {}).get("login", ""),
             "mine_state": {"APPROVED": "approved", "CHANGES_REQUESTED": "rejected"}.get(mine_reviews[-1].get("state") if mine_reviews else "", "pending"),
             "rerequested": bool(mine_reviews) and p["number"] in requested, "requested": p["number"] in requested, **gh_auto(p),
@@ -170,7 +200,7 @@ def az_ci(states):
 
 def az_build_url(org, project, e):
     build = (e.get("context") or {}).get("buildId")
-    return f"{org}/{project}/_build/results?buildId={build}" if build else ""
+    return f"{org}/{quote(project)}/_build/results?buildId={build}" if build else ""
 
 
 AZ_MERGES = (("merge", "allowNoFastForward"), ("squash", "allowSquash"), ("rebase", "allowRebase"), ("rebaseMerge", "allowRebaseMerge"))
@@ -249,7 +279,7 @@ def az_admin(org, me, repository):
     try:
         aces = az("devops", "security", "permission", "show", "--org", org, "--namespace-id", AZ_GIT_NAMESPACE, "--subject", me, "--token", token)
     except Exception:
-        return False
+        return None
     allow = max((((a.get("extendedInfo") or {}).get("effectiveAllow") or 0) for e in aces or [] for a in e["acesDictionary"].values()), default=0)
     return bool(allow & AZ_ADMIN_BITS)
 
@@ -257,22 +287,24 @@ def az_admin(org, me, repository):
 def azure(repo):
     org = f"https://dev.azure.com/{repo['org']}"
     base = ["repos", "pr", "list", "--org", org, "--project", repo["project"], "--repository", repo["name"], "--status", "active", "--top", "50"]
-    me = json.loads(sh("az", "account", "show", "--only-show-errors", "-o", "json"))["user"]["name"]
-    web = f"{org}/{repo['project']}/_git/{repo['name']}/pullrequest"
-    mine_raw, review_raw = az(*base, "--creator", me), az(*base)
-    review_raw = [p for p in review_raw if p["createdBy"]["uniqueName"].lower() != me.lower()]
+    me = cached("az-me", lambda: json.loads(sh("az", "account", "show", "--only-show-errors", "-o", "json"))["user"]["name"], 600)
+    web = f"{org}/{quote(repo['project'])}/_git/{quote(repo['name'])}/pullrequest"
+    everyone = az(*base[:-1], "100")
+    mine_raw = az(*base, "--creator", me) if len(everyone) >= 100 else [p for p in everyone if p["createdBy"]["uniqueName"].lower() == me.lower()]
+    review_raw = [p for p in everyone if p["createdBy"]["uniqueName"].lower() != me.lower()]
     with ThreadPoolExecutor(8) as pool:
         pols = list(pool.map(lambda p: az_policies(org, repo["project"], p["pullRequestId"]), mine_raw))
         review_ci = list(pool.map(lambda p: az_policies(org, repo["project"], p["pullRequestId"]), review_raw))
         threads = list(pool.map(lambda p: az_threads(org, repo, p["pullRequestId"]), mine_raw))
         pols, review_ci = az_started(org, repo["project"], pols), az_started(org, repo["project"], review_ci)
-        admin = az_admin(org, me, (mine_raw + review_raw)[0]["repository"]) if mine_raw + review_raw else False
+        admin = cached(f"az-admin:{org}/{repo['project']}/{repo['name']}", lambda: az_admin(org, me, everyone[0]["repository"])) or False if everyone else False
     mine = [{
         "id": p["pullRequestId"], "title": p["title"], "url": f"{web}/{p['pullRequestId']}", "draft": bool(p.get("isDraft")),
-        **az_auto(p), "branch": p["sourceRefName"].removeprefix("refs/heads/"), "ci": ci, "checks": checks, "reviewers": az_reviewers(p["reviewers"]), "target": p["targetRefName"].removeprefix("refs/heads/"), "created": p.get("creationDate", ""), "conflicts": p.get("mergeStatus") == "conflicts", "review": az_review_state(p["reviewers"], pol), "author": p["createdBy"]["displayName"],
+        **az_auto(p), "branch": p["sourceRefName"].removeprefix("refs/heads/"), "head": (p.get("lastMergeSourceCommit") or {}).get("commitId"), "ci": ci, "checks": checks, "reviewers": az_reviewers(p["reviewers"]), "target": p["targetRefName"].removeprefix("refs/heads/"), "created": p.get("creationDate", ""), "conflicts": p.get("mergeStatus") == "conflicts", "review": az_review_state(p["reviewers"], pol), "author": p["createdBy"]["displayName"],
         "comments": th, "merges": merges["modes"] if merges else [], "mergeRule": bool(merges and merges["rule"]),
     } for p, (ci, pol, checks, merges), th in zip(mine_raw, pols, threads)]
-    seen_file = CACHE / f"azure-{repo['org']}.json"
+    # One file per repository: each refresh rewrites it with only this repo's open PRs.
+    seen_file = CACHE / ("azure-" + re.sub(r"[^\w.-]", "_", f"{repo['org']}-{repo['project']}-{repo['name']}") + ".json")
     try:
         seen = json.loads(seen_file.read_text())
     except (FileNotFoundError, ValueError):
@@ -292,7 +324,7 @@ def azure(repo):
         state = {0: "pending", -5: "waiting", -10: "rejected"}.get(mine_vote, "approved")
         review.append({
             "id": p["pullRequestId"], "title": p["title"], "url": f"{web}/{p['pullRequestId']}", "draft": bool(p.get("isDraft")),
-            "branch": p["sourceRefName"].removeprefix("refs/heads/"), "ci": ci, "checks": checks, "reviewers": az_reviewers(p["reviewers"]), "target": p["targetRefName"].removeprefix("refs/heads/"), "created": p.get("creationDate", ""), "conflicts": p.get("mergeStatus") == "conflicts", "author": p["createdBy"]["displayName"],
+            "branch": p["sourceRefName"].removeprefix("refs/heads/"), "head": (p.get("lastMergeSourceCommit") or {}).get("commitId"), "ci": ci, "checks": checks, "reviewers": az_reviewers(p["reviewers"]), "target": p["targetRefName"].removeprefix("refs/heads/"), "created": p.get("creationDate", ""), "conflicts": p.get("mergeStatus") == "conflicts", "author": p["createdBy"]["displayName"],
             "mine_state": state, "rerequested": rerequested, "requested": any(r.get("uniqueName", "").lower() == me.lower() for r in p["reviewers"]), **az_auto(p),
             **({"admin": True, "merges": merges["modes"] if merges else [], "mergeRule": bool(merges and merges["rule"])} if admin else {}),
             "review": az_review_state(p["reviewers"], pol),
@@ -302,30 +334,49 @@ def azure(repo):
     return f"{repo['project']}/{repo['name']}", web.removesuffix("/pullrequest"), mine, review
 
 
-def act(repo, action, pr_id, method=None):
+ACTIONS = {"auto-off", "approve", "reject", "reset", "complete", "auto-on"}
+CHANGED = "La PR a reçu de nouveaux commits depuis l'affichage : rafraîchis puis relis-la"
+
+
+# head is the commit the user saw: a merge never takes commits pushed after the list was shown.
+def act(repo, action, pr_id, method=None, head=None):
+    if action not in ACTIONS:
+        raise RuntimeError(f"Action inconnue : {action}")
     if repo["provider"] == "github":
         slug = f"{repo['owner']}/{repo['name']}"
         if action == "auto-off":
             return sh("gh", "pr", "merge", pr_id, "--repo", slug, "--disable-auto")
+        # A vote is for the code that was shown: refuse if the branch moved since.
+        if action in ("approve", "reject") and head and sh("gh", "pr", "view", pr_id, "--repo", slug, "--json", "headRefOid", "-q", ".headRefOid").strip() != head:
+            raise RuntimeError(CHANGED)
         if action == "approve":
             return sh("gh", "pr", "review", pr_id, "--repo", slug, "--approve")
         if action == "reject":
             return sh("gh", "pr", "review", pr_id, "--repo", slug, "--request-changes", "--body", "Changements demandés")
         if action == "reset":
             raise RuntimeError("GitHub ne permet pas de retirer un vote")
-        allowed = gh_merges(slug)
+        allowed = gh_merges(slug, fresh=True)
+        if not allowed:
+            raise RuntimeError("Aucune méthode de merge autorisée sur ce dépôt")
         method = method if method in allowed else allowed[0]
-        return sh("gh", "pr", "merge", pr_id, "--repo", slug, f"--{method}", *(["--auto"] if action == "auto-on" else []))
-    org = f"https://dev.azure.com/{repo['org']}"
+        return sh("gh", "pr", "merge", pr_id, "--repo", slug, f"--{method}", *(["--auto"] if action == "auto-on" else []),
+                  *(["--match-head-commit", head] if head else []))
+    org = f"https://dev.azure.com/{quote(repo['org'], safe='')}"
+    url = f"{org}/{quote(repo['project'], safe='')}/_apis/git/repositories/{quote(repo['name'], safe='')}/pullrequests/{pr_id}?api-version=7.1"
+    rest = ["rest", "--resource", AZ_RESOURCE, "--uri", url]
+    if action in ("approve", "reject") and head and az(*rest)["lastMergeSourceCommit"]["commitId"] != head:
+        raise RuntimeError(CHANGED)
     if action == "auto-off":
         return az("repos", "pr", "update", "--org", org, "--id", pr_id, "--auto-complete", "false")
     if action in ("approve", "reject", "reset"):
         return az("repos", "pr", "set-vote", "--org", org, "--id", pr_id, "--vote", action)
     allowed = az_merges(az("repos", "pr", "policy", "list", "--org", org, "--id", pr_id) or [])
+    if not allowed:
+        raise RuntimeError("Aucune stratégie de merge autorisée sur cette branche")
     method = method if method in allowed else allowed[0]
-    url = f"{org}/{repo['project']}/_apis/git/repositories/{repo['name']}/pullrequests/{pr_id}?api-version=7.1"
-    rest = ["rest", "--resource", AZ_RESOURCE, "--uri", url]
     pr = az(*rest)
+    if head and pr["lastMergeSourceCommit"]["commitId"] != head:
+        raise RuntimeError(CHANGED)
     body = {"completionOptions": {**(pr.get("completionOptions") or {}), "mergeStrategy": AZ_STRATEGY[method], "squashMerge": method == "squash",
                                  "authorizedSourceCommitId": pr["lastMergeSourceCommit"]["commitId"]}}
     if action == "auto-on":
@@ -354,10 +405,11 @@ def friendly(e):
 
 
 def main():
-    if sys.argv[1:2] == ["--action"] and len(sys.argv) in (5, 6):
+    if sys.argv[1:2] == ["--action"] and len(sys.argv) in (5, 6, 7):
         repo = parse(sys.argv[3])
+        extra = sys.argv[5:] + [None, None]
         try:
-            act(repo, sys.argv[2], sys.argv[4], sys.argv[5] if len(sys.argv) == 6 else None) if repo else None
+            act(repo, sys.argv[2], sys.argv[4], extra[0] or None, extra[1] or None) if repo else None
             print(json.dumps({"error": None if repo else "Remote non reconnu"}))
         except Exception as e:
             print(json.dumps({"error": friendly(e)}, ensure_ascii=False))

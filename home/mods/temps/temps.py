@@ -19,6 +19,7 @@ Atimeus is only reachable through the claude.ai connector, so everything goes th
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -52,7 +53,7 @@ def claude_calls(tools: list[str], prompt: str) -> list[tuple[str, dict, str]]:
 
 def claude_once(tools: list[str], prompt: str) -> tuple[list[tuple[str, dict, str]], str | None, str]:
     p = subprocess.run(
-        [CLAUDE, "-p", prompt, "--model", "haiku", "--allowedTools", *tools,
+        [CLAUDE, "-p", prompt, "--model", "haiku", "--tools", "", "--allowedTools", *tools,
          "--output-format", "stream-json", "--verbose"],
         capture_output=True, text=True, timeout=240, cwd=STATE, stdin=subprocess.DEVNULL)
     uses, out, refused = {}, [], None
@@ -68,7 +69,10 @@ def claude_once(tools: list[str], prompt: str) -> tuple[list[tuple[str, dict, st
             if ev.get("isSynthetic") and c.get("type") == "text" and "was refused" in c.get("text", ""):
                 server = re.search(r'MCP server "([^"]+)"', c["text"])
                 refused = server.group(1) if server else "MCP"
-            if c.get("type") == "tool_use" and c.get("name") in tools:
+            # Any other tool than the ones asked for is returned too: callers journal it, then refuse.
+            if c.get("type") == "tool_use" and c.get("name") not in tools:
+                out.append((c.get("name"), c.get("input") or {}, ""))
+            elif c.get("type") == "tool_use":
                 uses[c["id"]] = (c["name"], c.get("input") or {})
             elif c.get("type") == "tool_result" and c.get("tool_use_id") in uses:
                 body = c.get("content")
@@ -78,7 +82,10 @@ def claude_once(tools: list[str], prompt: str) -> tuple[list[tuple[str, dict, st
 
 
 def claude(tool: str, prompt: str) -> list[tuple[dict, str]]:
-    return [(i, t) for _, i, t in claude_calls([tool], prompt)]
+    calls = claude_calls([tool], prompt)
+    if other := [n for n, _, _ in calls if n != tool]:
+        raise SystemExit(json.dumps({"error": f"Outil non demandé utilisé : {other[0]}"}))
+    return [(i, t) for _, i, t in calls]
 
 
 def validate(day: str, rows: list) -> list[str]:
@@ -186,7 +193,8 @@ def summarize_many(items: dict[str, list[str]], force: bool = False) -> dict[str
                   "Regroupe par thème (Corrections, Migration, Auth, Outillage...), cite les tickets entre parenthèses, ignore le "
                   "bruit (style, merge, docs). Réponds uniquement par un objet JSON {clé: commentaire}, mêmes clés.\n\n"
                   + json.dumps(missing, ensure_ascii=False))
-        p = subprocess.run([CLAUDE, "-p", prompt, "--model", "haiku"], capture_output=True, text=True,
+        # Commit subjects are untrusted text: this call gets no tool and no MCP server at all.
+        p = subprocess.run([CLAUDE, "-p", prompt, "--model", "haiku", "--tools", "", "--strict-mcp-config"], capture_output=True, text=True,
                            timeout=240, cwd=STATE, stdin=subprocess.DEVNULL)
         out = p.stdout
         try:
@@ -223,8 +231,15 @@ def state(opts: dict | None = None) -> dict:
     current = shown == (now.year, now.month)
     previous = (shown[0] - (shown[1] == 1), shown[1] - 1 or 12)
     tasks_file = HERE / "tasks.json"
-    if not tasks_file.exists() or time.time() - tasks_file.stat().st_mtime > 7 * 86400:  # new projects show up within a week
-        tasks()
+    age = time.time() - tasks_file.stat().st_mtime if tasks_file.exists() else None
+    # New projects show up within a week; an unusable list is retried hourly without blocking the refresh.
+    if age is None or age > 7 * 86400 or (not tasks_known() and age > 3600):
+        try:
+            tasks()
+        except SystemExit:
+            if tasks_file.exists():  # tried again in an hour, whatever the list's age
+                t = time.time() - 7 * 86400 + 3600
+                os.utime(tasks_file, (t, t))
     today = now.isoformat()
     days = month_days(now if current else date(*shown, 1))
     months = sorted({(int(d[:4]), int(d[5:7])) for d in days} | ({previous} if current else set()))
@@ -300,8 +315,9 @@ def save(day: str, rows: list) -> dict:
     with (STATE / "temps-journal.jsonl").open("a", encoding="utf-8") as j:  # every write Claude made, to trace a surprise later
         j.write(json.dumps({"at": time.strftime("%Y-%m-%d %H:%M:%S"), "day": day, "asked": {"delete": delete if remove else None, "declare": declares},
                             "calls": [{"tool": n.rsplit("__", 1)[-1], "input": i, "result": r[:500]} for n, i, r in calls]}, ensure_ascii=False) + "\n")
-    extra = [i for n, i, _ in calls if n.endswith("delete_time") and i != delete] + \
-        [i for n, i, _ in calls if n.endswith("declare_time") and same_call(i) not in declares]
+    extra = [i for n, i, _ in calls if not n.endswith(("delete_time", "declare_time"))] + \
+        [i for n, i, _ in calls if n.endswith("delete_time") and i != delete] + \
+        [i for n, i, _ in calls if n.endswith("declare_time") and same_call(i) not in [same_call(c) for c in declares]]
     if extra:
         return {"error": f"Claude a fait {len(extra)} appel(s) non demandé(s) : vérifie dans Atiméüs (journal : temps-journal.jsonl)"}
     if remove and not any(n.endswith("delete_time") and i == delete for n, i, _ in calls):
@@ -316,15 +332,20 @@ def save(day: str, rows: list) -> dict:
 
 
 def same_call(args):
-    """Claude sometimes passes the quantity as a string ("1.0"): same call for Atimeus."""
+    """Claude sometimes passes the quantity as a string ("1.0") or reflows the comment's spacing: same call for Atimeus."""
+    out = dict(args)
     try:
-        return {**args, "quantity": float(args["quantity"])}
+        out["quantity"] = float(out["quantity"])
     except (KeyError, TypeError, ValueError):
-        return args
+        pass
+    if "comment" in out:
+        out["comment"] = " ".join(str(out["comment"] or "").split()) or None
+    return out
 
 
 def demo():
     assert same_call({"taskId": "t", "quantity": "1.0"}) == {"taskId": "t", "quantity": 1.0} and same_call({"x": 1}) == {"x": 1}
+    assert same_call({"quantity": 1, "comment": "a\n b "}) == same_call({"quantity": "1.0", "comment": "a b"}) and same_call({"comment": ""})["comment"] is None
     days = month_days(date(2026, 12, 2))
     assert days[0] == "2026-11-30" and days[-1] == "2027-01-01" and len(days) == 25
     assert month_days(date(2027, 2, 10))[0] == "2027-02-01" and len(month_days(date(2027, 2, 10))) == 20
@@ -348,8 +369,17 @@ def timesheet(day: str) -> dict:
 def tasks() -> dict:
     _, text = claude("mcp__claude_ai_atimeus__list_timesheet_tasks",
                      "Call mcp__claude_ai_atimeus__list_timesheet_tasks with no arguments, then reply OK.")[0]
-    (HERE / "tasks.json").write_text(text, encoding="utf-8")
-    return json.loads(text)
+    try:
+        data = json.loads(text)
+    except ValueError:
+        data = None
+    # A connector error comes back as text: never let it replace the task list.
+    if not isinstance(data, dict) or not (data.get("projectTasks") or data.get("activities")):
+        raise SystemExit(json.dumps({"error": "Liste des projets Atiméüs illisible : " + text.strip()[:160]}, ensure_ascii=False))
+    tmp = HERE / "tasks.json.tmp"
+    tmp.write_text(text, encoding="utf-8")
+    tmp.replace(HERE / "tasks.json")
+    return data
 
 
 if __name__ == "__main__":

@@ -257,6 +257,10 @@ export const EDITOR = {
       ? button(t, "clear", this.confirmClear ? "Confirmer la suppression" : "Tout supprimer",
         (_e, cx) => { if (this.confirmClear) this.save(cx); else { this.confirmClear = true; cx.notify(); } }, { variant: this.confirmClear ? "danger" : "quiet-danger", off: busy })
       : button(t, "save", busy ? "Enregistrement…" : "Enregistrer", (_e, cx) => this.save(cx), { variant: "solid", off: busy || !dirty || !valid });
+    // ⌘ Entrée does exactly what the visible button allows, confirmation step included.
+    this.submit = locked || busy ? null
+      : clearing ? (cx) => { if (this.confirmClear) this.save(cx); else { this.confirmClear = true; cx.notify(); } }
+      : dirty && valid ? (cx) => this.save(cx) : null;
     const foot = h_flex().gap(8).items_center().px(16).py(12).border_t(1).border_color(t.foreground + "14")
       .child(div().flex_1().min_w(0).whitespace_normal().text_size(11.5).text_color(note ? noteColor : leftColor).child(note || left))
       .when(!locked && !clearing && values.length > 0, (el) => el.child(button(t, "clear-all", "Tout supprimer", fill([]), { variant: "quiet-danger", off: busy })))
@@ -266,7 +270,7 @@ export const EDITOR = {
     return v_flex().id("temps-editor").size_full().min_h(0).gap(12).text_size(13).text_color(t.foreground)
       .track_focus(this.focus).on_key_down((e, cx) => {
         if (e.key === "escape") { if (this.openDrop) { this.openDrop = null; cx.notify(); } else closeOverlay(props().overlay); cx.stop_propagation(); }
-        else if (e.key === "enter" && e.modifiers.platform) { this.save(cx); cx.stop_propagation(); }
+        else if (e.key === "enter" && e.modifiers.platform) { this.submit?.(cx); cx.stop_propagation(); }
         else if (e.modifiers.alt && (e.key === "left" || e.key === "right")) { this.move(e.key === "left" ? -1 : 1, cx); cx.stop_propagation(); }
       })
       .child(top.px(16).pt(14))

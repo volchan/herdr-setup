@@ -424,7 +424,7 @@ export default class FileTree extends View {
     this.saved = new Map(); this.flashes = new Map(); this.bashStarts = new Map(); this.recent = [];
     this.sizes = new Map(); this.sizing = new Set(); this.visible = [];
     this.chip = null; this.branchFlash = null; this.width = 320; this.query = ""; this.hits = null; this.searchSeq = 0;
-    this.seenAt = Date.now() - 2000; this.seenPreview = shared(`${NAME}.preview`)?.n ?? 0; this.seenView = shared(`${NAME}.view`)?.n ?? 0;
+    this.seenAt = Date.now() - 2000; this.seenPreview = shared(`${NAME}.preview`)?.n ?? 0; this.seenView = shared(`${NAME}.view`)?.n ?? 0; this.seenSend = shared(`${NAME}.send`)?.n ?? 0;
     this.input = InputState.new({ placeholder: props()?.bare ? "Filtrer" : "Filter files" });
     this.input.on("change", (_e, cx) => this.search(this.input.value(), cx));
     this.input.on("submit", (_e, cx) => this.jump(cx));
@@ -440,7 +440,15 @@ export default class FileTree extends View {
       cx.notify();
     });
     this.watchActivity(cx);
-    cx.timer.every(10000, (cx) => this.refresh(cx));
+    // A watched local folder refreshes on its own changes: the timer is then a once-a-minute safety net.
+    // Remote folders have no watch: every 10 s, and their search index is rebuilt on the next search.
+    cx.timer.every(10000, (cx) => {
+      if (window()?.visible === false) return;
+      if (!this.on && this.watched === this.root && Date.now() - (this.polledAt ?? 0) < 60000) return;
+      this.polledAt = Date.now();
+      if (this.on && !this.query) this.index = null;
+      this.refresh(cx);
+    });
     cx.timer.every(1000, (cx) => this.tick(cx));
   }
 
@@ -473,7 +481,7 @@ export default class FileTree extends View {
     this.entries = new Map(); this.folders = new Set(s?.folders); this.pending = new Set();
     this.cursor = s?.cursor ?? ""; this.git = emptyGit(); this.index = null; this.hits = null;
     this.sizes = new Map(); this.sizing = new Set(); this.error = null; this.limited = false;
-    this.loading = false; this.again = false; this.watched = null; this.scrollTo = this.cursor || null;
+    this.loading = false; this.again = false; this.watched = null; this.watchHandle?.cancel(); this.watchHandle = null; this.scrollTo = this.cursor || null;
     if (this.query) { this.query = ""; this.input?.set_value(""); }
     this.closePreview();
   }
@@ -546,7 +554,8 @@ export default class FileTree extends View {
     cx.spawn(async (cx) => {
       try {
         while (this.current(ctx)) {
-          const paths = await watchFolder(root);
+          this.watchHandle = watchFolder(root);
+          const paths = await this.watchHandle;
           if (!this.current(ctx)) return;
           this.changed(paths, cx);
         }
@@ -565,7 +574,7 @@ export default class FileTree extends View {
       structural = true;
       for (const d of [...ancestors(rel), ""]) this.sizes.delete(d);
     }
-    if (structural && !this.query) this.index = null;
+    if (structural && !this.query) { this.index = null; this.indexing = null; } // a scan already running misses these
     this.refresh(cx);
   }
 
@@ -607,7 +616,9 @@ export default class FileTree extends View {
     cx.spawn(async (cx) => {
       try {
         if (!this.index) {
-          const index = await buildIndex(ctx.root, ctx.on);
+          // One scan at a time: keystrokes typed while it runs wait for the same one.
+          if (this.indexing?.ctx !== ctx) this.indexing = { ctx, scan: buildIndex(ctx.root, ctx.on).finally(() => { if (this.indexing?.ctx === ctx) this.indexing = null; }) };
+          const index = await this.indexing.scan;
           if (!this.current(ctx)) return;
           this.index = index;
         }
@@ -699,12 +710,13 @@ export default class FileTree extends View {
     const dir = `${home()}/.local/state/herdr-filetree`;
     cx.spawn(async (cx) => {
       try { await exec("mkdir", ["-p", dir]); } catch {}
-      try {
-        for (;;) {
+      // A failed watch or read is retried after a pause instead of ending the loop.
+      for (;;) {
+        try {
           await watchFolder(dir);
           await this.readActivity(`${dir}/activity.jsonl`, cx);
-        }
-      } catch {}
+        } catch { await new Promise((r) => cx.timer.after(5000, () => r())); }
+      }
     });
   }
 
@@ -909,8 +921,7 @@ export default class FileTree extends View {
   }
   removeSelected() {
     const cur = this.rows().find((r) => r.rel === this.cursor);
-    if (cur && !cur.flat) openRemoveDialog(this.ctx, cur.rel, Boolean(cur.e.dir));
-    else if (cur) openRemoveDialog(this.ctx, cur.rel, Boolean(cur.e.dir));
+    if (cur) openRemoveDialog(this.ctx, cur.rel, Boolean(cur.e.dir));
   }
 
   submitCreate(cx) {
@@ -1313,7 +1324,8 @@ export default class FileTree extends View {
     if (m.local) items.push(item("m-reveal", window()?.platform === "macos" ? "Afficher dans le Finder" : "Afficher dans le dossier", () => revealExternal(m.abs).catch(() => {}), "folder-open"));
     items.push(item("m-rel", "Copier le chemin relatif", (cx) => copy(cx, m.rel), "copy"));
     items.push(item("m-abs", "Copier le chemin absolu", (cx) => copy(cx, m.abs), "copy"));
-    items.push(item("m-send", "Envoyer à l'agent", (cx) => sendToAgent(cx, m.abs), "send"));
+    // The panel sends it: the menu's timers end with the menu, so it couldn't put the clipboard back.
+    items.push(item("m-send", "Envoyer à l'agent", () => setShared(`${NAME}.send`, { abs: m.abs, n: Date.now() }), "send"));
     const into = m.dir ? m.rel : dirOf(m.rel);
     items.push(sep());
     items.push(item("m-newfile", "Nouveau fichier…", () => openCreateDialog(m, into, "file"), "file-plus"));
@@ -1331,6 +1343,8 @@ export default class FileTree extends View {
     if (this.picker) return this.renderPicker(cx);
     if (this.menu) return this.renderMenu(cx);
     this.sync(cx);
+    const send = shared(`${NAME}.send`);
+    if (send && send.n !== this.seenSend) { this.seenSend = send.n; sendToAgent(cx, send.abs); }
     const req = shared(`${NAME}.preview`);
     if (req && req.n !== this.seenPreview) { this.seenPreview = req.n; if (req.root === this.root) this.show(req.rel, cx, true); }
     // Another mod (session-bar's changed chip) asks for a view.
