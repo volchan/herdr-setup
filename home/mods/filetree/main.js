@@ -323,12 +323,17 @@ async function createEntry({ root, on }, dirRel, name, kind) {
   if (r.code !== 0) throw new Error(last(r));
 }
 
-// Local: moved to the Trash, so it can be put back. Another machine has no Trash: removed for good.
+// Local: moved to the Trash (macOS), the Recycle Bin (Windows) or the desktop's trash (Linux, gio), so it can be
+// put back. Another machine has no Trash: removed for good.
 async function removeEntry({ root, on }, rel) {
   if (!rel) throw new Error("Refusing to delete the root folder");
-  const path = join(root, rel), name = rel.split("/").pop();
-  const r = on
-    ? await fsRun(on, "rm", ["-rf", path])
+  const path = join(root, rel), name = rel.split("/").pop(), platform = window()?.platform;
+  const recycle = "& { param($p) Add-Type -AssemblyName Microsoft.VisualBasic; $f = [Microsoft.VisualBasic.FileIO.FileSystem]; "
+    + "if (Test-Path -LiteralPath $p -PathType Container) { $f::DeleteDirectory($p, 'OnlyErrorDialogs', 'SendToRecycleBin') } "
+    + "else { $f::DeleteFile($p, 'OnlyErrorDialogs', 'SendToRecycleBin') } }";
+  const r = on ? await fsRun(on, "rm", ["-rf", path])
+    : platform === "windows" ? await exec("powershell", ["-NoProfile", "-Command", `${recycle} ${psQuote(path.replace(/\//g, "\\"))}`])
+    : platform === "linux" ? await exec("gio", ["trash", "--", path])
     : await fsRun(null, "mv", [path, `${home()}/.Trash/${name} ${new Date().toISOString().replace(/[:.]/g, "-")}`]);
   if (r.code !== 0) throw new Error(last(r));
 }

@@ -76,13 +76,14 @@ export default class PortForward extends View {
     st.target = m.target;
     this.machines.set(m.name, st);
     const sock = sockOf(m.name);
-    const ssh = (...args) => exec("ssh", ["-S", sock, ...args, "--", m.target]);
+    // /usr/bin/ssh: on Windows a bare "ssh" is Windows' OpenSSH, which has no control master (-M, -S, -O); Git's has.
+    const ssh = (...args) => exec("sh", ["-c", '/usr/bin/ssh "$@"', "ssh", "-S", sock, ...args, "--", m.target]);
     await exec("mkdir", ["-p", dir()]);
     let check = await ssh("-O", "check");
     if (check.code !== 0) {
       st.forwarded.clear(); st.failed.clear();
       // A socket left by a dead master makes ssh fall back to a plain connection that never exits.
-      await exec("sh", ["-c", 's=$1 t=$2; shift 2; rm -f "$s"; ssh -fNM -S "$s" "$@" -- "$t" >/dev/null 2>&1', "sh", sock, m.target, ...OPTS.split(" ").filter(Boolean)]);
+      await exec("sh", ["-c", 's=$1 t=$2; shift 2; rm -f "$s"; /usr/bin/ssh -fNM -S "$s" "$@" -- "$t" >/dev/null 2>&1', "sh", sock, m.target, ...OPTS.split(" ").filter(Boolean)]);
       check = await ssh("-O", "check");
     }
     st.up = check.code === 0;

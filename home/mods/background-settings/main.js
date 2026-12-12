@@ -1,6 +1,6 @@
 import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { exec, theme, props, layout, run, appHome, closeOverlay } from "herdr";
+import { exec, theme, props, layout, run, appHome, closeOverlay, window } from "herdr";
 
 const IMAGE_EXT = /\.(png|jpe?g|webp|gif|bmp|avif)$/i;
 const FITS = [["cover", "Remplir"], ["contain", "Ajuster"]];
@@ -26,7 +26,9 @@ export default class BackgroundSettings extends View {
   choose(cx) {
     cx.spawn(async (cx) => {
       try {
-        const r = await exec("osascript", ["-e", 'POSIX path of (choose file of type {"public.image"} with prompt "Fond d’écran")'], { timeout: 300000 });
+        const r = window()?.platform === "windows"
+          ? await exec("powershell", ["-NoProfile", "-Command", "Add-Type -AssemblyName System.Windows.Forms; $o = New-Object System.Windows.Forms.Form -Property @{ TopMost = $true }; $d = New-Object System.Windows.Forms.OpenFileDialog -Property @{ Title = 'Fond d’’écran'; Filter = 'Images|*.png;*.jpg;*.jpeg;*.webp;*.gif;*.bmp;*.avif' }; if ($d.ShowDialog($o) -eq 'OK') { $d.FileName }"], { timeout: 300000 })
+          : await exec("osascript", ["-e", 'POSIX path of (choose file of type {"public.image"} with prompt "Fond d’écran")'], { timeout: 300000 });
         const src = r.code === 0 ? r.stdout.trim() : "";
         if (src) {
           if (!IMAGE_EXT.test(src)) throw new Error("Choisis une image png, jpg, webp, gif, bmp ou avif");

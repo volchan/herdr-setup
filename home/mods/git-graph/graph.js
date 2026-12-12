@@ -269,7 +269,8 @@ export class Graph {
     const depth = depthSetting();
     if (timer && this.state === "norepo" && this.cwd === cwd) return;
     if (unsearched(cwd, on ? null : home())) { this.reset(); Object.assign(this, { state: "norepo", cwd, on, skipped: true }); return; }
-    const found = await exec("find", findArgs(cwd, depth), { on }).catch(() => ({ stdout: "" }));
+    // /usr/bin/find: on Windows a bare "find" is find.exe, even in Git's sh
+    const found = await exec("sh", ["-c", '/usr/bin/find "$@"', "find", ...findArgs(cwd, depth)], { on }).catch(() => ({ stdout: "" }));
     if (stale()) return;
     const repos = parseFound(cwd, found.stdout);
     if (!repos.length) { this.reset(); Object.assign(this, { state: "norepo", cwd, on }); return; }

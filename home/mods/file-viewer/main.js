@@ -60,7 +60,8 @@ export default class FileViewer extends View {
     const rel = `data/file-viewer/${hash}.${ext}`, abs = `${appHome()}/${rel}`;
     await exec("mkdir", ["-p", `${appHome()}/data/file-viewer`]);
     // copies left by panes that never got to clean up (a crash, a quit)
-    exec("find", [`${appHome()}/data/file-viewer`, "-type", "f", "-mtime", "+1", "-delete"]).catch(() => {});
+    // /usr/bin/find: on Windows a bare "find" is find.exe, even in Git's sh
+    exec("sh", ["-c", '/usr/bin/find "$@"', "find", `${appHome()}/data/file-viewer`, "-type", "f", "-mtime", "+1", "-delete"]).catch(() => {});
     this.staged = abs;
     if (!on) {
       // through herdr-core: macOS keeps Downloads, Documents and Desktop closed to the window app

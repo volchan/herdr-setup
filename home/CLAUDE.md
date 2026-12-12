@@ -7,4 +7,9 @@ Some mods here are copies of external projects with local patches (see `upstream
 - `bin/herdr-mod-update update <mod>` merges and applies in one go (it stops on conflicts). The sidebar's "Mod updates" row and dialog run the same script.
 - This folder is a git repository: commit before and after any change, and use `git diff` or `git checkout` to review or undo.
 - The glass look comes from `settings.json` (`colors`: chrome, surface, background, border) and `mods/islands-workspace-chrome/settings.json` (`opacity`, `main_opacity`). Do not hard-code fills or borders in mods.
+- Windows: `exec` runs programs from the Windows PATH, where System32 comes before Git's `usr\bin`, even inside Git's `sh`.
+  `find`, `sort`, `ssh` and `sudo` are then Windows' own tools: call `/usr/bin/<tool>` through `sh -c '/usr/bin/<tool> "$@"'`
+  (the same path exists on macOS and Linux). `python3` is the Microsoft Store shortcut: use `python` on Windows.
+  `powershell -Command` joins its other arguments into the script: put paths in quoted (`'…'`, `'` doubled, and `’` too).
+  macOS-only tools (`open`, `osascript`, `~/.Trash`) need a Windows branch.
 - Update notifications still come from three places: git-graph's own check, Herdr's app and core updates, and a daily macOS notification from `com.herdr.mod-update-check` (launchd) for the other external mods.

@@ -282,7 +282,9 @@ export default class DevpodControls extends View {
   browse(cx) {
     cx.spawn(async (cx) => {
       try {
-        const r = await exec("osascript", ["-e", 'POSIX path of (choose folder with prompt "Project folder for the DevPod workspace")'], { timeout: 300000 });
+        const r = window()?.platform === "windows"
+          ? await exec("powershell", ["-NoProfile", "-Command", "Add-Type -AssemblyName System.Windows.Forms; $o = New-Object System.Windows.Forms.Form -Property @{ TopMost = $true }; $d = New-Object System.Windows.Forms.FolderBrowserDialog -Property @{ Description = 'Project folder for the DevPod workspace' }; if ($d.ShowDialog($o) -eq 'OK') { $d.SelectedPath }"], { timeout: 300000 })
+          : await exec("osascript", ["-e", 'POSIX path of (choose folder with prompt "Project folder for the DevPod workspace")'], { timeout: 300000 });
         if (r.code === 0 && r.stdout.trim()) { this.folder.set_value(r.stdout.trim().replace(/\/+$/, "")); this.problem = null; }
       } catch {}
       cx.notify();

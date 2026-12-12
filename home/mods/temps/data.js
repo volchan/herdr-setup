@@ -101,7 +101,8 @@ export const sh = async (script, args = [], timeout = 120000) => {
 export const offline = (error) => /unreachable|cannot reach|timed out|connection refused|arrêté/i.test(String(error));
 // temps.py prints its result on stdout, or exits with {"error": ...} on stderr.
 const lastJson = (text) => { try { return JSON.parse(String(text).trim().split("\n").pop()); } catch { return null; } };
-export const runPy = (args, timeout = 900000) => sh('python3 "$HOME/.local/state/herdr/temps.py" "$@" </dev/null', args, timeout)
+// Windows: python3 is the Microsoft Store shortcut that only opens the Store; the real one is python.
+export const runPy = (args, timeout = 900000) => sh('py=python3; "$py" -c "" 2>/dev/null || py=python; "$py" "$HOME/.local/state/herdr/temps.py" "$@" </dev/null', args, timeout)
   .then((r) => lastJson(r.stdout) ?? lastJson(r.stderr) ?? { error: (r.stderr || r.stdout || "temps.py muet").trim().split("\n").pop() })
   .catch((e) => ({ error: String(e) }));
 export const readCache = async (month) => JSON.parse((await sh('cat "$HOME/.local/state/herdr/atimeus-$1.json"', [month])).stdout);
