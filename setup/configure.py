@@ -76,7 +76,15 @@ def prune(node, drop):
 
 def remove(path):
     if path.is_dir():
-        shutil.rmtree(path)
+        # A running Herdr can still write into a mod being removed (Windows: "directory not empty"): try again.
+        for attempt in range(10):
+            try:
+                shutil.rmtree(path)
+                return
+            except OSError:
+                if attempt == 9:
+                    raise
+                time.sleep(0.5)
     elif path.exists():
         path.unlink()
 
@@ -90,6 +98,9 @@ def install(home, keep):
     mine = {}
     if home.exists() and any(home.iterdir()):
         backup = home.with_name(f"{home.name}.backup-{time.strftime('%Y%m%d-%H%M%S')}")
+        while backup.exists():  # two runs in the same second
+            time.sleep(1)
+            backup = home.with_name(f"{home.name}.backup-{time.strftime('%Y%m%d-%H%M%S')}")
         shutil.copytree(home, backup, symlinks=True)
         print(f"Sauvegarde : {backup}")
         ours = re.compile(re.escape(home.name) + r"\.backup-\d{8}-\d{6}$")
@@ -196,7 +207,8 @@ def update(home):
     git("pull", "-q", "--ff-only")
     fresh = json.loads((REPO / "setup" / "mods.json").read_text(encoding="utf-8"))["optional"]
     keep = ",".join(m["id"] for m in fresh if m["id"] not in skip) or "-"
-    sys.exit(subprocess.run([sys.executable, str(REPO / "setup" / "configure.py"), "--home", str(home), "--mods", keep, "--no-font"]).returncode)
+    # Same UTF-8 mode as this run: Mod updates reads the output as UTF-8.
+    sys.exit(subprocess.run([sys.executable, "-X", f"utf8={sys.flags.utf8_mode}", str(REPO / "setup" / "configure.py"), "--home", str(home), "--mods", keep, "--no-font"]).returncode)
 
 
 def doctor(home):

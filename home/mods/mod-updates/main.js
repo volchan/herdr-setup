@@ -7,9 +7,10 @@ const PATHENV = "PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin";
 // The shared setup: an installed copy (setup.json, written by its installer) checks and updates through its
 // configure.py; the machine it is published from (.publish-repo) shows what is not published yet.
 // Python scripts, with brew's PATH on macOS/Linux so gh, git and az are found from the app.
+// -X utf8: output in UTF-8, not the Windows code page (accents in errors were garbled).
 const py = (script, args, timeout) => (window()?.platform === "windows"
-  ? exec("python", [script, ...args], { timeout })
-  : exec("env", [PATHENV, "python3", script, ...args], { timeout }));
+  ? exec("python", ["-X", "utf8", script, ...args], { timeout })
+  : exec("env", [PATHENV, "python3", "-X", "utf8", script, ...args], { timeout }));
 const readJson = async (path) => { try { return JSON.parse(await readTextFile(path)); } catch { return null; } };
 const setupRun = async (args) => {
   const setup = await readJson(`${appHome()}/setup.json`);
