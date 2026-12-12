@@ -44,8 +44,8 @@ Au choix :
 |----|------|
 | filetree | panneau Files : arbre, git status, recherche |
 | git-graph | panneau Git : historique en graphe |
-| stats-panel | CPU, RAM, disque, quotas Claude Code |
-| session-bar | barre de session Claude Code sous le terminal |
+| stats-panel | CPU, RAM, disque |
+| session-bar | barre de session Claude Code sous le terminal : modèle, contexte, quotas 5h / 7d (installe le plugin Claude Code `session-bar@herdr-setup`) |
 | pull-requests | PR GitHub / Azure DevOps (`gh` ou `az` connecté) |
 | devpod-controls | workspaces DevPod |
 | port-forward | redirection des ports des machines distantes |

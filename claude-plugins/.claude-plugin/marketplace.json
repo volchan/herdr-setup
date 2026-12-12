@@ -1,0 +1,7 @@
+{
+  "name": "herdr-setup",
+  "owner": { "name": "herdr-setup" },
+  "plugins": [
+    { "name": "session-bar", "source": "./session-bar", "description": "session-bar from cybertron288/herdr-mods (session-bar/claude-plugin at 34e7c33), patched for Windows paths" }
+  ]
+}

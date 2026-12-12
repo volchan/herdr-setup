@@ -162,6 +162,22 @@ def install_font():
         subprocess.run(["fc-cache", "-f", str(target)], capture_output=True)
 
 
+def install_claude_plugin():
+    """session-bar's Claude Code half (it writes the meters the bar shows), from this repository's marketplace."""
+    claude = shutil.which("claude") or shutil.which(str(Path.home() / ".local/bin/claude"))
+    if not claude:
+        print("Claude Code absent : la barre de session restera vide (plugin session-bar@herdr-setup à installer ensuite)")
+        return
+    run = lambda *a: subprocess.run([claude, "plugin", *a], capture_output=True, text=True, timeout=300)
+    run("marketplace", "add", str(REPO / "claude-plugins"))  # fails harmlessly when already added
+    run("marketplace", "update", "herdr-setup")
+    r = run("install", "session-bar@herdr-setup")
+    if r.returncode:  # already installed: bring it to this repository's version
+        r = run("update", "session-bar@herdr-setup")
+    if r.returncode:
+        print(f"Plugin Claude Code session-bar non installé : {(r.stderr or r.stdout).strip().splitlines()[-1:]}")
+
+
 # Never a credential prompt or a browser window from the hourly background check: it fails instead.
 def git_env():
     ssh = os.environ.get("GIT_SSH_COMMAND") or subprocess.run(["git", "-C", str(REPO), "config", "core.sshCommand"], capture_output=True, text=True).stdout.strip() or "ssh"
@@ -257,6 +273,8 @@ def main(argv):
     install(home, keep)
     if "--no-font" not in argv:
         install_font()
+    if "session-bar" in keep:
+        install_claude_plugin()
     print(f"Setup installé dans {home} avec : {', '.join(sorted(keep)) or 'aucun mod optionnel'}")
 
 
