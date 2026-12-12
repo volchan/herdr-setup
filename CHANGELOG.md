@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026.12.12.3
+- Windows, Linux: the window buttons are traffic lights at the top of the rail, as on macOS (close, minimize, maximize; glyphs on hover); the rail is 78 px there too, lights centred on the tab bar
+- Top bar: the commands box no longer overflows on Windows; the shortcut reads "Ctrl ⇧ P"
+- Rail: back on it while it folds, it opens again
+- Install from PowerShell 7: Herdr switches to the islands layout (it failed on the JSON quotes)
+- Update notes keep their accents on Windows
+
 ## 2026.12.12.2
 - Session bar: the installer adds its Claude Code plugin (session-bar@herdr-setup, a copy with the Windows fix of cybertron288/herdr-mods PR #4); on Windows the original wrote the meters to C:\c\Users\… and the bar stayed empty
 - Setup update: left-out mods are no longer copied then deleted (a running Herdr loaded them and Windows failed with "directory not empty")
