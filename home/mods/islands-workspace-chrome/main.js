@@ -211,16 +211,18 @@ if command -v dnf >/dev/null 2>&1; then v=$(dnf -q check-update docker-ce 2>/dev
     cx.spawn(read);
     cx.timer.every(20000, () => cx.spawn(read));
   }
-  // Windows and Linux draw no title bar with the islands layout: minimize, maximize and close end the top bar.
-  windowButtons(t) {
-    const w = window(), icon = (name) => svg(`mods/islands-workspace-chrome/${name}.svg`).size(16);
-    const btn = (id, child, action, danger) => div().id(id).w(40).h(30).flex().items_center().justify_center().rounded(6).text_color(t.dim)
-      .hover((s) => s.bg(danger ? t.ansi1 : t.foreground + "14").text_color(danger ? t.background : t.foreground))
-      .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(() => run(action)).child(child);
-    return h_flex().flex_none().gap(2).items_center()
-      .child(btn("win-min", icon("win-min"), "window.minimize"))
-      .child(btn("win-max", icon(w.maximized ? "win-restore" : "win-max"), "window.maximize"))
-      .child(btn("win-close", icon("win-close"), "window.close", true));
+  // Windows and Linux draw no title bar with the islands layout: close, minimize and maximize as macOS's
+  // traffic lights, where the rail keeps their room; the glyphs show while the pointer is over them.
+  windowButtons() {
+    const w = window();
+    const light = (id, color, icon, action) => div().id(id).size(12).flex_none().rounded_full().bg(color).flex().items_center().justify_center()
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(() => run(action))
+      .when(Boolean(this.lightsHover), (el) => el.child(svg(`mods/islands-workspace-chrome/${icon}.svg`).size(8).text_color("#00000099")));
+    return h_flex().id("lights").size_full().gap(8).items_center().justify_center()
+      .on_hover((h, cx) => { this.lightsHover = h; cx.notify(); })
+      .child(light("win-close", "#ff5f57", "win-close", "window.close"))
+      .child(light("win-min", "#febc2e", "win-min", "window.minimize"))
+      .child(light("win-max", "#28c840", w.maximized ? "win-restore" : "win-max", "window.maximize"));
   }
 
   render() {
@@ -273,20 +275,16 @@ if command -v dnf >/dev/null 2>&1; then v=$(dnf -q check-update docker-ce 2>/dev
     }
     // Redesign: the rail's top keeps room for the window buttons; the top bar's right end holds the
     // command box (the palette) and the clock.
-    if (props()?.lights) return div().size_full();
-    // With window buttons (Windows, Linux) the 420 px block has no room for the 250 px box: icon and shortcut only.
-    const compact = Boolean(window()?.buttons);
+    if (props()?.lights) return window()?.buttons ? this.windowButtons() : div().size_full();
     if (props()?.top) return h_flex().size_full().pr(14).gap(14).items_center().justify_end()
-      .child(h_flex().id("commands").flex_none().when(!compact, (el) => el.w(250)).h(30).px(10).gap(8).items_center().rounded(8).bg(t.foreground + "0a").border_1().border_color(t.foreground + "1a")
+      .child(h_flex().id("commands").w(250).h(30).px(10).gap(8).items_center().rounded(8).bg(t.foreground + "0a").border_1().border_color(t.foreground + "1a")
         .text_size(12.5).text_color(t.dim).cursor_pointer().hover((s) => s.text_color(t.foreground))
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
         .on_click(() => run("app.palette"))
-        .when(compact, (el) => el.tooltip("Commandes"))
         .child(svg("mods/islands-workspace-chrome/search.svg").size(14))
-        .when(!compact, (el) => el.child(div().flex_1().child("Commandes")))
+        .child(div().flex_1().child("Commandes"))
         .child(div().font_family("JetBrainsMono Nerd Font").text_size(11).child(window()?.platform === "macos" ? "⇧⌘P" : "Ctrl ⇧ P")))
-      .child(div().flex_none().font_family("JetBrainsMono Nerd Font").text_size(12).text_color(t.dim).child(this.now ?? clock()))
-      .when(Boolean(window()?.buttons), (el) => el.child(this.windowButtons(t)));
+      .child(div().flex_none().font_family("JetBrainsMono Nerd Font").text_size(12).text_color(t.dim).child(this.now ?? clock()));
     return div();
   }
 }
