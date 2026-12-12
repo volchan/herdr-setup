@@ -508,6 +508,9 @@ export default class Spaces extends View {
       const now = Date.now();
       this.railMoves = [...(this.railMoves ?? []).filter((m) => now - m.t < 600), { x: e.position.x, t: now }];
       if (!collapsed || shared("rail.opened")) return;
+      // Back on the rail while it folded: the drawer said "left" as it went and the rail, drawn under a
+      // still pointer, never hears "entered". A move here is proof enough.
+      setShared("rail.spaces", true);
       this.railTask?.cancel();
       this.railTask = cx.timer.after(350, (cx) => open(cx));
     };
