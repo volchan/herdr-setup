@@ -186,7 +186,7 @@ def git_env():
 
 
 def git(*args):
-    return subprocess.run(["git", "-C", str(REPO), *args], capture_output=True, text=True, check=True, env=git_env(), timeout=120).stdout.strip()
+    return subprocess.run(["git", "-C", str(REPO), *args], capture_output=True, text=True, encoding="utf-8", check=True, env=git_env(), timeout=120).stdout.strip()
 
 
 def newer(a, b):
