@@ -169,7 +169,7 @@ def install_claude_plugin():
         print("Claude Code absent : la barre de session restera vide (plugin session-bar@herdr-setup à installer ensuite)")
         return
     run = lambda *a: subprocess.run([claude, "plugin", *a], capture_output=True, text=True, timeout=300)
-    run("marketplace", "add", str(REPO / "claude-plugins"))  # fails harmlessly when already added
+    run("marketplace", "add", (REPO / "claude-plugins").as_posix())  # fails harmlessly when already added
     run("marketplace", "update", "herdr-setup")
     r = run("install", "session-bar@herdr-setup")
     if r.returncode:  # already installed: bring it to this repository's version
