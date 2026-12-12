@@ -1,4 +1,4 @@
-# Installs Herdr (if missing) and this setup on Windows. Run from the cloned repository, in PowerShell:
+﻿# Installs Herdr (if missing) and this setup on Windows. Run from the cloned repository, in PowerShell:
 #   .\install.ps1                 asks which optional mods to keep (in a console)
 #   .\install.ps1 --all           every mod
 #   .\install.ps1 --mods a,b      only these (.\install.ps1 --list for the ids)
