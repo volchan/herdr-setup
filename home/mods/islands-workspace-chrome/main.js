@@ -218,7 +218,7 @@ if command -v dnf >/dev/null 2>&1; then v=$(dnf -q check-update docker-ce 2>/dev
     const light = (id, color, icon, action) => div().id(id).size(12).flex_none().rounded_full().bg(color).flex().items_center().justify_center()
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(() => run(action))
       .when(Boolean(this.lightsHover), (el) => el.child(svg(`mods/islands-workspace-chrome/${icon}.svg`).size(8).text_color("#00000099")));
-    return h_flex().id("lights").size_full().gap(8).items_center().justify_center()
+    return h_flex().id("lights").size_full().pt(6).gap(8).items_center().justify_center() // pt: centred on the tab bar
       .on_hover((h, cx) => { this.lightsHover = h; cx.notify(); })
       .child(light("win-close", "#ff5f57", "win-close", "window.close"))
       .child(light("win-min", "#febc2e", "win-min", "window.minimize"))
@@ -232,7 +232,7 @@ if command -v dnf >/dev/null 2>&1; then v=$(dnf -q check-update docker-ce 2>/dev
     if (props()?.footer) {
       // The rail's foot: 44 px icon buttons, at the same place folded or unfolded (the drawer only adds the labels).
       const n = (this.pending?.length ?? 0) + (shared("setup.update")?.update && shared("setup.update")?.role !== "source" ? 1 : 0);
-      const rail = window()?.platform === "macos" ? 78 : 64;
+      const rail = window()?.platform === "macos" || window()?.buttons ? 78 : 64;
       const inset = Math.round((rail - 2) / 2 - 22);
       const hover = (h, cx) => {
         setShared("rail.footer", h);

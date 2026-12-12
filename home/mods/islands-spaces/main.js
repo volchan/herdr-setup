@@ -537,7 +537,7 @@ export default class Spaces extends View {
           const inside = at.x >= 0 && at.x <= width + 12 && at.y >= 0 && at.y <= view.height;
           if (inside) return;
           setShared("rail.spaces", false); setShared("rail.footer", false); setShared("rail.opened", false);
-          slideRail(cx, window()?.platform === "macos" ? 78 : 64);
+          slideRail(cx, window()?.platform === "macos" || window()?.buttons ? 78 : 64);
         });
     };
     const unfold = (h, cx) => {
@@ -547,7 +547,7 @@ export default class Spaces extends View {
       if (!h) this.railTask = cx.timer.after(250, (cx) => {
         if (shared("rail.spaces") || shared("rail.footer") || !shared("rail.opened")) return;
         setShared("rail.opened", false);
-        slideRail(cx, window()?.platform === "macos" ? 78 : 64);
+        slideRail(cx, window()?.platform === "macos" || window()?.buttons ? 78 : 64);
       });
     };
     if (collapsed) return v_flex().id("rail").size_full().min_h(0).items_center().gap(8).pt(4).pb(8).overflow_y_scrollbar().on_hover((h, cx) => unfold(h, cx)).on_mouse_move((e, cx) => rest(e, cx)).children(this.railItems(t));

@@ -57,6 +57,8 @@ if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
 # With no Herdr window it writes to stderr, which Windows PowerShell 5.1 turns into a stopping error.
 $switched = $false
-try { & herdr-app do layout.switch '{\"name\":\"islands\"}' 2>$null | Out-Null; $switched = $LASTEXITCODE -eq 0 } catch {}
+# Windows PowerShell 5.1 (and PowerShell 7 in Legacy mode) drop unescaped quotes handed to a program; PowerShell 7.3+ keeps them.
+$json = if ($PSNativeCommandArgumentPassing -and $PSNativeCommandArgumentPassing -ne "Legacy") { '{"name":"islands"}' } else { '{\"name\":\"islands\"}' }
+try { & herdr-app do layout.switch $json 2>$null | Out-Null; $switched = $LASTEXITCODE -eq 0 } catch {}
 if (-not $switched) { Write-Host "Ouvre Herdr, puis choisis le layout « islands » (ctrl-shift-l)." }
 Write-Host "Terminé. Ouvre un nouveau terminal pour que le PATH soit à jour."
