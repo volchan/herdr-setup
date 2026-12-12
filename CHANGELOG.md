@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026.12.12.1
+- Windows installer: installing Git or Python no longer ends in a call-depth overflow (the winget helper called itself)
+- Windows installer: no open Herdr window no longer fails the install on Windows PowerShell 5.1
+- Windows installer: accented messages no longer garbled on Windows PowerShell 5.1 (script saved as UTF-8 with BOM)
+
 ## 2026.12.11.14
 - Pull requests: a running CI turns (spinner), a queued one is a still ring
 - Pull requests: compact rows (one 26 px line per PR: CI dot, number, title, then conflict, comments, auto-merge, vote and author initial as icons); flat section headers; the hover card keeps the detail
