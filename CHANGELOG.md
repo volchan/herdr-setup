@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026.12.12.2
+- Session bar: the installer adds its Claude Code plugin (session-bar@herdr-setup, a copy with the Windows fix of cybertron288/herdr-mods PR #4); on Windows the original wrote the meters to C:\c\Users\… and the bar stayed empty
+- Setup update: left-out mods are no longer copied then deleted (a running Herdr loaded them and Windows failed with "directory not empty")
+- Setup update: a mod left out while Herdr is open is deleted with retries; errors in Mod updates keep their accents; two runs in the same second no longer share a backup folder
+- README: Windows note for the session bar (old plugin to uninstall, C:\c to delete, paths with /)
+
 ## 2026.12.12.1
 - Windows installer: installing Git or Python no longer ends in a call-depth overflow (the winget helper called itself)
 - Windows installer: no open Herdr window no longer fails the install on Windows PowerShell 5.1

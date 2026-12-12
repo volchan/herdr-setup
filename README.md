@@ -23,6 +23,13 @@ git clone <url de ce dépôt> $HOME\herdr-setup
 
 Sans git sur Windows : `winget install Git.Git`, puis rouvre PowerShell.
 
+**Windows et la barre de session (quotas Claude)** : le plugin Claude Code d'origine (`session-bar@herdr-mods`) écrit
+ses compteurs dans `C:\c\Users\<toi>\…` au lieu de ton dossier, et la barre reste vide (cybertron288/herdr-mods#7).
+Le setup installe à la place une copie corrigée, `session-bar@herdr-setup` (correctif de la PR #4 de ce dépôt-là).
+Si tu avais installé l'ancien plugin à la main : `claude plugin uninstall session-bar@herdr-mods`, puis supprime
+`C:\c` s'il ne contient que `Users\<toi>\.local\state\herdr-session-bar`. Chemins Windows à donner à `claude` :
+avec des `/` (`C:/Users/<toi>/herdr-setup/claude-plugins`), les `\` sont refusés ou mangés par le shell.
+
 L'installeur :
 1. installe ce qui manque : Herdr et herdr-core (scripts officiels de herdr.dev), git, Python 3 (et sur Windows `sh`/`bash` via Git for Windows) ;
 2. demande quels mods optionnels garder (`--all` pour tout, `--mods a,b` pour une liste, `--list` pour les voir) ;

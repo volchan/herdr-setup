@@ -49,7 +49,9 @@ les panneaux des mods écartés, installe la police JetBrainsMono Nerd Font.
 - temps : suivre `home/mods/temps/INSTALL.md` (connecteur Atimeus dans Claude).
 - calendar-day : autoriser l'accès au Calendrier quand macOS le demande.
 - session-bar : l'installeur ajoute le plugin Claude Code `session-bar@herdr-setup` ; relancer les sessions Claude Code ouvertes.
-  S'il a signalé un échec : `claude plugin marketplace add ~/herdr-setup/claude-plugins` puis `claude plugin install session-bar@herdr-setup`.
+  S'il a signalé un échec : `claude plugin marketplace add <clone>/claude-plugins` (sur Windows avec des `/` : `C:/Users/<nom>/herdr-setup/claude-plugins`)
+  puis `claude plugin install session-bar@herdr-setup`. Windows : si `session-bar@herdr-mods` est installé, le désinstaller
+  (il écrit dans `C:\c\Users\…`, voir README).
 - `~/.local/bin` dans le PATH si l'installeur l'a signalé (macOS, Linux), nouveau terminal sur Windows.
 
 ## Mises à jour
