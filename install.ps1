@@ -15,7 +15,8 @@ function Action($text) { Write-Host "ACTION: $text"; exit 2 }
 # The real Python, not the Microsoft Store shortcut that only opens the Store.
 # The Store shortcut writes to stderr: with ErrorActionPreference Stop, Windows PowerShell 5.1 would end the script.
 function Have-Python { if (-not (Have python)) { return $false }; try { (& python -c "print(1)" 2>$null) -eq "1" } catch { $false } }
-function Winget($id, $scope) {
+# Not named Winget: PowerShell names are case-insensitive, the function would call itself instead of winget.exe.
+function Install-Package($id, $scope) {
     if (-not (Have winget)) { Action "installer $id à la main (winget absent), puis relancer .\install.ps1" }
     $extra = if ($scope) { @("--scope", $scope) } else { @() }
     winget install --id $id -e --silent --disable-interactivity --accept-package-agreements --accept-source-agreements @extra | Out-Host
@@ -30,9 +31,9 @@ $look = $pass -contains "--list" -or $pass -contains "--doctor"
 if ($look -and -not ((Have git) -and (Have-Python))) { Action "installer Git et Python 3 : relancer .\install.ps1 sans option les installe" }
 
 # Git for Windows brings sh, bash and the usual tools the mods run; Python runs the setup's scripts.
-if (-not (Have git)) { Winget "Git.Git" $null }
+if (-not (Have git)) { Install-Package "Git.Git" $null }
 if (-not (Have git)) { Action "installer Git for Windows (winget install Git.Git, peut demander une élévation), puis relancer .\install.ps1" }
-if (-not (Have-Python)) { Winget "Python.Python.3.12" "user" }
+if (-not (Have-Python)) { Install-Package "Python.Python.3.12" "user" }
 if (-not (Have-Python)) { Action "installer Python 3 (winget install Python.Python.3.12 --scope user), puis relancer .\install.ps1" }
 
 if ($pass -contains "--list" -or $pass -contains "--doctor") { python setup/configure.py @pass; exit $LASTEXITCODE }
@@ -54,6 +55,8 @@ if (-not (Have herdr-app)) {
 python setup/configure.py @pass
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
-& herdr-app do layout.switch '{\"name\":\"islands\"}' 2>$null | Out-Null
-if ($LASTEXITCODE) { Write-Host "Ouvre Herdr, puis choisis le layout « islands » (ctrl-shift-l)." }
+# With no Herdr window it writes to stderr, which Windows PowerShell 5.1 turns into a stopping error.
+$switched = $false
+try { & herdr-app do layout.switch '{\"name\":\"islands\"}' 2>$null | Out-Null; $switched = $LASTEXITCODE -eq 0 } catch {}
+if (-not $switched) { Write-Host "Ouvre Herdr, puis choisis le layout « islands » (ctrl-shift-l)." }
 Write-Host "Terminé. Ouvre un nouveau terminal pour que le PATH soit à jour."
