@@ -274,14 +274,17 @@ if command -v dnf >/dev/null 2>&1; then v=$(dnf -q check-update docker-ce 2>/dev
     // Redesign: the rail's top keeps room for the window buttons; the top bar's right end holds the
     // command box (the palette) and the clock.
     if (props()?.lights) return div().size_full();
+    // With window buttons (Windows, Linux) the 420 px block has no room for the 250 px box: icon and shortcut only.
+    const compact = Boolean(window()?.buttons);
     if (props()?.top) return h_flex().size_full().pr(14).gap(14).items_center().justify_end()
-      .child(h_flex().id("commands").w(250).h(30).px(10).gap(8).items_center().rounded(8).bg(t.foreground + "0a").border_1().border_color(t.foreground + "1a")
+      .child(h_flex().id("commands").flex_none().when(!compact, (el) => el.w(250)).h(30).px(10).gap(8).items_center().rounded(8).bg(t.foreground + "0a").border_1().border_color(t.foreground + "1a")
         .text_size(12.5).text_color(t.dim).cursor_pointer().hover((s) => s.text_color(t.foreground))
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
         .on_click(() => run("app.palette"))
+        .when(compact, (el) => el.tooltip("Commandes"))
         .child(svg("mods/islands-workspace-chrome/search.svg").size(14))
-        .child(div().flex_1().child("Commandes"))
-        .child(div().font_family("JetBrainsMono Nerd Font").text_size(11).child(window()?.platform === "macos" ? "⇧⌘P" : "Ctrl Shift P")))
+        .when(!compact, (el) => el.child(div().flex_1().child("Commandes")))
+        .child(div().font_family("JetBrainsMono Nerd Font").text_size(11).child(window()?.platform === "macos" ? "⇧⌘P" : "Ctrl ⇧ P")))
       .child(div().flex_none().font_family("JetBrainsMono Nerd Font").text_size(12).text_color(t.dim).child(this.now ?? clock()))
       .when(Boolean(window()?.buttons), (el) => el.child(this.windowButtons(t)));
     return div();
