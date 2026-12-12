@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026.12.12.4
+- Files (filetree): deleting works on Windows (Recycle Bin) and Linux (desktop trash, gio); it moved to macOS's ~/.Trash
+- Git (git-graph): repositories are found on Windows (Windows' find.exe ran instead of find)
+- File viewer: old copies are cleaned on Windows too
+- File icons: folders with a space or ' in their name list on Windows
+- Port forward: works on Windows with Git's ssh (Windows' OpenSSH has no control master)
+- Background, DevPod: Windows file and folder pickers
+- Temps: runs with python when python3 is the Microsoft Store shortcut
+
 ## 2026.12.12.3
 - Windows, Linux: the window buttons are traffic lights at the top of the rail, as on macOS (close, minimize, maximize; glyphs on hover); the rail is 78 px there too, lights centred on the tab bar
 - Top bar: the commands box no longer overflows on Windows; the shortcut reads "Ctrl ⇧ P"
