@@ -98,10 +98,12 @@ def install(home, keep):
         # Only an update keeps them: a first install over Herdr's own defaults brings the setup's.
         if (home / "setup.json").exists():
             mine = {f: (home / f).read_bytes() for f in USER_FILES if (home / f).is_file()}
-    shutil.copytree(SOURCE, home, dirs_exist_ok=True)
+    drop = [m for m in CATALOGUE["optional"] if m["id"] not in keep]
+    # Left-out mods are never copied: a running Herdr would load them, then Windows can't delete the folder.
+    left_out = {SOURCE / "mods" / m["id"] for m in drop} | {SOURCE / f for m in drop for f in m.get("files", [])}
+    shutil.copytree(SOURCE, home, dirs_exist_ok=True, ignore=lambda d, names: [n for n in names if Path(d) / n in left_out])
     for f, data in mine.items():
         (home / f).write_bytes(data)
-    drop = [m for m in CATALOGUE["optional"] if m["id"] not in keep]
     for m in drop:
         remove(home / "mods" / m["id"])
         for f in m.get("files", []):
