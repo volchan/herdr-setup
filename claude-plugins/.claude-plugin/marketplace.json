@@ -2,6 +2,6 @@
   "name": "herdr-setup",
   "owner": { "name": "herdr-setup" },
   "plugins": [
-    { "name": "session-bar", "source": "./session-bar", "description": "session-bar from cybertron288/herdr-mods (session-bar/claude-plugin at 34e7c33), patched for Windows paths" }
+    { "name": "session-bar", "source": "./session-bar", "description": "session-bar from cybertron288/herdr-mods (session-bar/claude-plugin at 34e7c33) with its open PR #4 for Windows; back to session-bar@herdr-mods once merged" }
   ]
 }
