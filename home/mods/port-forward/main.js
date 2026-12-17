@@ -21,6 +21,17 @@ const OPTS = "-o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=15 -o
 const dir = () => `${home()}/.local/state/herdr-ports`;
 const sockOf = (name) => `${dir()}/${name.replace(/[^\w-]/g, "_")}.sock`;
 
+// Windows (Git Bash's sh) has no ss: netstat's listening ports of processes started in Herdr
+// terminals (under herdr-core), printed as ss rows.
+const LIST_PORTS = `if command -v ss >/dev/null 2>&1; then exec ss -ltnpH 2>/dev/null; fi
+exec powershell.exe -NoProfile -Command - <<'PS'
+$ps = Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,Name
+$kids = @{}; foreach ($p in $ps) { $kids[[int]$p.ParentProcessId] += @($p) }
+$mine = @{}; $todo = [Collections.Queue]::new(); $ps | ? Name -eq 'herdr-core.exe' | % { $todo.Enqueue($_) }
+while ($todo.Count) { $p = $todo.Dequeue(); foreach ($k in $kids[[int]$p.ProcessId]) { if (-not $mine.ContainsKey([int]$k.ProcessId)) { $mine[[int]$k.ProcessId] = $k.Name -replace '\\.exe$',''; $todo.Enqueue($k) } } }
+netstat -ano -p tcp | % { $f = -split $_; if ($f[3] -eq 'LISTENING' -and $mine.ContainsKey([int]$f[4])) { 'LISTEN 0 0 {0} 0.0.0.0:* users:(("{1}",pid={2},fd=0))' -f $f[1], $mine[[int]$f[4]], $f[4] } }
+PS`;
+
 // `ss -ltnpH` rows: State Recv-Q Send-Q Local Peer Process. Only ports of a visible
 // (same-user) process count: that leaves out the machine's own services.
 function parsePorts(out) {
@@ -32,7 +43,8 @@ function parsePorts(out) {
     if (!m || !proc || IGNORED_PROCESSES.has(proc)) continue;
     const port = Number(m[2]);
     if (port < 1024 || (/^127\./.test(m[1]) && m[1] !== "127.0.0.1")) continue;
-    ports.set(port, proc);
+    // An IPv6-only listener is reached at ::1; anything else at 127.0.0.1 (Windows resolves localhost to ::1 first).
+    ports.set(port, m[1].startsWith("[") && m[1] !== "[::ffff:127.0.0.1]" ? "[::1]" : "127.0.0.1");
   }
   return ports;
 }
@@ -72,7 +84,7 @@ export default class PortForward extends View {
   }
 
   async sync(m) {
-    const st = this.machines.get(m.name) ?? { up: false, forwarded: new Set(), failed: new Set(), baselined: false };
+    const st = this.machines.get(m.name) ?? { up: false, forwarded: new Map(), failed: new Set(), baselined: false };
     st.target = m.target;
     this.machines.set(m.name, st);
     const sock = sockOf(m.name);
@@ -88,18 +100,19 @@ export default class PortForward extends View {
     }
     st.up = check.code === 0;
     if (!st.up) return;
-    const ss = await exec("sh", ["-c", "ss -ltnpH 2>/dev/null"], { on: m.name });
+    const ss = await exec("sh", ["-c", LIST_PORTS], { on: m.name });
     if (ss.code !== 0) return;
     const ports = parsePorts(ss.stdout);
-    for (const p of [...st.forwarded]) {
-      if (!ports.has(p)) { await ssh("-O", "cancel", "-L", `127.0.0.1:${p}:localhost:${p}`); st.forwarded.delete(p); }
+    for (const p of [...st.forwarded.keys()]) {
+      if (!ports.has(p)) { await ssh("-O", "cancel", "-L", st.forwarded.get(p)); st.forwarded.delete(p); }
     }
     for (const p of [...st.failed]) if (!ports.has(p)) st.failed.delete(p);
-    for (const [p] of ports) {
+    for (const [p, to] of ports) {
       if (st.forwarded.has(p) || st.failed.has(p)) continue;
-      const r = await ssh("-O", "forward", "-L", `127.0.0.1:${p}:localhost:${p}`);
+      const spec = `127.0.0.1:${p}:${to}:${p}`;
+      const r = await ssh("-O", "forward", "-L", spec);
       if (r.code !== 0) { st.failed.add(p); continue; }
-      st.forwarded.add(p);
+      st.forwarded.set(p, spec);
       if (st.baselined && AUTO_OPEN.has(p)) openUrl(`http://localhost:${p}`);
     }
     st.baselined = true;
@@ -124,7 +137,7 @@ export default class PortForward extends View {
         : shown.map(([name, st]) =>
             h_flex().gap(6).items_center().flex_wrap()
               .child(div().w(84).flex_none().truncate().font_family(mono).text_size(11.5).text_color(st.up ? t.dim : t.ansi1).tooltip(st.up ? name : `${name} · tunnel coupé`).child(st.up ? name : `${name} ✕`))
-              .children([...st.forwarded].sort((a, b) => a - b).map(chip))));
+              .children([...st.forwarded.keys()].sort((a, b) => a - b).map(chip))));
     return v_flex().size_full().rounded(13).overflow_hidden().bg(islandFill(t.chrome)).px(12).py(PAD_Y).justify_center().text_color(t.foreground)
       .child(content);
   }

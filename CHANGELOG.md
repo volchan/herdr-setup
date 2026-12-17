@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026.12.17.1
+- Nouveau mod Projet GitHub ; une mise à jour propose les nouveaux mods (Installer, Plus tard, Jamais) et tout mod du setup s'installe après coup ; correctifs Windows (stats, Neovim, ports)
+
 ## 2026.12.12.4
 - Files (filetree): deleting works on Windows (Recycle Bin) and Linux (desktop trash, gio); it moved to macOS's ~/.Trash
 - Git (git-graph): repositories are found on Windows (Windows' find.exe ran instead of find)

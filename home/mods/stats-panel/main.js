@@ -12,8 +12,18 @@ const islandFill = (c) => {
 // "Cette machine": CPU, RAM and disk of the active space's machine. The block fits its height.
 const BLOCK = "stats-row";
 
-// Prints "<cpu%> <mem%> <disk%>" for the machine it runs on (macOS or Linux).
+// The same three numbers on Windows: this computer runs it directly, a remote one through Git Bash's sh.
+const WINDOWS = `$c = (Get-CimInstance Win32_Processor | Measure-Object -Property LoadPercentage -Average).Average
+$o = Get-CimInstance Win32_OperatingSystem
+$d = Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='$env:SystemDrive'"
+"{0} {1} {2}" -f [int]$c, [int](100 * (1 - $o.FreePhysicalMemory / $o.TotalVisibleMemorySize)), [int](100 * (1 - $d.FreeSpace / $d.Size))`;
+
+// Prints "<cpu%> <mem%> <disk%>" for the machine it runs on (macOS, Linux, or Windows through Git Bash).
 const SCRIPT = `
+if uname -s | grep -qiE 'mingw|msys|cygwin'; then exec powershell.exe -NoProfile -Command - <<'PS'
+${WINDOWS}
+PS
+fi
 if [ "$(uname -s)" = Darwin ]; then
   cpu=$(top -l 2 -s 1 -n 0 | awk '/CPU usage/ {u=$3+$5} END {printf "%d", u}')
   total=$(sysctl -n hw.memsize)
@@ -27,12 +37,6 @@ else
 fi
 echo "$cpu $mem $disk"
 `;
-
-// The same three numbers on Windows, for This computer (remote machines run SCRIPT).
-const WINDOWS = `$c = (Get-CimInstance Win32_Processor | Measure-Object -Property LoadPercentage -Average).Average
-$o = Get-CimInstance Win32_OperatingSystem
-$d = Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='$env:SystemDrive'"
-"{0} {1} {2}" -f [int]$c, [int](100 * (1 - $o.FreePhysicalMemory / $o.TotalVisibleMemorySize)), [int](100 * (1 - $d.FreeSpace / $d.Size))`;
 
 const activeMachine = () => spaces().find((s) => s.active)?.machine ?? null;
 

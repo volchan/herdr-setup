@@ -1,0 +1,305 @@
+import { View, div, svg } from "gpui-kit";
+import { v_flex, h_flex, Popup } from "gpui-base";
+import { exec, theme, spaces, panes, focused, shared, appHome, checking, readTextFile, writeTextFile, window, run } from "herdr";
+
+const islandFill = (c) => {
+  const o = shared("islands.opacity");
+  if (typeof o !== "number" || o >= 1 || !/^#[0-9a-f]{6}$/i.test(c)) return c;
+  return c + Math.round(Math.max(0, o) * 255).toString(16).padStart(2, "0");
+};
+
+// "Projet": the open GitHub project (Projects v2) linked to the active space's repository. Its block has
+// a fixed height (the layout's) where only the item list scrolls; it hides itself when the repository
+// isn't on GitHub or has no open project.
+const BLOCK = "gh-project";
+const REFRESH_MS = 120000;
+const MONO = "JetBrainsMono Nerd Font";
+const PYTHON = () => (window()?.platform === "windows" ? "python" : "python3");
+const CONFIG_PATH = () => `${appHome()}/mods/gh-project/config.json`;
+
+const DONE_RE = /^(done|fait|terminée?|closed|completed?|shipped|merged|livrée?)$/i;
+const BLOCKED_RE = /block|bloqu/i;
+const PROGRESS_RE = /progress|cours|doing|review|wip/i;
+const READY_RE = /ready|prêt|pret|todo|à faire/i;
+const GROUPS = [["blocked", "Bloqués"], ["progress", "En cours"], ["ready", "Prêts"]];
+
+const icon = (name, color, size = 12) => svg(`mods/gh-project/${name}.svg`).size(size).flex_none().text_color(color);
+const tone = (t, c) => ({ GRAY: t.dim, BLUE: t.ansi4, GREEN: t.ansi2, YELLOW: t.ansi11 ?? t.ansi3, ORANGE: t.ansi3, RED: t.ansi1, PINK: t.ansi13 ?? t.ansi5, PURPLE: t.ansi5 }[c] ?? t.dim);
+const groupTone = (t, g) => ({ blocked: t.ansi1, progress: t.ansi3, ready: t.ansi4 }[g]);
+
+function ago(ms) {
+  const min = Math.floor((Date.now() - ms) / 60000);
+  if (min < 1) return "à l'instant";
+  if (min < 60) return `${min} min`;
+  if (min < 48 * 60) return `${Math.floor(min / 60)} h`;
+  return `${Math.floor(min / 1440)} j`;
+}
+
+// Each Status option as blocked | done | progress | ready | backlog, read from its color, name and place:
+// red is blocked; Done (or the last option) is done; from the first yellow/orange or "in progress" one up
+// to done is progress; blue or "ready" ones before it are ready; the rest is backlog.
+export function statusKinds(statuses) {
+  const blocked = (s) => s.color === "RED" || BLOCKED_RE.test(s.name);
+  let done = statuses.findIndex((s) => DONE_RE.test(s.name));
+  if (done < 0) done = statuses.map((s, i) => (blocked(s) ? -1 : i)).reduce((a, b) => Math.max(a, b), -1);
+  const start = statuses.findIndex((s, i) => i !== done && !blocked(s) && (s.color === "YELLOW" || s.color === "ORANGE" || PROGRESS_RE.test(s.name)));
+  const kinds = {};
+  statuses.forEach((s, i) => {
+    kinds[s.name] = blocked(s) ? "blocked" : i === done ? "done"
+      : start >= 0 && i >= start && (done < 0 || i < done) ? "progress"
+      : (start < 0 || i < start) && (s.color === "BLUE" || READY_RE.test(s.name)) ? "ready" : "backlog";
+  });
+  return kinds;
+}
+
+const isDone = (kinds, it) => kinds[it.status] === "done" || it.state === "CLOSED" || it.state === "MERGED";
+
+// The phase line: the current iteration, or the first value of a Phase/Milestone field with open items.
+function phaseOf(p, kinds, items) {
+  const ph = p.phase;
+  if (!ph) return null;
+  if (ph.kind === "iteration") {
+    const day = 86400000, now = Date.now();
+    const cur = ph.iterations.find((it) => { const s = Date.parse(it.startDate); return s <= now && now < s + it.duration * day; });
+    if (!cur) return null;
+    const of = items.filter((it) => it.phaseId === cur.id);
+    const end = Date.parse(cur.startDate) + cur.duration * day;
+    const fmt = (ms) => new Date(ms).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
+    return { title: cur.title, sub: `${fmt(Date.parse(cur.startDate))} → ${fmt(end - day)}`, left: Math.ceil((end - now) / day),
+      done: of.filter((it) => isDone(kinds, it)).length, total: of.length };
+  }
+  const i = ph.options.findIndex((o) => items.some((it) => it.phase === o && !isDone(kinds, it)));
+  if (i < 0) return null;
+  const of = items.filter((it) => it.phase === ph.options[i]);
+  return { title: `${ph.field} ${ph.options[i]}`, sub: `${i + 1} sur ${ph.options.length}`, done: of.filter((it) => isDone(kinds, it)).length, total: of.length };
+}
+
+export default class GhProject extends View {
+  init(_props, cx) {
+    this.key = null; this.data = null; this.loading = false; this.seq = 0;
+    this.config = { project: {}, scope: {} };
+    this.shownState = undefined;
+    if (checking()) return;
+    cx.spawn(async (cx) => {
+      try { this.config = { project: {}, scope: {}, ...JSON.parse(await readTextFile(CONFIG_PATH())) }; cx.notify(); } catch {}
+    });
+    cx.timer.every(REFRESH_MS, (cx) => { if (window()?.visible === false) return; this.load(cx, true); });
+    // A hidden block isn't drawn: this notices the space or folder change that may show it again.
+    cx.timer.every(3000, (cx) => this.load(cx, false));
+  }
+
+  context() {
+    const s = spaces().find((x) => x.active);
+    const f = focused();
+    const all = panes().filter((p) => p.cwd && p.tab === f?.tab);
+    const folder = (all.find((p) => p.focused) ?? all[0])?.cwd || s?.folder;
+    return folder ? { folder, machine: s?.machine ?? null } : null;
+  }
+
+  load(cx, force) {
+    const ctx = this.context();
+    const key = ctx ? `${ctx.machine ?? ""}|${ctx.folder}` : "";
+    if (!force && key === this.key) return;
+    if (key !== this.key) this.data = null;
+    this.key = key;
+    const seq = ++this.seq;
+    this.loading = true;
+    cx.spawn(async (cx) => {
+      let data;
+      try {
+        if (!ctx) throw new Error("none");
+        const remote = await exec("git", ["-C", ctx.folder, "remote", "get-url", "origin"], { on: ctx.machine, timeout: 20000 });
+        if (remote.code !== 0) throw new Error("none");
+        const r = await exec(PYTHON(), [`${appHome()}/bin/gh-project`, remote.stdout.trim()], { timeout: 120000 });
+        data = JSON.parse(r.stdout);
+      } catch { data = { repo: null, projects: [] }; }
+      if (seq !== this.seq) return;
+      // A failed refresh keeps what was shown; a first failure (other than the missing scope) shows nothing.
+      if (data.error && data.error !== "scope" && this.data?.projects?.length) this.data = { ...this.data, stale: data.error };
+      else this.data = data;
+      this.loadedAt = Date.now();
+      this.loading = false;
+      this.setShown(Boolean(this.data.projects?.length) || this.data.error === "scope");
+      cx.notify();
+    });
+  }
+
+  setShown(shown) {
+    // Starts shown (a mod starts only once its block shows); then only with a project or the missing scope.
+    if (checking() || shown === this.shownState) return;
+    this.shownState = shown;
+    run(shown ? "layout.show" : "layout.hide", { id: BLOCK });
+  }
+
+  hoverRow(id, hovered, cx) {
+    if (hovered) this.pointerRow = id;
+    else if (this.pointerRow === id) this.pointerRow = null;
+    this.closeTask?.cancel(); this.openTask?.cancel();
+    if (!hovered) return this.scheduleClose(cx);
+    if (this.hoverId === id) return;
+    const show = (cx) => { this.hoverId = id; cx.notify(); };
+    if (this.hoverId) show(cx); else this.openTask = cx.timer.after(400, show);
+  }
+
+  scheduleClose(cx) {
+    this.closeTask?.cancel();
+    this.closeTask = cx.timer.after(300, (cx) => {
+      if (this.cardHovered) return;
+      const next = this.pointerRow ?? null;
+      if (next === this.hoverId) return;
+      this.hoverId = next; cx.notify();
+    });
+  }
+
+  chip(text, color, bg) {
+    return div().flex_none().max_w(110).truncate().h(16).px(6).flex().items_center().rounded_full().bg(bg ?? color + "26").text_size(10.5).text_color(color).child(text);
+  }
+
+  seg(t, id, options, current, pick) {
+    return h_flex().gap(2).p(2).rounded(7).bg(t.foreground + "0d").children(options.map(([value, label, extra]) => {
+      const on = value === current;
+      return h_flex().id(`ghp-${id}-${value}`).flex_1().min_w(0).justify_center().gap(4).py(3).rounded(5).text_size(11).font_semibold()
+        .when(on, (el) => el.bg(t.accent + "33").text_color(t.foreground))
+        .when(!on, (el) => el.text_color(t.dim).cursor_pointer().hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => pick(value, cx)))
+        .child(div().truncate().child(label))
+        .when(extra != null, (el) => el.child(div().flex_none().font_family(MONO).text_size(10.5).text_color(t.dim).child(String(extra))));
+    }));
+  }
+
+  card(t, it, kinds, p) {
+    const kind = it.type === "PULL_REQUEST" ? "git-pull-request" : it.type === "DRAFT_ISSUE" ? "pencil" : "circle-dot";
+    const statusColor = (p.statuses.find((s) => s.name === it.status) ?? {}).color;
+    const value = ([name, v, color]) => (color ? this.chip(v, tone(t, color)) : div().min_w(0).text_size(11.5).text_color(t.foreground).child(v));
+    return v_flex().w(300).p(12).gap(4).rounded(14).bg(t.popover ?? t.chrome).border_1().border_color(t.border).shadow_lg().text_color(t.foreground)
+      .child(h_flex().gap(6).items_center().text_size(11).text_color(t.dim)
+        .child(icon(kind, t.dim))
+        .child(div().font_family(MONO).child(it.n ? `#${it.n}` : "brouillon"))
+        .when(Boolean(it.repo && it.repo !== this.data?.repo), (el) => el.child(div().truncate().child(it.repo)))
+        .child(div().flex_1())
+        .when(Boolean(it.updated), (el) => el.child(div().flex_none().child(`mis à jour il y a ${ago(Date.parse(it.updated))}`))))
+      .child(div().text_size(13).font_semibold().mt(2).mb(6).child(it.title))
+      .children((it.fields.length ? it.fields : [["Status", it.status ?? "sans statut", statusColor]]).map((f) => h_flex().gap(8).items_start().min_h(18)
+        .child(div().w(92).flex_none().text_size(11.5).text_color(t.dim).child(f[0]))
+        .child(h_flex().flex_1().min_w(0).child(value(f)))));
+  }
+
+  row(t, it, p, color) {
+    const id = `${p.number}-${it.n ?? it.title}`;
+    return h_flex().id(`ghp-row-${id}`).h(26).px(6).gap(7).items_center().rounded(7).cursor_pointer().hover((s) => s.bg(t.hover))
+      .on_hover((h, cx) => this.hoverRow(id, h, cx))
+      .on_click((_e, cx) => { if (it.url) cx.open_url(it.url); })
+      .child(div().size(8).flex_none().rounded_full().bg(color))
+      .child(div().w(26).flex_none().font_family(MONO).text_size(10.5).text_color(t.dim).child(it.n ? `#${it.n}` : ""))
+      .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(it.n ? t.foreground : t.dim).when(!it.n, (el) => el.italic()).child(it.title))
+      .when(Boolean(it.who), (el) => el.child(this.chip(it.who, t.muted, t.foreground + "12")));
+  }
+
+  body(t, d) {
+    const repo = d.repo;
+    const projects = d.projects;
+    const p = projects.find((x) => x.number === this.config.project[repo]) ?? projects[0];
+    const kinds = statusKinds(p.statuses);
+    const repos = new Set(p.items.map((it) => it.repo).filter(Boolean));
+    const all = repos.size > 1 && this.config.scope[repo] === "all";
+    const items = all ? p.items : p.items.filter((it) => !it.repo || it.repo === repo);
+    const done = items.filter((it) => isDone(kinds, it)).length;
+    const counts = p.statuses.map((s) => ({ ...s, n: items.filter((it) => it.status === s.name).length })).filter((s) => s.n);
+    const phase = phaseOf(p, kinds, items);
+    const out = [];
+    const pick = (field, value, cx) => { this.config[field] = { ...this.config[field], [repo]: value }; this.save(); cx.notify(); };
+    if (projects.length > 1) out.push(this.seg(t, "proj", projects.map((x) => [x.number, x.title]), p.number, (v, cx) => pick("project", v, cx)));
+    if (repos.size > 1) out.push(this.seg(t, "scope", [["repo", "Ce dépôt", p.items.filter((it) => !it.repo || it.repo === repo).length], ["all", "Tout le projet", p.items.length]],
+      all ? "all" : "repo", (v, cx) => pick("scope", v, cx)));
+    if (phase) out.push(v_flex().mx(6).mt(2).px(9).py(8).rounded(9).bg(t.foreground + "08").gap(7)
+      .child(h_flex().gap(6).items_center().text_size(11.5)
+        .child(icon("flag", t.accent, 13))
+        .child(div().flex_none().font_semibold().child(phase.title))
+        .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(phase.sub))
+        .child(phase.left != null ? div().flex_none().text_size(11).text_color(phase.left <= 2 ? t.ansi1 : t.ansi3).child(`${phase.left} j restant${phase.left > 1 ? "s" : ""}`)
+          : div().flex_none().font_family(MONO).text_size(10.5).child(`${phase.done} / ${phase.total}`)))
+      .child(div().h(4).rounded(2).bg(t.foreground + "0d").child(div().h(4).rounded(2).bg(t.accent).w(`${Math.max(2, Math.round(100 * phase.done / Math.max(1, phase.total)))}%`))));
+    out.push(v_flex().px(6).pt(8).gap(6)
+      .child(h_flex().justify_between().text_size(11).text_color(t.dim).child("Avancement")
+        .child(div().font_family(MONO).text_size(10.5).text_color(t.foreground).child(`${done} / ${items.length} faits`)))
+      .child(h_flex().h(6).gap(2).rounded(3).overflow_hidden().bg(t.foreground + "0d")
+        .children(counts.map((s) => div().h(6).flex_grow(s.n).flex_basis(0).bg(tone(t, s.color)))))
+      .child(h_flex().flex_wrap()
+        .children(counts.map((s) => h_flex().w_1_2().pr(6).h(18).gap(6).items_center().text_size(11).text_color(t.muted)
+          .child(div().size(8).flex_none().rounded_full().bg(tone(t, s.color)))
+          .child(div().flex_1().min_w(0).truncate().child(s.name))
+          .child(div().flex_none().font_family(MONO).text_size(10.5).text_color(t.foreground).child(String(s.n)))))));
+    out.push(div().h(1).mx(6).mt(4).mb(2).bg(t.foreground + "14"));
+    const order = Object.fromEntries(p.statuses.map((s, i) => [s.name, i]));
+    const list = [];
+    let listed = 0;
+    for (const [g, label] of GROUPS) {
+      const group = items.filter((it) => kinds[it.status] === g && !isDone(kinds, it)).sort((a, b) => (order[b.status] ?? 0) - (order[a.status] ?? 0));
+      if (!group.length) continue;
+      listed += group.length;
+      const c = groupTone(t, g);
+      list.push(h_flex().h(22).px(6).gap(6).items_center().text_size(10.5).font_bold().text_color(c).child(label.toUpperCase())
+        .child(div().px(6).rounded_full().bg(c + "26").text_color(c).child(String(group.length))));
+      list.push(...group.map((it) => this.row(t, it, p, tone(t, (p.statuses.find((s) => s.name === it.status) ?? {}).color))));
+    }
+    const rest = p.statuses.filter((s) => kinds[s.name] === "backlog").map((s) => [s.name, items.filter((it) => it.status === s.name && !isDone(kinds, it)).length]).filter(([, n]) => n);
+    const none = items.filter((it) => !it.status && !isDone(kinds, it)).length;
+    const parts = [...rest.map(([s, n]) => `${n} en ${s}`), ...(none ? [`${none} sans statut`] : [])];
+    let foot = null;
+    if (!listed && !parts.length) list.push(div().h(24).px(6).flex().items_center().text_size(11.5).text_color(t.dim).child("Tout est fait"));
+    if (parts.length) foot = div().id("ghp-rest").h(24).px(6).flex().items_center().text_size(11).text_color(t.dim).cursor_pointer()
+      .hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => cx.open_url(p.url)).child(`${parts.join(", ")}, sur GitHub`);
+    return { p, kinds, items, out, list, foot };
+  }
+
+  save() {
+    const config = this.config;
+    writeTextFile(CONFIG_PATH(), JSON.stringify(config, null, 2) + "\n").catch(() => {});
+  }
+
+  render(cx) {
+    const t = theme();
+    const ctx = this.context();
+    const key = ctx ? `${ctx.machine ?? ""}|${ctx.folder}` : "";
+    if (key !== this.key && !checking()) this.load(cx, false);
+    const d = this.data;
+    const scope = d?.error === "scope";
+    const has = Boolean(d?.projects?.length);
+    const header = (title) => h_flex().px(4).h(20).items_center().gap(8)
+      .child(div().flex_none().text_size(13).font_bold().child("Projet"))
+      .child(div().flex_1().min_w(0).truncate().font_family(MONO).text_size(10.5).text_color(t.dim).child(title ?? ""))
+      .when(Boolean(this.loadedAt), (el) => el.child(div().id("ghp-updated").flex_none().text_size(10.5).text_color(d?.stale ? t.ansi3 : t.dim)
+        .tooltip(d?.stale ? `Dernier rafraîchissement en échec : ${d.stale}` : `Mis à jour à ${new Date(this.loadedAt).toTimeString().slice(0, 5)}`).child(ago(this.loadedAt))))
+      .when(Boolean(view?.p?.url), (el) => el.child(div().id("ghp-open").px(2).cursor_pointer().tooltip("Ouvrir le projet sur GitHub")
+        .on_click((_e, cx) => cx.open_url(view.p.url)).child(icon("external-link", t.dim, 13))))
+      .child(div().id("ghp-refresh").px(2).cursor_pointer().tooltip("Rafraîchir").on_click((_e, cx) => { this.load(cx, true); cx.notify(); })
+        .child(this.loading ? icon("loader-circle", t.working ?? t.dim).spin(900) : icon("refresh", t.dim)));
+    let view = null, content, list = null, foot = null;
+    if (has) {
+      view = this.body(t, d);
+      content = [header(view.p.title), ...view.out];
+      list = view.list;
+      foot = view.foot;
+    } else if (scope) {
+      const cmd = "gh auth refresh -h github.com -s read:project";
+      content = [header(""), v_flex().px(6).py(4).gap(8)
+        .child(h_flex().gap(7).items_center().text_size(12).font_semibold().text_color(t.ansi3).child(icon("triangle-alert", t.ansi3, 14)).child("Accès aux projets GitHub requis"))
+        .child(div().px(8).py(6).rounded(7).bg(t.foreground + "0d").font_family(MONO).text_size(10.5).child(cmd))
+        .child(h_flex().id("ghp-copy").gap(6).items_center().self_start().h(26).px(10).rounded(7).bg(t.accent + "33").text_size(11.5).font_semibold().cursor_pointer()
+          .on_click((_e, cx) => cx.write_to_clipboard(cmd)).child(icon("copy", t.foreground)).child("Copier la commande"))];
+    } else content = [header(""), div().px(6).h(22).flex().items_center().text_size(11.5).text_color(t.dim).child("Chargement…")];
+    let card = null;
+    if (view && this.hoverId) {
+      const it = view.items.find((x) => `${view.p.number}-${x.n ?? x.title}` === this.hoverId);
+      if (it) card = div().id("ghp-card").pr(8).on_hover((h, cx) => { this.cardHovered = h; if (!h) this.scheduleClose(cx); }).child(this.card(t, it, view.kinds, view.p));
+    }
+    const corner = Popup.new("ghp-popup", div().size(0)).absolute().top(0).left(0).anchor("top_right").when(Boolean(card), (el) => el.content(card));
+    return v_flex().id("ghp-root").size_full().min_h(0).rounded(13).overflow_hidden().bg(islandFill(t.chrome)).border_1().border_color(t.border).text_color(t.foreground)
+      .px(10).pt(10).pb(6).gap(2)
+      .children(content.map((el) => el.flex_none()))
+      .when(Boolean(list), (el) => el.child(v_flex().id("ghp-list").flex_1().min_h(0).overflow_y_scroll()
+        .on_scroll_wheel((_e, cx) => { if (this.hoverId) { this.hoverId = null; this.pointerRow = null; cx.notify(); } })
+        .children(list.map((x) => x.flex_none()))))
+      .when(Boolean(foot), (el) => el.child(foot.flex_none()))
+      .child(corner);
+  }
+}

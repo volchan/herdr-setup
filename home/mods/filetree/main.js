@@ -342,12 +342,18 @@ const asksRefresh = () => setShared(`${NAME}.refresh`, { n: Date.now() });
 
 const MD_RE = /\.(md|markdown|mdx)$/i;
 const IMG_RE = /\.(png|jpe?g|gif|webp|bmp|ico|svg|avif)$/i;
-const INSTALL_NVIM = 'if command -v brew >/dev/null 2>&1; then brew install neovim; '
+// Windows (Git Bash's sh): the official zip in the user's programs folder, no admin rights needed.
+const INSTALL_NVIM = 'if uname -s | grep -qiE "mingw|msys|cygwin"; then d="$(cygpath "$LOCALAPPDATA")/Programs"; mkdir -p "$d" '
+  + '&& curl -fL -o "$d/nvim-win64.zip" https://github.com/neovim/neovim/releases/latest/download/nvim-win64.zip '
+  + '&& unzip -oq "$d/nvim-win64.zip" -d "$d" && rm -f "$d/nvim-win64.zip" && echo "Neovim installed in $d/nvim-win64"; '
+  + 'elif command -v brew >/dev/null 2>&1; then brew install neovim; '
   + 'elif command -v apt-get >/dev/null 2>&1; then sudo apt-get update && sudo apt-get install -y neovim; '
   + 'elif command -v dnf >/dev/null 2>&1; then sudo dnf install -y neovim; '
   + 'elif command -v apk >/dev/null 2>&1; then sudo apk add neovim; '
   + 'else echo "No supported package manager: install neovim by hand."; fi; echo; echo "Finished. Press Enter to close."; read _';
-const FIND_NVIM = 'command -v nvim || for p in /opt/homebrew/bin/nvim /usr/local/bin/nvim /usr/bin/nvim "$HOME/.local/bin/nvim"; do [ -x "$p" ] && { echo "$p"; break; }; done';
+// Windows paths for Windows: an MSYS /c/... path doesn't start a program there.
+const FIND_NVIM = 'p=$(command -v nvim || for p in /opt/homebrew/bin/nvim /usr/local/bin/nvim /usr/bin/nvim "$HOME/.local/bin/nvim" "$LOCALAPPDATA/Programs/nvim-win64/bin/nvim.exe"; do [ -x "$p" ] && { echo "$p"; break; }; done); '
+  + '[ -n "$p" ] || exit 1; if command -v cygpath >/dev/null; then cygpath -w "$p"; else echo "$p"; fi';
 
 // The file-viewer mod in a pane beside the focused one; a viewer already open in this tab is replaced.
 function openViewer(abs, on) {

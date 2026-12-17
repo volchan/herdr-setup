@@ -231,7 +231,7 @@ if command -v dnf >/dev/null 2>&1; then v=$(dnf -q check-update docker-ce 2>/dev
     if (props()?.top) { applyMainOpacity(); syncIslands(); } // the faded main pane follows a theme change
     if (props()?.footer) {
       // The rail's foot: 44 px icon buttons, at the same place folded or unfolded (the drawer only adds the labels).
-      const n = (this.pending?.length ?? 0) + (shared("setup.update")?.update && shared("setup.update")?.role !== "source" ? 1 : 0);
+      const n = (this.pending?.length ?? 0) + ((shared("setup.update")?.update || shared("setup.update")?.new > 0) && shared("setup.update")?.role !== "source" ? 1 : 0);
       const rail = window()?.platform === "macos" || window()?.buttons ? 78 : 64;
       const inset = Math.round((rail - 2) / 2 - 22);
       const hover = (h, cx) => {

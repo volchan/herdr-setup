@@ -1,0 +1,120 @@
+#!/usr/bin/env python3
+"""gh-project <git remote url>: the open GitHub Projects (v2) linked to that repository, as JSON.
+
+Prints {"repo", "projects": [Project], "error"}; "error" is "scope" when the gh token lacks read:project.
+Project: {number, title, url, statuses: [{name, color}], phase: {kind: "iteration"|"select", field, options|iterations},
+          items: [{n, title, url, repo, type, status, phase, who, fields: [[name, value, color]], updated}]}
+Colors are GitHub's names (GRAY, BLUE, GREEN, YELLOW, ORANGE, RED, PINK, PURPLE).
+"""
+import json
+import re
+import subprocess
+import sys
+
+PAGES = 10
+PHASE_NAMES = re.compile(r"^(phase|milestone|jalon|étape|etape|sprint)$", re.I)
+CHIP_FIELD = re.compile(r"^agent$", re.I)
+
+PROJECTS = """query($o:String!,$n:String!){repository(owner:$o,name:$n){projectsV2(first:10){nodes{id number title url closed
+ fields(first:40){nodes{__typename ... on ProjectV2FieldCommon{name dataType}
+  ... on ProjectV2SingleSelectField{options{name color}}
+  ... on ProjectV2IterationField{configuration{iterations{id title startDate duration}}}}}}}}}"""
+
+ITEMS = """query($id:ID!,$c:String){node(id:$id){... on ProjectV2{items(first:100,after:$c){pageInfo{hasNextPage endCursor}
+ nodes{type isArchived updatedAt
+  fieldValues(first:30){nodes{__typename
+   ... on ProjectV2ItemFieldSingleSelectValue{name color field{... on ProjectV2FieldCommon{name}}}
+   ... on ProjectV2ItemFieldTextValue{text field{... on ProjectV2FieldCommon{name}}}
+   ... on ProjectV2ItemFieldNumberValue{number field{... on ProjectV2FieldCommon{name}}}
+   ... on ProjectV2ItemFieldDateValue{date field{... on ProjectV2FieldCommon{name}}}
+   ... on ProjectV2ItemFieldIterationValue{title iterationId field{... on ProjectV2FieldCommon{name}}}}}
+  content{... on Issue{number title url state repository{nameWithOwner} assignees(first:3){nodes{login}}}
+   ... on PullRequest{number title url state repository{nameWithOwner} assignees(first:3){nodes{login}}}
+   ... on DraftIssue{title assignees(first:3){nodes{login}}}}}}}}}"""
+
+
+def gql(query, **variables):
+    argv = ["gh", "api", "graphql", "-f", f"query={query}"]
+    for k, v in variables.items():
+        if v is not None:
+            argv += ["-f", f"{k}={v}"]
+    p = subprocess.run(argv, capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
+    out = p.stdout or "{}"
+    if "INSUFFICIENT_SCOPES" in out or "read:project" in (p.stderr or ""):
+        raise PermissionError("scope")
+    data = json.loads(out)
+    if data.get("errors") and not data.get("data"):
+        raise RuntimeError(data["errors"][0].get("message", "GitHub error"))
+    if p.returncode and not data.get("data"):
+        raise RuntimeError((p.stderr or "gh failed").strip().splitlines()[-1])
+    return data["data"]
+
+
+def project(node):
+    fields = node["fields"]["nodes"]
+    order = [f["name"] for f in fields if f.get("name")]
+    status = next((f for f in fields if f.get("name") == "Status" and "options" in f), None)
+    iteration = next((f for f in fields if f["__typename"] == "ProjectV2IterationField"), None)
+    select = next((f for f in fields if "options" in f and PHASE_NAMES.match(f.get("name", ""))), None)
+    phase = None
+    if iteration:
+        phase = {"kind": "iteration", "field": iteration["name"], "iterations": iteration["configuration"]["iterations"]}
+    elif select:
+        phase = {"kind": "select", "field": select["name"], "options": [o["name"] for o in select["options"]]}
+    items, cursor = [], None
+    for _ in range(PAGES):
+        page = gql(ITEMS, id=node["id"], c=cursor)["node"]["items"]
+        items += page["nodes"]
+        if not page["pageInfo"]["hasNextPage"]:
+            break
+        cursor = page["pageInfo"]["endCursor"]
+    out = []
+    for it in items:
+        c = it.get("content") or {}
+        if it.get("isArchived") or not c.get("title"):
+            continue
+        values = {}
+        for v in it["fieldValues"]["nodes"]:
+            name = (v.get("field") or {}).get("name")
+            if not name:
+                continue
+            value = v.get("name") or v.get("text") or v.get("title") or v.get("date")
+            if value is None and v.get("number") is not None:
+                value = f"{v['number']:g}"
+            if value is not None:
+                values[name] = [name, value, v.get("color")]
+        who = [a["login"] for a in (c.get("assignees") or {}).get("nodes", [])]
+        chip = next((values[k][1] for k in values if CHIP_FIELD.match(k)), None)
+        out.append({
+            "n": c.get("number"), "title": c["title"], "url": c.get("url"), "type": it["type"],
+            "repo": (c.get("repository") or {}).get("nameWithOwner"), "state": c.get("state"),
+            "status": (values.get("Status") or [None, None])[1],
+            "phase": (values.get(phase["field"]) or [None, None])[1] if phase else None,
+            "phaseId": next((v.get("iterationId") for v in it["fieldValues"]["nodes"] if v.get("iterationId")), None),
+            "who": who[0] if who else chip,
+            "fields": [values[k] for k in order if k in values and k != "Title"],
+            "updated": it.get("updatedAt"),
+        })
+    return {"number": node["number"], "title": node["title"], "url": node["url"],
+            "statuses": status["options"] if status else [], "phase": phase, "items": out}
+
+
+def main():
+    url = sys.argv[1].strip() if len(sys.argv) > 1 else ""
+    m = re.match(r"(?:git@|ssh://git@|https?://(?:[^@/]+@)?)github\.com[:/]([^/]+)/([^/]+?)(?:\.git)?/?$", url)
+    if not m:
+        print(json.dumps({"repo": None, "projects": []}))
+        return
+    repo = f"{m[1]}/{m[2]}"
+    try:
+        nodes = gql(PROJECTS, o=m[1], n=m[2])["repository"]["projectsV2"]["nodes"]
+        projects = [project(n) for n in nodes if not n["closed"]]
+        print(json.dumps({"repo": repo, "projects": projects}))
+    except PermissionError:
+        print(json.dumps({"repo": repo, "projects": [], "error": "scope"}))
+    except Exception as e:
+        print(json.dumps({"repo": repo, "projects": [], "error": str(e)}))
+
+
+if __name__ == "__main__":
+    main()

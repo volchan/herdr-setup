@@ -22,7 +22,7 @@ const sh = (args) => py(`${appHome()}/bin/herdr-mod-update`, args, 180000);
 export default class ModUpdates extends View {
   init(_p, cx) {
     this.rows = null; this.open = new Set(); this.details = {}; this.busy = null; this.error = null; this.results = {}; this.checking = false;
-    this.setup = null; this.setupResult = null;
+    this.setup = null; this.setupResult = null; this.choice = {};
     if (checking()) return;
     this.load(cx, true);
   }
@@ -46,7 +46,14 @@ export default class ModUpdates extends View {
     });
   }
 
-  runSetup(cx) {
+  // The answers to the offered mods: Installer (default), Plus tard, Jamais.
+  choiceOf(id) { return this.choice[id] ?? "add"; }
+  choiceArgs() {
+    const pick = (c) => (this.setup?.offer ?? []).filter((m) => this.choiceOf(m.id) === c).map((m) => m.id).join(",");
+    return [...(pick("add") ? ["--add", pick("add")] : []), ...(pick("never") ? ["--never", pick("never")] : [])];
+  }
+
+  runSetup(cx, args) {
     if (this.busy) return;
     const source = this.setup?.role === "source";
     this.busy = "setup"; this.setupResult = null; cx.notify();
@@ -54,13 +61,14 @@ export default class ModUpdates extends View {
       try {
         const r = source
           ? await py(`${appHome()}/bin/herdr-setup-export`, ["--push"], 600000)
-          : await setupRun(["--update"]);
+          : await setupRun(args ?? ["--update", ...this.choiceArgs()]);
         // A blocked publish lists what it found: show the first lines, not only the last one.
         const blocked = r.stdout.includes("Personal data left") ? r.stdout.trim().split("\n").slice(0, 6).join("\n") : null;
         this.setupResult = r.code === 0 ? { ok: true, text: lastLine(r) } : { ok: false, error: blocked ?? lastLine(r) };
       } catch (e) { this.setupResult = { ok: false, error: String(e?.message ?? e) }; }
       this.busy = null;
-      if (this.setupResult.ok && !source) setShared("setup.update", { ...this.setup, update: false, current: this.setup.latest });
+      if (this.setupResult.ok && !source) setShared("setup.update", { ...this.setup, update: false, new: 0, current: args ? this.setup.current : this.setup.latest });
+      if (this.setupResult.ok && !source) this.choice = {};
       cx.notify();
       this.checkSetup(cx);
     });
@@ -193,10 +201,29 @@ export default class ModUpdates extends View {
       else if (source) summary = sub(changes ? [`${s.version} publié`, s.pending.length ? plural(s.pending.length, "changement non publié", "changements non publiés") : null, s.dirty ? plural(s.dirty, "fichier non commité", "fichiers non commités") : null].filter(Boolean).join(" · ") : `${s.version} publié, rien de nouveau`);
       else if (s.update) summary = h_flex().gap(4).font_family(mono).text_size(11.5).text_color(t.muted).child(`${s.current} →`).child(div().text_color(t.accent).child(s.latest));
       else summary = sub(`${s.current}, à jour`);
+      const offer = source ? [] : (s.offer ?? []), offered = new Set(offer.map((m) => m.id));
+      const others = source ? [] : (s.available ?? []).filter((m) => !offered.has(m.id));
       const action = source ? changes > 0 : Boolean(s.update);
+      const answered = !s.update && offer.length > 0 && this.choiceArgs().length > 0;
+      const CHOICES = [["add", "Installer"], ["later", "Plus tard"], ["never", "Jamais"]];
+      const seg = (m) => h_flex().flex_none().gap(2).p(2).rounded(7).bg(t.foreground + "0d").children(CHOICES.map(([c, text]) => {
+        const on = this.choiceOf(m.id) === c;
+        return div().id(`mu-offer-${m.id}-${c}`).px(8).py(3).rounded(5).text_size(11).font_semibold()
+          .when(on, (el) => el.bg((c === "never" ? t.ansi1 : t.accent) + "33").text_color(t.foreground))
+          .when(!on, (el) => el.text_color(t.dim).cursor_pointer().hover((st) => st.text_color(t.foreground)).on_click((_e, cx) => { this.choice[m.id] = c; cx.notify(); }))
+          .child(text);
+      }));
+      const modLine = (m, right) => h_flex().gap(10).items_center()
+        .child(v_flex().flex_1().min_w(0).gap(1)
+          .child(h_flex().gap(6).items_center().child(div().text_size(12.5).font_semibold().child(m.label))
+            .when(Boolean(m.never), (el) => el.child(div().px(6).rounded_full().bg(t.foreground + "12").text_size(10).text_color(t.dim).child("refusé")))
+            .when(Boolean(m.later), (el) => el.child(div().px(6).rounded_full().bg(t.ansi3 + "1f").text_size(10).text_color(t.ansi3).child("reporté"))))
+          .child(div().text_size(11.5).text_color(t.dim).whitespace_normal().child(m.desc)))
+        .child(right);
+      const moreOpen = this.open.has("setup-more");
       const label = this.busy === "setup" ? (source ? "Publication…" : "Mise à jour…") : (source ? "Publier" : "Mettre à jour");
       const notes = source ? [{ version: "Pas encore publié", notes: s.pending ?? [] }] : (s.notes ?? []);
-      return card("mu-setup-card", !source && s.update ? t.accent : null)
+      return card("mu-setup-card", !source && (s.update || offer.length) ? t.accent : null)
         .child(h_flex().gap(10).items_center()
           .child(h_flex().id("mu-open-setup").flex_1().min_w(0).gap(10).items_center().cursor_pointer()
             .on_click((_e, cx) => { if (open) this.open.delete("setup"); else this.open.add("setup"); cx.notify(); })
@@ -205,11 +232,24 @@ export default class ModUpdates extends View {
               .child(div().text_size(13.5).font_semibold().truncate().child(source ? "Setup Herdr (source)" : "Setup Herdr"))
               .child(summary)))
           .when(action && !res?.ok, (el) => el.child(button("mu-setup", label, (_e, cx) => this.runSetup(cx), true, this.busy === "setup")))
+          .when(answered && !res?.ok, (el) => el.child(button("mu-setup-apply", this.busy === "setup" ? "Installation…" : "Appliquer", (_e, cx) => this.runSetup(cx, this.choiceArgs()), true, this.busy === "setup")))
           .when(source, (el) => el.child(div().flex_none().text_size(10.5).text_color(t.dim).child("vue sur le Mac source")))
           .when(Boolean(res?.ok) && !source, (el) => el.child(button("mu-setup-restart", "Redémarrer Herdr", () => run("app.restart"), false))))
         .when(open, (el) => el.child(v_flex().pl(32).gap(3).children(notes.filter((v) => v.notes.length).map((v) => v_flex().gap(3)
           .child(div().mt(2).child(lbl(v.version)))
           .children(v.notes.map((n) => div().text_size(12).text_color(t.muted).whitespace_normal().child(`• ${n}`)))))))
+        .when(offer.length > 0 && !res?.ok, (el) => el.child(v_flex().pl(32).gap(8)
+          .child(div().mt(4).child(lbl(s.update ? "Nouveaux mods avec cette version" : "Mods proposés")))
+          .children(offer.map((m) => modLine(m, seg(m))))
+          .child(sub(s.update ? "Installer : ajouté à la mise à jour. Plus tard : proposé à la prochaine. Jamais : plus proposé, installable plus bas." : "Plus tard : proposé à la prochaine mise à jour. Jamais : plus proposé.", t.dim).whitespace_normal())))
+        .when(others.length > 0 && !res?.ok, (el) => el.child(v_flex().pl(32).gap(8)
+          .child(h_flex().id("mu-setup-more").mt(4).gap(6).items_center().cursor_pointer()
+            .on_click((_e, cx) => { if (moreOpen) this.open.delete("setup-more"); else this.open.add("setup-more"); cx.notify(); })
+            .child(svg(`mods/mod-updates/chevron-${moreOpen ? "down" : "right"}.svg`).size(11).text_color(t.dim))
+            .child(lbl(`Autres mods du setup, non installés (${others.length})`)))
+          .when(moreOpen, (el) => el.children(others.map((m) => modLine(m,
+            button(`mu-add-${m.id}`, this.busy === "setup" && this.adding === m.id ? "Installation…" : "Installer",
+              (_e, cx) => { this.adding = m.id; this.runSetup(cx, ["--add", m.id]); }, false, this.busy === "setup" && this.adding === m.id)))))))
         .when(Boolean(res?.ok), (el) => el.child(sub(source ? `Publié (${res.text}). Les installations le voient dans l'heure.` : "Mis à jour. Sauvegarde conservée. Redémarre Herdr pour recharger la mise en page et les réglages.", t.ansi2)))
         .when(Boolean(res && !res.ok), (el) => el.child(sub(res?.error || "Échec", t.ansi1).whitespace_normal()));
     };

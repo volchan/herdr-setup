@@ -5,8 +5,12 @@ configure.py                 asks which optional mods to keep
 configure.py --all           keeps every mod this system can run
 configure.py --mods a,b      keeps only these optional mods (ids from --list)
 configure.py --list          lists the optional mods
-configure.py --check         fetches the repository, prints {"current", "latest", "notes"} as JSON
-configure.py --update        pulls the repository and reinstalls, keeping the mods left out last time
+configure.py --check         fetches the repository, prints {"current", "latest", "notes", "offer", "available"} as JSON
+configure.py --update [--add a,b] [--never c]
+                             pulls the repository and reinstalls the same mods, plus --add; new mods not in
+                             --add or --never are offered again next time ("later")
+configure.py --add a,b       installs these mods of the current version afterwards
+configure.py --never a,b     stops offering these mods (--add still installs them)
 configure.py --doctor        prints as JSON what is installed and what each mod still needs (for agents)
 Also: --home <dir> (default: $HERDR_APP_HOME or ~/.config/herdr-app), --no-font.
 
@@ -94,7 +98,30 @@ USER_FILES = ["settings.json", "keys.json", "mods/islands-workspace-chrome/setti
 BACKUPS_KEPT = 5
 
 
-def install(home, keep):
+def ids(argv, flag):
+    return {x.strip() for x in argv[argv.index(flag) + 1].split(",") if x.strip() and x.strip() != "-"} if flag in argv else set()
+
+
+def decisions(home):
+    """What setup.json remembers: known (every mod the person decided on), skip, never, later, and the mods
+    installed now. A setup.json from before "known" existed: the mods installed or left out then."""
+    setup = json.loads((home / "setup.json").read_text(encoding="utf-8")) if (home / "setup.json").exists() else None
+    if setup is None:
+        return None
+    installed = {m["id"] for m in CATALOGUE["optional"] if (home / "mods" / m["id"]).is_dir()}
+    known = set(setup.get("known") or (set(setup.get("skip", [])) | installed))
+    return {"known": known, "skip": set(setup.get("skip", [])), "never": set(setup.get("never", [])),
+            "later": set(setup.get("later", [])), "installed": installed}
+
+
+def offers(catalogue, d):
+    """The mods to offer: new ones nobody decided on, and those put off until later; never the refused ones."""
+    supported = [m for m in catalogue if OS in m.get("os", [OS])]
+    return [m for m in supported if m["id"] not in d["installed"] and m["id"] not in d["never"]
+            and (m["id"] not in d["known"] or m["id"] in d["later"])]
+
+
+def install(home, keep, known=None, never=(), later=()):
     mine = {}
     if home.exists() and any(home.iterdir()):
         backup = home.with_name(f"{home.name}.backup-{time.strftime('%Y%m%d-%H%M%S')}")
@@ -127,7 +154,9 @@ def install(home, keep):
     if OS == "macos" and (home / "data/calendar/today").exists():
         (home / "data/calendar/today").chmod(0o755)
     skip = sorted(m["id"] for m in CATALOGUE["optional"] if m["id"] not in keep)
-    (home / "setup.json").write_text(json.dumps({"source": str(REPO), "version": VERSION, "skip": skip}, indent=2) + "\n", encoding="utf-8")
+    known = sorted(known if known is not None else {m["id"] for m in CATALOGUE["optional"]})
+    (home / "setup.json").write_text(json.dumps({"source": str(REPO), "version": VERSION, "skip": skip, "known": known,
+                                                 "never": sorted(set(never) - keep), "later": sorted(set(later) - keep)}, indent=2) + "\n", encoding="utf-8")
 
 
 def font_dir():
@@ -215,16 +244,27 @@ def check(home):
     git("fetch", "-q", "origin", branch)
     latest = git("show", f"origin/{branch}:VERSION")
     log = git("show", f"origin/{branch}:CHANGELOG.md") if newer(latest, installed) else ""
-    return {"current": installed, "latest": latest, "update": newer(latest, installed), "notes": changes(log, installed)}
+    # New mods come with the next version: offered from its catalogue; installing afterwards uses this one.
+    fresh = json.loads(git("show", f"origin/{branch}:setup/mods.json"))["optional"]
+    d = decisions(home)
+    card = lambda m: {"id": m["id"], "label": m["label"], "desc": m["desc"], "later": m["id"] in d["later"], "never": m["id"] in d["never"]}
+    offer = [card(m) for m in offers(fresh, d)]
+    rest = [card(m) for m in available() if m["id"] not in d["installed"]]
+    return {"current": installed, "latest": latest, "update": newer(latest, installed), "notes": changes(log, installed),
+            "offer": offer, "new": sum(1 for m in offer if not m["later"]), "available": rest}
 
 
-def update(home):
-    skip = json.loads((home / "setup.json").read_text(encoding="utf-8")).get("skip", [])
+def update(home, add, never):
+    d = decisions(home)
     git("pull", "-q", "--ff-only")
     fresh = json.loads((REPO / "setup" / "mods.json").read_text(encoding="utf-8"))["optional"]
-    keep = ",".join(m["id"] for m in fresh if m["id"] not in skip) or "-"
-    # Same UTF-8 mode as this run: Mod updates reads the output as UTF-8.
-    sys.exit(subprocess.run([sys.executable, "-X", f"utf8={sys.flags.utf8_mode}", str(REPO / "setup" / "configure.py"), "--home", str(home), "--mods", keep, "--no-font"]).returncode)
+    offered = {m["id"] for m in offers(fresh, d)}
+    keep = {m["id"] for m in fresh if m["id"] in d["installed"]} | add
+    later = (offered | d["later"]) - add - never
+    arg = lambda xs: ",".join(sorted(xs)) or "-"
+    # Same UTF-8 mode as this run: Mod updates reads the output as UTF-8. The new configure.py does the install.
+    sys.exit(subprocess.run([sys.executable, "-X", f"utf8={sys.flags.utf8_mode}", str(REPO / "setup" / "configure.py"), "--home", str(home),
+                             "--mods", arg(keep), "--never", arg(d["never"] | never), "--later", arg(later), "--no-font"]).returncode)
 
 
 def doctor(home):
@@ -258,19 +298,40 @@ def main(argv):
     if "--check" in argv:
         print(json.dumps(check(home), ensure_ascii=False))
         return
+    d = decisions(home)
+    add, never, later = ids(argv, "--add"), ids(argv, "--never"), ids(argv, "--later")
+    unknown = (add | never | ids(argv, "--mods")) - {m["id"] for m in CATALOGUE["optional"]}
+    if unknown:
+        sys.exit(f"Mods inconnus : {', '.join(sorted(unknown))} (voir --list)")
     if "--update" in argv:
-        return update(home)
-    if "--mods" in argv:
-        keep = {x.strip() for x in argv[argv.index("--mods") + 1].split(",") if x.strip() and x.strip() != "-"}
-        unknown = keep - {m["id"] for m in CATALOGUE["optional"]}
-        if unknown:
-            sys.exit(f"Mods inconnus : {', '.join(sorted(unknown))} (voir --list)")
+        return update(home, add, never)
+    known = None
+    if d and "--mods" not in argv and never and not add:
+        # Only an answer to record: no reinstall.
+        path = home / "setup.json"
+        setup = json.loads(path.read_text(encoding="utf-8"))
+        setup.update(known=sorted(d["known"] | never), never=sorted(d["never"] | never), later=sorted(d["later"] - never))
+        path.write_text(json.dumps(setup, indent=2) + "\n", encoding="utf-8")
+        return
+    if d and "--mods" not in argv and add:
+        # Afterwards: the mods installed now, plus --add; --never alone only records the answer.
+        keep = d["installed"] | add
+        known, never, later = d["known"] | add | never, (d["never"] | never) - add, d["later"] - add - never
+    elif "--mods" in argv:
+        keep = ids(argv, "--mods")
+        if d:
+            # An update: the mods decided on so far stay decided. From an older updater (no --later), a mod
+            # nobody decided on is left out and offered, not installed.
+            if "--later" not in argv:
+                keep &= d["known"] | d["installed"]
+                never, later = d["never"], d["later"]
+            known = d["known"] | d["installed"] | keep | never | later
     elif "--all" in argv or not sys.stdin.isatty():
         keep = {m["id"] for m in mods}
     else:
         keep = ask(mods)
     keep &= {m["id"] for m in mods}
-    install(home, keep)
+    install(home, keep, known, never, later)
     if "--no-font" not in argv:
         install_font()
     if "session-bar" in keep:
@@ -286,6 +347,9 @@ def demo():
     assert newer("2026.12.11.2", "2026.12.11.1") and not newer("2026.12.9.1", "2026.12.11.1")
     log = "# Changelog\n\n## 2026.12.12.1\n- b\n\n## 2026.12.11.1\n- a\n"
     assert changes(log, "2026.12.11.1") == [{"version": "2026.12.12.1", "notes": ["b"]}]
+    d = {"known": {"a", "b"}, "installed": {"a"}, "never": {"c"}, "later": {"b"}}
+    cat = [{"id": i} for i in "abcd"]
+    assert [m["id"] for m in offers(cat, d)] == ["b", "d"]  # b put off, d new; a installed, c refused
     out = prune(tree, {"x", "z"})
     assert [k["id"] for k in out["children"]] == ["a", "s"] and out["children"][1]["active"] == "y"
 

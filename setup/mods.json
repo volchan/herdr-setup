@@ -56,6 +56,22 @@
       ]
     },
     {
+      "id": "gh-project",
+      "label": "Projet GitHub",
+      "desc": "projet GitHub (Projects) lié au dépôt actif : phase, avancement, bloqués, en cours (gh avec le droit read:project)",
+      "blocks": [
+        "gh-project"
+      ],
+      "files": [
+        "bin/gh-project"
+      ],
+      "needs": [
+        [
+          "gh"
+        ]
+      ]
+    },
+    {
       "id": "devpod-controls",
       "label": "Contrôles DevPod",
       "desc": "démarrer, arrêter, reconstruire les workspaces DevPod (DevPod requis)",

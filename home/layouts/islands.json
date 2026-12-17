@@ -344,6 +344,17 @@
                   "min": 200
                 },
                 {
+                  "id": "gh-project",
+                  "type": "block",
+                  "content": {
+                    "mod": "gh-project"
+                  },
+                  "size": {
+                    "px": 400
+                  },
+                  "min": 0
+                },
+                {
                   "id": "agents",
                   "type": "block",
                   "content": {
