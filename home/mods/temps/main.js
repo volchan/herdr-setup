@@ -2,7 +2,7 @@
 // (editor.js) and the settings (settings.js). temps.py runs on the devpod and caches its reads in atimeus.json there.
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, Popup } from "gpui-base";
-import { theme, props, shared, setShared, openOverlay, readTextFile, appHome, notify, run, checking } from "herdr";
+import { theme, props, shared, setShared, openOverlay, readTextFile, appHome, notify, run, checking, layout } from "herdr";
 import {
   MONTHS, LOCK, STYLES, TODAY, CONFIG, setConfigLocal, loadConfig, hhmm, evening, today, isoWeek, dayName, fmt, islandFill,
   runPy, readCache, dropStatus, setStatus, gatherCommits, unlinked, todoDays, dayKind, dayLabel, LONG_MONTH, shiftMonth, isoLocal, machineOf, offline,
@@ -10,6 +10,30 @@ import {
 import { icon, spinner, button, iconButton, dropdown, menuList, legendCard } from "./ui.js";
 import { EDITOR } from "./editor.js";
 import { SETTINGS } from "./settings.js";
+
+
+function find(node, id) {
+  if (node?.id === id) return node;
+  for (const child of node?.children ?? []) {
+    const found = find(child, id);
+    if (found) return found;
+  }
+  return null;
+}
+
+// Herdr's layout doesn't animate: resizes block `id` to `to` px by steps (220 ms, ease-out) so its neighbours
+// slide. Starts from the block's current size; a newer slide on the same owner stops this one. The first one is instant.
+function slideBlock(owner, cx, id, to, done) {
+  owner.slideTask?.cancel();
+  const from = find(layout(), id)?.size?.px ?? to, start = Date.now();
+  if (!owner.slid || from === to) { owner.slid = true; run("layout.resize", { id, px: to }); return done?.(); }
+  owner.slideTask = cx.timer.every(16, () => {
+    const k = Math.min(1, (Date.now() - start) / 220), eased = 1 - Math.pow(1 - k, 3);
+    run("layout.resize", { id, px: Math.round(from + (to - from) * eased) });
+    if (k < 1) return;
+    owner.slideTask.cancel(); owner.slideTask = null; done?.();
+  });
+}
 
 export default class Temps extends View {
   init(_props, cx) {
@@ -194,10 +218,10 @@ export default class Temps extends View {
           .on_hover((on, cx) => { if (!on) { this.legend = false; cx.notify(); } }).child(legendCard(t)))))
       .child(small("temps-settings-btn").cursor_pointer().tooltip("Réglages").on_click(() => this.openSettings()).child(icon("settings", 13, t.dim)));
     // The island takes the height of what it shows (5 or 6 weeks, a waiting or error line).
-    const fit = (h) => { const px = Math.ceil(h) + 2; if (checking() || px === this.fittedPx) return; this.fittedPx = px; run("layout.resize", { id: "temps", px }); };
+    const fit = (h, cx) => { const px = Math.ceil(h) + 2; if (checking() || px === this.fittedPx) return; this.fittedPx = px; slideBlock(this, cx, "temps", px); };
     const card = (...body) => v_flex().size_full().min_h(0).rounded(13).overflow_hidden().bg(islandFill(t.chrome)).border_1().border_color(t.border)
       .text_color(t.foreground).text_size(13)
-      .child(v_flex().id("temps-content").flex_none().pb(12).on_size_change((size) => fit(size.height)).child(header).children(body));
+      .child(v_flex().id("temps-content").flex_none().pb(12).on_size_change((size, cx) => fit(size.height, cx)).child(header).children(body));
     if (!d?.entries) return card(div().px(16).py(10).text_size(12).text_color(this.error ? t.blocked : t.dim).child(this.error ?? this.waiting ?? "Lecture d'Atiméüs…"));
 
     const locked = new Set(d.locked ?? []), late = new Set(todoDays(d, now).filter((x) => x < now));

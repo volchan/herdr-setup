@@ -21,6 +21,7 @@ function ago(ms) {
   return `il y a ${Math.floor(min / 1440)} j`;
 }
 
+const COUNTER_W = 80; // "il y a 59 min": fixed so the repo name beside it doesn't shift every second
 const hhmm = (ms) => new Date(ms).toTimeString().slice(0, 5);
 
 const icon = (name, color, size = 12) => svg(`mods/pull-requests/${name}.svg`).size(size).flex_none().text_color(color);
@@ -440,7 +441,7 @@ export default class PullRequests extends View {
       .child(h_flex().px(4).h(20).items_center().gap(8)
         .child(div().text_size(13).font_bold().child("Pull requests"))
         .child(div().flex_1().min_w(0).truncate().font_family("JetBrainsMono Nerd Font").text_size(11).text_color(t.dim).child(d?.repo ?? ""))
-        .when(Boolean(this.loadedAt), (el) => el.child(div().id("pr-updated").flex_none().text_size(10).text_color(this.error ? t.ansi3 : t.dim)
+        .when(Boolean(this.loadedAt), (el) => el.child(div().id("pr-updated").flex_none().w(COUNTER_W).flex().justify_end().font_family("JetBrainsMono Nerd Font").text_size(10).text_color(this.error ? t.ansi3 : t.dim)
           .tooltip(`Liste du ${hhmm(this.loadedAt)}${this.error ? ` · échec à ${hhmm(this.checkedAt)}` : ""}`).child(ago(this.loadedAt))))
         .child(div().id("pr-refresh").px(4).cursor_pointer().text_size(12).text_color(t.dim).hover((s) => s.text_color(t.foreground))
           .on_click((_e, cx) => { this.load(cx, true); cx.notify(); }).child(this.loading ? svg("mods/pull-requests/loader-circle.svg").size(12).text_color(t.working).spin(900) : icon("refresh", t.dim))))

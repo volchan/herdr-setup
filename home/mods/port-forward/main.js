@@ -1,6 +1,6 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { shared, exec, home, theme, checking, run, window } from "herdr";
+import { shared, exec, home, theme, checking, run, window, layout } from "herdr";
 
 // The islands' fill at the opacity set in islands-workspace-chrome/settings.json, like the islands mods.
 const islandFill = (c) => {
@@ -54,6 +54,29 @@ const openUrl = (url) => {
   const [cmd, args] = os === "windows" ? ["cmd", ["/c", "start", "", url]] : [os === "linux" ? "xdg-open" : "open", [url]];
   exec(cmd, args).catch(() => {});
 };
+
+function find(node, id) {
+  if (node?.id === id) return node;
+  for (const child of node?.children ?? []) {
+    const found = find(child, id);
+    if (found) return found;
+  }
+  return null;
+}
+
+// Herdr's layout doesn't animate: resizes block `id` to `to` px by steps (220 ms, ease-out) so its neighbours
+// slide. Starts from the block's current size; a newer slide on the same owner stops this one. The first one is instant.
+function slideBlock(owner, cx, id, to, done) {
+  owner.slideTask?.cancel();
+  const from = find(layout(), id)?.size?.px ?? to, start = Date.now();
+  if (!owner.slid || from === to) { owner.slid = true; run("layout.resize", { id, px: to }); return done?.(); }
+  owner.slideTask = cx.timer.every(16, () => {
+    const k = Math.min(1, (Date.now() - start) / 220), eased = 1 - Math.pow(1 - k, 3);
+    run("layout.resize", { id, px: Math.round(from + (to - from) * eased) });
+    if (k < 1) return;
+    owner.slideTask.cancel(); owner.slideTask = null; done?.();
+  });
+}
 
 export default class PortForward extends View {
   init(_props, cx) {
@@ -127,7 +150,7 @@ export default class PortForward extends View {
         .cursor_pointer().hover((s) => s.bg(t.ansi10 + "33")).tooltip(`http://localhost:${port}`).on_click((_e, cx) => cx.open_url(`http://localhost:${port}`)).child(`:${port}`);
     const total = rows.reduce((n, [, st]) => n + st.forwarded.size, 0);
     const shown = rows.filter(([, st]) => st.forwarded.size > 0 || !st.up);
-    const content = v_flex().id("pf-content").flex_none().gap(7).on_size_change((size) => this.fit(size.height))
+    const content = v_flex().id("pf-content").flex_none().gap(7).on_size_change((size, cx) => this.fit(size.height, cx))
       .child(h_flex().items_center().gap(8)
         .child(div().flex_1().text_size(13).font_bold().text_color(t.foreground).child("Ports"))
         .child(div().px(7).rounded_full().bg(t.foreground + "0d").text_size(11).text_color(t.muted).child(`${total} redirigé${total > 1 ? "s" : ""}`)))
@@ -142,10 +165,10 @@ export default class PortForward extends View {
       .child(content);
   }
 
-  fit(contentHeight) {
+  fit(contentHeight, cx) {
     const px = Math.ceil(contentHeight) + 2 * PAD_Y + 2;
     if (checking() || px === this.fittedPx) return;
     this.fittedPx = px;
-    run("layout.resize", { id: BLOCK, px });
+    slideBlock(this, cx, BLOCK, px);
   }
 }

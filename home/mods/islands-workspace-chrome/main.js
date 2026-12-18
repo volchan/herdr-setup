@@ -44,6 +44,20 @@ function find(node, id) {
   return null;
 }
 
+// Herdr's layout doesn't animate: resizes block `id` to `to` px by steps (220 ms, ease-out) so its neighbours
+// slide. Starts from the block's current size; a newer slide on the same owner stops this one. The first one is instant.
+function slideBlock(owner, cx, id, to, done) {
+  owner.slideTask?.cancel();
+  const from = find(layout(), id)?.size?.px ?? to, start = Date.now();
+  if (!owner.slid || from === to) { owner.slid = true; run("layout.resize", { id, px: to }); return done?.(); }
+  owner.slideTask = cx.timer.every(16, () => {
+    const k = Math.min(1, (Date.now() - start) / 220), eased = 1 - Math.pow(1 - k, 3);
+    run("layout.resize", { id, px: Math.round(from + (to - from) * eased) });
+    if (k < 1) return;
+    owner.slideTask.cancel(); owner.slideTask = null; done?.();
+  });
+}
+
 // The sidebar's rail goes by its width, not a flag: dragging its edge narrows it too.
 // Slides the rail to `to` px in about 180 ms (ease-out). A newer slide, from either rail mod, stops this one.
 function slideRail(cx, to) {
@@ -150,7 +164,7 @@ export default class WorkspaceChrome extends View {
       }
       if (machine !== last) return; // the space changed again while probing
       const { found, on } = known.get(machine);
-      if (found !== this.docker) run("layout.resize", { id: "sidebar-footer", px: found ? 246 : 200 });
+      if (found !== this.docker) slideBlock(this, cx, "sidebar-footer", found ? 246 : 200);
       this.docker = found; this.dockerOn = on;
       cx.notify();
     };

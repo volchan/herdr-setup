@@ -14,12 +14,30 @@ const islandFill = (c) => {
 const BLOCK = "gh-project";
 const REFRESH_MS = 120000;
 const MONO = "JetBrainsMono Nerd Font";
-const SLIDE_MS = 220;
+const COUNTER_W = 70; // "à l'instant", "59 min": fixed so the title beside it doesn't shift every second
+const hhmm = (ms) => new Date(ms).toTimeString().slice(0, 5);
 
 function find(node, id) {
-  if (!node || node.id === id) return node ?? null;
-  for (const child of node.children ?? []) { const found = find(child, id); if (found) return found; }
+  if (node?.id === id) return node;
+  for (const child of node?.children ?? []) {
+    const found = find(child, id);
+    if (found) return found;
+  }
   return null;
+}
+
+// Herdr's layout doesn't animate: resizes block `id` to `to` px by steps (220 ms, ease-out) so its neighbours
+// slide. Starts from the block's current size; a newer slide on the same owner stops this one. The first one is instant.
+function slideBlock(owner, cx, id, to, done) {
+  owner.slideTask?.cancel();
+  const from = find(layout(), id)?.size?.px ?? to, start = Date.now();
+  if (!owner.slid || from === to) { owner.slid = true; run("layout.resize", { id, px: to }); return done?.(); }
+  owner.slideTask = cx.timer.every(16, () => {
+    const k = Math.min(1, (Date.now() - start) / 220), eased = 1 - Math.pow(1 - k, 3);
+    run("layout.resize", { id, px: Math.round(from + (to - from) * eased) });
+    if (k < 1) return;
+    owner.slideTask.cancel(); owner.slideTask = null; done?.();
+  });
 }
 const PYTHON = () => (window()?.platform === "windows" ? "python" : "python3");
 const CONFIG_PATH = () => `${appHome()}/mods/gh-project/config.json`;
@@ -35,8 +53,9 @@ const tone = (t, c) => ({ GRAY: t.dim, BLUE: t.ansi4, GREEN: t.ansi2, YELLOW: t.
 const groupTone = (t, g) => ({ blocked: t.ansi1, progress: t.ansi3, ready: t.ansi4 }[g]);
 
 function ago(ms) {
-  const min = Math.floor((Date.now() - ms) / 60000);
-  if (min < 1) return "à l'instant";
+  const sec = Math.floor((Date.now() - ms) / 1000), min = Math.floor(sec / 60);
+  if (sec < 5) return "à l'instant";
+  if (min < 1) return `${sec} s`;
   if (min < 60) return `${min} min`;
   if (min < 48 * 60) return `${Math.floor(min / 60)} h`;
   return `${Math.floor(min / 1440)} j`;
@@ -92,7 +111,7 @@ export default class GhProject extends View {
     });
     cx.timer.every(REFRESH_MS, (cx) => { if (window()?.visible === false) return; this.load(cx, true); });
     // A hidden block isn't drawn: this notices the space or folder change that may show it again.
-    cx.timer.every(1000, (cx) => this.load(cx, false));
+    cx.timer.every(1000, (cx) => { this.load(cx, false); if (window()?.visible !== false && Date.now() - (this.loadedAt ?? 0) < 61000) cx.notify(); });
   }
 
   context() {
@@ -126,9 +145,9 @@ export default class GhProject extends View {
       } catch (e) { data = { repo: null, projects: [], ...(url && { error: String(e?.message ?? e) }) }; }
       if (seq !== this.seq) return;
       // A failed refresh keeps what was shown; a first failure (other than the missing scope) shows nothing.
-      if (data.error && data.error !== "scope" && this.data?.projects?.length) this.data = { ...this.data, stale: data.error };
-      else this.data = data;
-      this.loadedAt = Date.now();
+      // The counter keeps the last success: a failed refresh turns it amber instead of resetting it.
+      if (data.error && data.error !== "scope" && this.data?.projects?.length) this.data = { ...this.data, stale: data.error, failedAt: Date.now() };
+      else { this.data = data; this.loadedAt = Date.now(); }
       this.loading = false;
       const shown = Boolean(this.data.projects?.length) || this.data.error === "scope";
       this.setShown(shown, cx);
@@ -146,19 +165,11 @@ export default class GhProject extends View {
     const first = this.shownState === undefined;
     this.shownState = shown;
     const node = find(layout(), BLOCK);
-    if (!this.slide) this.full = node?.size?.px || this.full || 400;
-    if (first) return run(shown ? "layout.show" : "layout.hide", { id: BLOCK });
-    // Herdr's layout doesn't animate: the block grows or shrinks by steps (ease-out) so its neighbours slide.
-    this.slide?.cancel();
-    const from = node?.hidden ? 0 : node?.size?.px ?? this.full, to = shown ? this.full : 0, start = Date.now();
-    if (shown) { run("layout.resize", { id: BLOCK, px: from }); run("layout.show", { id: BLOCK }); }
-    this.slide = cx.timer.every(16, () => {
-      const k = Math.min(1, (Date.now() - start) / SLIDE_MS), eased = 1 - Math.pow(1 - k, 3);
-      run("layout.resize", { id: BLOCK, px: Math.round(from + (to - from) * eased) });
-      if (k < 1) return;
-      this.slide.cancel(); this.slide = null;
-      if (!shown) { run("layout.hide", { id: BLOCK }); run("layout.resize", { id: BLOCK, px: this.full }); }
-    });
+    if (!this.slideTask) this.full = node?.size?.px || this.full || 400;
+    if (first) { this.slid = true; return run(shown ? "layout.show" : "layout.hide", { id: BLOCK }); }
+    // Grows from 0 when shown, shrinks to 0 then hides (back at full size for the next show).
+    if (shown && node?.hidden) { run("layout.resize", { id: BLOCK, px: 0 }); run("layout.show", { id: BLOCK }); }
+    slideBlock(this, cx, BLOCK, shown ? this.full : 0, shown ? null : () => { run("layout.hide", { id: BLOCK }); run("layout.resize", { id: BLOCK, px: this.full }); });
   }
 
   hoverRow(id, hovered, cx) {
@@ -297,8 +308,8 @@ export default class GhProject extends View {
     const header = (title) => h_flex().px(4).h(20).items_center().gap(8)
       .child(div().flex_none().text_size(13).font_bold().child("Projet"))
       .child(div().flex_1().min_w(0).truncate().font_family(MONO).text_size(10.5).text_color(t.dim).child(title ?? ""))
-      .when(Boolean(this.loadedAt), (el) => el.child(div().id("ghp-updated").flex_none().text_size(10.5).text_color(d?.stale ? t.ansi3 : t.dim)
-        .tooltip(d?.stale ? `Dernier rafraîchissement en échec : ${d.stale}` : `Mis à jour à ${new Date(this.loadedAt).toTimeString().slice(0, 5)}`).child(ago(this.loadedAt))))
+      .when(Boolean(this.loadedAt), (el) => el.child(div().id("ghp-updated").flex_none().w(COUNTER_W).flex().justify_end().font_family(MONO).text_size(10.5).text_color(d?.stale ? t.ansi3 : t.dim)
+        .tooltip(d?.stale ? `Données du ${hhmm(this.loadedAt)} · échec à ${hhmm(d.failedAt)} : ${d.stale}` : `Mis à jour à ${hhmm(this.loadedAt)}`).child(ago(this.loadedAt))))
       .when(Boolean(view?.p?.url), (el) => el.child(div().id("ghp-open").px(2).cursor_pointer().tooltip("Ouvrir le projet sur GitHub")
         .on_click((_e, cx) => cx.open_url(view.p.url)).child(icon("external-link", t.dim, 13))))
       .child(div().id("ghp-refresh").px(2).cursor_pointer().tooltip("Rafraîchir").on_click((_e, cx) => { this.load(cx, true); cx.notify(); })
