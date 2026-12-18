@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026.12.18.1
+- Pull requests: one light GitHub query (3 points instead of ~300 a refresh); the panel no longer runs out of GitHub's API quota and stays empty
+- Pull requests: errors in a card above the last list (amber for GitHub's rate limit, red otherwise); a check run twice is listed once (an old failed run no longer turns the CI red)
+- Pull requests, Projet: the refresh counter counts seconds, keeps the last success (amber after a failure), fixed width in a mono font
+- Projet: shows at once with "Chargement…" for a repo known to have a project, instead of popping in once GitHub answers
+- Projet, Temps, Stats, Ports, Docker footer: blocks slide (220 ms) when they appear, disappear or change size
+
 ## 2026.12.17.1
 - Nouveau mod Projet GitHub ; une mise à jour propose les nouveaux mods (Installer, Plus tard, Jamais) et tout mod du setup s'installe après coup ; correctifs Windows (stats, Neovim, ports)
 
