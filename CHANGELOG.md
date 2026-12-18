@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026.12.18.3
+- Projet : un pré-check de 0,5 s affiche le bloc dès qu'un dépôt pas encore vu a un projet, avant le chargement complet
+
 ## 2026.12.18.2
 - Ports : ouvre sur le Mac les liens envoyés par une machine distante (artefacts Claude Code)
 

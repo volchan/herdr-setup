@@ -5,6 +5,7 @@ Prints {"repo", "projects": [Project], "error"}; "error" is "scope" when the gh 
 Project: {number, title, url, statuses: [{name, color}], phase: {kind: "iteration"|"select", field, options|iterations},
           items: [{n, title, url, repo, type, status, phase, who, fields: [[name, value, color]], updated}]}
 Colors are GitHub's names (GRAY, BLUE, GREEN, YELLOW, ORANGE, RED, PINK, PURPLE).
+gh-project --check <url>: one small query, {"repo", "has": bool, "error"}: whether it has an open project.
 """
 import json
 import re
@@ -19,6 +20,8 @@ PROJECTS = """query($o:String!,$n:String!){repository(owner:$o,name:$n){projects
  fields(first:40){nodes{__typename ... on ProjectV2FieldCommon{name dataType}
   ... on ProjectV2SingleSelectField{options{name color}}
   ... on ProjectV2IterationField{configuration{iterations{id title startDate duration}}}}}}}}}"""
+
+HAS = """query($o:String!,$n:String!){repository(owner:$o,name:$n){projectsV2(first:10){nodes{closed}}}}"""
 
 ITEMS = """query($id:ID!,$c:String){node(id:$id){... on ProjectV2{items(first:100,after:$c){pageInfo{hasNextPage endCursor}
  nodes{type isArchived updatedAt
@@ -100,13 +103,19 @@ def project(node):
 
 
 def main():
-    url = sys.argv[1].strip() if len(sys.argv) > 1 else ""
+    args = sys.argv[1:]
+    check = args[:1] == ["--check"]
+    url = args[check].strip() if len(args) > check else ""
     m = re.match(r"(?:git@|ssh://git@|https?://(?:[^@/]+@)?)github\.com[:/]([^/]+)/([^/]+?)(?:\.git)?/?$", url)
     if not m:
         print(json.dumps({"repo": None, "projects": []}))
         return
     repo = f"{m[1]}/{m[2]}"
     try:
+        if check:
+            nodes = gql(HAS, o=m[1], n=m[2])["repository"]["projectsV2"]["nodes"]
+            print(json.dumps({"repo": repo, "has": any(not n["closed"] for n in nodes)}))
+            return
         nodes = gql(PROJECTS, o=m[1], n=m[2])["repository"]["projectsV2"]["nodes"]
         projects = [project(n) for n in nodes if not n["closed"]]
         print(json.dumps({"repo": repo, "projects": projects}))
