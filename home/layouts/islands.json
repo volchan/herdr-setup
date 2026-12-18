@@ -5,14 +5,6 @@
     {
       "id": "sidebar",
       "type": "column",
-      "size": {
-        "px": 78
-      },
-      "min": 44,
-      "max": 480,
-      "gap": 0,
-      "background": "#161b29f2",
-      "resizable": false,
       "children": [
         {
           "id": "lights",
@@ -56,28 +48,27 @@
           }
         }
       ],
+      "size": {
+        "px": 78
+      },
+      "min": 44,
+      "max": 480,
+      "background": "#161b29f2",
       "border": {
         "width": 1,
         "color": "border"
       },
-      "radius": 14
+      "radius": 14,
+      "gap": 0,
+      "resizable": false
     },
     {
       "id": "desk",
       "type": "column",
-      "gap": 12,
-      "background": "#00000000",
-      "resizable": false,
       "children": [
         {
           "id": "topbar",
           "type": "row",
-          "size": {
-            "px": 44
-          },
-          "gap": 0,
-          "background": "#161b29f2",
-          "resizable": false,
           "children": [
             {
               "id": "tabs",
@@ -109,17 +100,21 @@
               "window_drag": true
             }
           ],
+          "size": {
+            "px": 44
+          },
+          "background": "#161b29f2",
           "border": {
             "width": 1,
             "color": "border"
           },
-          "radius": 14
+          "radius": 14,
+          "gap": 0,
+          "resizable": false
         },
         {
           "id": "middle",
           "type": "row",
-          "gap": 12,
-          "background": "#00000000",
           "children": [
             {
               "id": "right",
@@ -135,23 +130,12 @@
                     }
                   },
                   "size": {
-                    "px": 96
+                    "px": 108
                   }
                 },
                 {
                   "id": "files-island",
                   "type": "column",
-                  "size": {
-                    "weight": 1
-                  },
-                  "gap": 0,
-                  "background": "#161b29f2",
-                  "border": {
-                    "width": 1,
-                    "color": "border"
-                  },
-                  "radius": 14,
-                  "resizable": false,
                   "children": [
                     {
                       "id": "panel-actions",
@@ -215,7 +199,37 @@
                       },
                       "background": "#00000000"
                     }
-                  ]
+                  ],
+                  "size": {
+                    "weight": 1
+                  },
+                  "background": "#161b29f2",
+                  "border": {
+                    "width": 1,
+                    "color": "border"
+                  },
+                  "radius": 14,
+                  "gap": 0,
+                  "resizable": false
+                },
+                {
+                  "id": "agents",
+                  "type": "block",
+                  "content": {
+                    "mod": "islands-agents",
+                    "props": {
+                      "wide": true
+                    }
+                  },
+                  "size": {
+                    "weight": 0.699999988079071
+                  },
+                  "min": 120,
+                  "border": {
+                    "width": 1,
+                    "color": "border"
+                  },
+                  "radius": 14
                 },
                 {
                   "id": "devpod",
@@ -224,7 +238,7 @@
                     "mod": "devpod-controls"
                   },
                   "size": {
-                    "px": 120
+                    "px": 86
                   },
                   "border": {
                     "width": 1,
@@ -239,7 +253,7 @@
                     "mod": "port-forward"
                   },
                   "size": {
-                    "px": 88
+                    "px": 69
                   },
                   "border": {
                     "width": 1,
@@ -297,13 +311,6 @@
             {
               "id": "infos",
               "type": "column",
-              "size": {
-                "px": 300
-              },
-              "min": 240,
-              "max": 600,
-              "gap": 12,
-              "background": "#00000000",
               "children": [
                 {
                   "id": "calendar",
@@ -327,7 +334,7 @@
                     "mod": "temps"
                   },
                   "size": {
-                    "px": 340
+                    "px": 88
                   },
                   "min": 120,
                   "max": 340
@@ -339,7 +346,7 @@
                     "mod": "pull-requests"
                   },
                   "size": {
-                    "weight": 1.3
+                    "weight": 1.2999999523162842
                   },
                   "min": 200
                 },
@@ -350,32 +357,22 @@
                     "mod": "gh-project"
                   },
                   "size": {
-                    "px": 400
+                    "px": 237
                   },
                   "min": 0
-                },
-                {
-                  "id": "agents",
-                  "type": "block",
-                  "content": {
-                    "mod": "islands-agents",
-                    "props": {
-                      "wide": true
-                    }
-                  },
-                  "size": {
-                    "weight": 0.7
-                  },
-                  "min": 120,
-                  "border": {
-                    "width": 1,
-                    "color": "border"
-                  },
-                  "radius": 14
                 }
-              ]
+              ],
+              "size": {
+                "px": 300
+              },
+              "min": 240,
+              "max": 600,
+              "background": "#00000000",
+              "gap": 12
             }
-          ]
+          ],
+          "background": "#00000000",
+          "gap": 12
         },
         {
           "id": "status",
@@ -392,7 +389,10 @@
           },
           "radius": 14
         }
-      ]
+      ],
+      "background": "#00000000",
+      "gap": 12,
+      "resizable": false
     }
   ],
   "background": {

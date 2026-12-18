@@ -1,6 +1,7 @@
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { spaces, panes, run, openOverlay, theme, window, shared, layout, props } from "herdr";
+import { dragPress, dragOver } from "./drag.js";
 
 // The islands' fill at the opacity in islands-workspace-chrome/settings.json (1 when unset).
 const islandFill = (c) => {
@@ -186,7 +187,7 @@ export default class Tabs extends View {
         .child(div().truncate().child(label))
         .when(Boolean(count), el => el.child(div().px(7).rounded_full().bg(t.foreground + "0d").text_size(11).text_color(t.muted).child(String(count))));
     };
-    if (part === "panels" && props()?.bare) return h_flex().id("panel-buttons").size_full().px(8).gap(4).items_center()
+    if (part === "panels" && props()?.bare) return h_flex().id("panel-buttons").on_mouse_move((e) => dragOver("files-island", e)).size_full().px(8).gap(4).items_center()
       .when(enabled.includes("files"), el => el.child(segment("files", "Fichiers")))
       .when(enabled.includes("changes"), el => el.child(segment("changes", "Changes", shared("changes.count"))))
       .when(enabled.includes("git"), el => el.child(segment("git", "Git")));

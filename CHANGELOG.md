@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026.12.18.4
+- Glisser-déposer des blocs des colonnes latérales par leur en-tête, d'une colonne à l'autre : un squelette montre où le bloc atterrit, un fantôme suit la souris
+
 ## 2026.12.18.3
 - Projet : un pré-check de 0,5 s affiche le bloc dès qu'un dépôt pas encore vu a un projet, avant le chargement complet
 

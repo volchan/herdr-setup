@@ -1,6 +1,7 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { shared, exec, home, theme, checking, run, window, layout } from "herdr";
+import { dragPress, dragOver } from "./drag.js";
 
 // The islands' fill at the opacity set in islands-workspace-chrome/settings.json, like the islands mods.
 const islandFill = (c) => {
@@ -162,7 +163,7 @@ export default class PortForward extends View {
     const total = rows.reduce((n, [, st]) => n + st.forwarded.size, 0);
     const shown = rows.filter(([, st]) => st.forwarded.size > 0 || !st.up);
     const content = v_flex().id("pf-content").flex_none().gap(7).on_size_change((size, cx) => this.fit(size.height, cx))
-      .child(h_flex().items_center().gap(8)
+      .child(h_flex().items_center().gap(8).cursor_grab().on_mouse_down("left", (e) => dragPress(BLOCK, "Ports", e))
         .child(div().flex_1().text_size(13).font_bold().text_color(t.foreground).child("Ports"))
         .child(div().px(7).rounded_full().bg(t.foreground + "0d").text_size(11).text_color(t.muted).child(`${total} redirigé${total > 1 ? "s" : ""}`)))
       .children(rows.length === 0
@@ -172,7 +173,7 @@ export default class PortForward extends View {
             h_flex().gap(6).items_center().flex_wrap()
               .child(div().w(84).flex_none().truncate().font_family(mono).text_size(11.5).text_color(st.up ? t.dim : t.ansi1).tooltip(st.up ? name : `${name} · tunnel coupé`).child(st.up ? name : `${name} ✕`))
               .children([...st.forwarded.keys()].sort((a, b) => a - b).map(chip))));
-    return v_flex().size_full().rounded(13).overflow_hidden().bg(islandFill(t.chrome)).px(12).py(PAD_Y).justify_center().text_color(t.foreground)
+    return v_flex().size_full().rounded(13).overflow_hidden().bg(islandFill(t.chrome)).px(12).py(PAD_Y).justify_center().text_color(t.foreground).on_mouse_move((e) => dragOver(BLOCK, e))
       .child(content);
   }
 

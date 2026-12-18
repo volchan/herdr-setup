@@ -3,6 +3,7 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, Popup } from "gpui-base";
 import { theme, props, shared, setShared, openOverlay, readTextFile, appHome, notify, run, checking, layout } from "herdr";
+import { dragPress, dragOver } from "./drag.js";
 import {
   MONTHS, LOCK, STYLES, TODAY, CONFIG, setConfigLocal, loadConfig, hhmm, evening, today, isoWeek, dayName, fmt, islandFill,
   runPy, readCache, dropStatus, setStatus, gatherCommits, unlinked, todoDays, dayKind, dayLabel, LONG_MONTH, shiftMonth, isoLocal, machineOf, offline,
@@ -203,7 +204,7 @@ export default class Temps extends View {
     const monthLabel = LONG_MONTH(month) + (month.slice(0, 4) === now.slice(0, 4) ? "" : ` ${month.slice(0, 4)}`);
     const lock = LOCK[d?.status?.[month]]; // the shown month's own state only: a neighbour day's month says nothing here
     const small = (id) => div().id(id).size(22).flex().items_center().justify_center().rounded(6).hover((s) => s.bg(t.hover ?? t.surface));
-    const header = h_flex().h(34).flex_none().pl(12).pr(8).gap(4).items_center()
+    const header = h_flex().h(34).flex_none().pl(12).pr(8).gap(4).items_center().cursor_grab().on_mouse_down("left", (e) => dragPress("temps", "Temps", e))
       .child(div().text_size(13).font_bold().text_color(t.foreground).child("Temps"))
       .child(this.monthPicker(t, month, now))
       .when(Boolean(lock), (el) => el.child(div().id("temps-lock").tooltip(lock).child(icon("lock", 11, t.dim))))
@@ -219,7 +220,7 @@ export default class Temps extends View {
       .child(small("temps-settings-btn").cursor_pointer().tooltip("Réglages").on_click(() => this.openSettings()).child(icon("settings", 13, t.dim)));
     // The island takes the height of what it shows (5 or 6 weeks, a waiting or error line).
     const fit = (h, cx) => { const px = Math.ceil(h) + 2; if (checking() || px === this.fittedPx) return; this.fittedPx = px; slideBlock(this, cx, "temps", px); };
-    const card = (...body) => v_flex().size_full().min_h(0).rounded(13).overflow_hidden().bg(islandFill(t.chrome)).border_1().border_color(t.border)
+    const card = (...body) => v_flex().on_mouse_move((e) => dragOver("temps", e)).size_full().min_h(0).rounded(13).overflow_hidden().bg(islandFill(t.chrome)).border_1().border_color(t.border)
       .text_color(t.foreground).text_size(13)
       .child(v_flex().id("temps-content").flex_none().pb(12).on_size_change((size, cx) => fit(size.height, cx)).child(header).children(body));
     if (!d?.entries) return card(div().px(16).py(10).text_size(12).text_color(this.error ? t.blocked : t.dim).child(this.error ?? this.waiting ?? "Lecture d'Atiméüs…"));

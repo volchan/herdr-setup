@@ -4,6 +4,7 @@
 import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { agents, terminals, panes, focused, spaces, run, theme, shared, setShared, setAgentOrder, openOverlay, closeOverlay, props, window, layout } from "herdr";
+import { dragPress, dragOver } from "./drag.js";
 
 // The islands' fill at the opacity in islands-workspace-chrome/settings.json (1 when unset).
 const islandFill = (c) => {
@@ -414,6 +415,7 @@ export default class Agents extends View {
       : groups.flatMap((g) => [header(g), ...(this.folded.has(g.id) ? [] : g.members.flatMap(withKids))]);
 
     return v_flex()
+      .on_mouse_move((e) => dragOver("agents", e))
       .size_full()
       .min_h(0)
       .rounded(13) // its own card now, so no top divider
@@ -431,6 +433,7 @@ export default class Agents extends View {
             .flex_none()
             .items_center()
             .justify_between()
+            .cursor_grab().on_mouse_down("left", (e) => dragPress("agents", "Agents", e))
             .child(div().text_size(13).font_bold().text_color(t.foreground).child("Agents"))
             .child(
               div()

@@ -1,6 +1,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, Popup } from "gpui-base";
 import { exec, theme, spaces, panes, focused, shared, appHome, checking, readTextFile, writeTextFile, window, run, layout } from "herdr";
+import { dragPress, dragOver } from "./drag.js";
 
 const islandFill = (c) => {
   const o = shared("islands.opacity");
@@ -310,7 +311,7 @@ export default class GhProject extends View {
     const d = this.data;
     const scope = d?.error === "scope";
     const has = Boolean(d?.projects?.length);
-    const header = (title) => h_flex().px(4).h(20).items_center().gap(8)
+    const header = (title) => h_flex().px(4).h(20).items_center().gap(8).cursor_grab().on_mouse_down("left", (e) => dragPress(BLOCK, "Projet", e))
       .child(div().flex_none().text_size(13).font_bold().child("Projet"))
       .child(div().flex_1().min_w(0).truncate().font_family(MONO).text_size(10.5).text_color(t.dim).child(title ?? ""))
       .when(Boolean(this.loadedAt), (el) => el.child(div().id("ghp-updated").flex_none().w(COUNTER_W).flex().justify_end().font_family(MONO).text_size(10.5).text_color(d?.stale ? t.ansi3 : t.dim)
@@ -339,7 +340,7 @@ export default class GhProject extends View {
       if (it) card = div().id("ghp-card").pr(8).on_hover((h, cx) => { this.cardHovered = h; if (!h) this.scheduleClose(cx); }).child(this.card(t, it, view.kinds, view.p));
     }
     const corner = Popup.new("ghp-popup", div().size(0)).absolute().top(0).left(0).anchor("top_right").when(Boolean(card), (el) => el.content(card));
-    return v_flex().id("ghp-root").size_full().min_h(0).rounded(13).overflow_hidden().bg(islandFill(t.chrome)).border_1().border_color(t.border).text_color(t.foreground)
+    return v_flex().id("ghp-root").on_mouse_move((e) => dragOver(BLOCK, e)).size_full().min_h(0).rounded(13).overflow_hidden().bg(islandFill(t.chrome)).border_1().border_color(t.border).text_color(t.foreground)
       .px(10).pt(10).pb(6).gap(2)
       .children(content.map((el) => el.flex_none()))
       .when(Boolean(list), (el) => el.child(v_flex().id("ghp-list").flex_1().min_h(0).overflow_y_scroll()

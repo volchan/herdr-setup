@@ -1,6 +1,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { shared, exec, appHome, theme, props, openOverlay, closeOverlay, checking, readTextFile, window } from "herdr";
+import { dragPress, dragOver } from "./drag.js";
 
 // The islands' fill at the opacity set in islands-workspace-chrome/settings.json, like the islands mods.
 const islandFill = (c) => {
@@ -133,8 +134,8 @@ export default class CalendarDay extends View {
     else if (!d.events?.length) body = [div().text_size(11.5).text_color(t.dim).child("Aucun événement")];
     else body = d.events.map(row);
     const date = dayLabel(now);
-    return v_flex().size_full().rounded(13).overflow_hidden().bg(islandFill(t.chrome)).px(10).py(10).gap(6).text_color(t.foreground)
-      .child(h_flex().px(6).items_center().justify_between()
+    return v_flex().size_full().rounded(13).overflow_hidden().bg(islandFill(t.chrome)).px(10).py(10).gap(6).text_color(t.foreground).on_mouse_move((e) => dragOver("calendar", e))
+      .child(h_flex().px(6).items_center().justify_between().cursor_grab().on_mouse_down("left", (e) => dragPress("calendar", "Aujourd'hui", e))
         .child(div().text_size(13).font_bold().text_color(t.foreground).child("Aujourd'hui"))
         .child(div().text_size(11).text_color(t.dim).tooltip(date).child(past > 0 ? `${past} terminé${past > 1 ? "s" : ""}` : date)))
       .child(v_flex().id("cal-list").flex_1().min_h(0).gap(2).overflow_y_scrollbar().children(body));

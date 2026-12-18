@@ -1,6 +1,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState, ScrollHandle } from "gpui-base";
 import { exec, theme, settings, props, home, openOverlay, closeOverlay, shared, setShared, notify, checking, window } from "herdr";
+import { dragPress, dragOver } from "./drag.js";
 
 // The islands' fill at the opacity set in islands-workspace-chrome/settings.json, like the islands mods.
 const islandFill = (c) => {
@@ -171,8 +172,8 @@ export default class DevpodControls extends View {
       const all = [...this.ws, ...extra];
       body = all.length === 0 ? [div().px(6).text_size(11.5).text_color(t.dim).child("No workspace")] : all.map(row);
     }
-    return v_flex().size_full().rounded(13).overflow_hidden().bg(islandFill(t.chrome)).px(10).py(10).gap(6).text_color(t.foreground)
-      .child(h_flex().px(6).items_center().justify_between()
+    return v_flex().size_full().rounded(13).overflow_hidden().bg(islandFill(t.chrome)).px(10).py(10).gap(6).text_color(t.foreground).on_mouse_move((e) => dragOver("devpod", e))
+      .child(h_flex().px(6).items_center().justify_between().cursor_grab().on_mouse_down("left", (e) => dragPress("devpod", "DevPod", e))
         .child(div().text_size(13).font_bold().text_color(t.foreground).child("DevPod"))
         .child(div().id("dp-new").size(22).flex().items_center().justify_center().rounded(6).cursor_pointer().tooltip("Create a workspace")
           .text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground))
