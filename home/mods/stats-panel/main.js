@@ -1,6 +1,7 @@
-import { View, div } from "gpui-kit";
+import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { shared, exec, spaces, theme, run, checking, window, layout } from "herdr";
+import { shared, theme, run, checking, window, layout, props } from "herdr";
+import { activeMachine, readStats } from "./stats.js";
 import { dragPress, dragOver } from "./drag.js";
 
 // The islands' fill at the opacity set in islands-workspace-chrome/settings.json, like the islands mods.
@@ -13,33 +14,6 @@ const islandFill = (c) => {
 // "Cette machine": CPU, RAM and disk of the active space's machine. The block fits its height.
 const BLOCK = "stats-row";
 
-// The same three numbers on Windows: this computer runs it directly, a remote one through Git Bash's sh.
-const WINDOWS = `$c = (Get-CimInstance Win32_Processor | Measure-Object -Property LoadPercentage -Average).Average
-$o = Get-CimInstance Win32_OperatingSystem
-$d = Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='$env:SystemDrive'"
-"{0} {1} {2}" -f [int]$c, [int](100 * (1 - $o.FreePhysicalMemory / $o.TotalVisibleMemorySize)), [int](100 * (1 - $d.FreeSpace / $d.Size))`;
-
-// Prints "<cpu%> <mem%> <disk%>" for the machine it runs on (macOS, Linux, or Windows through Git Bash).
-const SCRIPT = `
-if uname -s | grep -qiE 'mingw|msys|cygwin'; then exec powershell.exe -NoProfile -Command - <<'PS'
-${WINDOWS}
-PS
-fi
-if [ "$(uname -s)" = Darwin ]; then
-  cpu=$(top -l 2 -s 1 -n 0 | awk '/CPU usage/ {u=$3+$5} END {printf "%d", u}')
-  total=$(sysctl -n hw.memsize)
-  mem=$(vm_stat | awk -v total="$total" '/page size of/ {ps=$8} /Pages active/ {a=$3} /Pages wired/ {w=$4} /occupied by compressor/ {c=$5} END {printf "%d", (a+w+c)*ps*100/total}')
-  disk=$(df -k /System/Volumes/Data | awk 'NR==2 {print $5+0}')
-else
-  read -r _ u1 n1 s1 i1 rest < /proc/stat; sleep 1; read -r _ u2 n2 s2 i2 rest < /proc/stat
-  busy=$(( (u2+n2+s2)-(u1+n1+s1) )); idle=$(( i2-i1 )); cpu=$(( 100*busy/(busy+idle+1) ))
-  mem=$(awk '/MemTotal/ {t=$2} /MemAvailable/ {a=$2} END {printf "%d", (t-a)*100/t}' /proc/meminfo)
-  disk=$(df -k / | awk 'NR==2 {print $5+0}')
-fi
-echo "$cpu $mem $disk"
-`;
-
-const activeMachine = () => spaces().find((s) => s.active)?.machine ?? null;
 
 
 function find(node, id) {
@@ -79,12 +53,9 @@ export default class StatsPanel extends View {
     const machine = activeMachine();
     cx.spawn(async (cx) => {
       try {
-        const r = !machine && window()?.platform === "windows"
-          ? await exec("powershell", ["-NoProfile", "-Command", WINDOWS])
-          : await exec("sh", ["-c", SCRIPT], { on: machine });
-        const [cpu, mem, disk] = r.stdout.trim().split(/\s+/).map(Number);
+        const stats = await readStats(machine);
         // A slow answer from the machine of a space left since then is dropped.
-        if (r.code === 0 && [cpu, mem, disk].every(Number.isFinite) && activeMachine() === machine) { this.stats = { cpu, mem, disk }; cx.notify(); }
+        if (stats && activeMachine() === machine) { this.stats = stats; cx.notify(); }
       } catch {}
       this.reading = false;
     });
@@ -101,6 +72,7 @@ export default class StatsPanel extends View {
       .child(div().text_size(11).text_color(t.dim).child(label))
       .child(div().mt(5).w_full().h(3).rounded(2).bg(t.foreground + "14")
         .child(div().h(3).rounded(2).bg(level(v, base)).w(`${Math.max(2, Math.min(v, 100))}%`)));
+    if (props()?.bar) return this.bar(t, s, machine, level);
     const fit = (h, cx) => { const px = Math.ceil(h) + 2; if (checking() || px === this.fittedPx) return; this.fittedPx = px; slideBlock(this, cx, BLOCK, px); };
     return v_flex().id("stats-panel").on_mouse_move((e) => dragOver(BLOCK, e)).size_full().rounded(14).border_1().border_color(t.border).bg(islandFill(t.chrome)).text_color(t.foreground)
       .child(v_flex().id("stats-content").flex_none().p(12).gap(9).on_size_change((size, cx) => fit(size.height, cx))
@@ -110,5 +82,18 @@ export default class StatsPanel extends View {
             .child(machine ?? (window()?.platform === "macos" ? "mac" : window()?.platform === "windows" ? "pc" : "local"))))
         .child(s ? h_flex().gap(8).child(stat("CPU", s.cpu, t.ansi10)).child(stat("RAM", s.mem, t.accent)).child(stat("Disque", s.disk, t.done))
           : div().text_size(11.5).text_color(t.dim).child("Lecture…")));
+  }
+
+  // props.bar: one row of mini gauges, an island beside the top bar. A remote machine gets a server icon (its name in the tooltip).
+  bar(t, s, machine, level) {
+    const meter = (icon, v, base) => h_flex().flex_1().min_w(0).gap(5).items_center()
+      .child(svg(`mods/stats-panel/${icon}.svg`).size(12).flex_none().text_color(t.dim))
+      .child(div().flex_1().min_w(10).h(4).rounded(2).bg(t.foreground + "14").child(div().h(4).rounded(2).bg(level(v, base)).w(`${Math.max(4, Math.min(v, 100))}%`)))
+      .child(div().flex_none().font_family("JetBrainsMono Nerd Font").text_size(11).text_color(v >= 95 ? t.ansi1 : t.foreground).child(`${v}%`));
+    const tip = s ? `${machine ?? "Cette machine"} · CPU ${s.cpu} % · RAM ${s.mem} % · Disque ${s.disk} %` : "Lecture…";
+    return h_flex().id("stats-bar").size_full().px(12).gap(10).items_center().rounded(14).border_1().border_color(t.border).bg(islandFill(t.chrome)).tooltip(tip)
+      .when(Boolean(machine), (el) => el.child(svg("mods/stats-panel/server.svg").size(13).flex_none().text_color(t.accent)))
+      .children(s ? [meter("cpu", s.cpu, t.ansi10), meter("memory-stick", s.mem, t.accent), meter("hard-drive", s.disk, t.done)]
+        : [div().text_size(11.5).text_color(t.dim).child("Lecture…")]);
   }
 }

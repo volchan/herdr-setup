@@ -115,7 +115,7 @@ export default class Tabs extends View {
     // first, last: this tab sits at that end of the joined pill.
     const item = (c, i, compact, faded, first = false, last = false) => {
       const { program, name } = info(c);
-      if (bare) return h_flex().id(`tab-${c.id}`).h(30).px(compact ? 9 : 12).gap(7).items_center().flex_none().rounded(8).border_1().text_size(12.5)
+      if (bare) return h_flex().id(`tab-${c.id}`).cursor_pointer().h(30).px(compact ? 9 : 12).gap(7).items_center().flex_none().rounded(8).border_1().text_size(12.5)
         .when(compact, el => el.tooltip(name)).when(faded, el => el.opacity(0.4))
         .when(c.active, el => el.bg(t.accent + "26").border_color(t.accent + "66").text_color(t.foreground))
         .when(!c.active, el => el.border_color("#00000000").text_color(t.muted).hover(s => s.bg(hoverFill(t))))
@@ -130,7 +130,7 @@ export default class Tabs extends View {
         .when(Boolean(program?.icon) && compact, el => el.child(program.tint ? svg(program.icon).size(14).text_color(t.muted) : image(program.icon).size(14)))
         .when(!compact || !program?.icon, el => el.child(div().max_w(200).truncate().child(compact ? name.slice(0, 1) : name)))
         .when(c.active, el => el.child(div().id(`close-${c.id}`).text_color(t.dim).hover(s => s.text_color(t.foreground)).on_mouse_down("left", stop).on_click((_e, cx) => { cx.stop_propagation(); run("tab.close", { id: c.id }); }).child(svg("mods/pane/close.svg").size(11))));
-      return h_flex().id(`tab-${c.id}`).h_full().px(compact ? 10 : 14).gap(7).items_center().flex_none().text_size(12)
+      return h_flex().id(`tab-${c.id}`).cursor_pointer().h_full().px(compact ? 10 : 14).gap(7).items_center().flex_none().text_size(12)
         .when(compact, el => el.tooltip(name)).when(faded, el => el.opacity(0.4))
         // Every tab is a pill, as tall and round as the Herdr card. When joined, the one shared pill around them draws that instead.
         .when(!joined, el => el.rounded(14).border(1).border_color(edge(t)).bg(islandFill(t.surface)))
@@ -163,7 +163,7 @@ export default class Tabs extends View {
     if (part !== "tabs") this.syncPanel(panel);
     const panelButton = (id, icon, label) => {
       const on = panel && !panel.hidden && body?.active === id;
-      return h_flex().id(`panel-${id}`).flex_1().min_w(0).h(28).gap(6).items_center().justify_center().rounded(8)
+      return h_flex().id(`panel-${id}`).cursor_pointer().flex_1().min_w(0).h(28).gap(6).items_center().justify_center().rounded(8)
         .border(1).border_color(on ? t.accent : "#00000000").text_color(on ? t.accent : t.muted).text_size(12).font_semibold()
         .hover(s => s.bg(hoverFill(t))).on_mouse_down("left", stop)
         .on_click(() => {
@@ -179,15 +179,15 @@ export default class Tabs extends View {
     // Redesign: segmented buttons inside the files island, French labels, the change count as a chip.
     const segment = (id, label, count) => {
       const on = panel && !panel.hidden && body?.active === id;
-      return h_flex().id(`panel-${id}`).flex_1().min_w(0).h(28).gap(6).items_center().justify_center().rounded(7).text_size(12)
+      return h_flex().id(`panel-${id}`).cursor_pointer().flex_1().min_w(0).h(28).gap(6).items_center().justify_center().rounded(7).text_size(12)
         .when(on, el => el.bg(t.accent + "26").text_color(t.foreground))
         .when(!on, el => el.text_color(t.dim).hover(s => s.text_color(t.foreground)))
-        .on_mouse_down("left", stop)
+        .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); dragPress("files-island", "Fichiers", e); })
         .on_click(() => { if (!on) { run("layout.select", { stack: "panel-body", child: id }); run("layout.show", { id: "panel" }); } })
         .child(div().truncate().child(label))
         .when(Boolean(count), el => el.child(div().px(7).rounded_full().bg(t.foreground + "0d").text_size(11).text_color(t.muted).child(String(count))));
     };
-    if (part === "panels" && props()?.bare) return h_flex().id("panel-buttons").on_mouse_move((e) => dragOver("files-island", e)).size_full().px(8).gap(4).items_center()
+    if (part === "panels" && props()?.bare) return h_flex().id("panel-buttons").on_mouse_move((e) => dragOver("files-island", e)).cursor_grab().on_mouse_down("left", (e) => dragPress("files-island", "Fichiers", e)).size_full().px(8).gap(4).items_center()
       .when(enabled.includes("files"), el => el.child(segment("files", "Fichiers")))
       .when(enabled.includes("changes"), el => el.child(segment("changes", "Changes", shared("changes.count"))))
       .when(enabled.includes("git"), el => el.child(segment("git", "Git")));
@@ -196,10 +196,10 @@ export default class Tabs extends View {
         .when(enabled.includes("changes"), el => el.child(panelButton("changes", "mods/changes/changes.svg", "Changes")))
         .when(enabled.includes("git"), el => el.child(panelButton("git", "mods/git-graph/icons/graph.svg", "Git")));
     if (part === "panels") return panels;
-    const newTab = bare ? div().id("tab-new").size(28).flex_none().flex().items_center().justify_center().rounded(7).text_color(t.dim).text_size(16)
+    const newTab = bare ? div().id("tab-new").cursor_pointer().size(28).flex_none().flex().items_center().justify_center().rounded(7).text_color(t.dim).text_size(16)
         .hover(s => s.bg(hoverFill(t)).text_color(t.foreground)).tooltip("Nouvel onglet")
         .on_mouse_down("left", stop).on_click(() => openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 })).child("+")
-      : div().id("tab-new").h_full().w(36).flex_none().flex().items_center().justify_center().rounded(14).text_color(t.muted).text_size(16)
+      : div().id("tab-new").cursor_pointer().h_full().w(36).flex_none().flex().items_center().justify_center().rounded(14).text_color(t.muted).text_size(16)
         .border(1).border_color(edge(t)).bg(islandFill(t.surface)).hover(s => s.bg(hoverFill(t)).text_color(t.foreground))
         .on_mouse_down("left", stop).on_click(() => openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 })).child("+");
     if (part === "actions") return h_flex().size_full().justify_end().items_center().child(actions);

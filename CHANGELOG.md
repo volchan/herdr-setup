@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026.12.18.6
+- Agents dans la barre d'état : puces des agents qui demandent, ont fini ou tournent ; la liste complète au survol, au-dessus de la barre. Le bloc Agents quitte la disposition.
+- Stats machine (CPU, RAM, disque) en mini-jauges dans une île à gauche de la barre du haut, de la largeur de la colonne de gauche ; le bloc Cette machine quitte la disposition.
+- L'île Fichiers / Changes / Git se déplace en la tirant par ses boutons ; curseur main sur les onglets.
+- Rail : l'icône Docker revient après un changement de disposition.
+- Mises à jour : la fusion de disposition suit les blocs que le setup déplace dans une nouvelle colonne et retire ceux qu'il a supprimés.
+
 ## 2026.12.18.5
 - Les mises à jour gardent la disposition de chaque machine (blocs déplacés, tailles) : seuls les réglages du setup, ses nouveaux blocs et les blocs de mods retirés changent
 

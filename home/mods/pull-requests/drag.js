@@ -35,7 +35,7 @@ function start(id, title, e) {
   const tree = clone(layout()), at = locate(tree, id);
   if (!inColumn(at)) return;
   const h = Math.round(e.bounds.height), w = Math.round(e.bounds.width);
-  at.parent.children.splice(at.parent.children.indexOf(at.node), 0, { id: SLOT, type: "block", content: { mod: SLOT }, size: { px: h }, min: 0 });
+  at.parent.children.splice(at.parent.children.indexOf(at.node), 0, { id: SLOT, type: "block", content: { mod: SLOT }, size: at.node.size?.weight ? at.node.size : { px: h }, min: 0 }); // a weighted block keeps its share
   at.node.hidden = true;
   change({ id, title, h, w, target: null, at: Date.now() }, tree);
 }

@@ -6,11 +6,16 @@
 // Chips act: changed opens filetree's Changed view, ↑ ↓ open a push / pull menu, the
 // Claude chips open a card with every number. Colors come from theme().
 import { View, div, svg } from "gpui-kit";
-import { v_flex, h_flex } from "gpui-base";
-import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, home, layout, props, run, notify, openOverlay, closeOverlay, setShared, window } from "herdr";
+import { v_flex, h_flex, HoverCard } from "gpui-base";
+import { agents, spaces, panes, focused, exec, readTextFile, watchFolder, theme, home, layout, props, run, notify, openOverlay, closeOverlay, setShared, window } from "herdr";
 
 const NAME = "session-bar";
 const ICON = (name) => `mods/${NAME}/${name}.svg`;
+const AGENT_RANK = { blocked: 0, done: 1, working: 2, idle: 3 };
+const AGENT_WORD = { blocked: "te demande", done: "terminé", working: "en cours", idle: "inactif" };
+const byUrgency = () => agents().slice().sort((a, b) => AGENT_RANK[a.status] - AGENT_RANK[b.status] || b.seq - a.seq);
+const agentDetail = (a) => [a.address.includes("/") ? a.address.split("/")[0] : null, a.pane_name || a.tab_name || a.title].filter(Boolean).join(" · ");
+const focusAgent = (a) => run("pane.focus", { pane: a.pane });
 const READ = ["--no-optional-locks", "-c", "core.fsmonitor=false"];
 const METER = { ctx: "ansi6", "5h": "ansi5", "7d": "ansi2" };
 const infoDir = () => `${home()}/.local/state/herdr-session-bar`;
@@ -235,6 +240,31 @@ export default class SessionBar extends View {
       .children(kids.filter((k) => k !== null && k !== undefined && k !== ""));
   }
 
+  agentIcon(t, a) {
+    if (a.status === "working") return svg("mods/workspace-chrome/spinner.svg").size(11).flex_none().text_color(t.working).spin(900);
+    if (a.status === "done") return svg(ICON("check")).size(11).flex_none().text_color(t.done);
+    return div().size(7).flex_none().rounded(4).when(a.status === "blocked", (el) => el.bg(t.blocked)).when(a.status === "idle", (el) => el.border(1.5).border_color(t.idle ?? t.dim));
+  }
+
+  // Agents that need a look (asking, done, working), most urgent first; the rest folds into "+n".
+  // Resting the pointer on them shows every agent in a card above the bar.
+  agentChips(t, R, max) {
+    const all = byUrgency(), shown = all.filter((a) => a.status !== "idle").slice(0, max), rest = all.length - shown.length;
+    if (!all.length) return [];
+    const chips = shown.map((a) => this.chip(`sb-ag-${a.address}`, t, R, { color: t[a.status], onClick: () => focusAgent(a) },
+      this.agentIcon(t, a), div().max_w(140).truncate().child(a.status === "blocked" ? `${a.space_name} · attend` : a.space_name)).bg(t[a.status] + "1f").rounded(999));
+    if (rest > 0) chips.push(this.chip("sb-ag-more", t, R, { pill: true }, `+${rest}`));
+    const list = v_flex().w(340).max_h(360).p(5).overflow_y_scrollbar().rounded(10).border_1().border_color(t.border).bg(t.popover ?? t.surface).shadow_lg()
+      .children(all.map((a) => h_flex().id(`sb-agl-${a.address}`).h(30).flex_none().px(8).gap(8).items_center().rounded(R).cursor_pointer().hover((s) => s.bg(t.hover)).text_size(12)
+        .on_click(() => focusAgent(a))
+        .child(h_flex().w(12).flex_none().justify_center().child(this.agentIcon(t, a)))
+        .child(div().flex_none().max_w(140).truncate().font_semibold().text_color(t.foreground).child(a.space_name))
+        .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(agentDetail(a)))
+        .child(div().flex_none().text_size(10.5).text_color(t[a.status] ?? t.dim).child(AGENT_WORD[a.status]))));
+    return [HoverCard.new("sb-agents").anchor("bottom_left").open_delay(150).close_delay(250)
+      .trigger(h_flex().flex_none().gap(6).items_center().children(chips)).content(list)];
+  }
+
   meterColor(t, label, pct) {
     return pct >= 95 ? t.ansi1 : pct >= 80 ? t.ansi3 : t[METER[label] ?? "accent"] ?? t.accent;
   }
@@ -315,6 +345,7 @@ export default class SessionBar extends View {
     return h_flex().id(NAME).size_full().px(14).gap(8).items_center().overflow_hidden().bg(t.chrome).font_family("JetBrainsMono Nerd Font").text_size(11.5).text_color(t.dim)
       .on_size_change((size, cx) => { if (Math.abs(size.width - this.width) > 8) { this.width = size.width; cx.notify(); } })
       .children(left)
+      .children(this.agentChips(t, R, wide ? 3 : mid ? 2 : 1))
       .child(div().flex_1().min_w(8))
       .children(right);
   }

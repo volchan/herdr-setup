@@ -97,10 +97,11 @@ def remove(path):
 MINE = {"children", "size", "hidden", "active"}
 
 
-def merge(mine, shipped, has_mod):
+def merge(mine, shipped, keep_mod):
     """The person's layout (where they dragged blocks, their sizes) updated to the setup's: node settings
-    from the setup, the setup's new nodes placed after their setup neighbour, and blocks whose mod is gone
-    dropped. A layout whose root changed is the setup's."""
+    from the setup, the setup's new nodes placed after their setup neighbour (taking along the person's
+    nodes the setup moved into them, at the setup's size), and blocks the setup no longer has dropped
+    unless keep_mod(their mod) (the person's own). A layout whose root changed is the setup's."""
     if mine.get("id") != shipped.get("id"):
         return shipped
     mine = json.loads(json.dumps(mine))
@@ -113,7 +114,7 @@ def merge(mine, shipped, has_mod):
     theirs = {n["id"]: (n, p) for n, p in walk(shipped) if n.get("id")}
     for node, parent in list(walk(mine)):
         mod = (node.get("content") or {}).get("mod")
-        if parent and node.get("id") not in theirs and mod and not has_mod(mod):
+        if parent and node.get("id") not in theirs and mod and not keep_mod(mod):
             parent["children"].remove(node)
         elif node.get("id") in theirs:
             ship = theirs[node["id"]][0]
@@ -134,6 +135,19 @@ def merge(mine, shipped, has_mod):
         else:
             continue
         copy = json.loads(json.dumps(node))
+
+        def adopt(n):
+            for i, k in enumerate(n.get("children", [])):
+                if k.get("id") not in have:
+                    adopt(k)
+                    continue
+                old, owner = have[k["id"]]
+                owner["children"].remove(old)
+                old.pop("size", None)
+                old.update({"size": k["size"]} if "size" in k else {})
+                n["children"][i] = old
+
+        adopt(copy)
         into["children"].insert(at, copy)
         have.update({n["id"]: (n, p or into) for n, p in walk(copy) if n.get("id")})
     return mine
@@ -196,7 +210,8 @@ def install(home, keep, known=None, never=(), later=()):
             remove(home / f)
     tree = json.loads(layout.read_text(encoding="utf-8"))
     if theirs:
-        tree = merge(theirs, tree, lambda mod: (home / "mods" / mod).is_dir())
+        # ponytail: a block of a setup mod that the setup dropped goes, even one the person added; keep the last shipped layout if that bites
+        tree = merge(theirs, tree, lambda mod: (home / "mods" / mod).is_dir() and not (SOURCE / "mods" / mod).is_dir())
     layout.write_text(json.dumps(prune(tree, {b for m in drop for b in m["blocks"]}), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     for f in (home / "bin").glob("*"):
         f.chmod(0o755)
@@ -401,13 +416,22 @@ def demo():
     shipped = {"id": "root", "type": "row", "gap": 8, "children": [
         {"id": "l", "type": "column", "children": [blk("p", size={"px": 90}, color="x")]},
         {"id": "r", "type": "column", "children": [blk("a"), blk("new"), blk("b")]}]}
-    got = merge(mine, shipped, lambda m: m != "gone")
+    got = merge(mine, shipped, lambda m: m == "own")
     cols = {c["id"]: [k["id"] for k in c["children"]] for c in got["children"]}
     # Kept where the person put it (a on the left), new one after its setup neighbour, gone mod dropped.
     assert cols == {"l": ["p", "a", "new"], "r": ["b", "own"]}, cols
     p = got["children"][0]["children"][0]
     assert got["gap"] == 8 and p["size"] == {"px": 50} and p["color"] == "x"
     assert merge({"id": "other"}, shipped, bool) is shipped
+    # The setup wraps r in a new column: the person's r moves in, at the setup's size.
+    wrapped = {"id": "root", "type": "row", "children": [shipped["children"][0],
+        {"id": "w", "type": "column", "size": {"px": 300}, "children": [blk("top"), {"id": "r", "type": "column", "size": {"weight": 1}, "children": [blk("b")]}]}]}
+    mine2 = {"id": "root", "type": "row", "children": [{"id": "l", "type": "column", "children": [blk("p")]},
+        {"id": "r", "type": "column", "size": {"px": 300}, "children": [blk("own"), blk("b"), blk("old")]}]}
+    got = merge(mine2, wrapped, lambda m: m == "own")
+    w = got["children"][1]
+    assert [k["id"] for k in got["children"]] == ["l", "w"] and [k["id"] for k in w["children"]] == ["top", "r"], got
+    assert w["children"][1]["size"] == {"weight": 1} and [k["id"] for k in w["children"][1]["children"]] == ["own", "b"], w
     log = "# Changelog\n\n## 2026.12.12.1\n- b\n\n## 2026.12.11.1\n- a\n"
     assert changes(log, "2026.12.11.1") == [{"version": "2026.12.12.1", "notes": ["b"]}]
     d = {"known": {"a", "b"}, "installed": {"a"}, "never": {"c"}, "later": {"b"}}

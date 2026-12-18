@@ -168,8 +168,13 @@ export default class WorkspaceChrome extends View {
       this.docker = found; this.dockerOn = on;
       cx.notify();
     };
+    // A layout.set (a block dragged elsewhere, a layout file edit) puts the footer back at its file size.
+    const refit = (cx) => {
+      const want = this.docker ? 246 : 200;
+      if (!this.slideTask && find(layout(), "sidebar-footer")?.size?.px !== want) slideBlock(this, cx, "sidebar-footer", want);
+    };
     cx.spawn((cx) => check(cx, true));
-    cx.timer.every(1000, (cx) => cx.spawn((cx) => check(cx, false)));
+    cx.timer.every(1000, (cx) => { refit(cx); cx.spawn((cx) => check(cx, false)); });
     cx.timer.every(60000, (cx) => cx.spawn((cx) => check(cx, true)));
   }
   // Docker updates, hourly and when the active space's machine changes: Docker Desktop through its own
