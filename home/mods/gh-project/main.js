@@ -77,15 +77,15 @@ function phaseOf(p, kinds, items) {
 export default class GhProject extends View {
   init(_props, cx) {
     this.key = null; this.data = null; this.loading = false; this.seq = 0;
-    this.config = { project: {}, scope: {} };
+    this.config = { project: {}, scope: {}, known: {} };
     this.shownState = undefined;
     if (checking()) return;
     cx.spawn(async (cx) => {
-      try { this.config = { project: {}, scope: {}, ...JSON.parse(await readTextFile(CONFIG_PATH())) }; cx.notify(); } catch {}
+      try { this.config = { project: {}, scope: {}, known: {}, ...JSON.parse(await readTextFile(CONFIG_PATH())) }; cx.notify(); } catch {}
     });
     cx.timer.every(REFRESH_MS, (cx) => { if (window()?.visible === false) return; this.load(cx, true); });
     // A hidden block isn't drawn: this notices the space or folder change that may show it again.
-    cx.timer.every(3000, (cx) => this.load(cx, false));
+    cx.timer.every(1000, (cx) => this.load(cx, false));
   }
 
   context() {
@@ -105,21 +105,30 @@ export default class GhProject extends View {
     const seq = ++this.seq;
     this.loading = true;
     cx.spawn(async (cx) => {
-      let data;
+      let data, url = null;
       try {
         if (!ctx) throw new Error("none");
         const remote = await exec("git", ["-C", ctx.folder, "remote", "get-url", "origin"], { on: ctx.machine, timeout: 20000 });
         if (remote.code !== 0) throw new Error("none");
-        const r = await exec(PYTHON(), [`${appHome()}/bin/gh-project`, remote.stdout.trim()], { timeout: 120000 });
+        url = remote.stdout.trim();
+        // A repo seen before shows (or hides) the block at once, with "Chargement…" until GitHub answers.
+        const known = this.config.known?.[url];
+        if (!force && known !== undefined && seq === this.seq) this.setShown(known);
+        const r = await exec(PYTHON(), [`${appHome()}/bin/gh-project`, url], { timeout: 120000 });
         data = JSON.parse(r.stdout);
-      } catch { data = { repo: null, projects: [] }; }
+      } catch (e) { data = { repo: null, projects: [], ...(url && { error: String(e?.message ?? e) }) }; }
       if (seq !== this.seq) return;
       // A failed refresh keeps what was shown; a first failure (other than the missing scope) shows nothing.
       if (data.error && data.error !== "scope" && this.data?.projects?.length) this.data = { ...this.data, stale: data.error };
       else this.data = data;
       this.loadedAt = Date.now();
       this.loading = false;
-      this.setShown(Boolean(this.data.projects?.length) || this.data.error === "scope");
+      const shown = Boolean(this.data.projects?.length) || this.data.error === "scope";
+      this.setShown(shown);
+      if (url && (!data.error || data.error === "scope") && this.config.known?.[url] !== shown) {
+        this.config.known = { ...this.config.known, [url]: shown };
+        this.save();
+      }
       cx.notify();
     });
   }
