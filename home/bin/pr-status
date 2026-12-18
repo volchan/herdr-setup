@@ -67,7 +67,9 @@ GH_QUERY = f"""query($owner: String!, $name: String!, $requested: String!, $mine
 def gh_flat(p):
     """A GraphQL PR in the shape `gh pr list --json` gives (what the gh_* readers expect)."""
     commit = ((p.pop("commits", None) or {}).get("nodes") or [{}])[0].get("commit") or {}
-    p["statusCheckRollup"] = ((commit.get("statusCheckRollup") or {}).get("contexts") or {}).get("nodes") or []
+    contexts = ((commit.get("statusCheckRollup") or {}).get("contexts") or {}).get("nodes") or []
+    # A check run again (re-run, or push and pull_request on the same commit) is listed once: its latest run.
+    p["statusCheckRollup"] = list({c.get("name") or c.get("context") or id(c): c for c in contexts}.values())
     p["reviews"] = (p.get("reviews") or {}).get("nodes") or []
     p["reviewRequests"] = [r.get("requestedReviewer") or {} for r in (p.get("reviewRequests") or {}).get("nodes") or []]
     return p
@@ -486,6 +488,8 @@ def demo():
     flat = gh_flat({"commits": {"nodes": [{"commit": {"statusCheckRollup": {"contexts": {"nodes": [{"name": "ci", "status": "IN_PROGRESS"}]}}}}]},
                     "reviews": {"nodes": [{"author": {"login": "a"}, "state": "APPROVED"}]}, "reviewRequests": {"nodes": [{"requestedReviewer": {"slug": "t"}}]}})
     assert gh_ci(flat["statusCheckRollup"]) == "running" and [r["name"] for r in gh_reviewers(flat)] == ["a", "t"] and "commits" not in flat
+    twice = gh_flat({"commits": {"nodes": [{"commit": {"statusCheckRollup": {"contexts": {"nodes": [{"name": "a", "conclusion": "FAILURE"}, {"name": "b"}, {"name": "a", "conclusion": "SUCCESS"}]}}}}]}})
+    assert [c["name"] for c in twice["statusCheckRollup"]] == ["a", "b"] and gh_ci(twice["statusCheckRollup"]) == "passed"
     assert gh_flat({"commits": {"nodes": [{"commit": {"statusCheckRollup": None}}]}, "reviews": None, "reviewRequests": None})["statusCheckRollup"] == []
     assert gh_checks([{"name": "lint", "status": "COMPLETED", "conclusion": "FAILURE"}]) == [{"name": "lint", "state": "failed", "url": ""}]
 
