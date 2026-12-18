@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026.12.18.8
+- Notifications : les toasts Herdr reprennent le style des alertes calendrier (tuile d'icône teintée, titre sur le texte, bouton Ouvrir, barre du temps restant en bas).
+- Notifications : plus de double bordure ; toasts et alertes calendrier au même rayon de 8 px, que suit la barre.
+
 ## 2026.12.18.7
 - Calendrier : une île à droite de la barre du haut, de la largeur de la colonne de droite ; rendez-vous en cours ou suivant, temps restant, frise de la journée, la journée complète au survol. La date quitte la barre du haut ; le bloc Aujourd'hui quitte la colonne.
 - Calendrier : popup « Ta journée » à la première utilisation du jour, et alertes de rendez-vous (10 min, 1 min, début, débordement) en bas à droite avec leurs propres sons macOS.

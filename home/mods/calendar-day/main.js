@@ -254,7 +254,7 @@ export default class CalendarDay extends View {
     else if (kind === "1" && link) actions = [join("Rejoindre")];
     const shown = actions.filter(Boolean);
     const left = ["10", "1"].includes(kind) ? Math.max(0, 1 - (Date.now() - this.start) / ALERT_MS) : null;
-    return h_flex().id("cal-alert").relative().size_full().pl(12).pr(10).py(11).gap(11).items_start().bg(t.popover).rounded(12).border_1()
+    return h_flex().id("cal-alert").relative().size_full().pl(12).pr(10).py(11).gap(11).items_start().bg(t.popover).rounded(8).border_1()
       .border_color(kind === "10" || kind === "now" ? t.border : tone + "66").overflow_hidden()
       .child(div().size(28).flex_none().rounded(8).bg(tone + (tone === t.accent ? "26" : "1f")).flex().items_center().justify_center().child(svg("mods/calendar-day/calendar.svg").size(15).text_color(tone)))
       .child(v_flex().flex_1().min_w(0)
@@ -264,7 +264,7 @@ export default class CalendarDay extends View {
       .child(this.closeButton(t, "al-close", 22, 13, close))
       .when(left !== null, (el) => el.child(div().absolute().top(0).left(0).h_full().w(Math.round(378 * left)).overflow_hidden()
         // overflow doesn't clip to a radius: the bar is the bottom border of a rounded box, so it follows the corners
-        .child(div().absolute().top(0).left(0).w(378).h_full().rounded(11).border_b(2).border_color(tone))));
+        .child(div().absolute().top(0).left(0).w(378).h_full().rounded(7).border_b(2).border_color(tone))));
   }
 
   renderMorning() {

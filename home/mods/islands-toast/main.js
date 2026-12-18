@@ -1,6 +1,6 @@
 // Notifications for the islands layout (root "toast": "islands-toast"): Herdr's own and every notify().
 // A tinted level icon, the title and body, a copyable command for machine logins, a mono block for
-// multi-line output, an Open chip when a click runs an action, and a bar for the time left.
+// multi-line output, an Ouvrir button when a click runs an action, and a bar for the time left. Same look as the calendar alerts.
 
 import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
@@ -30,38 +30,44 @@ export default class IslandsToast extends View {
     const glyph = p.icon
       ? image(p.icon).size(16)
       : svg(`mods/islands-toast/${level}.svg`).size(15).text_color(tone).when(busy, (el) => el.spin(900));
+    // Same look as the calendar alerts: tinted icon tile, title over body, the action button beside them,
+    // and the time left as a bar along the bottom edge.
+    const button = (id, label, primary, onClick) => div().id(id).flex_none().h(28).px(10).flex().items_center().rounded(7).cursor_pointer()
+      .text_size(12).font_semibold().bg(primary ? t.accent : t.foreground + "12").text_color(primary ? t.accent_foreground ?? t.background : t.foreground)
+      .hover((s) => s.opacity(0.88)).on_click((_e, cx) => { cx.stop_propagation(); onClick(cx); }).child(label);
+    const w = this.width ?? 0;
     return h_flex()
       .id("toast")
       .relative()
-      .when(p.fitHeight, (el) => el.w_full().min_h(64).flex_none().py(11))
+      .when(p.fitHeight, (el) => el.w_full().min_h(64).flex_none())
       .when(!p.fitHeight, (el) => el.size_full())
-      .pl(12).pr(8).gap(11)
+      .pl(12).pr(10).py(11).gap(11)
       .items_start()
       .bg(t.popover)
-      .border_1()
-      .border_color(level === "error" ? t.blocked + "66" : t.border)
-      .rounded(12)
+      // Herdr draws the toast's border and corners itself: no border of our own, or it doubles.
+      .rounded(7)
       .overflow_hidden()
       .cursor_pointer()
+      .on_size_change((size, cx) => { const v = Math.round(size.width) - 2; if (v !== this.width) { this.width = v; cx.notify(); } })
       .on_click(go)
-      .child(div().mt(p.fitHeight ? 0 : 11).size(28).flex_none().rounded(8).bg(tone + "26").flex().items_center().justify_center().child(glyph))
-      .child(v_flex().flex_1().min_w(0).gap(2).when(!p.fitHeight, (el) => el.pt(11))
-        .child(text(login ? `${login[1]} demande une connexion` : p.title ?? "").font_semibold().text_size(13).text_color(t.foreground))
-        .when(!login && !lines && Boolean(p.body), (el) => el.child(text(p.body).text_size(12).text_color(t.muted)))
-        .when(lines, (el) => el.child(div().mt(4).px(8).py(5).rounded(6).bg(t.foreground + "0d").font_family("JetBrainsMono Nerd Font").text_size(11).text_color(t.muted)
+      .child(div().size(28).flex_none().rounded(8).bg(tone + (level === "info" ? "26" : "1f")).flex().items_center().justify_center().child(glyph))
+      .child(v_flex().flex_1().min_w(0)
+        .child(text(login ? `${login[1]} demande une connexion` : p.title ?? "").line_height("16px").font_semibold().text_size(13).text_color(t.foreground))
+        .when(!login && !lines && Boolean(p.body), (el) => el.child(text(p.body).mt(2).line_height("17px").text_size(12).text_color(t.muted)))
+        .when(lines, (el) => el.child(div().mt(6).px(8).py(5).rounded(6).bg(t.foreground + "0d").font_family("JetBrainsMono Nerd Font").text_size(11).text_color(t.muted)
           .whitespace_normal().child(p.body.split("\n").slice(-4).join("\n"))))
-        .when(Boolean(login), (el) => el.child(h_flex().mt(5).gap(6).items_center()
-          .child(div().flex_1().min_w(0).truncate().px(8).py(4).rounded(6).bg(t.foreground + "0d").font_family("JetBrainsMono Nerd Font").text_size(11.5).text_color(t.muted).child(command))
-          .child(div().id("toast-login-copy").flex_none().px(9).py(4).rounded(7).bg(t.raised).text_size(11.5).font_semibold().text_color(t.foreground)
-            .cursor_pointer().hover((s) => s.bg(t.hover))
-            .on_click((_e, cx) => { cx.stop_propagation(); cx.write_to_clipboard(command); this.copied = true; cx.notify(); })
-            .child(this.copied ? "Copié" : "Copier"))))
-      )
-      .when(Boolean(p.action?.name), (el) => el.child(div().mt(p.fitHeight ? 0 : 11).flex_none().px(9).py(3).rounded(7).bg(t.accent).text_size(11.5).font_semibold().text_color(t.background).child("Ouvrir")))
-      .child(div().id("toast-close").mt(p.fitHeight ? 0 : 8).size(22).flex_none().rounded(6).flex().items_center().justify_center().text_color(t.dim)
+        .when(Boolean(login), (el) => el.child(h_flex().mt(8).gap(6).items_center()
+          .child(div().flex_1().min_w(0).truncate().px(8).py(5).rounded(6).bg(t.foreground + "0d").font_family("JetBrainsMono Nerd Font").text_size(11.5).text_color(t.muted).child(command))
+          .child(button("toast-login-copy", this.copied ? "Copié" : "Copier", false, (cx) => { cx.write_to_clipboard(command); this.copied = true; cx.notify(); }))))
+        )
+      // Herdr gives toasts a fixed height: the action stays on the title's row.
+      .when(Boolean(p.action?.name) && !login, (el) => el.child(button("toast-open", "Ouvrir", true, go)))
+      .child(div().id("toast-close").size(22).flex_none().rounded(8).flex().items_center().justify_center().text_color(t.muted)
         .hover((s) => s.bg(t.hover).text_color(t.foreground))
         .on_click((_e, cx) => { cx.stop_propagation(); closeOverlay(p.overlay); })
-        .child(svg("mods/islands-toast/close.svg").size(12)))
-      .when(left !== null, (el) => el.child(div().absolute().bottom(0).left(0).h(2).w_full().child(div().h_full().w(`${Math.round(left * 100)}%`).bg(tone))));
+        .child(svg("mods/islands-toast/close.svg").size(13)))
+      // overflow doesn't clip to a radius: the bar is the bottom border of a rounded box, so it follows the corners
+      .when(left !== null && w > 0, (el) => el.child(div().absolute().top(0).left(0).h_full().w(Math.round(w * left)).overflow_hidden()
+        .child(div().absolute().top(0).left(0).w(w).h_full().rounded(7).border_b(2).border_color(tone))));
   }
 }
