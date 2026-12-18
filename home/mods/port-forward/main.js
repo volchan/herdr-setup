@@ -13,7 +13,8 @@ const islandFill = (c) => {
 
 // Forwards the TCP ports that user processes listen on, on each connected remote machine,
 // to 127.0.0.1 over one persistent ssh master per machine, and opens the ones in AUTO_OPEN
-// in the browser when they first appear (Plannotator's review server).
+// in the browser when they first appear (Plannotator's review server). Also opens here the URLs
+// remote programs queue in ~/.local/state/herdr/open-urls (Claude Code artifacts, see TAKE_URLS).
 const AUTO_OPEN = new Set([19432]);
 const BLOCK = "ports", PAD_Y = 10;
 const IGNORED_PROCESSES = new Set(["claude"]);
@@ -31,6 +32,11 @@ $mine = @{}; $todo = [Collections.Queue]::new(); $ps | ? Name -eq 'herdr-core.ex
 while ($todo.Count) { $p = $todo.Dequeue(); foreach ($k in $kids[[int]$p.ProcessId]) { if (-not $mine.ContainsKey([int]$k.ProcessId)) { $mine[[int]$k.ProcessId] = $k.Name -replace '\\.exe$',''; $todo.Enqueue($k) } } }
 netstat -ano -p tcp | % { $f = -split $_; if ($f[3] -eq 'LISTENING' -and $mine.ContainsKey([int]$f[4])) { 'LISTEN 0 0 {0} 0.0.0.0:* users:(("{1}",pid={2},fd=0))' -f $f[1], $mine[[int]$f[4]], $f[4] } }
 PS`;
+
+// URLs queued on the machine by programs that should open them here (Claude Code's artifact hook):
+// taken atomically so a URL written meanwhile waits for the next poll.
+const TAKE_URLS = `f="$HOME/.local/state/herdr/open-urls"; [ -s "$f" ] || exit 0
+mv -f "$f" "$f.$$" && cat "$f.$$" && rm -f "$f.$$"`;
 
 // `ss -ltnpH` rows: State Recv-Q Send-Q Local Peer Process. Only ports of a visible
 // (same-user) process count: that leaves out the machine's own services.
@@ -81,6 +87,7 @@ function slideBlock(owner, cx, id, to, done) {
 export default class PortForward extends View {
   init(_props, cx) {
     this.machines = new Map();
+    this.opened = new Set();
     this.busy = false;
     if (checking()) return;
     this.poll(cx);
@@ -110,6 +117,10 @@ export default class PortForward extends View {
     const st = this.machines.get(m.name) ?? { up: false, forwarded: new Map(), failed: new Set(), baselined: false };
     st.target = m.target;
     this.machines.set(m.name, st);
+    const queued = await exec("sh", ["-c", TAKE_URLS], { on: m.name }).catch(() => null);
+    for (const url of queued?.stdout.split("\n") ?? []) {
+      if (/^https?:\/\/\S+$/.test(url) && !this.opened.has(url)) { this.opened.add(url); openUrl(url); }
+    }
     const sock = sockOf(m.name);
     // /usr/bin/ssh: on Windows a bare "ssh" is Windows' OpenSSH, which has no control master (-M, -S, -O); Git's has.
     const ssh = (...args) => exec("sh", ["-c", '/usr/bin/ssh "$@"', "ssh", "-S", sock, ...args, "--", m.target]);

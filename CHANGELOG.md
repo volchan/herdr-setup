@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026.12.18.2
+- Ports : ouvre sur le Mac les liens envoyés par une machine distante (artefacts Claude Code)
+
 ## 2026.12.18.1
 - Pull requests: one light GitHub query (3 points instead of ~300 a refresh); the panel no longer runs out of GitHub's API quota and stays empty
 - Pull requests: errors in a card above the last list (amber for GitHub's rate limit, red otherwise); a check run twice is listed once (an old failed run no longer turns the CI red)
