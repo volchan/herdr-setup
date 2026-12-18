@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026.12.18.5
+- Les mises à jour gardent la disposition de chaque machine (blocs déplacés, tailles) : seuls les réglages du setup, ses nouveaux blocs et les blocs de mods retirés changent
+
 ## 2026.12.18.4
 - Glisser-déposer des blocs des colonnes latérales par leur en-tête, d'une colonne à l'autre : un squelette montre où le bloc atterrit, un fantôme suit la souris
 

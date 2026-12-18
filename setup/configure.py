@@ -93,6 +93,52 @@ def remove(path):
         path.unlink()
 
 
+# What a person sets on a layout node by using it: kept from their copy, the rest comes from the setup's.
+MINE = {"children", "size", "hidden", "active"}
+
+
+def merge(mine, shipped, has_mod):
+    """The person's layout (where they dragged blocks, their sizes) updated to the setup's: node settings
+    from the setup, the setup's new nodes placed after their setup neighbour, and blocks whose mod is gone
+    dropped. A layout whose root changed is the setup's."""
+    if mine.get("id") != shipped.get("id"):
+        return shipped
+    mine = json.loads(json.dumps(mine))
+
+    def walk(node, parent=None):
+        yield node, parent
+        for child in node.get("children", []):
+            yield from walk(child, node)
+
+    theirs = {n["id"]: (n, p) for n, p in walk(shipped) if n.get("id")}
+    for node, parent in list(walk(mine)):
+        mod = (node.get("content") or {}).get("mod")
+        if parent and node.get("id") not in theirs and mod and not has_mod(mod):
+            parent["children"].remove(node)
+        elif node.get("id") in theirs:
+            ship = theirs[node["id"]][0]
+            for k in [k for k in node if k not in MINE and k not in ship]:
+                del node[k]
+            node.update({k: v for k, v in ship.items() if k not in MINE})
+    have = {n["id"]: (n, p) for n, p in walk(mine) if n.get("id")}
+    for node, parent in walk(shipped):
+        if node.get("id") in have or not parent or parent.get("id") not in theirs:
+            continue
+        kids = parent["children"]
+        before = next((k["id"] for k in reversed(kids[:kids.index(node)]) if k.get("id") in have), None)
+        if before:
+            _, into = have[before]
+            at = into["children"].index(have[before][0]) + 1
+        elif parent["id"] in have:
+            into, at = have[parent["id"]][0], 0
+        else:
+            continue
+        copy = json.loads(json.dumps(node))
+        into["children"].insert(at, copy)
+        have.update({n["id"]: (n, p or into) for n, p in walk(copy) if n.get("id")})
+    return mine
+
+
 # Files people change on their own machine: shipped on the first install, never overwritten afterwards.
 USER_FILES = ["settings.json", "keys.json", "mods/islands-workspace-chrome/settings.json"]
 BACKUPS_KEPT = 5
@@ -136,6 +182,8 @@ def install(home, keep, known=None, never=(), later=()):
         # Only an update keeps them: a first install over Herdr's own defaults brings the setup's.
         if (home / "setup.json").exists():
             mine = {f: (home / f).read_bytes() for f in USER_FILES if (home / f).is_file()}
+    layout = home / "layouts" / f"{CATALOGUE['layout']}.json"
+    theirs = json.loads(layout.read_text(encoding="utf-8")) if (home / "setup.json").exists() and layout.is_file() else None
     drop = [m for m in CATALOGUE["optional"] if m["id"] not in keep]
     # Left-out mods are never copied: a running Herdr would load them, then Windows can't delete the folder.
     left_out = {SOURCE / "mods" / m["id"] for m in drop} | {SOURCE / f for m in drop for f in m.get("files", [])}
@@ -146,8 +194,9 @@ def install(home, keep, known=None, never=(), later=()):
         remove(home / "mods" / m["id"])
         for f in m.get("files", []):
             remove(home / f)
-    layout = home / "layouts" / f"{CATALOGUE['layout']}.json"
     tree = json.loads(layout.read_text(encoding="utf-8"))
+    if theirs:
+        tree = merge(theirs, tree, lambda mod: (home / "mods" / mod).is_dir())
     layout.write_text(json.dumps(prune(tree, {b for m in drop for b in m["blocks"]}), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     for f in (home / "bin").glob("*"):
         f.chmod(0o755)
@@ -345,6 +394,20 @@ def demo():
         {"id": "s", "type": "stack", "active": "x", "children": [{"id": "x", "type": "block"}, {"id": "y", "type": "block"}]},
         {"id": "c", "type": "column", "children": [{"id": "z", "type": "block"}]}]}
     assert newer("2026.12.11.2", "2026.12.11.1") and not newer("2026.12.9.1", "2026.12.11.1")
+    blk = lambda i, **kw: {"id": i, "type": "block", "content": {"mod": i}, **kw}
+    mine = {"id": "root", "type": "row", "gap": 4, "children": [
+        {"id": "l", "type": "column", "children": [blk("p", size={"px": 50}), blk("a"), blk("gone")]},
+        {"id": "r", "type": "column", "children": [blk("b"), blk("own")]}]}
+    shipped = {"id": "root", "type": "row", "gap": 8, "children": [
+        {"id": "l", "type": "column", "children": [blk("p", size={"px": 90}, color="x")]},
+        {"id": "r", "type": "column", "children": [blk("a"), blk("new"), blk("b")]}]}
+    got = merge(mine, shipped, lambda m: m != "gone")
+    cols = {c["id"]: [k["id"] for k in c["children"]] for c in got["children"]}
+    # Kept where the person put it (a on the left), new one after its setup neighbour, gone mod dropped.
+    assert cols == {"l": ["p", "a", "new"], "r": ["b", "own"]}, cols
+    p = got["children"][0]["children"][0]
+    assert got["gap"] == 8 and p["size"] == {"px": 50} and p["color"] == "x"
+    assert merge({"id": "other"}, shipped, bool) is shipped
     log = "# Changelog\n\n## 2026.12.12.1\n- b\n\n## 2026.12.11.1\n- a\n"
     assert changes(log, "2026.12.11.1") == [{"version": "2026.12.12.1", "notes": ["b"]}]
     d = {"known": {"a", "b"}, "installed": {"a"}, "never": {"c"}, "later": {"b"}}
