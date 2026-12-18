@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026.12.18.7
+- Calendrier : une île à droite de la barre du haut, de la largeur de la colonne de droite ; rendez-vous en cours ou suivant, temps restant, frise de la journée, la journée complète au survol. La date quitte la barre du haut ; le bloc Aujourd'hui quitte la colonne.
+- Calendrier : popup « Ta journée » à la première utilisation du jour, et alertes de rendez-vous (10 min, 1 min, début, débordement) en bas à droite avec leurs propres sons macOS.
+- Calendrier : le prochain rendez-vous d'un jour ouvré quand la journée est finie ou vide.
+- Mises à jour : la fusion de disposition retire les conteneurs que le setup a supprimés.
+
 ## 2026.12.18.6
 - Agents dans la barre d'état : puces des agents qui demandent, ont fini ou tournent ; la liste complète au survol, au-dessus de la barre. Le bloc Agents quitte la disposition.
 - Stats machine (CPU, RAM, disque) en mini-jauges dans une île à gauche de la barre du haut, de la largeur de la colonne de gauche ; le bloc Cette machine quitte la disposition.

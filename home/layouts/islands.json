@@ -248,7 +248,7 @@
                         }
                       },
                       "size": {
-                        "px": 420
+                        "px": 280
                       },
                       "window_drag": true
                     }
@@ -266,118 +266,118 @@
                   "resizable": false
                 },
                 {
-                  "id": "middle",
-                  "type": "row",
+                  "id": "work",
+                  "type": "column",
                   "children": [
                     {
-                      "id": "work",
-                      "type": "column",
-                      "children": [
-                        {
-                          "id": "main",
-                          "type": "block",
-                          "content": {
-                            "tab": "active",
-                            "pane": {
-                              "header": {
-                                "content": {
-                                  "mod": "islands-pane"
-                                },
-                                "reveal": "always",
-                                "height": 30,
-                                "position": "top"
-                              },
-                              "background": "#161b29f2",
-                              "border": {
-                                "width": 1,
-                                "color": "border"
-                              },
-                              "focus": {
-                                "width": 1,
-                                "color": "#ffffff4d"
-                              },
-                              "radius": 14,
-                              "gap": 12,
-                              "lone": true
-                            }
-                          }
-                        }
-                      ],
-                      "background": "#00000000",
-                      "gap": 12,
-                      "resizable": false
-                    },
-                    {
-                      "id": "infos",
-                      "type": "column",
-                      "children": [
-                        {
-                          "id": "calendar",
-                          "type": "block",
-                          "content": {
-                            "mod": "calendar-day"
+                      "id": "main",
+                      "type": "block",
+                      "content": {
+                        "tab": "active",
+                        "pane": {
+                          "header": {
+                            "content": {
+                              "mod": "islands-pane"
+                            },
+                            "reveal": "always",
+                            "height": 30,
+                            "position": "top"
                           },
-                          "size": {
-                            "px": 210
-                          },
+                          "background": "#161b29f2",
                           "border": {
                             "width": 1,
                             "color": "border"
                           },
-                          "radius": 14
-                        },
-                        {
-                          "id": "temps",
-                          "type": "block",
-                          "content": {
-                            "mod": "temps"
+                          "focus": {
+                            "width": 1,
+                            "color": "#ffffff4d"
                           },
-                          "size": {
-                            "px": 88
-                          },
-                          "min": 120,
-                          "max": 340
-                        },
-                        {
-                          "id": "pull-requests",
-                          "type": "block",
-                          "content": {
-                            "mod": "pull-requests"
-                          },
-                          "size": {
-                            "weight": 1.2999999523162842
-                          },
-                          "min": 200
-                        },
-                        {
-                          "id": "gh-project",
-                          "type": "block",
-                          "content": {
-                            "mod": "gh-project"
-                          },
-                          "size": {
-                            "px": 322
-                          },
-                          "min": 0
+                          "radius": 14,
+                          "gap": 12,
+                          "lone": true
                         }
-                      ],
-                      "size": {
-                        "px": 300
-                      },
-                      "min": 240,
-                      "max": 600,
-                      "background": "#00000000",
-                      "gap": 12
+                      }
                     }
                   ],
+                  "background": "#00000000",
+                  "gap": 12,
+                  "resizable": false,
                   "size": {
                     "weight": 1
-                  },
-                  "background": "#00000000",
-                  "gap": 12
+                  }
                 }
               ],
               "gap": 12
+            },
+            {
+              "id": "right-side",
+              "type": "column",
+              "gap": 12,
+              "children": [
+                {
+                  "id": "top-calendar",
+                  "type": "block",
+                  "content": {
+                    "mod": "calendar-day",
+                    "props": {
+                      "bar": true
+                    }
+                  },
+                  "size": {
+                    "px": 44
+                  }
+                },
+                {
+                  "id": "infos",
+                  "type": "column",
+                  "children": [
+                    {
+                      "id": "temps",
+                      "type": "block",
+                      "content": {
+                        "mod": "temps"
+                      },
+                      "size": {
+                        "px": 88
+                      },
+                      "min": 120,
+                      "max": 340
+                    },
+                    {
+                      "id": "pull-requests",
+                      "type": "block",
+                      "content": {
+                        "mod": "pull-requests"
+                      },
+                      "size": {
+                        "weight": 1.2999999523162842
+                      },
+                      "min": 200
+                    },
+                    {
+                      "id": "gh-project",
+                      "type": "block",
+                      "content": {
+                        "mod": "gh-project"
+                      },
+                      "size": {
+                        "px": 322
+                      },
+                      "min": 0
+                    }
+                  ],
+                  "background": "#00000000",
+                  "gap": 12,
+                  "size": {
+                    "weight": 1
+                  }
+                }
+              ],
+              "size": {
+                "px": 300
+              },
+              "min": 240,
+              "max": 600
             }
           ],
           "gap": 12

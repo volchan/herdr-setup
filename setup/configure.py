@@ -150,6 +150,24 @@ def merge(mine, shipped, keep_mod):
         adopt(copy)
         into["children"].insert(at, copy)
         have.update({n["id"]: (n, p or into) for n, p in walk(copy) if n.get("id")})
+
+    def unwrap(node):
+        # A container the setup dropped gives its children (at the setup's size) to its parent.
+        kids = []
+        for k in node.get("children", []):
+            unwrap(k)
+            if "children" in k and not k.get("content") and k.get("id") not in theirs:
+                for g in k["children"]:
+                    if g.get("id") in theirs:
+                        g.pop("size", None)
+                        g.update({"size": theirs[g["id"]][0]["size"]} if "size" in theirs[g["id"]][0] else {})
+                kids += k["children"]
+            else:
+                kids.append(k)
+        if "children" in node:
+            node["children"] = kids
+
+    unwrap(mine)
     return mine
 
 
@@ -431,6 +449,8 @@ def demo():
     got = merge(mine2, wrapped, lambda m: m == "own")
     w = got["children"][1]
     assert [k["id"] for k in got["children"]] == ["l", "w"] and [k["id"] for k in w["children"]] == ["top", "r"], got
+    assert merge({"id": "root", "type": "row", "children": [{"id": "m", "type": "row", "children": [blk("b", size={"px": 9})]}]},
+                 {"id": "root", "type": "row", "children": [blk("b", size={"weight": 1})]}, bool)["children"] == [blk("b", size={"weight": 1})]
     assert w["children"][1]["size"] == {"weight": 1} and [k["id"] for k in w["children"][1]["children"]] == ["own", "b"], w
     log = "# Changelog\n\n## 2026.12.12.1\n- b\n\n## 2026.12.11.1\n- a\n"
     assert changes(log, "2026.12.11.1") == [{"version": "2026.12.12.1", "notes": ["b"]}]

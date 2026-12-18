@@ -75,23 +75,12 @@ function slideRail(cx, to) {
 
 const narrow = () => (find(layout(), "sidebar")?.size?.px ?? Infinity) < 100;
 
-const DAYS = ["dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."];
-const MONTHS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
-// The runtime has no Intl: format the date and the time by hand.
-const clock = () => {
-  const n = new Date(), two = (v) => String(v).padStart(2, "0");
-  return `${DAYS[n.getDay()]} ${n.getDate()} ${MONTHS[n.getMonth()]} · ${two(n.getHours())}:${two(n.getMinutes())}`;
-};
-
 export default class WorkspaceChrome extends View {
   // The header copy reads settings.json and shares both opacities with every islands mod,
   // again whenever the file changes.
   init(p, cx) {
     if (p?.footer || props()?.footer) { this.watchPending(cx); this.watchSetup(cx); this.watchDocker(cx); return; }
     if (p?.lights || props()?.lights) return;
-    this.now = clock();
-    cx.timer.every(1000, (cx) => { const n = clock(); // cheap check each second: it redraws only when the minute changes
-      if (n !== this.now) { this.now = n; cx.notify(); } });
     const dir = `${appHome()}/mods/islands-workspace-chrome`;
     const clamp = (v) => (typeof v === "number" ? Math.min(1, Math.max(0, v)) : 1);
     cx.spawn(async () => {
@@ -293,7 +282,7 @@ if command -v dnf >/dev/null 2>&1; then v=$(dnf -q check-update docker-ce 2>/dev
           updates().app.ready ? div().absolute().top(8).right(8).size(6).rounded_full().bg(t.accent) : null));
     }
     // Redesign: the rail's top keeps room for the window buttons; the top bar's right end holds the
-    // command box (the palette) and the clock.
+    // command box (the palette); the date lives in the calendar island.
     if (props()?.lights) return window()?.buttons ? this.windowButtons() : div().size_full();
     if (props()?.top) return h_flex().size_full().pr(14).gap(14).items_center().justify_end()
       .child(h_flex().id("commands").w(250).h(30).px(10).gap(8).items_center().rounded(8).bg(t.foreground + "0a").border_1().border_color(t.foreground + "1a")
@@ -302,8 +291,7 @@ if command -v dnf >/dev/null 2>&1; then v=$(dnf -q check-update docker-ce 2>/dev
         .on_click(() => run("app.palette"))
         .child(svg("mods/islands-workspace-chrome/search.svg").size(14))
         .child(div().flex_1().child("Commandes"))
-        .child(div().font_family("JetBrainsMono Nerd Font").text_size(11).child(window()?.platform === "macos" ? "⇧⌘P" : "Ctrl ⇧ P")))
-      .child(div().flex_none().font_family("JetBrainsMono Nerd Font").text_size(12).text_color(t.dim).child(this.now ?? clock()));
+        .child(div().font_family("JetBrainsMono Nerd Font").text_size(11).child(window()?.platform === "macos" ? "⇧⌘P" : "Ctrl ⇧ P")));
     return div();
   }
 }
