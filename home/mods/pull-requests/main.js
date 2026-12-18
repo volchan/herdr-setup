@@ -20,6 +20,8 @@ function ago(ms) {
   return `il y a ${Math.floor(min / 1440)} j`;
 }
 
+const hhmm = (ms) => new Date(ms).toTimeString().slice(0, 5);
+
 const icon = (name, color, size = 12) => svg(`mods/pull-requests/${name}.svg`).size(size).flex_none().text_color(color);
 const CI_STYLE = (t) => ({ passed: [icon("check", t.ansi2), t.ansi2], failed: [icon("x", t.ansi1), t.ansi1], expired: [icon("x", t.ansi1), t.ansi1], queued: [icon("clock", t.ansi3), t.ansi3], running: [svg("mods/pull-requests/loader-circle.svg").size(12).flex_none().text_color(t.ansi3).spin(900), t.ansi3], none: [icon("minus", t.dim), t.dim] });
 const RV_STYLE = (t) => ({
@@ -92,7 +94,7 @@ export default class PullRequests extends View {
     if (!force && key === this.key) return;
     this.loadingKey = key;
     this.key = key;
-    if (!force) this.data = null;
+    if (!force) { this.data = null; this.error = null; this.loadedAt = null; }
     const seq = ++this.seq;
     this.loading = true;
     this.startedAt = Date.now();
@@ -108,8 +110,11 @@ export default class PullRequests extends View {
       } catch (e) { data = { error: String(e?.message ?? e), mine: [], review: [] }; }
       if (seq !== this.seq) return;
       this.remote = url;
-      this.data = data;
-      this.loadedAt = Date.now();
+      this.checkedAt = Date.now();
+      // A failed refresh keeps the list it had (same space) and shows the error above it; the counter keeps the last success.
+      this.error = data.error || null;
+      if (!data.error) { this.data = data; this.loadedAt = this.checkedAt; }
+      else if (!force || !this.data) { this.data = null; this.loadedAt = null; }
       this.loading = false;
       cx.notify();
     });
@@ -378,12 +383,25 @@ export default class PullRequests extends View {
       .child(h_flex().flex_none().gap(5).items_center().children(marks));
   }
 
+  // No folder or repo: a quiet hint. Otherwise a card: amber for GitHub's rate limit (it comes back alone), red for the rest.
+  errorCard(t, msg, stale) {
+    if (msg.startsWith("Pas de")) return h_flex().px(6).py(8).gap(6).items_center().text_size(11.5).text_color(t.dim).child(icon("git-pull-request", t.dim)).child(msg);
+    const limit = /limite|rate limit/i.test(msg);
+    const color = limit ? t.ansi3 : t.ansi1;
+    return h_flex().mx(2).my(4).p(8).gap(8).items_start().rounded(8).bg(color + "14").border_1().border_color(color + "40")
+      .child(div().mt(1).child(icon(limit ? "clock" : "triangle-alert", color, 13)))
+      .child(v_flex().flex_1().min_w(0).gap(2)
+        .child(div().text_size(11.5).font_semibold().text_color(color).child(limit ? "GitHub en pause" : "Actualisation impossible"))
+        .child(div().text_size(11).text_color(t.muted).child(limit ? "Limite d'API atteinte, nouvel essai automatique chaque minute." : msg))
+        .when(stale, (el) => el.child(div().text_size(10.5).text_color(t.dim).child(`Liste affichée : ${ago(this.loadedAt)}`))));
+  }
+
   render(cx) {
     const t = theme();
     this.ensureTimer(cx);
     const now = this.keyOf(this.context());
-    const stuck = !this.data && Date.now() - (this.startedAt ?? 0) > 30000;
-    const stale = this.key && Date.now() - (this.loadedAt ?? 0) > REFRESH_MS * 1.5 && (!this.loading || Date.now() - (this.startedAt ?? 0) > 150000);
+    const stuck = !this.data && !this.error && Date.now() - (this.startedAt ?? 0) > 30000;
+    const stale = this.key && Date.now() - (this.checkedAt ?? 0) > REFRESH_MS * 1.5 && (!this.loading || Date.now() - (this.startedAt ?? 0) > 150000);
     if (stale) this.load(cx, true);
     if ((now !== this.key && now !== this.scheduled) || stuck) { this.scheduled = now; if (stuck && !this.loading) this.key = null; this.load(cx, false); }
     const d = this.data;
@@ -392,8 +410,8 @@ export default class PullRequests extends View {
       .child(div().px(6).rounded_full().text_size(10.5).bg((mineSection ? t.accent + "26" : t.foreground + "14"))
         .text_color(mineSection ? t.accent : t.muted).child(String(n)));
     const body = [];
-    if (d?.error) body.push(div().px(6).text_size(11.5).text_color(d.error.startsWith("Pas de") ? t.dim : t.ansi1).child(d.error));
-    else if (d) {
+    if (this.error) body.push(this.errorCard(t, this.error, Boolean(d)));
+    if (d) {
       body.push(title("Mes PR", d.mine.length, true));
       if (!d.mine.length) body.push(div().px(6).text_size(11.5).text_color(t.dim).child("Aucune PR ouverte"));
       body.push(...d.mine.map((p) => this.row(t, p, true)));
@@ -410,7 +428,7 @@ export default class PullRequests extends View {
           .child(scopeOption("Toutes", true, "Toutes les PR ouvertes du dépôt, pour ce space"))));
       if (!review.length) body.push(div().px(6).text_size(11.5).text_color(t.dim).child("Rien à relire"));
       body.push(...[...review].sort((a, b) => reviewRank(a) - reviewRank(b) || b.id - a.id).map((p) => this.row(t, p, false)));
-    } else body.push(div().px(6).text_size(11.5).text_color(t.dim).child("Chargement…"));
+    } else if (!this.error) body.push(div().px(6).text_size(11.5).text_color(t.dim).child("Chargement…"));
     const card = this.hoveredCard(t);
     const corner = Popup.new("pr-popup", div().size(0)).absolute().top(0)
       .left(0).anchor("top_right")
@@ -419,8 +437,8 @@ export default class PullRequests extends View {
       .child(h_flex().px(4).h(20).items_center().gap(8)
         .child(div().text_size(13).font_bold().child("Pull requests"))
         .child(div().flex_1().min_w(0).truncate().font_family("JetBrainsMono Nerd Font").text_size(11).text_color(t.dim).child(d?.repo ?? ""))
-        .when(Boolean(this.loadedAt), (el) => el.child(div().id("pr-updated").flex_none().text_size(10).text_color(t.dim)
-          .tooltip(`Mis à jour à ${new Date(this.loadedAt).toTimeString().slice(0, 5)}`).child(ago(this.loadedAt))))
+        .when(Boolean(this.loadedAt), (el) => el.child(div().id("pr-updated").flex_none().text_size(10).text_color(this.error ? t.ansi3 : t.dim)
+          .tooltip(`Liste du ${hhmm(this.loadedAt)}${this.error ? ` · échec à ${hhmm(this.checkedAt)}` : ""}`).child(ago(this.loadedAt))))
         .child(div().id("pr-refresh").px(4).cursor_pointer().text_size(12).text_color(t.dim).hover((s) => s.text_color(t.foreground))
           .on_click((_e, cx) => { this.load(cx, true); cx.notify(); }).child(this.loading ? svg("mods/pull-requests/loader-circle.svg").size(12).text_color(t.working).spin(900) : icon("refresh", t.dim))))
       .child(v_flex().id("pr-body").flex_1().min_h(0).overflow_y_scroll().justify_start().on_scroll_wheel((_e, cx) => this.closeCard(cx)).children(body.map((el) => el.flex_none())))
