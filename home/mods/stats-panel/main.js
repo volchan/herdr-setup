@@ -91,7 +91,7 @@ export default class StatsPanel extends View {
       .child(div().flex_1().min_w(10).h(4).rounded(2).bg(t.foreground + "14").child(div().h(4).rounded(2).bg(level(v, base)).w(`${Math.max(4, Math.min(v, 100))}%`)))
       .child(div().flex_none().font_family("JetBrainsMono Nerd Font").text_size(11).text_color(v >= 95 ? t.ansi1 : t.foreground).child(`${v}%`));
     const tip = s ? `${machine ?? "Cette machine"} · CPU ${s.cpu} % · RAM ${s.mem} % · Disque ${s.disk} %` : "Lecture…";
-    return h_flex().id("stats-bar").size_full().px(12).gap(10).items_center().rounded(14).border_1().border_color(t.border).bg(islandFill(t.chrome)).tooltip(tip)
+    return h_flex().id("stats-bar").size_full().px(12).gap(10).items_center().rounded(14).border_1().border_color(t.border).bg(islandFill(t.chrome)).when(!shared("drag"), (el) => el.tooltip(tip))
       .when(Boolean(machine), (el) => el.child(svg("mods/stats-panel/server.svg").size(13).flex_none().text_color(t.accent)))
       .children(s ? [meter("cpu", s.cpu, t.ansi10), meter("memory-stick", s.mem, t.accent), meter("hard-drive", s.disk, t.done)]
         : [div().text_size(11.5).text_color(t.dim).child("Lecture…")]);

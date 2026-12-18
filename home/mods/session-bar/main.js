@@ -7,7 +7,7 @@
 // Claude chips open a card with every number. Colors come from theme().
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, HoverCard } from "gpui-base";
-import { agents, spaces, panes, focused, exec, readTextFile, watchFolder, theme, home, layout, props, run, notify, openOverlay, closeOverlay, setShared, window } from "herdr";
+import { agents, spaces, panes, focused, exec, readTextFile, watchFolder, theme, home, layout, props, run, notify, openOverlay, closeOverlay, shared, setShared, window } from "herdr";
 
 const NAME = "session-bar";
 const ICON = (name) => `mods/${NAME}/${name}.svg`;
@@ -261,8 +261,10 @@ export default class SessionBar extends View {
         .child(div().flex_none().max_w(140).truncate().font_semibold().text_color(t.foreground).child(a.space_name))
         .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(agentDetail(a)))
         .child(div().flex_none().text_size(10.5).text_color(t[a.status] ?? t.dim).child(AGENT_WORD[a.status]))));
+    const row = h_flex().flex_none().gap(6).items_center().children(chips);
+    if (shared("drag")) return [row]; // no agents card mid-drag
     return [HoverCard.new("sb-agents").anchor("bottom_left").open_delay(150).close_delay(250)
-      .trigger(h_flex().flex_none().gap(6).items_center().children(chips)).content(list)];
+      .trigger(row).content(list)];
   }
 
   meterColor(t, label, pct) {

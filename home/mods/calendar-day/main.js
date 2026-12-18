@@ -352,7 +352,7 @@ export default class CalendarDay extends View {
         .child(div().flex_none().text_size(12).text_color(live ? t.accent : over ? t.dim : t.muted).child(live ? `reste ${span(f.ms)}` : span(end - s)));
     };
     const all = events.filter((e) => e.allDay);
-    return v_flex().w(300).max_h(420).p(8).rounded(14).border_1().border_color(t.border).bg(t.popover).shadow_lg().text_color(t.foreground)
+    return v_flex().mt(6).w(this.bw ?? 300).max_h(420).p(8).rounded(14).border_1().border_color(t.border).bg(t.popover).shadow_lg().text_color(t.foreground)
       .child(h_flex().h(30).flex_none().px(8).gap(8).items_center()
         .child(div().flex_none().text_size(13).font_semibold().child("Aujourd'hui"))
         .child(div().flex_1().text_size(12).text_color(t.muted).child(dayLabel(now)))
@@ -382,7 +382,7 @@ export default class CalendarDay extends View {
     if (!f && next && d && !d.error && !this.unsupported) value = `${DAYS[new Date(next.start).getDay()]} ${hhmm(new Date(next.start))}`;
     const ready = !this.unsupported && Boolean(d) && !d.error;
     const island = v_flex().id("cal-bar").w_full().h(this.bh ?? 44).px(12).gap(6).justify_center().rounded(14).border_1().border_color(t.border).bg(islandFill(t.chrome))
-      .when(ready, (el) => el.hover((s) => s.border_color(t.accent + "8c")))
+      .when(ready && !shared("drag"), (el) => el.hover((s) => s.border_color(t.accent + "8c"))) // not a drop target: no highlight mid-drag
       .when(Boolean(f), (el) => el.cursor_pointer().on_click(() => this.open(f.e)))
       .child(h_flex().gap(10).items_center()
         .child(div().flex_1().min_w(0).truncate().text_size(13).line_height("16px").font_semibold().text_color(t.foreground).child(title))
@@ -390,8 +390,8 @@ export default class CalendarDay extends View {
           .when(Boolean(word), (el) => el.child(div().text_size(12).text_color(t.muted).child(word)))
           .child(div().font_family(MONO).text_size(13).line_height("16px").font_medium().text_color(soon ? t.ansi3 : f ? t.foreground : t.muted).child(value)))))
       .when(ready, (el) => el.child(this.frise("bar", t, events, now, 6)));
-    if (!ready) return island;
-    return div().size_full().on_size_change((size, cx) => { const h = Math.round(size.height); if (h !== this.bh) { this.bh = h; cx.notify(); } }).child(HoverCard.new("cal-card").w_full().anchor("top_right").open_delay(150).close_delay(250).trigger(island).content(this.card(t, events, now)));
+    if (!ready || shared("drag")) return island; // no day card mid-drag
+    return div().size_full().on_size_change((size, cx) => { const h = Math.round(size.height), w = Math.round(size.width); if (h !== this.bh || w !== this.bw) { this.bh = h; this.bw = w; cx.notify(); } }).child(HoverCard.new("cal-card").w_full().anchor("top_right").open_delay(150).close_delay(250).trigger(island).content(this.card(t, events, now)));
   }
 
   renderDetails() {

@@ -299,12 +299,12 @@
                       }
                     }
                   ],
-                  "background": "#00000000",
-                  "gap": 12,
-                  "resizable": false,
                   "size": {
                     "weight": 1
-                  }
+                  },
+                  "background": "#00000000",
+                  "gap": 12,
+                  "resizable": false
                 }
               ],
               "gap": 12
@@ -312,7 +312,6 @@
             {
               "id": "right-side",
               "type": "column",
-              "gap": 12,
               "children": [
                 {
                   "id": "top-calendar",
@@ -332,6 +331,17 @@
                   "type": "column",
                   "children": [
                     {
+                      "id": "pull-requests",
+                      "type": "block",
+                      "content": {
+                        "mod": "pull-requests"
+                      },
+                      "size": {
+                        "weight": 1.2999999523162842
+                      },
+                      "min": 200
+                    },
+                    {
                       "id": "temps",
                       "type": "block",
                       "content": {
@@ -342,17 +352,6 @@
                       },
                       "min": 120,
                       "max": 340
-                    },
-                    {
-                      "id": "pull-requests",
-                      "type": "block",
-                      "content": {
-                        "mod": "pull-requests"
-                      },
-                      "size": {
-                        "weight": 1.2999999523162842
-                      },
-                      "min": 200
                     },
                     {
                       "id": "gh-project",
@@ -366,18 +365,19 @@
                       "min": 0
                     }
                   ],
-                  "background": "#00000000",
-                  "gap": 12,
                   "size": {
                     "weight": 1
-                  }
+                  },
+                  "background": "#00000000",
+                  "gap": 12
                 }
               ],
               "size": {
-                "px": 300
+                "px": 355
               },
               "min": 240,
-              "max": 600
+              "max": 600,
+              "gap": 12
             }
           ],
           "gap": 12

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026.12.18.9
+- Glisser-déposer : pas de surbrillance ni de carte au survol (calendrier, stats, agents) pendant un déplacement.
+- Calendrier : la carte de la journée prend toute la largeur de l'île, avec une petite marge.
+- Disposition : Pull requests en tête de la colonne de droite.
+
 ## 2026.12.18.8
 - Notifications : les toasts Herdr reprennent le style des alertes calendrier (tuile d'icône teintée, titre sur le texte, bouton Ouvrir, barre du temps restant en bas).
 - Notifications : plus de double bordure ; toasts et alertes calendrier au même rayon de 8 px, que suit la barre.
