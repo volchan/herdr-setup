@@ -1,6 +1,6 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, Popup } from "gpui-base";
-import { exec, theme, spaces, panes, focused, shared, appHome, checking, readTextFile, writeTextFile, window, run } from "herdr";
+import { exec, theme, spaces, panes, focused, shared, appHome, checking, readTextFile, writeTextFile, window, run, layout } from "herdr";
 
 const islandFill = (c) => {
   const o = shared("islands.opacity");
@@ -14,6 +14,13 @@ const islandFill = (c) => {
 const BLOCK = "gh-project";
 const REFRESH_MS = 120000;
 const MONO = "JetBrainsMono Nerd Font";
+const SLIDE_MS = 220;
+
+function find(node, id) {
+  if (!node || node.id === id) return node ?? null;
+  for (const child of node.children ?? []) { const found = find(child, id); if (found) return found; }
+  return null;
+}
 const PYTHON = () => (window()?.platform === "windows" ? "python" : "python3");
 const CONFIG_PATH = () => `${appHome()}/mods/gh-project/config.json`;
 
@@ -113,7 +120,7 @@ export default class GhProject extends View {
         url = remote.stdout.trim();
         // A repo seen before shows (or hides) the block at once, with "Chargement…" until GitHub answers.
         const known = this.config.known?.[url];
-        if (!force && known !== undefined && seq === this.seq) this.setShown(known);
+        if (!force && known !== undefined && seq === this.seq) this.setShown(known, cx);
         const r = await exec(PYTHON(), [`${appHome()}/bin/gh-project`, url], { timeout: 120000 });
         data = JSON.parse(r.stdout);
       } catch (e) { data = { repo: null, projects: [], ...(url && { error: String(e?.message ?? e) }) }; }
@@ -124,7 +131,7 @@ export default class GhProject extends View {
       this.loadedAt = Date.now();
       this.loading = false;
       const shown = Boolean(this.data.projects?.length) || this.data.error === "scope";
-      this.setShown(shown);
+      this.setShown(shown, cx);
       if (url && (!data.error || data.error === "scope") && this.config.known?.[url] !== shown) {
         this.config.known = { ...this.config.known, [url]: shown };
         this.save();
@@ -133,11 +140,25 @@ export default class GhProject extends View {
     });
   }
 
-  setShown(shown) {
+  setShown(shown, cx) {
     // Starts shown (a mod starts only once its block shows); then only with a project or the missing scope.
     if (checking() || shown === this.shownState) return;
+    const first = this.shownState === undefined;
     this.shownState = shown;
-    run(shown ? "layout.show" : "layout.hide", { id: BLOCK });
+    const node = find(layout(), BLOCK);
+    if (!this.slide) this.full = node?.size?.px || this.full || 400;
+    if (first) return run(shown ? "layout.show" : "layout.hide", { id: BLOCK });
+    // Herdr's layout doesn't animate: the block grows or shrinks by steps (ease-out) so its neighbours slide.
+    this.slide?.cancel();
+    const from = node?.hidden ? 0 : node?.size?.px ?? this.full, to = shown ? this.full : 0, start = Date.now();
+    if (shown) { run("layout.resize", { id: BLOCK, px: from }); run("layout.show", { id: BLOCK }); }
+    this.slide = cx.timer.every(16, () => {
+      const k = Math.min(1, (Date.now() - start) / SLIDE_MS), eased = 1 - Math.pow(1 - k, 3);
+      run("layout.resize", { id: BLOCK, px: Math.round(from + (to - from) * eased) });
+      if (k < 1) return;
+      this.slide.cancel(); this.slide = null;
+      if (!shown) { run("layout.hide", { id: BLOCK }); run("layout.resize", { id: BLOCK, px: this.full }); }
+    });
   }
 
   hoverRow(id, hovered, cx) {
