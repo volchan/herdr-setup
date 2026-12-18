@@ -13,8 +13,9 @@ const CI_LABEL = { queued: "CI en file d'attente", running: "CI en cours", faile
 const REVIEW_LABEL = { approved: "Validée", waiting: "En attente", rejected: "Refusée", pending: "À valider", none: "" };
 
 function ago(ms) {
-  const min = Math.floor((Date.now() - ms) / 60000);
-  if (min < 1) return "à l'instant";
+  const sec = Math.floor((Date.now() - ms) / 1000), min = Math.floor(sec / 60);
+  if (sec < 5) return "à l'instant";
+  if (min < 1) return `il y a ${sec} s`;
   if (min < 60) return `il y a ${min} min`;
   if (min < 48 * 60) return `il y a ${Math.floor(min / 60)} h`;
   return `il y a ${Math.floor(min / 1440)} j`;
@@ -74,6 +75,8 @@ export default class PullRequests extends View {
     this.timerOn = true;
     // Hidden window: no refresh; the render-time staleness check reloads as soon as it shows again.
     cx.timer.every(REFRESH_MS, (cx) => { if (window()?.visible === false) return; this.load(cx, true); cx.notify(); });
+    // The "il y a" counter counts seconds in its first minute; past it, the minute refresh above redraws it.
+    cx.timer.every(1000, (cx) => { if (window()?.visible !== false && Date.now() - (this.loadedAt ?? 0) < 61000) cx.notify(); });
   }
 
   context() {
