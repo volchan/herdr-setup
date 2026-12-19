@@ -1,7 +1,7 @@
 // Settings dialog: every change is written to config.json at once and shared with the panel.
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
-import { theme, props, setShared, closeOverlay, spaces } from "herdr";
+import { theme, props, setShared, spaces } from "herdr";
 import { CONFIG, setConfigLocal, loadConfig, saveConfig, hhmm, shiftTime, parseTime, dataOf, linkOf, modeOf, linkedTo, linkPlace, placeOf } from "./data.js";
 import { icon, iconButton, segmented, dropdown, menuList } from "./ui.js";
 
@@ -38,7 +38,7 @@ export const SETTINGS = {
 
   closeSettings() {
     if (this.linksChanged) setShared("temps.refresh", Date.now()); // new commits to read: the panel refreshes
-    closeOverlay(props().overlay);
+    this.closeModal();
   },
 
   link(taskId, sp, cx) {
@@ -119,11 +119,11 @@ export const SETTINGS = {
         if (this.openDrop) { this.openDrop = null; cx.notify(); } else this.closeSettings();
         cx.stop_propagation();
       })
-      .child(h_flex().items_center().gap(10).pb(6)
+      .child(h_flex().id("settings-head").flex_none().mt(-16).mx(-16).pt(16).px(16).items_center().gap(10).pb(6).cursor_grab().on_mouse_down("left", () => { this.headPress = true; })
         .child(div().size(28).flex_none().rounded(8).bg(t.accent + "26").flex().items_center().justify_center().child(svg("mods/temps/clock.svg").size(15).text_color(t.accent)))
         .child(div().flex_1().text_size(14.5).font_semibold().child("Réglages du temps"))
         .child(div().id("settings-close").flex_none().px(5).rounded(5).border_1().border_color(t.foreground + "24").cursor_pointer().font_family("JetBrainsMono Nerd Font").text_size(10.5).text_color(t.dim)
-          .hover((s) => s.text_color(t.foreground)).tooltip("Fermer").on_click(() => this.closeSettings()).child("Esc")))
+          .hover((s) => s.text_color(t.foreground)).tooltip("Fermer").on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(() => this.closeSettings()).child("Esc")))
       .child(row("Mise à jour automatique", "Chaque jour à cette heure, le panneau relit Atiméüs.", time("refresh")))
       .child(row("Demander la journée en cours", "Avant cette heure, aujourd'hui n'est pas compté comme à saisir.", time("askToday")))
       .child(row("Notification de rappel", "Après la mise à jour automatique, s'il reste des jours à saisir.", toggle))

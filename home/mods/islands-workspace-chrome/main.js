@@ -272,14 +272,14 @@ if command -v dnf >/dev/null 2>&1; then v=$(dnf -q check-update docker-ce 2>/dev
         .when(Boolean(this.docker), (el) => {
           const update = shared("docker.update")?.[this.dockerOn];
           return el.child(btn("docker", "docker", update ? `Docker · mise à jour ${update.latest.replace(/^\d+:/, "").split("-")[0]} disponible` : "Docker", () => openOverlay({ mod: "docker", kind: "dialog", width: 1160, height: 740 }), null,
-            update ? div().absolute().top(9).right(8).size(9).rounded(5).bg(t.accent).border_2().border_color(t.chrome) : null));
+            update ? svg("state-icons/info.svg").absolute().top(8).right(7).size(10).text_color(t.accent) : null));
         })
         .child(btn("mod-updates", "refresh", "Mod updates", () => openOverlay({ mod: "mod-updates", kind: "dialog", width: 900, height: 780 }), n > 0 ? t.accent : null,
           n > 0 ? div().absolute().top(4).right(4).min_w(15).h(15).px(3).rounded(8).bg(t.accent).text_color(t.background).text_size(10).font_bold().flex().items_center().justify_center().child(String(n)) : null))
         .child(btn("machine", "monitor", "Ajouter une machine", () => run("mod.open", { name: "machine-add" })))
         .child(btn("background", "image", "Fond d'écran", () => run("mod.open", { name: "background-settings" })))
         .child(btn("settings", "settings", "Réglages", () => run("app.settings"), null,
-          updates().app.ready ? div().absolute().top(8).right(8).size(6).rounded_full().bg(t.accent) : null));
+          updates().app.ready ? svg("state-icons/info.svg").absolute().top(7).right(7).size(10).text_color(t.accent) : null));
     }
     // Redesign: the rail's top keeps room for the window buttons; the top bar's right end holds the
     // command box (the palette); the date lives in the calendar island.

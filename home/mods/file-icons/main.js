@@ -40,7 +40,8 @@ function icon(path, dir, open, dark) {
 }
 
 // -Command joins what follows it into the script: the path goes in quoted, not as an argument.
-const psQuote = (s) => "'" + s.replaceAll("'", "''") + "'";
+// PowerShell also ends a quoted string at the typographic quotes U+2018-U+201B.
+const psQuote = (s) => "'" + s.replace(/['\u2018\u2019\u201A\u201B]/g, "$&$&") + "'";
 
 async function directory(path, on) {
   if (!on && window()?.platform === "windows") {

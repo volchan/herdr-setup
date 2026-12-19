@@ -38,6 +38,12 @@ PS`;
 // taken atomically so a URL written meanwhile waits for the next poll.
 const TAKE_URLS = `f="$HOME/.local/state/herdr/open-urls"; [ -s "$f" ] || exit 0
 mv -f "$f" "$f.$$" && cat "$f.$$" && rm -f "$f.$$"`;
+// Both in one remote exec on port ticks; subshells because each script exits or execs.
+const SEP = "---herdr-ports---";
+const TAKE_URLS_AND_PORTS = `(${TAKE_URLS})\necho; echo ${SEP}\n(${LIST_PORTS}\n)`;
+// Any process on a remote machine can write the queue: only Claude's own https pages, no shell metacharacters.
+const QUEUED_URL = /^https:\/\/(?:claude\.ai|console\.anthropic\.com)\/[\w\-./?=&%#~:+]*$/;
+const URL_MS = 5000, PORTS_EVERY = 3, CHECK_MS = 60000;
 
 // `ss -ltnpH` rows: State Recv-Q Send-Q Local Peer Process. Only ports of a visible
 // (same-user) process count: that leaves out the machine's own services.
@@ -58,7 +64,8 @@ function parsePorts(out) {
 
 const openUrl = (url) => {
   const os = window()?.platform;
-  const [cmd, args] = os === "windows" ? ["cmd", ["/c", "start", "", url]] : [os === "linux" ? "xdg-open" : "open", [url]];
+  // Not `cmd /c start`: cmd would interpret & | ^ in the URL.
+  const [cmd, args] = os === "windows" ? ["rundll32", ["url.dll,FileProtocolHandler", url]] : [os === "linux" ? "xdg-open" : "open", [url]];
   exec(cmd, args).catch(() => {});
 };
 
@@ -90,16 +97,19 @@ export default class PortForward extends View {
     this.machines = new Map();
     this.opened = new Set();
     this.busy = false;
+    this.tick = 0;
     if (checking()) return;
     this.poll(cx);
-    cx.timer.every(5000, (cx) => this.poll(cx));
+    cx.timer.every(URL_MS, (cx) => this.poll(cx));
   }
 
   poll(cx) {
     if (this.busy) return;
     this.busy = true;
+    const portsTick = this.tick++ % PORTS_EVERY === 0;
     cx.spawn(async (cx) => {
       try {
+        await (this.dirMade ??= exec("mkdir", ["-p", dir()]).catch(() => {}));
         const r = await exec("hc", ["machine", "ls", "--json"]);
         const list = (JSON.parse(r.stdout).machines ?? []).filter((m) => !m.temporary && m.state === "connected");
         for (const [name, st] of [...this.machines]) {
@@ -107,37 +117,39 @@ export default class PortForward extends View {
           if (st.target) await exec("ssh", ["-S", sockOf(name), "-O", "exit", "--", st.target]).catch(() => {});
           this.machines.delete(name);
         }
-        for (const m of list) await this.sync(m).catch(() => {});
+        for (const m of list) await this.sync(m, portsTick || !this.machines.has(m.name)).catch(() => {});
       } catch {}
       this.busy = false;
       cx.notify();
     });
   }
 
-  async sync(m) {
-    const st = this.machines.get(m.name) ?? { up: false, forwarded: new Map(), failed: new Set(), baselined: false };
+  async sync(m, withPorts) {
+    const st = this.machines.get(m.name) ?? { up: false, checkedAt: 0, forwarded: new Map(), failed: new Set(), baselined: false };
     st.target = m.target;
     this.machines.set(m.name, st);
-    const queued = await exec("sh", ["-c", TAKE_URLS], { on: m.name }).catch(() => null);
-    for (const url of queued?.stdout.split("\n") ?? []) {
-      if (/^https?:\/\/\S+$/.test(url) && !this.opened.has(url)) { this.opened.add(url); openUrl(url); }
+    const remote = await exec("sh", ["-c", withPorts ? TAKE_URLS_AND_PORTS : TAKE_URLS], { on: m.name }).catch(() => null);
+    const [queued, listed] = (remote?.stdout ?? "").split(SEP);
+    for (const url of queued.split(/\r?\n/)) {
+      if (QUEUED_URL.test(url) && !this.opened.has(url)) { this.opened.add(url); openUrl(url); }
     }
+    if (!withPorts) return;
     const sock = sockOf(m.name);
     // /usr/bin/ssh: on Windows a bare "ssh" is Windows' OpenSSH, which has no control master (-M, -S, -O); Git's has.
     const ssh = (...args) => exec("sh", ["-c", '/usr/bin/ssh "$@"', "ssh", "-S", sock, ...args, "--", m.target]);
-    await exec("mkdir", ["-p", dir()]);
-    let check = await ssh("-O", "check");
-    if (check.code !== 0) {
-      st.forwarded.clear(); st.failed.clear();
-      // A socket left by a dead master makes ssh fall back to a plain connection that never exits.
-      await exec("sh", ["-c", 's=$1 t=$2; shift 2; rm -f "$s"; /usr/bin/ssh -fNM -S "$s" "$@" -- "$t" >/dev/null 2>&1', "sh", sock, m.target, ...OPTS.split(" ").filter(Boolean)]);
-      check = await ssh("-O", "check");
+    if (!st.up || Date.now() - st.checkedAt >= CHECK_MS) {
+      let check = await ssh("-O", "check");
+      if (check.code !== 0) {
+        st.forwarded.clear(); st.failed.clear();
+        // A socket left by a dead master makes ssh fall back to a plain connection that never exits.
+        await exec("sh", ["-c", 's=$1 t=$2; shift 2; rm -f "$s"; /usr/bin/ssh -fNM -S "$s" "$@" -- "$t" >/dev/null 2>&1', "sh", sock, m.target, ...OPTS.split(" ").filter(Boolean)]);
+        check = await ssh("-O", "check");
+      }
+      st.up = check.code === 0;
+      st.checkedAt = Date.now();
     }
-    st.up = check.code === 0;
-    if (!st.up) return;
-    const ss = await exec("sh", ["-c", LIST_PORTS], { on: m.name });
-    if (ss.code !== 0) return;
-    const ports = parsePorts(ss.stdout);
+    if (!st.up || remote?.code !== 0 || listed === undefined) return;
+    const ports = parsePorts(listed);
     for (const p of [...st.forwarded.keys()]) {
       if (!ports.has(p)) { await ssh("-O", "cancel", "-L", st.forwarded.get(p)); st.forwarded.delete(p); }
     }
@@ -146,7 +158,8 @@ export default class PortForward extends View {
       if (st.forwarded.has(p) || st.failed.has(p)) continue;
       const spec = `127.0.0.1:${p}:${to}:${p}`;
       const r = await ssh("-O", "forward", "-L", spec);
-      if (r.code !== 0) { st.failed.add(p); continue; }
+      // A failed forward may mean the master died since the last check.
+      if (r.code !== 0) { st.failed.add(p); st.checkedAt = 0; continue; }
       st.forwarded.set(p, spec);
       if (st.baselined && AUTO_OPEN.has(p)) openUrl(`http://localhost:${p}`);
     }

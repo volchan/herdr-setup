@@ -7,6 +7,10 @@ import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { spaces, machines, panes, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout, home, props } from "herdr";
 
+const STATE_TOKEN = { working: "working", waiting: "blocked", done: "done", idle: "idle", queued: "ansi3", refresh: "dim", refreshing: "working", success: "ansi2", failed: "ansi1", warning: "ansi3", info: "accent", paused: "ansi3", stopped: "dim", offline: "dim", none: "dim" };
+const stateIcon = (t, state, size = 12) => svg(`state-icons/${state}.svg`).size(size).flex_none().text_color(t[STATE_TOKEN[state]]);
+const AGENT_STATE = { working: "working", blocked: "waiting", done: "done" };
+
 // The islands' fill at the opacity in islands-workspace-chrome/settings.json (1 when unset).
 const islandFill = (c) => {
   const o = shared("islands.opacity");
@@ -139,8 +143,14 @@ export default class Spaces extends View {
 
   refreshMachines(cx) {
     cx.spawn(async cx => {
-      try { const r = await hc(["machine", "ls", "--json"]); if (r.code === 0) this.machines = (JSON.parse(r.stdout).machines ?? []).filter((m) => !m.temporary); } catch {}
-      cx.notify();
+      try {
+        const r = await hc(["machine", "ls", "--json"]);
+        if (r.code !== 0) return;
+        const machines = (JSON.parse(r.stdout).machines ?? []).filter((m) => !m.temporary);
+        if (JSON.stringify(machines) === JSON.stringify(this.machines)) return;
+        this.machines = machines;
+        cx.notify();
+      } catch {}
     });
   }
 
@@ -355,7 +365,7 @@ export default class Spaces extends View {
               .child(repair?.busy ? "Connecting…" : "Connect"))))
           .when(connected, el => el.child(div().id(`machine-add-${m ?? "local"}`).flex_none().px(4).rounded(4).hover(s => s.bg(t.hover).text_color(t.foreground))
             .on_click((_e, cx) => { cx.stop_propagation(); run("space.new", newSpaceArgs(m)); }).child("+")))
-          .child(div().size(6).rounded(3).flex_none().bg(connected ? t.ansi2 : t.dim))
+          .child(stateIcon(t, connected ? "success" : "offline", 10))
           .child(svg(`mods/workspace-chrome/chevron-${folded ? "right" : "down"}.svg`).size(11).flex_none()));
       const empty = h_flex().id(`machine-new-${m ?? "local"}`).h(28).flex_none().px(8).gap(7).items_center().rounded(7)
         .text_size(12).text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground))
@@ -442,7 +452,7 @@ export default class Spaces extends View {
           .when(!tree, el => el.child(h_flex().relative().size(40).flex_none().rounded(10).items_center().justify_center().text_size(14).font_semibold()
             .bg(on ? t.accent + "33" : t.foreground + "0d").text_color(on ? t.foreground : t.muted)
             .child([...w.name][0]?.toUpperCase() ?? "?")
-            .when(Boolean(w.status && w.status !== "idle"), (el) => el.child(div().absolute().top(3).right(3).size(7).rounded_full().bg(t[w.status] ?? t.unknown)))))
+            .when(Boolean(AGENT_STATE[w.status]), (el) => el.child(stateIcon(t, AGENT_STATE[w.status], 10).absolute().top(3).right(3)))))
           .child(v_flex().flex_1().min_w(0).gap(2)
             .child(div().min_w(0).truncate().text_size(tree ? 12.5 : 13).when(on, (el) => el.font_semibold()).text_color(t.foreground).child(w.name))
             .when(Boolean(tail), el => el.child(h_flex().min_w(0).child(tail)))
@@ -452,9 +462,9 @@ export default class Spaces extends View {
   }
 
   // The rail (redesign): neutral 40px tiles, the shown space tinted with the accent, the most urgent
-  // agent status as a dot, machine labels between groups, a dashed tile for a new space.
+  // agent status as an icon, machine labels between groups, a dashed tile for a new space.
   compact({ w }, t) {
-    const dot = w.status && w.status !== "idle" ? t[w.status] ?? t.unknown : null;
+    const state = AGENT_STATE[w.status];
     return h_flex()
       .id(`space-${w.id}`)
       .relative()
@@ -473,7 +483,7 @@ export default class Spaces extends View {
       .on_click(() => run("space.select", { id: w.id }))
       .on_mouse_down("right", () => this.menu(w))
       .child([...w.name][0]?.toUpperCase() ?? "?")
-      .when(Boolean(dot), (el) => el.child(div().absolute().top(3).right(3).size(7).rounded_full().bg(dot)));
+      .when(Boolean(state), (el) => el.child(stateIcon(t, state, 10).absolute().top(3).right(3)));
   }
 
   railItems(t) {

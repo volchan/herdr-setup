@@ -40,11 +40,33 @@ const request = (r) => {
   setShared("devpod.request", { queue: [...q, { ...r, n: Math.max(now, (q.at(-1)?.n ?? 0) + 1) }] });
 };
 const keyOf = (r) => r.id ?? r.name ?? r.source?.split("/").pop()?.replace(/\.git$/, "") ?? "new";
+// The dialogs are windows, so they can be moved; without a key they open centered every time. Under
+// them, a frameless window over the whole app dims it as a dialog's backdrop does (black at 35%)
+// and closes them when pressed. Module state: every view shares it.
+let modalId = null, backdropId = null, viewport = { width: 1440, height: 900 };
+
+const MODAL_KEY = "devpod-controls.modal";
+
+function openModal(width, height, p) {
+  closeModal();
+  backdropId = openOverlay({ mod: "devpod-controls", kind: "window", frame: "none", width: viewport.width, height: viewport.height, at: { x: 0, y: 0 }, props: { backdrop: true } });
+  modalId = openOverlay({ mod: "devpod-controls", kind: "window", width, height, props: { ...p, backdropId } });
+  // Also kept where every view (and a reloaded mod) finds them: a backdrop must never outlive its dialog.
+  setShared(MODAL_KEY, { modal: modalId, backdrop: backdropId });
+}
+
+function closeModal() {
+  const kept = shared(MODAL_KEY) ?? {};
+  for (const id of new Set([modalId, backdropId, kept.modal, kept.backdrop, props()?.overlay, props()?.backdropId])) if (id) closeOverlay(id);
+  modalId = backdropId = null;
+  if (kept.modal || kept.backdrop) setShared(MODAL_KEY, null);
+}
+
 function ask(action, id) {
   if (action === "start") { request({ action, id }); return; }
-  openOverlay({ mod: "devpod-controls", kind: "dialog", width: 430, height: 176, props: { confirm: { action, id } } });
+  openModal(430, 176, { confirm: { action, id } });
 }
-const openLogs = (key) => openOverlay({ mod: "devpod-controls", kind: "dialog", width: 680, height: 480, props: { logs: { key } } });
+const openLogs = (key) => openModal(680, 480, { logs: { key } });
 // What a row's menu offers; a workspace that is busy only has its logs.
 const menuItems = ({ id, state, busy }) => [
   ["logs", "Logs", "logs", () => openLogs(id)],
@@ -59,12 +81,14 @@ const ANSI = /\x1b\[[0-9;?]*[ -\/]*[@-~]|\x1b\][^\x07]*\x07/g;
 
 export default class DevpodControls extends View {
   init(_p, cx) {
+    // A backdrop closes itself once it isn't the open dialog's any more (closed some other way, mod reloaded).
+    if (props()?.backdrop) cx.timer.every(1000, () => { if (shared(MODAL_KEY)?.backdrop !== props().overlay) closeOverlay(props().overlay); });
     this.menu = props()?.menu ?? null;
     this.confirm = props()?.confirm ?? null;
     this.creating = props()?.create ?? null;
     this.logsFor = props()?.logs ?? null;
     this.problem = null;
-    if (this.menu) return;
+    if (this.menu || props()?.backdrop) return;
     if (this.confirm) { this.handle = cx.focus_handle(); this.handle.focus(); return; }
     if (this.logsFor) {
       this.handle = cx.focus_handle(); this.handle.focus();
@@ -88,14 +112,15 @@ export default class DevpodControls extends View {
     this.runs = { ...(shared("devpod.runs") ?? {}) };
     if (checking()) return;
     this.poll(cx);
-    cx.timer.every(10000, (cx) => this.poll(cx));
+    // Every 30 s, every 5 s while an action runs or a workspace is changing state.
+    cx.timer.every(5000, (cx) => { if (this.busy.size || this.ws?.some((w) => w.state === "Busy") || Date.now() - (this.polledAt ?? 0) >= 29000) this.poll(cx); });
     cx.timer.every(1000, (cx) => this.tick(cx));
   }
 
   // ── the card ──────────────────────────────────────────────────────────────────────
   poll(cx) {
     if (this.polling || window()?.visible === false) return; // a slow provider never stacks two polls
-    this.polling = true;
+    this.polling = true; this.polledAt = Date.now();
     cx.spawn(async (cx) => {
       try {
         const l = await exec(DEVPOD, ["list", "--output", "json"]);
@@ -108,7 +133,8 @@ export default class DevpodControls extends View {
         this.failed = l.code !== 0;
       } catch { this.failed = true; }
       this.polling = false;
-      cx.notify();
+      const seen = JSON.stringify([this.ws, this.failed]);
+      if (seen !== this.seenPoll) { this.seenPoll = seen; cx.notify(); }
     });
   }
 
@@ -141,7 +167,7 @@ export default class DevpodControls extends View {
         if (code === 0) notify({ title: `DevPod ${key} ${spec.done}`, level: "info", timeout: 3500 });
         else notify({ title: `DevPod ${r.action} failed: ${key}`, body: `Exit ${code}. Open the logs (file icon) to see why.`, level: "error", timeout: 9000 });
       } catch (e) { notify({ title: `DevPod ${r.action} failed: ${key}`, body: String(e?.message ?? e).slice(0, 220), level: "error", timeout: 9000 }); }
-      this.busy.delete(key);
+      this.busy.delete(key); cx.notify();
       this.poll(cx);
     });
   }
@@ -157,10 +183,10 @@ export default class DevpodControls extends View {
     const row = (w) => {
       const busy = this.busy.get(w.id);
       return h_flex().id(`dp-${w.id}`).h(28).flex_none().px(4).gap(6).items_center().rounded(6)
-        .child(div().size(7).flex_none().rounded(4).bg(busy ? t.ansi3 : color(w.state)))
+        .child(svg(`state-icons/${busy || w.state === "Busy" ? "working" : w.state === "Running" ? "success" : w.state === "Stopped" ? "stopped" : "failed"}.svg`).size(12).flex_none().text_color(busy || w.state === "Busy" ? t.working : color(w.state)))
         .child(div().flex_1().min_w(0).truncate().text_size(12.5).text_color(w.state === "Running" || busy ? t.foreground : t.dim).tooltip(w.state).child(w.id))
         .when(!busy, (el) => el.child(div().flex_none().px(7).rounded_full().bg(t.foreground + "0d").text_size(11).text_color(t.muted).child((w.state ?? "unknown").toLowerCase())))
-        .when(Boolean(busy), (el) => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).mx(1).flex_none().text_color(t.working).spin(900)).child(div().text_size(11).text_color(t.dim).child(busy)))
+        .when(Boolean(busy), (el) => el.child(div().text_size(11).text_color(t.dim).child(busy)))
         .child(kebab(w, busy));
     };
     let body;
@@ -177,7 +203,7 @@ export default class DevpodControls extends View {
         .child(div().text_size(13).font_bold().text_color(t.foreground).child("DevPod"))
         .child(div().id("dp-new").size(22).flex().items_center().justify_center().rounded(6).cursor_pointer().tooltip("Create a workspace")
           .text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground))
-          .on_click(() => openOverlay({ mod: "devpod-controls", kind: "dialog", width: 460, height: 360, props: { create: true } }))
+          .on_click(() => openModal(460, 360, { create: true }))
           .child(svg(ICON("plus")).size(13))))
       .child(v_flex().id("dp-list").flex_1().min_h(0).gap(2).overflow_y_scrollbar().children(body));
   }
@@ -222,16 +248,16 @@ export default class DevpodControls extends View {
   }
 
   renderLogs() {
-    const t = theme(), key = this.logsFor.key, close = () => closeOverlay(props().overlay);
+    const t = theme(), key = this.logsFor.key, close = () => closeModal();
     const lines = this.lines ?? ["Reading…"];
     if (this.followTail && this.lines) { this.followTail = false; this.scroll.scroll_to_item(lines.length - 1); }
     return v_flex().id("dp-logs").size_full().min_h(0).p(16).gap(10).bg(t.popover ?? t.surface).text_color(t.foreground)
       .track_focus(this.handle).on_key_down((e, cx) => { if (e.key === "escape") { close(); cx.stop_propagation(); } })
-      .child(h_flex().items_start().gap(10)
+      .child(h_flex().id("dp-logs-head").flex_none().mt(-16).mx(-16).pt(16).px(16).items_start().gap(10).cursor_grab().on_mouse_down("left", () => { this.headPress = true; })
         .child(v_flex().flex_1().min_w(0).gap(2)
           .child(div().text_size(14).font_semibold().truncate().child(`Logs · ${key}`))
           .child(div().text_size(11.5).text_color(t.dim).child(this.status || "…")))
-        .child(div().id("x-close").size(24).flex_none().flex().items_center().justify_center().rounded(6).cursor_pointer().text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground)).on_click(() => close()).child(svg("mods/pane/close.svg").size(13))))
+        .child(div().id("x-close").size(24).flex_none().flex().items_center().justify_center().rounded(6).cursor_pointer().text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground)).on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(() => close()).child(svg("mods/pane/close.svg").size(13))))
       .child(v_flex().id("dp-logs-body").flex_1().min_h(0).p(10).rounded(8).bg(t.canvas ?? t.background).border_1().border_color(t.border)
         .overflow_y_scrollbar().track_scroll(this.scroll)
         .children(lines.map((l, i) => div().id(`dp-l-${i}`).flex_none().text_size(11.5).font_family(settings().font_family ?? "JetBrains Mono").text_color(t.muted).child(l === "" ? " " : l))));
@@ -239,18 +265,18 @@ export default class DevpodControls extends View {
 
   // ── the other dialogs ─────────────────────────────────────────────────────────────
   renderConfirm() {
-    const t = theme(), { action, id } = this.confirm, close = () => closeOverlay(props().overlay);
+    const t = theme(), { action, id } = this.confirm, close = () => closeModal();
     const [verb, warning] = WORDS[action];
     const danger = action === "delete" || action === "stop";
     const tone = danger ? t.ansi1 : t.accent;
     return v_flex().id("dp-confirm").size_full().min_h(0).bg(t.popover ?? t.surface).text_color(t.foreground)
       .track_focus(this.handle).on_key_down((e, cx) => { if (e.key === "escape") { close(); cx.stop_propagation(); } })
-      .child(h_flex().px(16).pt(14).items_center().gap(10)
+      .child(h_flex().id("dp-confirm-head").flex_none().px(16).pt(14).pb(10).items_center().gap(10).cursor_grab().on_mouse_down("left", () => { this.headPress = true; })
         .child(div().size(28).flex_none().rounded(8).bg(tone + "26").flex().items_center().justify_center().child(svg(danger ? "mods/devpod-controls/alert.svg" : "mods/devpod-controls/info.svg").size(15).text_color(tone)))
         .child(div().flex_1().min_w(0).truncate().text_size(14.5).font_semibold().child(`${verb} ${id} ?`))
         .child(div().id("x-close").flex_none().px(5).rounded(5).border_1().border_color(t.foreground + "24").cursor_pointer().font_family("JetBrainsMono Nerd Font").text_size(10.5).text_color(t.dim)
-          .hover((s) => s.text_color(t.foreground)).tooltip("Fermer").on_click(() => close()).child("Esc")))
-      .child(div().flex_1().px(16).py(10).text_size(12.5).line_height(1.5).text_color(action === "delete" ? t.ansi1 : t.muted).child(warning))
+          .hover((s) => s.text_color(t.foreground)).tooltip("Fermer").on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(() => close()).child("Esc")))
+      .child(div().flex_1().px(16).pb(10).text_size(12.5).line_height(1.5).text_color(action === "delete" ? t.ansi1 : t.muted).child(warning))
       .child(h_flex().px(16).py(12).gap(8).justify_end().border_t(1).border_color(t.foreground + "14")
         .child(div().id("dp-cancel").h(30).px(14).flex().items_center().rounded(8).cursor_pointer().bg(t.foreground + "12").text_size(12.5).font_semibold()
           .hover((s) => s.opacity(0.85)).on_click(() => close()).child("Annuler"))
@@ -276,7 +302,7 @@ export default class DevpodControls extends View {
       const source = this.source(), name = this.name.value().trim();
       if (name && !/^[a-z0-9][a-z0-9-]*$/.test(name)) throw new Error("Name: lowercase letters, digits and dashes");
       request({ action: "create", source, name: name || null });
-      closeOverlay(props().overlay);
+      closeModal();
     } catch (e) { this.problem = String(e?.message ?? e); cx.notify(); }
   }
 
@@ -293,7 +319,7 @@ export default class DevpodControls extends View {
   }
 
   renderCreate() {
-    const t = theme(), close = () => closeOverlay(props().overlay);
+    const t = theme(), close = () => closeModal();
     const field = (state) => div().h(32).px(10).flex().items_center().rounded(8).bg(t.canvas ?? t.background).border_1().border_color(t.input ?? t.border)
       .child(Input.new(state).flex_1().h_full().text_size(13).text_color(t.foreground));
     const radio = (mode, label) => {
@@ -306,11 +332,11 @@ export default class DevpodControls extends View {
     };
     return v_flex().id("dp-create").size_full().min_h(0).p(16).gap(8).bg(t.popover ?? t.surface).text_color(t.foreground)
       .track_focus(this.handle).on_key_down((e, cx) => { if (e.key === "escape") { close(); cx.stop_propagation(); } })
-      .child(h_flex().items_start().gap(10)
+      .child(h_flex().id("dp-create-head").flex_none().mt(-16).mx(-16).pt(16).px(16).items_start().gap(10).cursor_grab().on_mouse_down("left", () => { this.headPress = true; })
         .child(v_flex().flex_1().min_w(0).gap(2)
           .child(div().text_size(14).font_semibold().child("New DevPod workspace"))
           .child(div().text_size(11.5).text_color(t.dim).child("Where the project comes from")))
-        .child(div().id("x-close").size(24).flex_none().flex().items_center().justify_center().rounded(6).cursor_pointer().text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground)).on_click(() => close()).child(svg("mods/pane/close.svg").size(13))))
+        .child(div().id("x-close").size(24).flex_none().flex().items_center().justify_center().rounded(6).cursor_pointer().text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground)).on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(() => close()).child(svg("mods/pane/close.svg").size(13))))
       .child(radio("github", "GitHub repository"))
       .when(this.mode === "github", (el) => el.child(field(this.repo)))
       .child(radio("local", "Local folder"))
@@ -328,11 +354,19 @@ export default class DevpodControls extends View {
           .text_size(12.5).font_medium().hover((s) => s.opacity(0.88)).on_click((_e, cx) => this.submitCreate(cx)).child("Create")));
   }
 
+  // Only a press on the header moves the window: the header marks its presses (children see them
+  // first), the root stops every other one.
+  modal(el) {
+    return el.on_mouse_down("left", (_e, cx) => { if (!this.headPress) cx.stop_propagation(); this.headPress = false; });
+  }
+
   render() {
+    if (props()?.backdrop) return div().id("dp-backdrop").size_full().bg("#00000059").on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); closeModal(); });
     if (this.menu) return this.renderMenu();
-    if (this.confirm) return this.renderConfirm();
-    if (this.logsFor) return this.renderLogs();
-    if (this.creating) return this.renderCreate();
+    if (this.confirm) return this.modal(this.renderConfirm());
+    if (this.logsFor) return this.modal(this.renderLogs());
+    if (this.creating) return this.modal(this.renderCreate());
+    try { viewport = globalThis.window.viewport_size(); } catch {}
     return this.renderCard();
   }
 }

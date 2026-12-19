@@ -15,7 +15,7 @@ const islandFill = (c) => {
 const BLOCK = "gh-project";
 const REFRESH_MS = 120000;
 const MONO = "JetBrainsMono Nerd Font";
-const COUNTER_W = 70; // "à l'instant", "59 min": fixed so the title beside it doesn't shift every second
+const COUNTER_W = 70; // "à l'instant", "59 min": fixed so the title beside it doesn't shift as it changes
 const hhmm = (ms) => new Date(ms).toTimeString().slice(0, 5);
 
 function find(node, id) {
@@ -54,9 +54,8 @@ const tone = (t, c) => ({ GRAY: t.dim, BLUE: t.ansi4, GREEN: t.ansi2, YELLOW: t.
 const groupTone = (t, g) => ({ blocked: t.ansi1, progress: t.ansi3, ready: t.ansi4 }[g]);
 
 function ago(ms) {
-  const sec = Math.floor((Date.now() - ms) / 1000), min = Math.floor(sec / 60);
-  if (sec < 5) return "à l'instant";
-  if (min < 1) return `${sec} s`;
+  const min = Math.floor((Date.now() - ms) / 60000);
+  if (min < 1) return "à l'instant";
   if (min < 60) return `${min} min`;
   if (min < 48 * 60) return `${Math.floor(min / 60)} h`;
   return `${Math.floor(min / 1440)} j`;
@@ -111,8 +110,14 @@ export default class GhProject extends View {
       try { this.config = { project: {}, scope: {}, known: {}, ...JSON.parse(await readTextFile(CONFIG_PATH())) }; cx.notify(); } catch {}
     });
     cx.timer.every(REFRESH_MS, (cx) => { if (window()?.visible === false) return; this.load(cx, true); });
-    // A hidden block isn't drawn: this notices the space or folder change that may show it again.
-    cx.timer.every(1000, (cx) => { this.load(cx, false); if (window()?.visible !== false && Date.now() - (this.loadedAt ?? 0) < 61000) cx.notify(); });
+    // A hidden block isn't drawn: this notices the space or folder change that may show it again (focused() is the
+    // cheap tell; load() reads the whole context only then).
+    cx.timer.every(1000, (cx) => {
+      const f = focused(), seen = `${f?.space}|${f?.tab}|${f?.pane}|${f?.cwd}`;
+      if (seen !== this.focusSeen) { this.focusSeen = seen; this.load(cx, false); }
+    });
+    // Redraws only when the counter would read differently.
+    cx.timer.every(10000, (cx) => { if (window()?.visible !== false && this.loadedAt && ago(this.loadedAt) !== this.agoShown) cx.notify(); });
   }
 
   context() {
@@ -309,6 +314,7 @@ export default class GhProject extends View {
     const key = ctx ? `${ctx.machine ?? ""}|${ctx.folder}` : "";
     if (key !== this.key && !checking()) this.load(cx, false);
     const d = this.data;
+    this.agoShown = this.loadedAt && ago(this.loadedAt);
     const scope = d?.error === "scope";
     const has = Boolean(d?.projects?.length);
     const header = (title) => h_flex().px(4).h(20).items_center().gap(8).cursor_grab().on_mouse_down("left", (e) => dragPress(BLOCK, "Projet", e))
@@ -319,7 +325,7 @@ export default class GhProject extends View {
       .when(Boolean(view?.p?.url), (el) => el.child(div().id("ghp-open").px(2).cursor_pointer().tooltip("Ouvrir le projet sur GitHub")
         .on_click((_e, cx) => cx.open_url(view.p.url)).child(icon("external-link", t.dim, 13))))
       .child(div().id("ghp-refresh").px(2).cursor_pointer().tooltip("Rafraîchir").on_click((_e, cx) => { this.load(cx, true); cx.notify(); })
-        .child(this.loading ? icon("loader-circle", t.working ?? t.dim).spin(900) : icon("refresh", t.dim)));
+        .child(svg(`state-icons/${this.loading ? "refreshing" : "refresh"}.svg`).size(12).flex_none().text_color(this.loading ? t.working : t.dim)));
     let view = null, content, list = null, foot = null;
     if (has) {
       view = this.body(t, d);

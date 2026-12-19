@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026.12.19.1
+- Stats plus rapides (fréquence 1-5 s), icônes d'état fixes à la place des spinners, corrections de sécurité et moins de polling
+
 ## 2026.12.18.9
 - Glisser-déposer : pas de surbrillance ni de carte au survol (calendrier, stats, agents) pendant un déplacement.
 - Calendrier : la carte de la journée prend toute la largeur de l'île, avec une petite marge.

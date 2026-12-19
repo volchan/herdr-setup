@@ -38,7 +38,7 @@ function parse(stdout) {
 }
 
 // A video-call link, wherever the invitation put it.
-const MEETING = /https?:\/\/(?:meet\.google\.com|[\w.-]*zoom\.us|teams\.microsoft\.com|[\w.-]*webex\.com)\/[^\s<>")]+/i;
+const MEETING = /https:\/\/(?:meet\.google\.com|(?:[\w-]+\.)*zoom\.us|teams\.microsoft\.com|(?:[\w-]+\.)*webex\.com)\/[^\s<>")]+/i;
 const firstLink = (e) => MEETING.exec(`${e.url} ${e.location} ${e.notes}`)?.[0] ?? (/^https?:/.test(e.url) ? e.url : null);
 
 const MIN = 60000, MONO = "JetBrainsMono Nerd Font";
@@ -106,13 +106,38 @@ const SAMPLES = [
   () => ({ now: at(10, 40), events: day("Revue de sprint et rétrospective") }),
 ];
 
+// The dialogs are windows, so they can be moved; without a key they open centered every time. Under
+// them, a frameless window over the whole app dims it as a dialog's backdrop does (black at 35%)
+// and closes them when pressed. Module state: every view shares it.
+let modalId = null, backdropId = null, viewport = { width: 1440, height: 900 };
+
+const MODAL_KEY = "calendar-day.modal";
+
+function openModal(width, height, p) {
+  closeModal();
+  backdropId = openOverlay({ mod: "calendar-day", kind: "window", frame: "none", width: viewport.width, height: viewport.height, at: { x: 0, y: 0 }, props: { backdrop: true } });
+  modalId = openOverlay({ mod: "calendar-day", kind: "window", width, height, props: { ...p, backdropId } });
+  // Also kept where every view (and a reloaded mod) finds them: a backdrop must never outlive its dialog.
+  setShared(MODAL_KEY, { modal: modalId, backdrop: backdropId });
+}
+
+function closeModal() {
+  const kept = shared(MODAL_KEY) ?? {};
+  for (const id of new Set([modalId, backdropId, kept.modal, kept.backdrop, props()?.overlay, props()?.backdropId])) if (id) closeOverlay(id);
+  modalId = backdropId = null;
+  if (kept.modal || kept.backdrop) setShared(MODAL_KEY, null);
+}
+
 export default class CalendarDay extends View {
   init(_props, cx) {
+    // A backdrop closes itself once it isn't the open dialog's any more (closed some other way, mod reloaded).
+    if (props()?.backdrop) cx.timer.every(1000, () => { if (shared(MODAL_KEY)?.backdrop !== props().overlay) closeOverlay(props().overlay); });
     this.data = null;
     this.failed = false;
     this.fw = {};
+    if (props()?.event || props()?.morning) { this.keys = cx.focus_handle(); this.keys.focus(); }
     if (props()?.alert) return this.initAlert(cx);
-    if (props()?.event || props()?.morning || checking()) return;
+    if (props()?.event || props()?.morning || props()?.backdrop || checking()) return;
     if (props()?.bar) {
       cx.timer.every(30000, (cx) => { this.tick(); cx.notify(); });
       cx.spawn(async (cx) => { for (;;) this.command(await nextCommand(), cx); });
@@ -147,7 +172,7 @@ export default class CalendarDay extends View {
   }
 
   open(e) {
-    openOverlay({ mod: "calendar-day", kind: "dialog", width: 480, height: this.detailsHeight(e), props: { event: e } });
+    openModal(480, this.detailsHeight(e), { event: e });
   }
 
   // Bar mode, every 30 s and after each read: the morning popup (first time Herdr is used each day,
@@ -216,7 +241,7 @@ export default class CalendarDay extends View {
   morning({ events, now, next } = this.view()) {
     const n = Math.min(timed(events).length, 8), all = events.filter((e) => e.allDay).length;
     const body = n ? (all ? 38 : 0) + 12 + n * 58 - 6 : (all ? 6 + all * 58 : 0) + 90 + (next ? 22 : 0);
-    openOverlay({ mod: "calendar-day", kind: "dialog", width: 600, height: 40 + 48 + body + 50, props: { morning: events, now: now.toISOString(), next } });
+    openModal(600, 40 + 48 + body + 50, { morning: events, now: now.toISOString(), next });
   }
 
   // The reminders (10 min, 1 min) go away on their own; "commence" and "déborde" wait for an action.
@@ -225,6 +250,13 @@ export default class CalendarDay extends View {
     if (["10", "1"].includes(props().alert.kind)) cx.timer.every(100, (cx) => {
       if (Date.now() - this.start > ALERT_MS) closeOverlay(props().overlay); else cx.notify();
     });
+  }
+
+  // Esc closes it, as it did a dialog. Only a press on the header moves the window: the header marks
+  // its presses (children see them first), the root stops every other one.
+  modal(el) {
+    return el.track_focus(this.keys).on_key_down((e, cx) => { if (e.key === "escape") { closeModal(); cx.stop_propagation(); } })
+      .on_mouse_down("left", (_e, cx) => { if (!this.headPress) cx.stop_propagation(); this.headPress = false; });
   }
 
   button(t, id, label, primary, onClick, { sm = false, icon = null } = {}) {
@@ -268,7 +300,7 @@ export default class CalendarDay extends View {
   }
 
   renderMorning() {
-    const t = theme(), events = props().morning, close = () => closeOverlay(props().overlay), now = new Date(props().now ?? Date.now());
+    const t = theme(), events = props().morning, close = () => closeModal(), now = new Date(props().now ?? Date.now());
     const list = timed(events).slice(0, 8), all = events.filter((e) => e.allDay);
     const f = focus(events, now), busy = list.reduce((n, e) => n + (new Date(e.end) - new Date(e.start)), 0);
     const line = (start, title, sub, subColor) => [
@@ -291,7 +323,7 @@ export default class CalendarDay extends View {
       .children(line([div().text_size(12).line_height("15px").text_color(t.ansi10).child("Jour entier")], e.title, "toute la journée", t.muted));
     const count = list.length ? `${list.length} rendez-vous · ${span(busy)} en réunion` : "aucun rendez-vous";
     return v_flex().id("cal-morning").size_full().p(20).bg(t.popover).text_color(t.foreground)
-      .child(h_flex().h(48).flex_none().gap(8).items_start()
+      .child(h_flex().id("mo-head").h(68).flex_none().mt(-20).mx(-20).pt(20).px(20).gap(8).items_start().cursor_grab().on_mouse_down("left", () => { this.headPress = true; })
         .child(v_flex().flex_1().min_w(0)
           .child(div().text_size(18).line_height("24px").font_bold().child("Ta journée"))
           .child(div().truncate().text_size(12).line_height("18px").text_color(t.muted).child(`${fullDay(now)} · ${count}`)))
@@ -369,7 +401,6 @@ export default class CalendarDay extends View {
 
   // props.bar: an island over the right column. The event under way or the next one, its labelled time, the frieze.
   bar(t) {
-    try { this.vp = globalThis.window.viewport_size(); } catch {} // measured only while rendering; alerts place themselves with it
     const { events, now, next } = this.view(), d = this.demo ? { events } : this.data;
     const f = focus(events, now), soon = f && !f.live && f.ms <= 10 * MIN;
     let title, word = null, value = null;
@@ -395,7 +426,7 @@ export default class CalendarDay extends View {
   }
 
   renderDetails() {
-    const t = theme(), e = props().event, close = () => closeOverlay(props().overlay);
+    const t = theme(), e = props().event, close = () => closeModal();
     const start = new Date(e.start), end = new Date(e.end);
     const link = firstLink(e);
     const attendees = e.attendees ?? [];
@@ -406,12 +437,12 @@ export default class CalendarDay extends View {
     const button = (id, label, primary, onClick) => div().id(id).h(30).px(14).flex().items_center().rounded(8).cursor_pointer().text_size(12.5).font_semibold()
       .bg(primary ? t.accent : t.foreground + "12").text_color(primary ? t.accent_foreground ?? t.background : t.foreground).hover((s) => s.opacity(0.88)).on_click(onClick).child(label);
     return v_flex().id("cal-details").size_full().min_h(0).bg(t.popover).text_color(t.foreground).text_size(12.5)
-      .child(h_flex().px(16).pt(14).items_center().gap(10)
+      .child(h_flex().id("cal-details-head").flex_none().px(16).pt(14).pb(8).items_center().gap(10).cursor_grab().on_mouse_down("left", () => { this.headPress = true; })
         .child(div().size(28).flex_none().rounded(8).bg(t.done + "26").flex().items_center().justify_center().child(svg("mods/calendar-day/calendar.svg").size(15).text_color(t.done)))
         .child(div().flex_1().min_w(0).truncate().text_size(14.5).font_semibold().tooltip(e.title).child(e.title))
         .child(div().id("x-close").flex_none().px(5).rounded(5).border_1().border_color(t.foreground + "24").cursor_pointer().font_family(mono).text_size(10.5).text_color(t.dim)
-          .hover((s) => s.text_color(t.foreground)).tooltip("Fermer").on_click(() => close()).child("Esc")))
-      .child(v_flex().id("cal-details-body").flex_1().min_h(0).px(16).pt(12).pb(10).gap(8).overflow_y_scrollbar()
+          .hover((s) => s.text_color(t.foreground)).tooltip("Fermer").on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(() => close()).child("Esc")))
+      .child(v_flex().id("cal-details-body").flex_1().min_h(0).px(16).pt(4).pb(10).gap(8).overflow_y_scrollbar()
         .child(field("Quand", div().text_color(t.foreground)
           .child(e.allDay ? `${dayLabel(start)} · toute la journée` : h_flex().gap(6).child(div().font_family(mono).child(`${hhmm(start)} – ${hhmm(end)}`)).child(div().text_color(t.dim).child(dayLabel(start))))))
         .child(field("Agenda", div().text_color(t.muted).child(e.calendar ?? "")))
@@ -429,9 +460,11 @@ export default class CalendarDay extends View {
   }
 
   render() {
-    if (props()?.event) return this.renderDetails();
+    if (props()?.backdrop) return div().id("cal-backdrop").size_full().bg("#00000059").on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); closeModal(); });
+    if (props()?.event) return this.modal(this.renderDetails());
     if (props()?.alert) return this.renderAlert();
-    if (props()?.morning) return this.renderMorning();
+    if (props()?.morning) return this.modal(this.renderMorning());
+    try { viewport = this.vp = globalThis.window.viewport_size(); } catch {} // measured only while rendering; modals and alerts place themselves with it
     if (props()?.bar) return this.bar(theme());
     const t = theme();
     const now = new Date();

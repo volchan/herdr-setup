@@ -18,6 +18,11 @@ const agentDetail = (a) => [a.address.includes("/") ? a.address.split("/")[0] : 
 const focusAgent = (a) => run("pane.focus", { pane: a.pane });
 const READ = ["--no-optional-locks", "-c", "core.fsmonitor=false"];
 const METER = { ctx: "ansi6", "5h": "ansi5", "7d": "ansi2" };
+// A remote repository in one call: its root, then the status records, then the stash count.
+const GIT_STATE = `g() { git ${READ.join(" ")} "$@"; }
+g rev-parse --show-toplevel || exit 1
+g status --porcelain=v1 -z -b --untracked-files=normal || exit 1
+g rev-list --walk-reflogs --count refs/stash 2>/dev/null || true`;
 const infoDir = () => `${home()}/.local/state/herdr-session-bar`;
 // cc-model-router (a Claude Code plugin) writes its switch here, one file per terminal.
 const routerDir = () => `${home()}/.local/state/herdr-model-router`;
@@ -103,7 +108,12 @@ export default class SessionBar extends View {
     this.popup = props()?.popup ?? null;
     if (this.popup) return;
     this.git = null; this.info = null; this.width = 1000;
-    cx.timer.every(8000, (cx) => { if (window()?.visible !== false) this.refresh(cx); });
+    // A watched local repo refreshes on its own changes: the timer is then a once-a-minute safety net.
+    cx.timer.every(4000, (cx) => {
+      if (window()?.visible === false) return;
+      const { on } = where(), every = on ? 20000 : this.watched && this.watched === this.git?.top ? 60000 : 8000;
+      if (Date.now() - (this.polledAt ?? 0) >= every - 500) this.refresh(cx);
+    });
     this.watchInfo(cx);
   }
 
@@ -113,24 +123,35 @@ export default class SessionBar extends View {
     if (!cwd) { this.git = null; return; }
     if (this.loading) { this.again = true; return; }
     const key = JSON.stringify([cwd, on]);
-    this.loading = true;
+    this.loading = true; this.polledAt = Date.now();
     cx.spawn(async (cx) => {
+      const before = JSON.stringify(this.git);
       try {
-        const g = (args) => exec("git", [...READ, ...args], { cwd, on });
-        const top = await g(["rev-parse", "--show-toplevel"]).catch(() => null);
-        if (top?.code !== 0) { if (this.key === key) this.git = null; return; }
-        const [status, stash] = await Promise.all([
-          g(["status", "--porcelain=v1", "-z", "-b", "--untracked-files=normal"]),
-          g(["rev-list", "--walk-reflogs", "--count", "refs/stash"]).catch(() => null),
-        ]);
-        if (this.key !== key || status.code !== 0) return;
-        this.git = { ...parseStatus(status.stdout), stash: stash?.code === 0 ? Number(stash.stdout.trim()) || 0 : 0, top: top.stdout.trim(), cwd, on };
+        let top, status, stash;
+        if (on) {
+          const r = await exec("sh", ["-c", GIT_STATE], { cwd, on }).catch(() => null);
+          if (r?.code !== 0) { if (this.key === key) this.git = null; return; }
+          const nl = r.stdout.indexOf("\n"), rest = r.stdout.slice(nl + 1), end = rest.lastIndexOf("\0") + 1;
+          top = r.stdout.slice(0, nl); status = rest.slice(0, end); stash = Number(rest.slice(end).trim()) || 0;
+        } else {
+          const g = (args) => exec("git", [...READ, ...args], { cwd, on });
+          const t = await g(["rev-parse", "--show-toplevel"]).catch(() => null);
+          if (t?.code !== 0) { if (this.key === key) this.git = null; return; }
+          const [s, st] = await Promise.all([
+            g(["status", "--porcelain=v1", "-z", "-b", "--untracked-files=normal"]),
+            g(["rev-list", "--walk-reflogs", "--count", "refs/stash"]).catch(() => null),
+          ]);
+          if (s.code !== 0) return;
+          top = t.stdout.trim(); status = s.stdout; stash = st?.code === 0 ? Number(st.stdout.trim()) || 0 : 0;
+        }
+        if (this.key !== key) return;
+        this.git = { ...parseStatus(status), stash, top, cwd, on };
         this.watchRepo(this.git.top, on, cx);
       } catch { if (this.key === key) this.git = null; }
       finally {
         this.loading = false;
         if (this.again) { this.again = false; this.refresh(cx); }
-        cx.notify();
+        if (JSON.stringify(this.git) !== before) cx.notify();
       }
     });
   }
@@ -158,7 +179,7 @@ export default class SessionBar extends View {
     // Whether the plugin is enabled at all lives in Claude Code's settings.
     cx.timer.every(30000, (cx) => this.readPlugin(cx));
     // Remote machines have no folder watch here: poll their state file.
-    cx.timer.every(8000, (cx) => { if (where().terminal?.includes("/")) this.readInfo(cx); });
+    cx.timer.every(10000, (cx) => { if (where().terminal?.includes("/")) this.readInfo(cx); });
     this.readPlugin(cx);
   }
 
@@ -183,10 +204,11 @@ export default class SessionBar extends View {
       let info = null, router = null, account = null;
       if (host) {
         try {
-          const r = await exec("sh", ["-c", `cat "$HOME/.local/state/herdr-session-bar/${id}.json"`], { on: host });
-          if (r.code === 0) info = JSON.parse(r.stdout);
+          const r = await exec("sh", ["-c", `d="$HOME/.local/state/herdr-session-bar"; cat "$d/${id}.json" 2>/dev/null; printf '\\0'; cat "$d/${id}.account" 2>/dev/null; true`], { on: host });
+          const [json, acc] = r.stdout.split("\0");
+          try { info = JSON.parse(json); } catch {}
+          account = acc?.trim() || null;
         } catch {}
-        try { const a = await exec("sh", ["-c", `cat "$HOME/.local/state/herdr-session-bar/${id}.account"`], { on: host }); if (a.code === 0) account = a.stdout.trim() || null; } catch {}
       } else {
         try { info = JSON.parse((await readTextFile(`${infoDir()}/${id}.json`)) ?? "null"); } catch {}
         try { router = JSON.parse((await readTextFile(`${routerDir()}/${id}.json`)) ?? "null"); } catch {}
@@ -241,9 +263,8 @@ export default class SessionBar extends View {
   }
 
   agentIcon(t, a) {
-    if (a.status === "working") return svg("mods/workspace-chrome/spinner.svg").size(11).flex_none().text_color(t.working).spin(900);
-    if (a.status === "done") return svg(ICON("check")).size(11).flex_none().text_color(t.done);
-    return div().size(7).flex_none().rounded(4).when(a.status === "blocked", (el) => el.bg(t.blocked)).when(a.status === "idle", (el) => el.border(1.5).border_color(t.idle ?? t.dim));
+    const state = { working: "working", blocked: "waiting", done: "done" }[a.status] ?? "idle";
+    return svg(`state-icons/${state}.svg`).size(11).flex_none().text_color({ working: t.working, waiting: t.blocked, done: t.done }[state] ?? t.idle ?? t.dim);
   }
 
   // Agents that need a look (asking, done, working), most urgent first; the rest folds into "+n".

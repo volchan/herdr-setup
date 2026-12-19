@@ -2,13 +2,14 @@
 // (editor.js) and the settings (settings.js). temps.py runs on the devpod and caches its reads in atimeus.json there.
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, Popup } from "gpui-base";
-import { theme, props, shared, setShared, openOverlay, readTextFile, appHome, notify, run, checking, layout } from "herdr";
+import { theme, props, shared, setShared, openOverlay, closeOverlay, readTextFile, appHome, notify, run, checking, layout } from "herdr";
 import { dragPress, dragOver } from "./drag.js";
 import {
   MONTHS, LOCK, STYLES, TODAY, CONFIG, setConfigLocal, loadConfig, hhmm, evening, today, isoWeek, dayName, fmt, islandFill,
   runPy, readCache, dropStatus, setStatus, gatherCommits, unlinked, todoDays, dayKind, dayLabel, LONG_MONTH, shiftMonth, isoLocal, machineOf, offline,
+  devpodUp, stopped,
 } from "./data.js";
-import { icon, spinner, button, iconButton, dropdown, menuList, legendCard } from "./ui.js";
+import { icon, stateIcon, button, iconButton, dropdown, menuList, legendCard } from "./ui.js";
 import { EDITOR } from "./editor.js";
 import { SETTINGS } from "./settings.js";
 
@@ -36,20 +37,45 @@ function slideBlock(owner, cx, id, to, done) {
   });
 }
 
+// The dialogs are windows, so they can be moved; without a key they open centered every time. Under
+// them, a frameless window over the whole app dims it as a dialog's backdrop does (black at 35%)
+// and closes them when pressed. Module state: every view shares it.
+let modalId = null, backdropId = null, viewport = { width: 1440, height: 900 };
+
+const MODAL_KEY = "temps.modal";
+
+function openModal(width, height, p) {
+  closeModal();
+  backdropId = openOverlay({ mod: "temps", kind: "window", frame: "none", width: viewport.width, height: viewport.height, at: { x: 0, y: 0 }, props: { backdrop: true } });
+  modalId = openOverlay({ mod: "temps", kind: "window", width, height, props: { ...p, backdropId } });
+  // Also kept where every view (and a reloaded mod) finds them: a backdrop must never outlive its dialog.
+  setShared(MODAL_KEY, { modal: modalId, backdrop: backdropId });
+}
+
+function closeModal() {
+  const kept = shared(MODAL_KEY) ?? {};
+  for (const id of new Set([modalId, backdropId, kept.modal, kept.backdrop, props()?.overlay, props()?.backdropId])) if (id) closeOverlay(id);
+  modalId = backdropId = null;
+  if (kept.modal || kept.backdrop) setShared(MODAL_KEY, null);
+}
+
 export default class Temps extends View {
   init(_props, cx) {
+    // A backdrop closes itself once it isn't the open dialog's any more (closed some other way, mod reloaded).
+    if (props()?.backdrop) cx.timer.every(1000, () => { if (shared(MODAL_KEY)?.backdrop !== props().overlay) closeOverlay(props().overlay); });
+    if (props()?.backdrop) return;
     cx.spawn(async (cx) => { await loadConfig(); cx.notify(); });
     if (props()?.popup === "day") return this.initEditor(cx);
     if (props()?.popup === "settings") return this.initSettings(cx);
     this.data = null; this.month = null; // null: this month, which shifts on the 1st
-    setShared("temps.loading", false); // a reload drops a refresh or a save in flight
+    if (shared("temps.loading")) setShared("temps.loading", false); // a reload drops a refresh or a save in flight
     dropStatus("Enregistrement…");
     this.seen = shared("temps.refresh");
     this.configSeen = shared("temps.config")?.n; // the persisted copy is older than config.json
     this.handled = shared("temps.request")?.id ?? null;
     cx.timer.every(1000, (cx) => this.poll(cx));
     cx.timer.every(60000, (cx) => this.read(cx));
-    cx.timer.every(10000, (cx) => { if (this.waiting && !this.loading) this.refresh(cx); }); // the machine was away: try again
+    cx.timer.every(10000, (cx) => { if (this.waiting && !this.loading && Date.now() >= (this.retryAt ?? 0)) this.refresh(cx); }); // the machine was away: try again
     this.read(cx);
   }
 
@@ -97,15 +123,18 @@ export default class Temps extends View {
 
   refresh(cx, remind = false) {
     if (this.loading) { this.again = true; return; }
-    this.loading = true; setShared("temps.loading", true); cx.notify();
+    this.setLoading(true); cx.notify();
     cx.spawn(async (cx) => {
       const month = this.viewed(), first = new Date(`${month}-01T12:00:00`);
       first.setDate(first.getDate() - 7);
-      const commits = await gatherCommits(this.data?.month === month ? this.data.days[0] : isoLocal(first)).catch(() => ({}));
+      const commits = await devpodUp().then(() => gatherCommits(this.data?.month === month ? this.data.days[0] : isoLocal(first))).catch(() => ({}));
       const r = await runPy(["state", JSON.stringify({ commits, month })]);
       this.waiting = null;
       if (month !== this.viewed()) r.error = null; // another month was picked meanwhile: its own read follows
-      else if (r.error && offline(r.error)) { this.error = null; this.waiting = `Connexion à ${machineOf() ?? "la machine"}…`; this.tried = null; } // retried every 10 s
+      else if (r.error && offline(r.error)) { // retried every 10 s, every minute while the devpod is stopped
+        this.error = null; this.waiting = `Connexion à ${machineOf() ?? "la machine"}…`; this.tried = null;
+        this.retryAt = Date.now() + (stopped(r.error) ? 55000 : 0);
+      }
       else if (r.error) this.error = r.error;
       else {
         this.data = r; this.error = null; setShared("temps.data", r);
@@ -113,10 +142,17 @@ export default class Temps extends View {
         const n = todoDays(r).length + (r.pastTodo?.length ?? 0);
         if (remind && CONFIG.remind !== false && n) notify({ title: "Temps à saisir", body: `${n} jour${n > 1 ? "s" : ""} à déclarer dans Atiméüs`, level: "warning", timeout: 15000 });
       }
-      this.loading = false; setShared("temps.loading", false);
+      this.setLoading(false);
       cx.notify();
       if (this.again || month !== this.viewed()) { this.again = false; this.refresh(cx); }
     });
+  }
+
+  // Only the day dialog reads it: no shared write (which re-renders every mod) while it is closed.
+  setLoading(on) {
+    this.loading = on;
+    const want = on && Boolean(shared(MODAL_KEY)?.modal);
+    if (Boolean(shared("temps.loading")) !== want) setShared("temps.loading", want);
   }
 
   // Saves asked by the editor run here: closing the dialog would cancel its tasks.
@@ -136,13 +172,13 @@ export default class Temps extends View {
     cx.spawn(async () => {
       let winH = 1410;
       try { winH = JSON.parse(await readTextFile(`${appHome()}/window.json`)).bounds[3]; } catch {}
-      openOverlay({ mod: "temps", kind: "dialog", width: 680, height: Math.round(Math.min(0.85 * winH, 640)), props: { popup: "day", day, data: this.data, machine: machineOf() } });
+      openModal(680, Math.round(Math.min(0.85 * winH, 640)), { popup: "day", day, data: this.data, machine: machineOf() });
     });
   }
 
   openSettings() {
     const n = (this.data?.tasks ?? []).filter((x) => x.kind === "project").length;
-    openOverlay({ mod: "temps", kind: "dialog", width: 520, height: Math.min(720, 430 + n * 78), props: { popup: "settings", data: this.data, machine: machineOf() } });
+    openModal(520, Math.min(720, 430 + n * 78), { popup: "settings", data: this.data, machine: machineOf() });
   }
 
   // The one thing to do, by priority: a project without space, last month's missing days, late days, today, comments.
@@ -195,9 +231,19 @@ export default class Temps extends View {
     return dropdown(this, "month", trigger, list);
   }
 
+  closeModal() { closeModal(); }
+
+  // Only a press on the header moves the window: the header marks its presses (children see them
+  // first), the root stops every other one.
+  modal(el) {
+    return el.bg(theme().popover ?? theme().surface).on_mouse_down("left", (_e, cx) => { if (!this.headPress) cx.stop_propagation(); this.headPress = false; });
+  }
+
   render(cx) {
-    if (props()?.popup === "day") return this.renderEditor(cx);
-    if (props()?.popup === "settings") return this.renderSettings();
+    if (props()?.backdrop) return div().id("temps-backdrop").size_full().bg("#00000059").on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); closeModal(); });
+    if (props()?.popup === "day") return this.modal(this.renderEditor(cx));
+    if (props()?.popup === "settings") return this.modal(this.renderSettings());
+    try { viewport = globalThis.window.viewport_size(); } catch {}
     const t = theme(), d = this.data, now = today(), styles = STYLES(t);
     const hm = (ms) => { const x = new Date(ms); return `${x.getHours()}h${String(x.getMinutes()).padStart(2, "0")}`; };
     const month = this.viewed();
@@ -211,9 +257,9 @@ export default class Temps extends View {
       .child(div().flex_1())
       .when(Boolean(d?.at) && !this.loading, (el) => el.child(div().font_family("JetBrainsMono Nerd Font").text_size(12).text_color(t.foreground)
         .tooltip(`Dernière lecture d'Atiméüs · mise à jour auto à ${hhmm(CONFIG.refresh)}`).child(hm(d.at))))
-      .child(this.loading ? spinner(12, t.working)
+      .child(this.loading ? stateIcon(t, "refreshing")
         : div().id("temps-reload").size(22).flex().items_center().justify_center().rounded(6).cursor_pointer()
-          .hover((s) => s.bg(t.hover ?? t.surface)).tooltip("Actualiser").on_click((_e, cx) => this.refresh(cx)).child(icon("refresh", 12, t.dim)))
+          .hover((s) => s.bg(t.hover ?? t.surface)).tooltip("Actualiser").on_click((_e, cx) => this.refresh(cx)).child(stateIcon(t, "refresh")))
       .child(Popup.new("temps-legend-pop", small("temps-legend").on_hover((on, cx) => { this.legend = on; cx.notify(); }).child(icon("info", 12, t.dim)))
         .anchor("top_right").when(Boolean(this.legend), (el) => el.content(div().id("temps-legend-card").mt(6)
           .on_hover((on, cx) => { if (!on) { this.legend = false; cx.notify(); } }).child(legendCard(t)))))

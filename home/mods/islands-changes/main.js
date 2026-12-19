@@ -1,6 +1,6 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, Scrollbar, v_virtual_list } from "gpui-base";
-import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, shared, setShared, props } from "herdr";
+import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, shared, setShared, props, layout, window } from "herdr";
 
 function location() {
   const space = spaces().find((s) => s.active), f = focused();
@@ -9,6 +9,15 @@ function location() {
   return { cwd: pane?.cwd || f?.cwd || space?.folder, on };
 }
 const key = () => JSON.stringify(location());
+
+// The panel stack keeps Files, Changes and Git mounted: a hidden one only keeps changes.count current.
+function panelHidden(id) {
+  if (!props()?.bare) return false;
+  const find = (n, want) => n?.id === want ? n : (n?.children ?? []).reduce((hit, c) => hit ?? find(c, want), null);
+  const root = layout(), panel = find(root, "panel"), body = find(root, "panel-body");
+  if (!body?.children?.some((c) => c.id === id)) return false;
+  return Boolean(panel?.hidden || body.hidden) || (body.active ?? body.children.find((c) => !c.hidden)?.id) !== id;
+}
 // Reads write nothing under .git (no index refresh or lock, no fsmonitor cookie):
 // the folder watch would see it, and every refresh would start the next one.
 const READ = ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "diff.autoRefreshIndex=false"];
@@ -44,7 +53,14 @@ export default class Changes extends View {
     this.input.on("focus", (_e, cx) => { this.typing = true; cx.notify(); });
     this.input.on("blur", (_e, cx) => { this.typing = false; cx.notify(); });
     this.refresh(cx);
-    cx.timer.every(10000, (cx) => this.refresh(cx));
+    // Shown: every 10 s; hidden: every 30 s; a watched local repo: a once-a-minute safety net.
+    cx.timer.every(5000, (cx) => {
+      if (window()?.visible === false) return;
+      const hidden = panelHidden("changes");
+      if (this.missed && !hidden) { this.refresh(cx); return; }
+      const every = !this.on && this.root && this.watched === this.root ? 60000 : hidden ? 30000 : 10000;
+      if (Date.now() - (this.polledAt ?? 0) >= every - 500) this.refresh(cx);
+    });
   }
 
   // One live watch at a time: a token per loop, so switching panes never leaves an older loop running.
@@ -71,22 +87,31 @@ export default class Changes extends View {
 
   refresh(cx) {
     if (this.loading || this.busy) { this.again = true; return; }
-    this.again = false;
+    this.again = false; this.polledAt = Date.now();
     const { cwd, on } = location(), context = key();
     if (context !== this.context) {
       this.context = context; this.root = null; this.files = []; this.open = null;
       this.setLines([]); this.message = ""; this.input.set_value(""); this.error = null; this.note = null; this.unwatch(); this.closed = false; this.limited = false; this.confirmAt = null;
     }
     if (!cwd) return;
+    const hidden = this.missed = panelHidden("changes"), known = hidden && this.root;
     this.loading = true;
     cx.spawn(async (cx) => {
       try {
-        const top = await exec("git", ["rev-parse", "--show-toplevel"], { cwd, on });
+        const top = known ? null : await exec("git", ["rev-parse", "--show-toplevel"], { cwd, on });
         if (key() !== context) return;
-        if (top.code !== 0) { if (shared("changes.count")) setShared("changes.count", 0); this.root = null; this.files = []; this.setLines([]); this.open = null; this.error = "Not a git repository"; return; }
-        const root = top.stdout.trim(), git = (args) => exec("git", [...READ, ...args], { cwd: root, on });
+        if (top && top.code !== 0) { if (shared("changes.count")) setShared("changes.count", 0); this.root = null; this.files = []; this.setLines([]); this.open = null; this.error = "Not a git repository"; return; }
+        const root = known ? this.root : top.stdout.trim(), git = (args) => exec("git", [...READ, ...args], { cwd: root, on });
         const status = await git(["status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all"]);
         if (status.code !== 0) throw new Error(status.stderr);
+        if (hidden) {
+          if (key() !== context) return;
+          const count = Math.min(status.stdout.split("\0").filter(Boolean).length, 1000);
+          this.root = root; this.on = on;
+          if (shared("changes.count") !== count) setShared("changes.count", count);
+          this.watch(root, cx);
+          return;
+        }
         const head = await git(["rev-parse", "--verify", "HEAD"]);
         const stats = {};
         const results = head.code === 0 ? [await git(["diff", "HEAD", "--numstat", "-z", "--no-renames"])] : [await git(["diff", "--cached", "--numstat", "-z", "--no-renames"]), await git(["diff", "--numstat", "-z", "--no-renames"])];
@@ -120,7 +145,7 @@ export default class Changes extends View {
           catch { if (key() === context) this.setLines(["Cannot preview this diff (too large or unreadable)"]); }
         }
       } catch (e) { if (key() === context) this.error = String(e); }
-      finally { this.loading = false; cx.notify(); if (this.again) this.refresh(cx); }
+      finally { this.loading = false; if (!hidden) cx.notify(); if (this.again) this.refresh(cx); }
     });
   }
 
@@ -196,7 +221,7 @@ export default class Changes extends View {
   }
 
   render(cx) {
-    if (key() !== this.context) this.refresh(cx);
+    if (key() !== this.context || (this.missed && !panelHidden("changes"))) this.refresh(cx);
     const t = theme(), add = this.files.reduce((n, f) => n + f.add, 0), del = this.files.reduce((n, f) => n + f.del, 0);
     const enabled = Boolean(this.message.trim() && this.root && !this.busy && !this.loading);
     return v_flex().id("changes").size_full().min_h(0).rounded(14).overflow_hidden().when(!props()?.bare, (el) => el.bg(t.background).border_1().border_color(t.border)).text_color(t.foreground).text_size(13).track_focus(this.handle)

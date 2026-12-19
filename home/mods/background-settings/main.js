@@ -1,6 +1,6 @@
 import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { exec, theme, props, layout, run, appHome, closeOverlay, window } from "herdr";
+import { exec, theme, props, layout, run, appHome, openOverlay, closeOverlay, checking, window, shared, setShared } from "herdr";
 
 const IMAGE_EXT = /\.(png|jpe?g|webp|gif|bmp|avif)$/i;
 const FITS = [["cover", "Remplir"], ["contain", "Ajuster"]];
@@ -19,9 +19,38 @@ function apply(background) {
 // Only wallpapers this dialog copied in may be deleted: a layout value like bg-x/../../file must not match.
 const OWN = /^backgrounds\/bg-[a-z0-9]+\.[a-z0-9]+$/;
 
+// The dialogs are windows, so they can be moved; without a key they open centered every time. Under
+// them, a frameless window over the whole app dims it as a dialog's backdrop does (black at 35%)
+// and closes them when pressed. Module state: every view shares it.
+let modalId = null, backdropId = null, viewport = { width: 1440, height: 900 };
+
+const MODAL_KEY = "background-settings.modal";
+
+function openModal(width, height, p) {
+  closeModal();
+  backdropId = openOverlay({ mod: "background-settings", kind: "window", frame: "none", width: viewport.width, height: viewport.height, at: { x: 0, y: 0 }, props: { backdrop: true } });
+  modalId = openOverlay({ mod: "background-settings", kind: "window", width, height, props: { ...p, backdropId } });
+  // Also kept where every view (and a reloaded mod) finds them: a backdrop must never outlive its dialog.
+  setShared(MODAL_KEY, { modal: modalId, backdrop: backdropId });
+}
+
+function closeModal() {
+  const kept = shared(MODAL_KEY) ?? {};
+  for (const id of new Set([modalId, backdropId, kept.modal, kept.backdrop, props()?.overlay, props()?.backdropId])) if (id) closeOverlay(id);
+  modalId = backdropId = null;
+  if (kept.modal || kept.backdrop) setShared(MODAL_KEY, null);
+}
+
 export default class BackgroundSettings extends View {
   problem = null;
   busy = false;
+
+  init(_p, cx) {
+    // A backdrop closes itself once it isn't the open dialog's any more (closed some other way, mod reloaded).
+    if (props()?.backdrop) cx.timer.every(1000, () => { if (shared(MODAL_KEY)?.backdrop !== props().overlay) closeOverlay(props().overlay); });
+    this.keys = cx.focus_handle();
+    if (props()?.modal) this.keys.focus();
+  }
 
   choose(cx) {
     cx.spawn(async (cx) => {
@@ -60,7 +89,14 @@ export default class BackgroundSettings extends View {
   }
 
   render() {
-    const t = theme(), c = current(), close = () => closeOverlay(props().overlay);
+    if (props()?.backdrop) return div().id("bg-backdrop").size_full().bg("#00000059").on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); closeModal(); });
+    // Opened as a dialog (the rail's button, mod.open): it measures the app and reopens itself as a window.
+    if (!props()?.modal && !checking()) {
+      try { viewport = globalThis.window.viewport_size(); } catch {}
+      if (!this.reopened) { this.reopened = true; openModal(480, 300, { modal: true }); }
+      return div();
+    }
+    const t = theme(), c = current(), close = () => closeModal();
     const button = (id, label, kind, onClick) => div().id(id).h(30).px(14).flex().items_center().justify_center().rounded(8).cursor_pointer().text_size(12.5).font_semibold()
       .bg(kind === "primary" ? t.accent : t.foreground + "12")
       .text_color(kind === "primary" ? t.accent_foreground ?? t.background : kind === "danger" ? t.ansi1 : kind === "quiet" ? t.dim : t.foreground)
@@ -72,13 +108,17 @@ export default class BackgroundSettings extends View {
         .when(!on, (el) => el.text_color(t.dim).when(Boolean(c), (el) => el.cursor_pointer().hover((s) => s.text_color(t.foreground)).on_click(() => this.fit(key))))
         .child(label);
     };
+    // Esc closes it, as it did a dialog. Only a press on the header moves the window: the header marks
+    // its presses (children see them first), the root stops every other one.
     return v_flex().id("bg-settings").size_full().min_h(0).bg(t.popover ?? t.surface).text_color(t.foreground)
-      .child(h_flex().px(16).pt(14).items_center().gap(10)
+      .track_focus(this.keys).on_key_down((e, cx) => { if (e.key === "escape") { close(); cx.stop_propagation(); } })
+      .on_mouse_down("left", (_e, cx) => { if (!this.headPress) cx.stop_propagation(); this.headPress = false; })
+      .child(h_flex().id("bg-head").flex_none().px(16).pt(14).pb(12).items_center().gap(10).cursor_grab().on_mouse_down("left", () => { this.headPress = true; })
         .child(div().size(28).flex_none().rounded(8).bg(t.accent + "26").flex().items_center().justify_center().child(svg("mods/background-settings/image.svg").size(15).text_color(t.accent)))
         .child(div().flex_1().text_size(14.5).font_semibold().child("Fond d'écran"))
         .child(div().id("x-close").flex_none().px(5).rounded(5).border_1().border_color(t.foreground + "24").cursor_pointer().font_family("JetBrainsMono Nerd Font").text_size(10.5).text_color(t.dim)
-          .hover((s) => s.text_color(t.foreground)).tooltip("Fermer").on_click(() => close()).child("Esc")))
-      .child(h_flex().flex_1().min_h(0).px(16).py(12).gap(14).items_start()
+          .hover((s) => s.text_color(t.foreground)).tooltip("Fermer").on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(() => close()).child("Esc")))
+      .child(h_flex().flex_1().min_h(0).px(16).pb(12).gap(14).items_start()
         .child(div().w(190).h(110).flex_none().rounded(10).overflow_hidden().border_1().border_color(t.foreground + "24").bg(t.canvas ?? t.background)
           .child(c ? image(c.image).size_full() : div().size_full().flex().items_center().justify_center().text_size(11.5).text_color(t.dim).child("Couleur du thème")))
         .child(v_flex().flex_1().min_w(0).gap(8)

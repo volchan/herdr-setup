@@ -26,6 +26,15 @@ function paneFrame(node) {
   return null;
 }
 
+// The panel stack keeps Files, Changes and Git mounted: a hidden one reads nothing until it shows.
+function panelHidden(id) {
+  if (!props()?.bare) return false;
+  const find = (n, want) => n?.id === want ? n : (n?.children ?? []).reduce((hit, c) => hit ?? find(c, want), null);
+  const root = layout(), panel = find(root, "panel"), body = find(root, "panel-body");
+  if (!body?.children?.some((c) => c.id === id)) return false;
+  return Boolean(panel?.hidden || body.hidden) || (body.active ?? body.children.find((c) => !c.hidden)?.id) !== id;
+}
+
 function location(folder) {
   if (folder) return { cwd: folder, on: null };
   const space = spaces().find((s) => s.active), f = focused();
@@ -159,10 +168,10 @@ export class Graph {
     this.handle = cx.focus_handle();
     this.reset();
     this.refresh(cx);
-    cx.timer.after(1500, (cx) => this.warm(cx));
+    cx.timer.after(1500, (cx) => { if (!panelHidden("git")) this.warm(cx); });
     // Remote spaces can't be watched: poll them gently. New folders get read ahead.
     // The Manygit list re-reads too: edits in a working tree don't touch .git.
-    cx.timer.every(15000, (cx) => { if (herdrWindow()?.visible === false) return; if (!this.watching || this.state === "workspace") this.refresh(cx, true, true); this.warm(cx); check(); });
+    cx.timer.every(15000, (cx) => { if (herdrWindow()?.visible === false) return; check(); if (panelHidden("git")) return; if (this.missed) this.refresh(cx); else if (!this.watching || this.state === "workspace") this.refresh(cx, true, true); this.warm(cx); });
     check();
   }
 
@@ -218,6 +227,8 @@ export class Graph {
   // load for the old one finds itself stale and drops its result.
   // timer: the 15 s re-read, which doesn't search a folder again that held no repositories.
   refresh(cx, full = true, timer = false) {
+    if (panelHidden("git")) { this.missed = true; return; }
+    this.missed = false;
     const { cwd, on } = location(this.folder), context = this.key();
     if (context !== this.context) { this.enter(context); full = true; }
     if (!cwd) { this.state = "nofolder"; return; }
@@ -904,7 +915,7 @@ export class Graph {
   }
 
   render(cx) {
-    if (this.key() !== this.context) this.refresh(cx);
+    if (this.key() !== this.context || (this.missed && !panelHidden("git"))) this.refresh(cx);
     const changed = shared("git-graph.changed");
     const savedCols = shared("git-graph.columns"), seen = JSON.stringify(savedCols ?? null);
     if (!this.drag && seen !== this.seenCols) { this.seenCols = seen; this.cols = withDefaults(savedCols); }

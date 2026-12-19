@@ -14,22 +14,24 @@ const CI_LABEL = { queued: "CI en file d'attente", running: "CI en cours", faile
 const REVIEW_LABEL = { approved: "Validée", waiting: "En attente", rejected: "Refusée", pending: "À valider", none: "" };
 
 function ago(ms) {
-  const sec = Math.floor((Date.now() - ms) / 1000), min = Math.floor(sec / 60);
-  if (sec < 5) return "à l'instant";
-  if (min < 1) return `il y a ${sec} s`;
+  const min = Math.floor((Date.now() - ms) / 60000);
+  if (min < 1) return "à l'instant";
   if (min < 60) return `il y a ${min} min`;
   if (min < 48 * 60) return `il y a ${Math.floor(min / 60)} h`;
   return `il y a ${Math.floor(min / 1440)} j`;
 }
 
-const COUNTER_W = 80; // "il y a 59 min": fixed so the repo name beside it doesn't shift every second
+const COUNTER_W = 80; // "il y a 59 min": fixed so the repo name beside it doesn't shift as it changes
 const hhmm = (ms) => new Date(ms).toTimeString().slice(0, 5);
 
 const icon = (name, color, size = 12) => svg(`mods/pull-requests/${name}.svg`).size(size).flex_none().text_color(color);
-const CI_STYLE = (t) => ({ passed: [icon("check", t.ansi2), t.ansi2], failed: [icon("x", t.ansi1), t.ansi1], expired: [icon("x", t.ansi1), t.ansi1], queued: [icon("clock", t.ansi3), t.ansi3], running: [svg("mods/pull-requests/loader-circle.svg").size(12).flex_none().text_color(t.ansi3).spin(900), t.ansi3], none: [icon("minus", t.dim), t.dim] });
+const STATE_TOKEN = { working: "working", waiting: "blocked", done: "done", idle: "idle", queued: "ansi3", refresh: "dim", refreshing: "working", success: "ansi2", failed: "ansi1", warning: "ansi3", info: "accent", paused: "ansi3", stopped: "dim", offline: "dim", none: "dim" };
+const stateIcon = (t, state, size = 12) => svg(`state-icons/${state}.svg`).size(size).flex_none().text_color(t[STATE_TOKEN[state]]);
+const CI_STATE = { passed: "success", failed: "failed", expired: "failed", queued: "queued", running: "working", none: "none" };
+const CI_STYLE = (t) => Object.fromEntries(Object.entries(CI_STATE).map(([ci, state]) => [ci, [stateIcon(t, state), t[STATE_TOKEN[state]]]]));
 const RV_STYLE = (t) => ({
-  approved: [icon("check", t.ansi2), t.ansi2, "Validé"], rejected: [icon("x", t.ansi1), t.ansi1, "Refusé"], waiting: [icon("pause", t.ansi3), t.ansi3, "Attend l'auteur"],
-  commented: [icon("pencil", t.accent), t.accent, "Commenté"], pending: [icon("circle", t.dim), t.dim, "Pas voté"],
+  approved: [stateIcon(t, "success"), t.ansi2, "Validé"], rejected: [stateIcon(t, "failed"), t.ansi1, "Refusé"], waiting: [stateIcon(t, "paused"), t.ansi3, "Attend l'auteur"],
+  commented: [icon("pencil", t.accent), t.accent, "Commenté"], pending: [stateIcon(t, "idle"), t.dim, "Pas voté"],
 });
 
 const MERGE_LABEL = { merge: "Merge", squash: "Squash", rebase: "Rebase", rebaseMerge: "Semi-linéaire" };
@@ -77,8 +79,8 @@ export default class PullRequests extends View {
     this.timerOn = true;
     // Hidden window: no refresh; the render-time staleness check reloads as soon as it shows again.
     cx.timer.every(REFRESH_MS, (cx) => { if (window()?.visible === false) return; this.load(cx, true); cx.notify(); });
-    // The "il y a" counter counts seconds in its first minute; past it, the minute refresh above redraws it.
-    cx.timer.every(1000, (cx) => { if (window()?.visible !== false && Date.now() - (this.loadedAt ?? 0) < 61000) cx.notify(); });
+    // Redraws only when the "il y a" counter would read differently.
+    cx.timer.every(10000, (cx) => { if (window()?.visible !== false && this.loadedAt && ago(this.loadedAt) !== this.agoShown) cx.notify(); });
   }
 
   context() {
@@ -278,8 +280,7 @@ export default class PullRequests extends View {
   reviewActions(t, p) {
     const gh = this.data?.provider === "github";
     const busy = (action) => this.acting === `${p.id}:${action}`;
-    const spin = () => svg("mods/pull-requests/loader-circle.svg").size(11).text_color(t.dim).spin(900);
-    const label = (action, text) => (busy(action) ? spin() : text);
+    const label = (action, text) => (busy(action) ? stateIcon(t, "working", 11) : text);
     return v_flex().gap(6)
       .child(h_flex().gap(8)
         .when(p.mine_state !== "approved", (el) => el.child(this.button(t, `pr-ok-${p.id}`, label("approve", "Approuver"), t.ansi2, (cx) => this.act(cx, p, "approve"))))
@@ -291,7 +292,7 @@ export default class PullRequests extends View {
   actions(t, p) {
     const gh = this.data?.provider === "github";
     const busy = (action) => this.acting === `${p.id}:${action}`;
-    const spin = svg("mods/pull-requests/loader-circle.svg").size(11).text_color(t.dim).spin(900);
+    const spin = stateIcon(t, "working", 11);
     const autoAction = p.auto ? "auto-off" : "auto-on";
     const autoLabel = gh ? (p.auto ? "Annuler l'auto-merge" : "Auto-merge") : (p.auto ? "Annuler l'auto-complete" : "Auto-complete");
     const confirming = this.confirm?.id === p.id && Date.now() - this.confirm.at < 5000;
@@ -359,15 +360,12 @@ export default class PullRequests extends View {
         .child(this.reviewActions(t, p)));
   }
 
-  // One 26 px line per PR: CI dot, #id, title, then what needs attention as icons; the card holds the detail.
+  // One 26 px line per PR: CI state, #id, title, then what needs attention as icons; the card holds the detail.
   row(t, p, mine) {
-    const [, ci] = CI_STYLE(t)[p.ci] ?? CI_STYLE(t).none;
-    // Running turns; queued is a still ring in the same color; no CI is a grey ring.
-    const ring = p.ci === "queued" || !CI_STYLE(t)[p.ci] || p.ci === "none";
     const mark = (key, tip, child) => div().id(`pr-${key}-${p.id}`).flex_none().flex().items_center().tooltip(tip).child(child);
     const vote = mine ? p.review : p.mine_state;
-    const voted = { approved: ["check", t.ansi2, mine ? "Validée" : "Tu as validé"], rejected: ["x", t.ansi1, mine ? "Refusée" : "Tu as refusé"],
-      waiting: ["pause", t.ansi3, mine ? "En attente" : "Tu attends l'auteur"], pending: ["clock", t.dim, "Relecture en attente"] }[vote];
+    const voted = { approved: ["success", mine ? "Validée" : "Tu as validé"], rejected: ["failed", mine ? "Refusée" : "Tu as refusé"],
+      waiting: ["paused", mine ? "En attente" : "Tu attends l'auteur"], pending: ["idle", "Relecture en attente"] }[vote];
     const marks = [];
     if (p.conflicts) marks.push(mark("conf", "Conflit avec la branche cible", icon("triangle-alert", t.ansi1, 13)));
     if (p.comments?.length) marks.push(mark("com", `${p.comments.length} commentaire${p.comments.length > 1 ? "s" : ""} non résolu${p.comments.length > 1 ? "s" : ""}`,
@@ -376,13 +374,12 @@ export default class PullRequests extends View {
     if (!mine && p.rerequested) marks.push(mark("new", "Nouveaux commits depuis ton vote",
       div().h(15).px(5).flex().items_center().rounded_full().bg(t.ansi3 + "1f").text_size(9.5).text_color(t.ansi3).child("nouv.")));
     if (!mine && p.requested && p.mine_state === "pending") marks.push(mark("ask", "Ta relecture est demandée", icon("eye", t.ansi3, 13)));
-    else if (voted && !(mine && p.draft)) marks.push(mark("vote", voted[2], icon(voted[0], voted[1], 13)));
+    else if (voted && !(mine && p.draft)) marks.push(mark("vote", voted[1], stateIcon(t, voted[0], 13)));
     if (!mine && p.author) marks.push(mark("who", p.author, avatar(t, p.author, 16)));
     return h_flex().id(`pr-${mine ? "m" : "r"}-${p.id}`).on_hover((h, cx) => this.hoverRow(p.id, h, cx)).h(26).px(6).gap(7).items_center().rounded(7).cursor_pointer()
       .hover((s) => s.bg(t.hover)).on_click((_e, cx) => cx.open_url(p.url))
-      .child(div().id(`pr-ci-${p.id}`).tooltip(CI_LABEL[p.ci] ?? CI_LABEL.none).size(10).flex_none().flex().items_center().justify_center()
-        .child(p.ci === "running" ? svg("mods/pull-requests/loader-circle.svg").size(10).text_color(ci).spin(900)
-          : div().size(8).rounded_full().when(ring, (el) => el.border_2().border_color(ci)).when(!ring, (el) => el.bg(ci))))
+      .child(div().id(`pr-ci-${p.id}`).tooltip(CI_LABEL[p.ci] ?? CI_LABEL.none).flex_none().flex().items_center()
+        .child(stateIcon(t, CI_STATE[p.ci] ?? "none", 10)))
       .child(div().flex_none().font_family("JetBrainsMono Nerd Font").text_size(10.5).text_color(t.dim).child(`#${p.id}`))
       .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(p.draft ? t.dim : t.foreground).when(Boolean(p.draft), (el) => el.italic()).child(p.title))
       .child(h_flex().flex_none().gap(5).items_center().children(marks));
@@ -410,6 +407,7 @@ export default class PullRequests extends View {
     if (stale) this.load(cx, true);
     if ((now !== this.key && now !== this.scheduled) || stuck) { this.scheduled = now; if (stuck && !this.loading) this.key = null; this.load(cx, false); }
     const d = this.data;
+    this.agoShown = this.loadedAt && ago(this.loadedAt);
     const title = (text, n, mineSection) => h_flex().h(22).mt(4).px(6).items_center().gap(6).text_size(10.5).font_bold()
       .text_color(mineSection ? t.accent : t.dim).child(text.toUpperCase())
       .child(div().px(6).rounded_full().text_size(10.5).bg((mineSection ? t.accent + "26" : t.foreground + "14"))
@@ -445,7 +443,7 @@ export default class PullRequests extends View {
         .when(Boolean(this.loadedAt), (el) => el.child(div().id("pr-updated").flex_none().w(COUNTER_W).flex().justify_end().font_family("JetBrainsMono Nerd Font").text_size(10).text_color(this.error ? t.ansi3 : t.dim)
           .tooltip(`Liste du ${hhmm(this.loadedAt)}${this.error ? ` · échec à ${hhmm(this.checkedAt)}` : ""}`).child(ago(this.loadedAt))))
         .child(div().id("pr-refresh").px(4).cursor_pointer().text_size(12).text_color(t.dim).hover((s) => s.text_color(t.foreground))
-          .on_click((_e, cx) => { this.load(cx, true); cx.notify(); }).child(this.loading ? svg("mods/pull-requests/loader-circle.svg").size(12).text_color(t.working).spin(900) : icon("refresh", t.dim))))
+          .on_click((_e, cx) => { this.load(cx, true); cx.notify(); }).child(this.loading ? stateIcon(t, "refreshing") : svg("state-icons/refresh.svg").size(12).flex_none())))
       .child(v_flex().id("pr-body").flex_1().min_h(0).overflow_y_scroll().justify_start().on_scroll_wheel((_e, cx) => this.closeCard(cx)).children(body.map((el) => el.flex_none())))
       .child(corner);
   }

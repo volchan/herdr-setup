@@ -331,17 +331,6 @@
                   "type": "column",
                   "children": [
                     {
-                      "id": "pull-requests",
-                      "type": "block",
-                      "content": {
-                        "mod": "pull-requests"
-                      },
-                      "size": {
-                        "weight": 1.2999999523162842
-                      },
-                      "min": 200
-                    },
-                    {
                       "id": "temps",
                       "type": "block",
                       "content": {
@@ -352,6 +341,17 @@
                       },
                       "min": 120,
                       "max": 340
+                    },
+                    {
+                      "id": "pull-requests",
+                      "type": "block",
+                      "content": {
+                        "mod": "pull-requests"
+                      },
+                      "size": {
+                        "weight": 1.2999999523162842
+                      },
+                      "min": 200
                     },
                     {
                       "id": "gh-project",
@@ -373,7 +373,7 @@
                 }
               ],
               "size": {
-                "px": 355
+                "px": 336
               },
               "min": 240,
               "max": 600,

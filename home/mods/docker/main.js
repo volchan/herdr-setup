@@ -1,10 +1,12 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
-import { exec, theme, props, closeOverlay, checking, run, spaces, window, shared, setShared, home } from "herdr";
+import { exec, theme, props, openOverlay, closeOverlay, checking, run, spaces, window, shared, setShared, home } from "herdr";
 
 // Docker for the active space's machine: every command runs there through exec({ on }), so a remote
 // space shows its own engine. Terminals and long-running logs open as Herdr panes in that space.
 const I = (n) => `mods/docker/${n}.svg`;
+const STATE_TOKEN = { working: "working", waiting: "blocked", done: "done", idle: "idle", queued: "ansi3", refresh: "dim", refreshing: "working", success: "ansi2", failed: "ansi1", warning: "ansi3", info: "accent", paused: "ansi3", stopped: "dim", offline: "dim", none: "dim" };
+const stateIcon = (t, state, size = 12) => svg(`state-icons/${state}.svg`).size(size).flex_none().text_color(t[STATE_TOKEN[state]]);
 const MONO = "JetBrainsMono Nerd Font";
 const NAV = [["containers", "Conteneurs", "box"], ["images", "Images", "layers"], ["volumes", "Volumes", "hard-drive"], ["networks", "Réseaux", "network"], ["system", "Système", "gauge"]];
 // How Docker is reached on a machine: plainly, through a rootless daemon's socket (often not in
@@ -44,8 +46,35 @@ export async function probe(machine) {
   } catch { return { state: "unreachable" }; }
 }
 
+// The dialogs are windows, so they can be moved; without a key they open centered every time. Under
+// them, a frameless window over the whole app dims it as a dialog's backdrop does (black at 35%)
+// and closes them when pressed. Module state: every view shares it.
+let modalId = null, backdropId = null, viewport = { width: 1440, height: 900 };
+
+const MODAL_KEY = "docker.modal";
+
+function openModal(width, height, p) {
+  closeModal();
+  backdropId = openOverlay({ mod: "docker", kind: "window", frame: "none", width: viewport.width, height: viewport.height, at: { x: 0, y: 0 }, props: { backdrop: true } });
+  modalId = openOverlay({ mod: "docker", kind: "window", width, height, props: { ...p, backdropId } });
+  // Also kept where every view (and a reloaded mod) finds them: a backdrop must never outlive its dialog.
+  setShared(MODAL_KEY, { modal: modalId, backdrop: backdropId });
+}
+
+function closeModal() {
+  const kept = shared(MODAL_KEY) ?? {};
+  for (const id of new Set([modalId, backdropId, kept.modal, kept.backdrop, props()?.overlay, props()?.backdropId])) if (id) closeOverlay(id);
+  modalId = backdropId = null;
+  if (kept.modal || kept.backdrop) setShared(MODAL_KEY, null);
+}
+
 export default class Docker extends View {
   init(_p, cx) {
+    // A backdrop closes itself once it isn't the open dialog's any more (closed some other way, mod reloaded).
+    if (props()?.backdrop) cx.timer.every(1000, () => { if (shared(MODAL_KEY)?.backdrop !== props().overlay) closeOverlay(props().overlay); });
+    this.keys = cx.focus_handle();
+    if (props()?.backdrop || (!props()?.modal && !checking())) return;
+    if (props()?.modal) this.keys.focus();
     this.machine = spaces().find((s) => s.active)?.machine ?? null;
     this.tab = "containers"; this.show = "all"; this.detail = null; this.dtab = "logs";
     this.follow = true; this.stamps = false; this.closed = new Set(); this.busy = new Set();
@@ -266,7 +295,7 @@ export default class Docker extends View {
     if (this.viaHost) { this.say("Indisponible : ce space est un devcontainer sans Docker, son terminal ne peut pas joindre l'hôte.", true); return; }
     if (argv[0] === "docker") argv = [...this.dockerArgv(), ...argv.slice(1)];
     run("terminal.open", { argv, place: "down" });
-    closeOverlay(props().overlay);
+    closeModal();
   }
 
   openPort(port) {
@@ -286,24 +315,23 @@ export default class Docker extends View {
       const tone = { primary: [t.accent, t.accent_foreground ?? t.background], danger: [t.ansi1 + "22", t.ansi1] }[kind] ?? [t.foreground + "12", t.foreground];
       return h_flex().id(id).h(28).px(10).gap(6).items_center().flex_none().rounded(7).cursor_pointer().text_size(12.5).font_medium()
         .bg(tone[0]).text_color(tone[1]).hover((s) => s.opacity(0.85)).on_click((e, cx) => onClick(e, cx))
-        .when(Boolean(busy), (el) => el.child(svg(I("loader")).size(12).flex_none().spin(900)))
+        .when(Boolean(busy), (el) => el.child(svg("state-icons/working.svg").size(12).flex_none()))
         .child(text);
     };
     const ib = (id, name, tip, onClick, color, busy) => div().id(id).size(26).flex_none().flex().items_center().justify_center().rounded(6).cursor_pointer()
       .text_color(color ?? t.dim).hover((s) => s.bg(t.foreground + "14").text_color(color ?? t.foreground)).tooltip(tip)
       .on_click((e, cx) => { cx.stop_propagation(); onClick(e, cx); })
-      .child(busy ? svg(I("loader")).size(13).spin(900) : svg(I(name)).size(name === "play" || name === "square" || name === "pause" ? 12 : 14));
+      .child(busy ? svg("state-icons/working.svg").size(13) : svg(I(name)).size(name === "play" || name === "square" || name === "pause" ? 12 : 14));
     const sub = (text, color) => div().text_size(11.5).text_color(color ?? t.dim).child(text);
     const head = (text) => div().text_size(11).font_semibold().text_color(t.dim).child(text);
     const field = (id, state, width) => h_flex().id(id).h(28).w(width).px(9).gap(7).items_center().rounded(7).bg(t.background).border_1().border_color(t.foreground + "1a")
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .child(icon("search", 12)).child(Input.new(state).flex_1().h_full().text_size(12).text_color(t.foreground));
-    const dot = (color, size = 8) => div().size(size).flex_none().rounded(size / 2).bg(color);
     const chip = (text, color) => div().px(6).h(18).flex().items_center().flex_none().rounded(5).text_size(10.5).font_medium().bg((color ?? t.foreground) + (color ? "1f" : "12")).text_color(color ?? t.muted).child(text);
-    return { icon, btn, ib, sub, head, field, dot, chip };
+    return { icon, btn, ib, sub, head, field, chip };
   }
 
-  stateColor(t, c) { return c.State === "running" ? t.ansi2 : c.State === "paused" ? t.ansi3 : c.State === "restarting" ? t.ansi3 : c.State === "dead" || /Exited \((?!0\))/.test(c.Status) ? t.ansi1 : t.dim; }
+  containerState(c) { return c.State === "running" ? "success" : c.State === "paused" || c.State === "restarting" ? "paused" : c.State === "dead" || /Exited \((?!0\))/.test(c.Status) ? "failed" : "stopped"; }
 
   containerActions(t, u, c, cx) {
     const running = c.State === "running", paused = c.State === "paused", k = (a) => `${a}-${c.Names}`;
@@ -341,7 +369,7 @@ export default class Docker extends View {
       const ports = hostPorts(c.Ports), name = c.service ?? c.Names;
       return COLS(h_flex().id(`c-${c.Names}`).h(46).px(16).items_center().border_b(1).border_color(t.foreground + "0d").hover((s) => s.bg(t.foreground + "08")))
         .child(h_flex().flex_1().min_w(0).gap(9).items_center().when(Boolean(c.project), (el) => el.pl(14))
-          .child(u.dot(this.stateColor(t, c)))
+          .child(stateIcon(t, this.containerState(c)))
           .child(v_flex().min_w(0).gap(1)
             .child(div().id(`cn-${c.Names}`).truncate().font_medium().cursor_pointer().hover((s) => s.text_color(t.accent)).on_click((_e, cx) => this.openDetail(c.Names, cx)).child(name))
             .child(div().truncate().text_size(11).text_color(t.dim).child(c.Status))))
@@ -397,7 +425,7 @@ export default class Docker extends View {
       .on_click((_e, cx) => { this.dtab = id; cx.notify(); }).child(text);
     const toggle = (id, text, on, flip) => h_flex().id(id).h(26).px(8).gap(5).items_center().rounded(6).cursor_pointer().text_size(12)
       .bg(on ? t.accent + "26" : t.foreground + "0d").text_color(on ? t.foreground : t.muted).on_click((_e, cx) => { flip(); cx.notify(); })
-      .when(id === "lt-follow" && on, (el) => el.child(u.dot(t.ansi2, 6))).child(text);
+      .when(id === "lt-follow" && on, (el) => el.child(stateIcon(t, "success", 10))).child(text);
     if (this.stick) { this.logScroll.scroll_to_bottom(); this.stick = false; }
     const q = this.logFilter.value().trim().toLowerCase();
     const logs = q ? this.logs.filter((l) => l.text.toLowerCase().includes(q)) : this.logs;
@@ -437,7 +465,7 @@ export default class Docker extends View {
           .child(u.icon("arrow-left", 13)).child("Conteneurs"))
         .when(Boolean(c.project), (el) => el.child("/").child(c.project)).child("/").child(div().text_color(t.foreground).child(c.service ?? c.Names)))
       .child(h_flex().gap(12).items_center()
-        .child(u.dot(this.stateColor(t, c), 10))
+        .child(stateIcon(t, this.containerState(c)))
         .child(v_flex().min_w(0).gap(2)
           .child(div().text_size(16).font_bold().child(c.Names))
           .child(div().truncate().text_size(12).text_color(t.dim).child(`${c.Image} · ${c.ID.slice(0, 12)} · ${c.Status}${health ? ` · ${health}` : ""}`)))
@@ -582,7 +610,7 @@ export default class Docker extends View {
       .child(h_flex().flex_1().min_h(0).gap(12).items_start()
         .child(card("Moteur", engineActions, engine))
         .child(card("Builds", [], builds === null ? [u.sub("buildx history n'est pas disponible ici.")] : (builds ?? []).map((b) => h_flex().gap(10).items_center().h(28).text_size(12)
-          .child(u.dot(b.status === "Completed" ? t.ansi2 : b.status === "Error" ? t.ansi1 : t.dim))
+          .child(stateIcon(t, b.status === "Completed" ? "success" : b.status === "Error" ? "failed" : b.status === "Running" ? "working" : "stopped"))
           .child(div().flex_1().min_w(0).truncate().font_family(MONO).child(b.name || b.ref?.split("/").pop()))
           .child(div().text_color(t.dim).child(b.status === "Completed" ? "terminé" : b.status === "Error" ? "échec" : (b.status ?? "").toLowerCase()))
           .child(u.ib(`b-${b.ref}`, "scroll-text", "Logs du build dans un pane", () => this.term(["sh", "-c", `${this.dockerSh()} buildx history logs ${b.ref?.split("/").pop()} | less -R`])))))))
@@ -619,7 +647,7 @@ export default class Docker extends View {
     };
     const [title, body, action, alt] = STATES[s] ?? ["Recherche de Docker…", "", null];
     return v_flex().size_full().items_center().justify_center().gap(10).px(40)
-      .child(div().size(44).rounded(11).bg(t.accent + "1f").flex().items_center().justify_center().child(svg(I("docker")).size(24).text_color(t.accent)))
+      .child(div().size(44).rounded(11).bg(t.accent + "1f").flex().items_center().justify_center().child(svg(s === "unreachable" ? "state-icons/offline.svg" : I("docker")).size(24).text_color(t.accent)))
       .child(div().text_size(15).font_bold().child(title))
       .when(Boolean(body), (el) => el.child(div().max_w(420).text_size(12.5).text_color(t.dim).text_center().child(body)))
       .child(h_flex().gap(8).mt(4)
@@ -645,35 +673,50 @@ export default class Docker extends View {
       this.term(["sh", "-c", `${cmd} && echo 'Docker est à jour.'`]);
     };
     return h_flex().h(40).flex_none().px(16).gap(10).items_center().bg(t.accent + "14").border_b(1).border_color(t.accent + "33")
-      .child(u.dot(t.accent, 8))
+      .child(stateIcon(t, "info"))
       .child(div().flex_1().min_w(0).truncate().text_size(12.5).child(up.kind === "desktop" ? `Docker Desktop ${version} est disponible.` : `Docker ${version} est disponible (${up.pm}).`))
       .child(u.btn("update", this.busy.has("update") ? "Mise à jour…" : "Mettre à jour", (_e, cx) => start(cx), "primary", this.busy.has("update")));
   }
 
   render() {
-    const t = theme(), u = this.ui(t), close = () => closeOverlay(props().overlay);
+    if (props()?.backdrop) return div().id("docker-backdrop").size_full().bg("#00000059").on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); closeModal(); });
+    // Opened as a dialog (the rail's button, mod.open): it measures the app and reopens itself as a window.
+    if (!props()?.modal && !checking()) {
+      try { viewport = globalThis.window.viewport_size(); } catch {}
+      if (!this.reopened) { this.reopened = true; openModal(1160, 740, { modal: true }); }
+      return div();
+    }
+    const t = theme(), u = this.ui(t), close = () => closeModal();
     const up = this.engine?.state === "up";
     const cs = this.data.containers ?? [];
     const counts = { containers: `${cs.filter((c) => c.State === "running").length}/${cs.length}`, images: this.data.df?.Images?.length, volumes: this.data.df?.Volumes?.length, networks: this.data.networks?.length };
-    const pill = up ? ["Moteur actif", t.ansi2] : this.engine ? [{ absent: "Absent", down: "Arrêté", denied: "Accès refusé", unreachable: "Injoignable" }[this.engine.state], this.engine.state === "absent" ? t.dim : t.ansi3] : ["Recherche…", t.dim];
+    const pill = up ? ["Moteur actif", t.ansi2, "success"] : this.engine ? [{ absent: "Absent", down: "Arrêté", denied: "Accès refusé", unreachable: "Injoignable" }[this.engine.state], this.engine.state === "absent" ? t.dim : t.ansi3, { absent: "none", down: "stopped", denied: "failed", unreachable: "offline" }[this.engine.state]] : ["Recherche…", t.dim, "refreshing"];
     if (this.flash && Date.now() - this.flash.at > 6000) this.flash = null;
     const main = !up ? this.stateView(t, u) : this.detail ? this.detailView(t, u)
       : { containers: () => this.containersView(t, u), images: () => this.imagesView(t, u), volumes: () => this.volumesView(t, u), networks: () => this.networksView(t, u), system: () => this.systemView(t, u) }[this.tab]();
     const running = cs.filter((c) => c.State === "running");
     const cpu = running.reduce((n, c) => n + (parseFloat(c.stats?.CPUPerc) || 0), 0);
+    // Esc closes it, as it did a dialog. Only a press on the header moves the window: the header marks
+    // its presses (children see them first), the root stops every other one.
     return v_flex().id("docker").size_full().min_h(0).relative().bg(t.popover ?? t.surface).text_color(t.foreground).text_size(13)
-      .child(h_flex().h(52).flex_none().pl(16).pr(14).gap(12).items_center().border_b(1).border_color(t.foreground + "14")
+      .track_focus(this.keys).on_key_down((e, cx) => {
+        if (e.key !== "escape") return;
+        if (this.confirm) { this.confirm = null; cx.notify(); } else close();
+        cx.stop_propagation();
+      })
+      .on_mouse_down("left", (_e, cx) => { if (!this.headPress) cx.stop_propagation(); this.headPress = false; })
+      .child(h_flex().id("docker-head").h(52).flex_none().pl(16).pr(14).gap(12).items_center().border_b(1).border_color(t.foreground + "14").cursor_grab().on_mouse_down("left", () => { this.headPress = true; })
         .child(div().size(30).flex_none().rounded(8).bg(t.accent + "26").flex().items_center().justify_center().child(svg(I("docker")).size(17).text_color(t.accent)))
         .child(div().text_size(16).font_semibold().child("Docker"))
         .child(h_flex().h(24).px(8).gap(6).items_center().rounded(12).bg(t.foreground + "0d").text_size(12).child(this.machine ?? (window()?.platform === "macos" ? "mac" : "cette machine"))
           .child(div().text_color(t.dim).child(this.viaHost ? `hôte du devcontainer ${this.viaHost}` : this.machine ? "distante" : "locale")))
         .when(up && this.engine.mode !== "plain", (el) => el.child(u.chip(this.engine.mode === "sudo" ? "via sudo" : "rootless", t.ansi3)))
-        .child(h_flex().h(22).px(8).gap(6).items_center().rounded(11).bg(pill[1] + "1f").text_color(pill[1]).text_size(11.5).font_semibold().child(u.dot(pill[1], 6)).child(pill[0]))
+        .child(h_flex().h(22).px(8).gap(6).items_center().rounded(11).bg(pill[1] + "1f").text_color(pill[1]).text_size(11.5).font_semibold().child(svg(`state-icons/${pill[2] ?? "none"}.svg`).size(12).flex_none()).child(pill[0]))
         .when(up, (el) => el.child(u.sub(`v${this.engine.version ?? ""}`)))
         .child(div().flex_1())
-        .child(u.ib("refresh", "refresh", "Actualiser", (_e, cx) => this.refresh(cx), null, this.loading))
+        .child(u.ib("refresh", "refresh", "Actualiser", (_e, cx) => this.refresh(cx), null, this.loading).on_mouse_down("left", (_e, cx) => cx.stop_propagation()))
         .child(div().id("x-close").flex_none().px(5).rounded(5).border_1().border_color(t.foreground + "24").cursor_pointer().font_family(MONO).text_size(10.5).text_color(t.dim)
-          .hover((s) => s.text_color(t.foreground)).tooltip("Fermer").on_click(() => close()).child("Esc")))
+          .hover((s) => s.text_color(t.foreground)).tooltip("Fermer").on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(() => close()).child("Esc")))
       .when(Boolean(this.update()), (el) => el.child(this.updateBar(t, u)))
       .child(h_flex().flex_1().min_h(0)
         .child(v_flex().w(190).flex_none().h_full().px(8).py(12).gap(2).border_r(1).border_color(t.foreground + "14")
@@ -687,7 +730,7 @@ export default class Docker extends View {
           })))
         .child(div().flex_1().min_w(0).h_full().child(main)))
       .child(h_flex().h(34).flex_none().px(16).gap(16).items_center().border_t(1).border_color(t.foreground + "14").text_size(11.5).text_color(t.dim)
-        .when(up && cs.length > 0, (el) => el.child(h_flex().gap(6).items_center().child(u.dot(t.ansi2, 6)).child("En direct"))
+        .when(up && cs.length > 0, (el) => el.child(h_flex().gap(6).items_center().child(stateIcon(t, "success", 10)).child("En direct"))
           .child(`${plural(cs.length, "conteneur", "conteneurs")} · ${running.length} en cours`).child(div().font_family(MONO).child(`CPU ${cpu.toFixed(1).replace(".", ",")} %`)))
         .child(div().flex_1())
         .when(Boolean(this.flash), (el) => el.child(div().truncate().text_color(this.flash.error ? t.ansi1 : t.ansi2).child(this.flash.text)))

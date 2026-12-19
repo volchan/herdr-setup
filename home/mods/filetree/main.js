@@ -11,6 +11,7 @@ import { spaces, panes, agents, focused, exec, readTextFile, watchFolder, theme,
 
 const NAME = "filetree";
 const ICON = (name) => `mods/${NAME}/${name}.svg`;
+const ACTION_STATE = { running: "working", done: "success", failed: "failed" };
 const ROW = 26;
 const PER_FOLDER = 2000;
 const FIND_LIMIT = 200;
@@ -148,7 +149,8 @@ function location() {
   return { cwd: pane?.cwd || f?.cwd || space?.folder || null, on, space: space?.id ?? null };
 }
 const windows = (on) => !on && window()?.platform === "windows";
-const psQuote = (s) => "'" + s.replaceAll("'", "''") + "'";
+// PowerShell also ends a quoted string at the typographic quotes U+2018-U+201B.
+const psQuote = (s) => "'" + s.replace(/['\u2018\u2019\u201A\u201B]/g, "$&$&") + "'";
 
 async function listDir(path, on) {
   if (windows(on)) {
@@ -157,12 +159,15 @@ async function listDir(path, on) {
     const raw = JSON.parse(r.stdout || "[]"), list = Array.isArray(raw) ? raw : [raw];
     return { entries: sortEntries(list.slice(0, PER_FOLDER)), more: list.length > PER_FOLDER };
   }
-  // One stat call for the folder: GNU's -c, else BSD's -f. "/" can't be in a name, so it splits.
-  const script = `cd "$1" 2>/dev/null || exit 3; set --; for p in * .[!.]* ..?*; do [ -e "$p" ] || [ -L "$p" ] || continue; [ "$p" = .git ] && continue; set -- "$@" "$p"; [ $# -gt ${PER_FOLDER} ] && break; done; [ $# -eq 0 ] && exit 0; if stat -c %s . >/dev/null 2>&1; then stat -c '%F/%s/%Y/%n' -- "$@"; else stat -f '%HT/%z/%m/%N' -- "$@"; fi; exit 0`;
-  const r = await exec("sh", ["-c", script, NAME, path], { on });
+  const r = await exec("sh", ["-c", LIST_SH, NAME, path], { on });
   if (r.code === 3) throw new Error("Cannot open this folder");
+  return parseList(r.stdout);
+}
+// One stat call for the folder: GNU's -c, else BSD's -f. "/" can't be in a name, so it splits.
+const LIST_SH = `cd "$1" 2>/dev/null || exit 3; set --; for p in * .[!.]* ..?*; do [ -e "$p" ] || [ -L "$p" ] || continue; [ "$p" = .git ] && continue; set -- "$@" "$p"; [ $# -gt ${PER_FOLDER} ] && break; done; [ $# -eq 0 ] && exit 0; if stat -c %s . >/dev/null 2>&1; then stat -c '%F/%s/%Y/%n' -- "$@"; else stat -f '%HT/%z/%m/%N' -- "$@"; fi; exit 0`;
+function parseList(stdout) {
   const list = [];
-  for (const line of r.stdout.split("\n")) {
+  for (const line of stdout.split("\n")) {
     const m = /^([^/]*)\/(\d+)\/(\d+)\/(.+)$/.exec(line);
     if (!m) continue;
     const kind = m[1].toLowerCase();
@@ -210,6 +215,11 @@ function parseBranch(record) {
   };
 }
 
+function setTop(git, stdout) {
+  const [dir, prefix = ""] = stdout.split("\n");
+  git.top = dir.trim(); git.prefix = prefix.trim();
+}
+
 function parseStatus(stdout, git) {
   const map = (p) => (p.startsWith(git.prefix) ? p.slice(git.prefix.length).replace(/\/$/, "") : null);
   const up = (rel, fn) => { for (const d of [...ancestors(rel), ""]) fn(d); };
@@ -238,6 +248,14 @@ function parseNumstat(stdout, git) {
     for (const d of [rel, ...ancestors(rel), ""]) { const v = git.diff.get(d) ?? [0, 0]; git.diff.set(d, [v[0] + add, v[1] + del]); }
   }
 }
+
+// A remote refresh in one exec: the listing of every open folder, then the git reads, each
+// part closed by NUL, US and its exit code (stat lines hold no NUL, a -z record never starts with US).
+const REMOTE_SH = `e() { printf '\\0\\037%s\\n' "$1"; }; g() { git ${READ.map((a) => `'${a}'`).join(" ")} "$@"; }; `
+  + `for d; do (set -- "$d"; ${LIST_SH}); e $?; done; `
+  + `cd "$1" 2>/dev/null && g rev-parse --show-toplevel --show-prefix; t=$?; e $t; [ $t -eq 0 ] || exit 0; `
+  + `g status --porcelain=v1 -z -b --no-renames --untracked-files=normal -- .; e $?; `
+  + `g rev-parse --verify -q HEAD >/dev/null && g diff HEAD --numstat -z --no-renames -- .; e $?`;
 
 // ── opening files ──────────────────────────────────────────────────────────────────────
 async function openExternal(abs) {
@@ -369,10 +387,32 @@ function openViewer(abs, on) {
 // Neovim in a new pane beside the focused one, on the file's machine; without nvim a dialog offers to install it.
 const NVIM_CLEAR = "autocmd ColorScheme * for g in ['Normal','NormalNC','EndOfBuffer','SignColumn','LineNr','FoldColumn'] | exe 'hi '.g.' guibg=NONE ctermbg=NONE' | endfor";
 
+// The dialogs are windows, so they can be moved; without a key they open centered every time. Under
+// them, a frameless window over the whole app dims it as a dialog's backdrop does (black at 35%)
+// and closes them when pressed. Module state: every view shares it.
+let modalId = null, backdropId = null, viewport = { width: 1440, height: 900 };
+
+const MODAL_KEY = `${NAME}.modal`;
+
+function openModal(width, height, p) {
+  closeModal();
+  backdropId = openOverlay({ mod: NAME, kind: "window", frame: "none", width: viewport.width, height: viewport.height, at: { x: 0, y: 0 }, props: { backdrop: true } });
+  modalId = openOverlay({ mod: NAME, kind: "window", width, height, props: { ...p, backdropId } });
+  // Also kept where every view (and a reloaded mod) finds them: a backdrop must never outlive its dialog.
+  setShared(MODAL_KEY, { modal: modalId, backdrop: backdropId });
+}
+
+function closeModal() {
+  const kept = shared(MODAL_KEY) ?? {};
+  for (const id of new Set([modalId, backdropId, kept.modal, kept.backdrop, props()?.overlay, props()?.backdropId])) if (id) closeOverlay(id);
+  modalId = backdropId = null;
+  if (kept.modal || kept.backdrop) setShared(MODAL_KEY, null);
+}
+
 async function openNvim(abs, on) {
   let nvim = "";
   try { const r = await exec("sh", ["-c", FIND_NVIM], { on }); if (r.code === 0) nvim = r.stdout.trim().split("\n")[0]; } catch {}
-  if (!nvim) { openOverlay({ mod: NAME, kind: "dialog", width: 430, height: 160, props: { install: { on: on ?? null } } }); return; }
+  if (!nvim) { openModal(430, 160, { install: { on: on ?? null } }); return; }
   const all = panes(), cur = all.find((p) => p.focused) ?? all[0];
   if (cur) run("pane.split", { direction: "right", pane: cur.pane, argv: [nvim, "--cmd", NVIM_CLEAR, "-c", "doautocmd ColorScheme", abs] });
 }
@@ -386,17 +426,19 @@ const NVIM_KEYS = [
   ["Windows and tabs", [["Ctrl-w v / s", "split vertically / horizontally"], ["Ctrl-w h j k l", "move between splits"], [":tabnew", "new tab"], ["gt / gT", "next / previous tab"]]],
   ["Help", [[":help topic", "open the manual"], [":set number", "show line numbers"], [":Ex", "browse files"]]],
 ];
-const openNvimKeys = () => openOverlay({ mod: NAME, kind: "dialog", width: 540, height: 620, props: { nvimKeys: true } });
+const openNvimKeys = () => openModal(540, 620, { nvimKeys: true, modal: true });
 
 function openCreateDialog(ctx, dir, kind) {
-  openOverlay({ mod: NAME, kind: "dialog", width: 430, height: 190, props: { create: { root: ctx.root, on: ctx.on ?? null, dir, kind } } });
+  openModal(430, 190, { create: { root: ctx.root, on: ctx.on ?? null, dir, kind } });
 }
 function openRemoveDialog(ctx, rel, isDir) {
-  openOverlay({ mod: NAME, kind: "dialog", width: 430, height: 176, props: { remove: { root: ctx.root, on: ctx.on ?? null, rel, isDir } } });
+  openModal(430, 176, { remove: { root: ctx.root, on: ctx.on ?? null, rel, isDir } });
 }
 
 export default class FileTree extends View {
   init(_props, cx) {
+    // A backdrop closes itself once it isn't the open dialog's any more (closed some other way, mod reloaded).
+    if (props()?.backdrop) cx.timer.every(1000, () => { if (shared(MODAL_KEY)?.backdrop !== props().overlay) closeOverlay(props().overlay); });
     this.menu = props()?.menu ?? null;
     this.picker = props()?.picker ?? null;
     this.create = props()?.create ?? null;
@@ -404,6 +446,7 @@ export default class FileTree extends View {
     this.install = props()?.install ?? null;
     this.nvimKeys = props()?.nvimKeys ?? false;
     this.busy = false; this.problem = null;
+    if (props()?.backdrop) return;
     if (this.create) {
       this.handle = cx.focus_handle();
       this.input = InputState.new({ placeholder: this.create.kind === "dir" ? "Folder name" : "File name" });
@@ -452,10 +495,11 @@ export default class FileTree extends View {
     });
     this.watchActivity(cx);
     // A watched local folder refreshes on its own changes: the timer is then a once-a-minute safety net.
-    // Remote folders have no watch: every 10 s, and their search index is rebuilt on the next search.
+    // Remote folders have no watch: every 20 s, and their search index is rebuilt on the next search.
     cx.timer.every(10000, (cx) => {
       if (window()?.visible === false) return;
-      if (!this.on && this.watched === this.root && Date.now() - (this.polledAt ?? 0) < 60000) return;
+      const wait = this.on ? 20000 : this.watched === this.root ? 60000 : 0;
+      if (Date.now() - (this.polledAt ?? 0) < wait - 1000) return; // ticks land a few ms early or late
       this.polledAt = Date.now();
       if (this.on && !this.query) this.index = null;
       this.refresh(cx);
@@ -506,27 +550,33 @@ export default class FileTree extends View {
     this.refresh(cx);
   }
 
-  refresh(cx) {
+  // gitOnly: only .git changed, the folders shown are the same.
+  refresh(cx, gitOnly = false) {
     if (!this.root) return;
-    if (this.loading) { this.again = true; return; }
+    if (this.loading) { this.again = gitOnly && this.again !== true ? "git" : true; return; }
     const ctx = this.ctx;
-    this.loading = true; this.limited = false;
+    this.loading = true;
+    if (!gitOnly) this.limited = false;
     cx.spawn(async (cx) => {
       try {
-        for (const path of ["", ...this.folders]) {
-          if (!this.current(ctx)) return;
-          try { await this.loadFolder(path, ctx); }
-          catch (e) { if (!path) throw e; this.folders.delete(path); this.entries.delete(path); }
+        if (gitOnly) await this.readGit(ctx);
+        else if (ctx.on) await this.loadRemote(ctx);
+        else {
+          for (const path of ["", ...this.folders]) {
+            if (!this.current(ctx)) return;
+            try { await this.loadFolder(path, ctx); }
+            catch (e) { if (!path) throw e; this.folders.delete(path); this.entries.delete(path); }
+          }
+          await this.readGit(ctx);
         }
-        await this.readGit(ctx);
         if (!this.current(ctx)) return;
-        this.error = null;
+        if (!gitOnly) this.error = null;
         this.watch(cx);
       } catch (e) { if (this.current(ctx)) this.error = String(e?.message ?? e); }
       finally {
         if (this.current(ctx)) {
           this.loading = false;
-          if (this.again) { this.again = false; this.refresh(cx); }
+          if (this.again) { const again = this.again; this.again = false; this.refresh(cx, again === "git"); }
         }
         cx.notify();
       }
@@ -540,13 +590,35 @@ export default class FileTree extends View {
     if (more) this.limited = true;
   }
 
+  async loadRemote(ctx) {
+    const paths = ["", ...this.folders];
+    const r = await exec("sh", ["-c", REMOTE_SH, NAME, ...paths.map((p) => join(ctx.root, p))], { on: ctx.on });
+    if (!this.current(ctx)) return;
+    const parts = r.stdout.split(/\0\x1f(\d+)\n/); // [output, code, output, code, ...]
+    if (parts.length < 2) throw new Error(r.stderr.trim() || "Cannot list this folder");
+    paths.forEach((path, i) => {
+      const out = parts[2 * i], code = parts[2 * i + 1];
+      if (code === "3") { if (!path) throw new Error("Cannot open this folder"); this.folders.delete(path); this.entries.delete(path); return; }
+      if (code === undefined || (path && !this.folders.has(path))) return;
+      const { entries, more } = parseList(out ?? "");
+      this.entries.set(path, entries);
+      if (more) this.limited = true;
+    });
+    const git = emptyGit(), at = 2 * paths.length, ok = (k) => parts[at + 2 * k + 1] === "0";
+    if (ok(0)) {
+      setTop(git, parts[at]);
+      if (ok(1)) parseStatus(parts[at + 2], git);
+      if (ok(2)) parseNumstat(parts[at + 4], git);
+    }
+    this.git = git;
+  }
+
   async readGit(ctx) {
     const g = (args) => exec("git", [...READ, ...args], { cwd: ctx.root, on: ctx.on });
     const git = emptyGit();
     const top = await g(["rev-parse", "--show-toplevel", "--show-prefix"]).catch(() => null);
     if (top?.code === 0) {
-      const [dir, prefix = ""] = top.stdout.split("\n");
-      git.top = dir.trim(); git.prefix = prefix.trim();
+      setTop(git, top.stdout);
       const status = await g(["status", "--porcelain=v1", "-z", "-b", "--no-renames", "--untracked-files=normal", ...(ctx.on ? [] : ["--ignored=traditional"]), "--", "."]); // ignored files are skipped on remote machines: scanning them exceeds the 30s exec limit on big repos
       if (status.code === 0) parseStatus(status.stdout, git);
       const head = await g(["rev-parse", "--verify", "-q", "HEAD"]);
@@ -578,15 +650,16 @@ export default class FileTree extends View {
     const now = Date.now();
     this.recent = this.recent.filter((r) => now - r.at < 15000);
     this.recent.push({ at: now, paths });
-    let structural = false;
+    let structural = false, gitOnly = paths.length > 0;
     for (const abs of paths) {
-      const rel = relTo(this.root, abs);
-      if (rel === null || rel === ".git" || rel.startsWith(".git/")) continue;
+      const rel = relTo(this.root, abs), inGit = rel === ".git" || rel?.startsWith(".git/");
+      if (!inGit) gitOnly = false;
+      if (rel === null || inGit) continue;
       structural = true;
       for (const d of [...ancestors(rel), ""]) this.sizes.delete(d);
     }
     if (structural && !this.query) { this.index = null; this.indexing = null; } // a scan already running misses these
-    this.refresh(cx);
+    this.refresh(cx, gitOnly);
   }
 
   toggle(path, cx) {
@@ -943,22 +1016,22 @@ export default class FileTree extends View {
       try {
         await createEntry(c, c.dir, name, c.kind);
         asksRefresh();
-        closeOverlay(props().overlay);
+        closeModal();
       } catch (e) { this.problem = String(e?.message ?? e); this.busy = false; cx.notify(); }
     });
   }
 
   // The redesign's dialog: tinted icon tile, title, Esc key, body, then buttons over a bordered footer.
   dialog(id, { icon, tone, title, body, buttons }) {
-    const t = theme(), close = () => closeOverlay(props().overlay);
+    const t = theme(), close = () => closeModal();
     return v_flex().id(id).size_full().min_h(0).bg(t.popover ?? t.surface).text_color(t.foreground)
       .track_focus(this.handle).on_key_down((e, cx) => { if (e.key === "escape") { close(); cx.stop_propagation(); } })
-      .child(h_flex().px(16).pt(14).items_center().gap(10)
+      .child(h_flex().id(`${id}-head`).flex_none().px(16).pt(14).pb(10).items_center().gap(10).cursor_grab().on_mouse_down("left", () => { this.headPress = true; })
         .when(Boolean(icon), (el) => el.child(div().size(28).flex_none().rounded(8).bg(tone + "26").flex().items_center().justify_center().child(svg(icon).size(15).text_color(tone))))
         .child(div().flex_1().min_w(0).truncate().text_size(14.5).font_semibold().child(title))
         .child(div().id("x-close").flex_none().px(5).rounded(5).border_1().border_color(t.foreground + "24").cursor_pointer().font_family("JetBrainsMono Nerd Font").text_size(10.5).text_color(t.dim)
-          .hover((s) => s.text_color(t.foreground)).tooltip("Fermer").on_click(() => close()).child("Esc")))
-      .child(v_flex().flex_1().min_h(0).px(16).py(10).gap(6).text_size(12.5).line_height(1.5).text_color(t.muted).children(body))
+          .hover((s) => s.text_color(t.foreground)).tooltip("Fermer").on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(() => close()).child("Esc")))
+      .child(v_flex().flex_1().min_h(0).px(16).pb(10).gap(6).text_size(12.5).line_height(1.5).text_color(t.muted).children(body))
       .child(h_flex().px(16).py(12).gap(8).justify_end().border_t(1).border_color(t.foreground + "14").children(buttons));
   }
 
@@ -971,7 +1044,7 @@ export default class FileTree extends View {
   }
 
   renderCreate() {
-    const t = theme(), c = this.create, close = () => closeOverlay(props().overlay);
+    const t = theme(), c = this.create, close = () => closeModal();
     const where = c.dir || baseOf(c.root);
     return this.dialog("ft-create", {
       icon: "mods/filetree/file-plus.svg", tone: t.accent, title: c.kind === "dir" ? "Nouveau dossier" : "Nouveau fichier",
@@ -996,13 +1069,13 @@ export default class FileTree extends View {
         await removeEntry(r, r.rel);
         asksRefresh();
         notify({ title: r.on ? "Deleted" : "Moved to the Trash", body: r.rel, level: "info", timeout: 2500 });
-        closeOverlay(props().overlay);
+        closeModal();
       } catch (e) { this.problem = String(e?.message ?? e); this.busy = false; cx.notify(); }
     });
   }
 
   renderRemove() {
-    const t = theme(), r = this.remove, close = () => closeOverlay(props().overlay);
+    const t = theme(), r = this.remove, close = () => closeModal();
     const name = r.rel.split("/").pop();
     return this.dialog("ft-remove", {
       icon: "mods/filetree/trash.svg", tone: t.ansi1, title: `Supprimer ${r.isDir ? "le dossier" : "le fichier"} ${name} ?`,
@@ -1021,11 +1094,11 @@ export default class FileTree extends View {
   submitInstall() {
     const all = panes(), cur = all.find((p) => p.focused) ?? all[0];
     run("pane.split", { direction: "right", ...(cur ? { pane: cur.pane } : {}), argv: ["sh", "-lc", INSTALL_NVIM] });
-    closeOverlay(props().overlay);
+    closeModal();
   }
 
   renderNvimKeys() {
-    const t = theme(), close = () => closeOverlay(props().overlay);
+    const t = theme(), close = () => closeModal();
     const section = ([title, rows]) => v_flex().gap(2).pb(10)
       .child(div().pt(4).pb(4).text_size(11).font_bold().text_color(t.dim).child(title.toUpperCase()))
       .children(rows.map(([key, what]) => h_flex().gap(10).h(24).items_center()
@@ -1033,15 +1106,15 @@ export default class FileTree extends View {
         .child(div().flex_1().min_w(0).truncate().text_size(12.5).text_color(t.muted).child(what))));
     return v_flex().id("ft-nvimkeys").size_full().min_h(0).p(16).gap(8).bg(t.popover ?? t.surface).text_color(t.foreground)
       .track_focus(this.handle).on_key_down((e, cx) => { if (e.key === "escape") { close(); cx.stop_propagation(); } })
-      .child(h_flex().items_center().gap(10)
+      .child(h_flex().id("ft-nvimkeys-head").flex_none().mt(-16).mx(-16).pt(16).px(16).items_center().gap(10).cursor_grab().on_mouse_down("left", () => { this.headPress = true; })
         .child(div().flex_1().text_size(14).font_semibold().child("Neovim keys"))
-        .child(div().id("x-close").size(24).flex_none().flex().items_center().justify_center().rounded(6).cursor_pointer().text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground)).on_click(() => close()).child(svg("mods/pane/close.svg").size(13))))
+        .child(div().id("x-close").size(24).flex_none().flex().items_center().justify_center().rounded(6).cursor_pointer().text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground)).on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(() => close()).child(svg("mods/pane/close.svg").size(13))))
       .child(div().text_size(11.5).text_color(t.dim).child("In normal mode. Press Esc first if a key types text."))
       .child(v_flex().id("ft-nvimkeys-list").flex_1().min_h(0).justify_start().overflow_y_scrollbar().children(NVIM_KEYS.map(section)));
   }
 
   renderInstall() {
-    const t = theme(), i = this.install, close = () => closeOverlay(props().overlay);
+    const t = theme(), i = this.install, close = () => closeModal();
     return this.dialog("ft-install", {
       icon: "mods/filetree/keyboard.svg", tone: t.accent, title: "Neovim n'est pas installé",
       body: [div().child(`L'installer${i.on ? ` sur ${i.on}` : ""} maintenant ? Ça se passe dans un nouveau pane.`)],
@@ -1057,7 +1130,7 @@ export default class FileTree extends View {
     const at = Date.now();
     if (this.lastDrop && at - this.lastDrop < 500) return; // the same drop, seen by two levels
     this.lastDrop = at;
-    openOverlay({ mod: NAME, kind: "dialog", width: 460, height: 540, props: { picker: { root: this.root, on: this.on ?? null, paths, current: this.dropTarget() } } });
+    openModal(460, 540, { picker: { root: this.root, on: this.on ?? null, paths, current: this.dropTarget() } });
   }
 
   // The dialog's folders, listed one level at a time as they are opened.
@@ -1079,12 +1152,12 @@ export default class FileTree extends View {
     cx.spawn(async () => {
       await copyInto(p, sel, p.paths);
       asksRefresh();
-      closeOverlay(props().overlay);
+      closeModal();
     });
   }
 
   renderPicker() {
-    const t = theme(), p = this.picker, close = () => closeOverlay(props().overlay);
+    const t = theme(), p = this.picker, close = () => closeModal();
     const base = (x) => x.replace(/[\\/]+$/, "").split(/[\\/]/).pop();
     const names = p.paths.slice(0, 3).map(base).join(", ") + (p.paths.length > 3 ? ` +${p.paths.length - 3}` : "");
     const rows = [];
@@ -1110,11 +1183,11 @@ export default class FileTree extends View {
     const target = this.sel ? this.sel : `${base(p.root)} (racine)`;
     return v_flex().id("ft-picker").size_full().min_h(0).p(16).gap(10).bg(t.popover ?? t.surface).text_color(t.foreground)
       .track_focus(this.handle).on_key_down((e, cx) => { if (e.key === "escape") { close(); cx.stop_propagation(); } })
-      .child(h_flex().items_start().gap(10)
+      .child(h_flex().id("ft-picker-head").flex_none().mt(-16).mx(-16).pt(16).px(16).items_start().gap(10).cursor_grab().on_mouse_down("left", () => { this.headPress = true; })
         .child(v_flex().flex_1().min_w(0).gap(2)
           .child(div().text_size(14).font_semibold().child("Déposer dans…"))
           .child(div().text_size(11.5).text_color(t.dim).truncate().child(names)))
-        .child(div().id("x-close").size(24).flex_none().flex().items_center().justify_center().rounded(6).cursor_pointer().text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground)).on_click(() => close()).child(svg("mods/pane/close.svg").size(13))))
+        .child(div().id("x-close").size(24).flex_none().flex().items_center().justify_center().rounded(6).cursor_pointer().text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground)).on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(() => close()).child(svg("mods/pane/close.svg").size(13))))
       .child(v_flex().id("ft-picker-list").flex_1().min_h(0).overflow_y_scrollbar().gap(1).children(rows))
       .child(h_flex().items_center().gap(10)
         .child(div().flex_1().min_w(0).truncate().text_size(11.5).text_color(t.dim).child(`→ ${target}`))
@@ -1213,13 +1286,12 @@ export default class FileTree extends View {
   flatRow(r, t, R, now) {
     const { rel, e } = r, tone = tones(t), selected = rel === this.cursor;
     const fl = this.flashOf(rel, true, now), lit = fl ? tone[fl.tone] : null;
-    const pulse = (el) => el.loop("opacity", { from: 0.35, to: 1, period: 900 });
     const h = r.recent, color = h.kind === "read" ? tone.purple : h.kind === "commit" ? tone.green : tone.orange;
     return h_flex().id(`ft-${rel}`).h(ROW).flex_none().pl(8).pr(10).gap(7).items_center().rounded(R).cursor_pointer()
       .when(selected, (el) => el.bg(t.selected)).when(!selected, (el) => el.hover((s) => s.bg(t.hover)))
       .when(Boolean(fl?.bright), (el) => el.bg(alpha(lit, 0.13)))
       .child(this.pill(h.kind === "read" ? "R" : h.kind === "commit" ? "C" : "W", color, R))
-      .child(div().flex_none().max_w(Math.max(80, this.width * 0.5)).truncate().text_color(lit ?? t.foreground).when(Boolean(fl?.bright), pulse).child(e.name))
+      .child(div().flex_none().max_w(Math.max(80, this.width * 0.5)).truncate().text_color(lit ?? t.foreground).child(e.name))
       .child(div().flex_1().min_w(0).truncate().text_size(11).text_color(t.dim).child(dirOf(rel)))
       .child(div().flex_none().text_size(11).text_color(color).child(h.kind === "read" ? "read" : h.kind === "commit" ? "committed" : "wrote"))
       .child(div().flex_none().w(26).text_size(11).text_color(t.dim).text_right().child(ago(h.at)));
@@ -1238,15 +1310,14 @@ export default class FileTree extends View {
       ? (e.dir ? (this.sizes.has(rel) ? formatSize(this.sizes.get(rel)) : "…") : formatSize(e.size))
       : (!e.dir && !loc && this.width > 250 ? stamp(e.mtime) : "");
     const selected = rel === this.cursor;
-    const pulse = (el) => el.loop("opacity", { from: 0.35, to: 1, period: 900 });
     return h_flex().id(`ft-${rel}`).h(ROW).flex_none().pl(6 + depth * 14).pr(10).gap(6).items_center().rounded(R).cursor_pointer()
       .drag_paths([join(this.root, rel)], { on: this.on ?? null })
       .when(selected, (el) => el.bg(t.selected)).when(!selected, (el) => el.hover((s) => s.bg(t.hover)))
       .when(Boolean(fl?.bright), (el) => el.bg(alpha(lit, 0.13)))
       .child(e.dir ? svg(ICON(`chevron-${open ? "down" : "right"}`)).size(12).flex_none().text_color(t.dim) : div().w(12).flex_none())
-      .child(image(fileIcon(rel, e.dir, open, settings().dark !== false)).size(16).flex_none().when(Boolean(fl?.bright), pulse))
+      .child(image(fileIcon(rel, e.dir, open, settings().dark !== false)).size(16).flex_none())
       .child(div().flex_1().min_w(0).truncate().text_color(nameColor).when(selected, (el) => el.font_medium())
-        .when(status === "D" && !e.dir, (el) => el.line_through()).when(Boolean(fl?.bright), pulse).child(e.name + (e.link ? " ↪" : "")))
+        .when(status === "D" && !e.dir, (el) => el.line_through()).child(e.name + (e.link ? " ↪" : "")))
       .when(Boolean(meta), (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child(meta)))
       .when(Boolean(loc?.[0]), (el) => el.child(div().flex_none().text_size(11).text_color(t.ansi2).child(`+${loc[0]}`)))
       .when(Boolean(loc?.[1]), (el) => el.child(div().flex_none().text_size(11).text_color(t.ansi1).child(`−${loc[1]}`)))
@@ -1276,7 +1347,7 @@ export default class FileTree extends View {
     return v_flex().flex_none().px(10).pt(9).pb(8).gap(6).border_b(1).border_color(t.border)
       .child(h_flex().gap(6).items_center().text_size(12)
         .child(svg(ICON("git-branch")).size(12).flex_none().text_color(lit ?? t.foreground))
-        .child(div().min_w(0).truncate().font_medium().text_color(lit ?? t.foreground).when(Boolean(lit), (el) => el.loop("opacity", { from: 0.4, to: 1, period: 900 })).child(b?.head ?? "…"))
+        .child(div().min_w(0).truncate().font_medium().text_color(lit ?? t.foreground).child(b?.head ?? "…"))
         .when(Boolean(b?.ahead), (el) => el.child(div().flex_none().text_color(tone.teal).child(`↑${b.ahead}`)))
         .when(Boolean(b?.behind), (el) => el.child(div().flex_none().text_color(tone.blue).child(`↓${b.behind}`)))
         .child(div().flex_1())
@@ -1316,7 +1387,8 @@ export default class FileTree extends View {
     return h_flex().h(24).flex_none().px(10).gap(8).items_center().text_size(11).border_t(1).border_color(t.border)
       .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(this.cursor ? this.cursor : ""))
       .when(Boolean(c), (el) => el.child(h_flex().flex_none().gap(4).items_center().text_color(color)
-        .child(div().when(c.state === "running", (d) => d.font_semibold().loop("opacity", { from: 0.4, to: 1, period: 1000 })).child(c.state === "running" ? `${c.label}…` : c.state === "done" ? `✓ ${c.label}` : c.label))
+        .when(Boolean(ACTION_STATE[c.state]), (d) => d.child(svg(`state-icons/${ACTION_STATE[c.state]}.svg`).size(11).flex_none()))
+        .child(div().when(c.state === "running", (d) => d.font_semibold()).child(c.state === "running" ? `${c.label}…` : c.label))
         .when(Boolean(hash), (d) => d.child(div().text_color(t.dim).child(hash)))));
   }
 
@@ -1346,13 +1418,27 @@ export default class FileTree extends View {
     return v_flex().id("ft-menu").size_full().p(5).gap(0).bg(t.popover ?? t.surface).text_color(t.foreground).children(items);
   }
 
+  // Only a press on the header moves the window: the header marks its presses (children see them
+  // first), the root stops every other one.
+  modal(el) {
+    return el.on_mouse_down("left", (_e, cx) => { if (!this.headPress) cx.stop_propagation(); this.headPress = false; });
+  }
+
   render(cx) {
-    if (this.create) return this.renderCreate(cx);
-    if (this.remove) return this.renderRemove(cx);
-    if (this.install) return this.renderInstall(cx);
-    if (this.nvimKeys) return this.renderNvimKeys(cx);
-    if (this.picker) return this.renderPicker(cx);
+    if (props()?.backdrop) return div().id("ft-backdrop").size_full().bg("#00000059").on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); closeModal(); });
+    // The keys opened as a dialog by another mod (the pane header's button): reopened here as a window.
+    if (this.nvimKeys && !props().modal) {
+      try { viewport = globalThis.window.viewport_size(); } catch {}
+      if (!this.reopened) { this.reopened = true; openNvimKeys(); }
+      return div();
+    }
+    if (this.create) return this.modal(this.renderCreate(cx));
+    if (this.remove) return this.modal(this.renderRemove(cx));
+    if (this.install) return this.modal(this.renderInstall(cx));
+    if (this.nvimKeys) return this.modal(this.renderNvimKeys(cx));
+    if (this.picker) return this.modal(this.renderPicker(cx));
     if (this.menu) return this.renderMenu(cx);
+    try { viewport = globalThis.window.viewport_size(); } catch {}
     this.sync(cx);
     const send = shared(`${NAME}.send`);
     if (send && send.n !== this.seenSend) { this.seenSend = send.n; sendToAgent(cx, send.abs); }

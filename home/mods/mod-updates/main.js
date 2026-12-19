@@ -1,6 +1,6 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { exec, theme, props, appHome, closeOverlay, checking, run, spaces, window, shared, setShared, readTextFile } from "herdr";
+import { exec, theme, props, appHome, openOverlay, closeOverlay, checking, run, spaces, window, shared, setShared, readTextFile } from "herdr";
 
 const SPACE = "Mod updates";
 const PATHENV = "PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin";
@@ -19,10 +19,39 @@ const setupRun = async (args) => {
 const lastLine = (r) => (r.stderr || r.stdout).trim().split("\n").pop();
 const sh = (args) => py(`${appHome()}/bin/herdr-mod-update`, args, 180000);
 
+// The dialogs are windows, so they can be moved; without a key they open centered every time. Under
+// them, a frameless window over the whole app dims it as a dialog's backdrop does (black at 35%)
+// and closes them when pressed. Module state: every view shares it.
+let modalId = null, backdropId = null, viewport = { width: 1440, height: 900 };
+
+const MODAL_KEY = "mod-updates.modal";
+
+function openModal(width, height, p) {
+  closeModal();
+  backdropId = openOverlay({ mod: "mod-updates", kind: "window", frame: "none", width: viewport.width, height: viewport.height, at: { x: 0, y: 0 }, props: { backdrop: true } });
+  modalId = openOverlay({ mod: "mod-updates", kind: "window", width, height, props: { ...p, backdropId } });
+  // Also kept where every view (and a reloaded mod) finds them: a backdrop must never outlive its dialog.
+  setShared(MODAL_KEY, { modal: modalId, backdrop: backdropId });
+}
+
+function closeModal() {
+  const kept = shared(MODAL_KEY) ?? {};
+  for (const id of new Set([modalId, backdropId, kept.modal, kept.backdrop, props()?.overlay, props()?.backdropId])) if (id) closeOverlay(id);
+  modalId = backdropId = null;
+  if (kept.modal || kept.backdrop) setShared(MODAL_KEY, null);
+}
+
 export default class ModUpdates extends View {
   init(_p, cx) {
+    // A backdrop closes itself once it isn't the open dialog's any more (closed some other way, mod reloaded).
+    if (props()?.backdrop) cx.timer.every(1000, () => { if (shared(MODAL_KEY)?.backdrop !== props().overlay) closeOverlay(props().overlay); });
+    this.keys = cx.focus_handle();
+    if (props()?.backdrop || (!props()?.modal && !checking())) return;
+    if (props()?.modal) this.keys.focus();
     this.rows = null; this.open = new Set(); this.details = {}; this.busy = null; this.error = null; this.results = {}; this.checking = false;
     this.setup = null; this.setupResult = null; this.choice = {};
+    // "name@head" of each mod whose upstream diff has been on screen: only those can be updated.
+    this.seen = new Set();
     if (checking()) return;
     this.load(cx, true);
   }
@@ -83,11 +112,13 @@ export default class ModUpdates extends View {
         if (r.code !== 0) throw new Error(r.stderr.trim().split("\n").pop() || "check failed");
         this.rows = JSON.parse(r.stdout);
         this.checkedAt = Date.now();
+        // A newer upstream head: what was read is stale, read it again.
+        for (const row of this.rows) if (this.details[row.name]?.head && this.details[row.name].head !== row.head) delete this.details[row.name];
       } catch (e) { this.error = String(e?.message ?? e); }
       this.checking = false;
       cx.notify();
       for (const row of this.rows ?? []) {
-        if (!row.update || !row.both || this.details[row.name]) continue;
+        if (!row.update || !(row.both || this.open.has(row.name)) || this.details[row.name]) continue;
         await this.fetchDetails(row.name);
         cx.notify();
       }
@@ -126,7 +157,7 @@ export default class ModUpdates extends View {
     const home = spaces().find((x) => x.name === SPACE && !x.machine);
     if (home) run("tab.new", { space: home.id, folder, argv, name: names.length === 1 ? names[0] : "conflicts", focus: true });
     else run("space.new", { name: SPACE, folder, argv, focus: true });
-    closeOverlay(props().overlay);
+    closeModal();
   }
 
 
@@ -153,13 +184,20 @@ export default class ModUpdates extends View {
   }
 
   render() {
-    const t = theme(), close = () => closeOverlay(props().overlay);
+    if (props()?.backdrop) return div().id("mu-backdrop").size_full().bg("#00000059").on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); closeModal(); });
+    // Opened as a dialog (the rail's button, mod.open): it measures the app and reopens itself as a window.
+    if (!props()?.modal && !checking()) {
+      try { viewport = globalThis.window.viewport_size(); } catch {}
+      if (!this.reopened) { this.reopened = true; openModal(900, 780, { modal: true }); }
+      return div();
+    }
+    const t = theme(), close = () => closeModal();
     const mono = "JetBrainsMono Nerd Font";
     // ghost: neutral fill; primary: accent fill with dark text, like the mockup.
     const button = (id, label, onClick, primary, busy) => div().id(id).h(30).px(14).gap(6).flex().items_center().flex_none().rounded(8).cursor_pointer().text_size(12.5).font_semibold()
       .bg(primary && !busy ? t.accent : t.foreground + "12").text_color(primary && !busy ? t.accent_foreground ?? t.background : t.foreground)
       .hover((s) => s.opacity(0.9)).on_click(onClick)
-      .when(Boolean(busy), (el) => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
+      .when(Boolean(busy), (el) => el.child(svg("state-icons/working.svg").size(12).flex_none().text_color(t.working)))
       .child(label);
     const sub = (text, color) => div().text_size(11.5).text_color(color ?? t.dim).child(text);
     const lbl = (text) => div().text_size(11).font_semibold().text_color(t.dim).child(text);
@@ -170,6 +208,7 @@ export default class ModUpdates extends View {
     const todo = (this.rows ?? []).filter((r) => r.update);
     const conflicts = this.conflicting();
     const clean = todo.filter((r) => !conflicts.includes(r.name));
+    const ready = clean.filter((r) => this.seen.has(`${r.name}@${r.head}`));
     const current = (this.rows ?? []).filter((r) => !pending.includes(r));
     const ACTION = { "take upstream": ["nouveau", t.ansi2], merged: ["fusionné", t.ansi4 ?? t.accent], same: ["identique", t.dim], "removed upstream": ["retiré", t.ansi3] };
     const detail = (r) => {
@@ -190,7 +229,20 @@ export default class ModUpdates extends View {
             .child(div().flex_none().w(66).text_size(11).text_color(color).font_semibold().child(text))
             .child(div().flex_1().min_w(0).truncate().font_family(mono).text_size(11.5).child(f.file));
         }))
-        .when(d.conflicts.length > 0, (el) => el.child(sub("Conflit : la mise à jour s'arrête pour ce mod, rien n'est appliqué.", t.ansi1)));
+        .when(d.conflicts.length > 0, (el) => el.child(sub("Conflit : la mise à jour s'arrête pour ce mod, rien n'est appliqué.", t.ansi1)))
+        .child(div().mt(6).child(lbl("Code d'origine qui sera fusionné")))
+        .child(v_flex().id(`mu-diff-${r.name}`).max_h(360).px(10).py(8).rounded(8).bg(t.background).overflow_y_scrollbar()
+          .font_family(mono).text_size(11).line_height("16px")
+          .children((d.diff ?? []).map((l) => div().whitespace_normal().text_color(diffTone(l)).child(l || " ")))
+          .when(!d.diff?.length, (el) => el.child(sub("Aucune ligne de code ne change.")))
+          .when(d.diff_more > 0, (el) => el.child(div().mt(4).text_color(t.dim).child(`… ${d.diff_more} lignes de plus`))));
+    };
+    const diffTone = (l) => {
+      if (l.startsWith("+++") || l.startsWith("---") || l.startsWith("diff ") || l.startsWith("index ")) return t.dim;
+      if (l.startsWith("+")) return t.ansi2;
+      if (l.startsWith("-")) return t.ansi1;
+      if (l.startsWith("@@")) return t.ansi4 ?? t.accent;
+      return t.muted;
     };
     const setupCard = () => {
       const s = this.setup, res = this.setupResult, open = this.open.has("setup"), source = s.role === "source";
@@ -257,6 +309,8 @@ export default class ModUpdates extends View {
       const res = this.results[r.name], open = this.open.has(r.name);
       const det = this.details[r.name], conflict = Boolean(det?.conflicts?.length) || Boolean(res && !res.ok && res.conflicts?.length);
       const checkingConflict = r.update && r.both > 0 && (!det || det.loading);
+      if (open && det?.diff && det.head === r.head) this.seen.add(`${r.name}@${r.head}`);
+      const reviewed = this.seen.has(`${r.name}@${r.head}`);
       if (res?.ok) return card(`mu-card-${r.name}`, null).border_color(t.ansi2 + "55")
         .child(h_flex().gap(10).items_center()
           .child(div().flex_1().text_size(12.5).text_color(t.ansi2).child(`${r.name} mis à jour (${res.files} fichiers). Sauvegarde conservée.`))
@@ -273,20 +327,26 @@ export default class ModUpdates extends View {
               .child(div().text_size(13.5).font_semibold().truncate().child(r.name))
               .child(sub(checkingConflict ? "Recherche de conflits…" : summary, conflict ? t.ansi3 : t.dim).truncate())))
           .when(r.update && conflict, (el) => el.child(button(`mu-fix-${r.name}`, "Résoudre avec Claude", () => this.resolveWithClaude([r.name]), false)))
-          .when(r.update && !conflict, (el) => el.child(button(`mu-${r.name}`, this.busy === r.name ? "Mise à jour…" : this.all && clean.includes(r) && !this.results[r.name] ? "En file" : "Mettre à jour", (_e, cx) => this.update([r.name], cx), false, this.busy === r.name))))
+          .when(r.update && !conflict && reviewed, (el) => el.child(button(`mu-${r.name}`, this.busy === r.name ? "Mise à jour…" : this.all && ready.includes(r) && !this.results[r.name] ? "En file" : "Mettre à jour", (_e, cx) => this.update([r.name], cx), false, this.busy === r.name)))
+          .when(r.update && !conflict && !reviewed, (el) => el.child(div().id(`mu-${r.name}`).h(30).px(14).flex().items_center().flex_none().rounded(8).text_size(12.5).font_semibold()
+            .bg(t.foreground + "12").text_color(t.foreground).opacity(0.45).tooltip("Ouvre le mod et relis son code avant de le mettre à jour").child("Mettre à jour"))))
         .when(open && r.update, (el) => el.child(detail(r)))
         .when(res && !res.ok, (el) => el.child(sub(res.error ?? `${res.conflicts.length} conflit${res.conflicts.length > 1 ? "s" : ""} dans ${res.conflicts.join(", ")}. Rien n'a été appliqué : demande à Claude de les résoudre dans ~/.config/herdr-app/.merge/${r.name}.`, t.ansi1).whitespace_normal()));
     };
     const ago = this.checkedAt ? Math.round((Date.now() - this.checkedAt) / 60000) : null;
     const updates = todo.length;
+    // Esc closes it, as it did a dialog. Only a press on the header moves the window: the header marks
+    // its presses (children see them first), the root stops every other one.
     return v_flex().id("mod-updates").size_full().min_h(0).bg(t.popover ?? t.surface).text_color(t.foreground)
-      .child(h_flex().px(18).pt(16).pb(4).items_center().gap(10)
+      .track_focus(this.keys).on_key_down((e, cx) => { if (e.key === "escape") { close(); cx.stop_propagation(); } })
+      .on_mouse_down("left", (_e, cx) => { if (!this.headPress) cx.stop_propagation(); this.headPress = false; })
+      .child(h_flex().id("mu-head").flex_none().px(18).pt(16).pb(4).items_center().gap(10).cursor_grab().on_mouse_down("left", () => { this.headPress = true; })
         .child(div().size(30).flex_none().rounded(8).bg(t.accent + "26").flex().items_center().justify_center().child(svg("mods/mod-updates/refresh-cw.svg").size(15).text_color(t.accent)))
         .child(div().flex_1().text_size(16).font_semibold().child("Mod updates"))
         .when(ago !== null && !this.checking, (el) => el.child(sub(ago < 1 ? "vérifié à l'instant" : `vérifié il y a ${ago} min`)))
         .child(div().id("x-close").flex_none().px(5).rounded(5).border_1().border_color(t.foreground + "24").cursor_pointer().font_family(mono).text_size(10.5).text_color(t.dim)
-          .hover((s) => s.text_color(t.foreground)).tooltip("Fermer").on_click(() => close()).child("Esc")))
-      .child(div().pl(58).pr(18).pb(12).text_size(11.5).text_color(t.dim).child("Clique sur un mod pour voir ses changements. Une mise à jour fusionne les changements d'origine avec tes modifications, après une sauvegarde. En cas de conflit, rien n'est appliqué."))
+          .hover((s) => s.text_color(t.foreground)).tooltip("Fermer").on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(() => close()).child("Esc")))
+      .child(div().pl(58).pr(18).pb(12).text_size(11.5).text_color(t.dim).child("Clique sur un mod pour relire son code : la mise à jour s'active une fois le code affiché. Une mise à jour fusionne les changements d'origine avec tes modifications, après une sauvegarde. En cas de conflit, rien n'est appliqué."))
       .child(v_flex().id("mu-list").flex_1().min_h(0).px(18).py(4).gap(10).justify_start().overflow_y_scrollbar()
         .when(Boolean(this.setup), (el) => el.child(lbl("Setup")).child(setupCard()))
         .when(this.rows === null && !this.error, (el) => el.child(sub("Vérification sur GitHub…")))
@@ -298,6 +358,6 @@ export default class ModUpdates extends View {
         .when(conflicts.length > 0, (el) => el.child(button("mu-resolve", conflicts.length > 1 ? `Résoudre les ${conflicts.length} avec Claude` : "Résoudre avec Claude", () => this.resolveWithClaude(conflicts), false)))
         .child(div().flex_1())
         .child(button("mu-check", this.checking ? "Vérification…" : "Vérifier à nouveau", (_e, cx) => { if (!this.checking && !this.busy) this.load(cx, true); }, false, this.checking))
-        .when(clean.length > 0, (el) => el.child(button("mu-all", this.all ? `Mise à jour de ${this.busy}…` : conflicts.length ? `Mettre à jour les ${clean.length} autres` : "Tout mettre à jour", (_e, cx) => this.update(clean.map((r) => r.name), cx), true, this.all))));
+        .when(ready.length > 0, (el) => el.child(button("mu-all", this.all ? `Mise à jour de ${this.busy}…` : ready.length < todo.length ? `Mettre à jour les ${ready.length} relus` : "Tout mettre à jour", (_e, cx) => this.update(ready.map((r) => r.name), cx), true, this.all))));
   }
 }

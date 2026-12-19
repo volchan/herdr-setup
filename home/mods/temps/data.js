@@ -85,20 +85,23 @@ export const machineOf = () => (props()?.machine !== undefined ? props().machine
 const DEVPOD = "/Applications/DevPod.app/Contents/MacOS/devpod-cli";
 // The devpod's state, asked at most once a minute (each ask starts devpod-cli).
 let devpodSeen = { m: null, at: 0, state: "" };
-export const sh = async (script, args = [], timeout = 120000) => {
+export const devpodUp = async () => {
   const m = machineOf();
-  if (m) {
-    if (devpodSeen.m !== m || Date.now() - devpodSeen.at > 60000) {
-      let state = "";
-      try { state = JSON.parse((await exec(DEVPOD, ["status", m, "--output", "json"], { timeout: 30000 })).stdout).state ?? ""; } catch {}
-      devpodSeen = { m, at: Date.now(), state };
-    }
-    if (devpodSeen.state && devpodSeen.state !== "Running") throw new Error(`Devpod ${m} arrêté`);
+  if (!m) return;
+  if (devpodSeen.m !== m || Date.now() - devpodSeen.at > 60000) {
+    let state = "";
+    try { state = JSON.parse((await exec(DEVPOD, ["status", m, "--output", "json"], { timeout: 30000 })).stdout).state ?? ""; } catch {}
+    devpodSeen = { m, at: Date.now(), state };
   }
-  return exec("bash", ["-lc", script, "_", ...args], { on: m, timeout });
+  if (devpodSeen.state && devpodSeen.state !== "Running") throw new Error(`Devpod ${m} arrêté`);
+};
+export const sh = async (script, args = [], timeout = 120000) => {
+  await devpodUp();
+  return exec("bash", ["-lc", script, "_", ...args], { on: machineOf(), timeout });
 };
 // A remote space or devcontainer still connecting (or a stopped devpod): wait and retry, it's not an error.
 export const offline = (error) => /unreachable|cannot reach|timed out|connection refused|arrêté/i.test(String(error));
+export const stopped = (error) => /arrêté/.test(String(error));
 // temps.py prints its result on stdout, or exits with {"error": ...} on stderr.
 const lastJson = (text) => { try { return JSON.parse(String(text).trim().split("\n").pop()); } catch { return null; } };
 // Windows: python3 is the Microsoft Store shortcut that only opens the Store; the real one is python.

@@ -92,7 +92,7 @@ export default class Pane extends View {
       .when(Boolean(p.program?.agent && p.title && p.title !== name), el => el.child(div().flex_none().max_w(320).truncate().text_color(t.dim).child(`· ${p.title}`)))
       .child(div().flex_1().min_w(0).truncate().font_family("JetBrainsMono Nerd Font").text_size(11.5).text_color(t.dim).child(folder(p.cwd)))
       .when(["working", "blocked", "done"].includes(st), el => el.child(h_flex().flex_none().gap(6).items_center().text_color(st === "blocked" ? t.blocked : t.dim)
-        .child(div().size(7).rounded_full().bg(t[st]))
+        .child(svg(`state-icons/${st === "blocked" ? "waiting" : st}.svg`).size(12).flex_none().text_color(t[st]))
         .child(st === "working" ? "en cours" : st === "done" ? "terminé" : "te demande")))
       .when(isNvim(p), el => el.child(div().id(`ph-k-${pane}`).flex_none().h(20).px(7).gap(5).flex().items_center().rounded(5).cursor_pointer().text_size(11).text_color(t.dim)
         .hover((s) => s.bg(t.hover).text_color(t.foreground))

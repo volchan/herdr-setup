@@ -4,7 +4,8 @@ import { v_flex, h_flex, Popup } from "gpui-base";
 import { STYLES, CONFIG, hhmm } from "./data.js";
 
 export const icon = (name, size, color) => svg(`mods/temps/${name}.svg`).size(size).flex_none().text_color(color);
-export const spinner = (size, color) => svg("mods/workspace-chrome/spinner.svg").size(size).text_color(color).spin(900);
+const STATE_TOKEN = { working: "working", waiting: "blocked", done: "done", idle: "idle", queued: "ansi3", refresh: "dim", refreshing: "working", success: "ansi2", failed: "ansi1", warning: "ansi3", info: "accent", paused: "ansi3", stopped: "dim", offline: "dim", none: "dim" };
+export const stateIcon = (t, state, size = 12) => svg(`state-icons/${state}.svg`).size(size).flex_none().text_color(t[STATE_TOKEN[state]]);
 
 // variant: "solid" (main action), "accent", "danger", "raised" (secondary); off: drawn dim, not clickable.
 // raised: neutral ghost; solid/accent: the accent fill; danger: red fill; quiet-danger: ghost with red text.

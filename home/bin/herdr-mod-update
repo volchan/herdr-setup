@@ -17,6 +17,7 @@ CACHE = f"{HOME}/.cache/herdr-upstream"
 BACKUPS = f"{HOME}/.local/share/herdr-backups"
 STATE = f"{HOME}/.local/state/herdr-mod-update/notified.json"
 MARK = ("<<<<<<<", ">>>>>>>")
+DIFF_LINES = 400
 
 
 def git(repo, *args, check=False, text=True):
@@ -270,7 +271,10 @@ def cmd_details(args):
     commits = [dict(zip(("sha", "subject", "author", "date"), l.split("\t"))) for l in log if l]
     shutil.rmtree(stage, ignore_errors=True)
     files = [{"file": k, "action": w} for w, k in report if w != "keep"]
+    # The upstream code itself, so it can be read before it is merged and hot-reloaded.
+    diff = git(d, "diff", "--no-color", "--no-ext-diff", f"{m['base']}..{head}", "--", m["path"]).stdout.splitlines()
     print(json.dumps({"name": name, "base": m["base"], "head": head, "commits": commits, "files": files,
+                      "diff": diff[:DIFF_LINES], "diff_more": max(0, len(diff) - DIFF_LINES),
                       "conflicts": [f["file"] for f in files if f["action"].startswith("CONFLICT")]}))
 
 

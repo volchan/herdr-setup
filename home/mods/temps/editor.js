@@ -1,12 +1,12 @@
 // Day editor: one card per project (task, quantity, comment and its suggestion), saved through the panel.
 import { div } from "gpui-kit";
 import { v_flex, h_flex, Scrollbar, TextareaState, Textarea } from "gpui-base";
-import { theme, props, shared, setShared, closeOverlay } from "herdr";
+import { theme, props, shared, setShared } from "herdr";
 import {
   QTYS, QTY_LABELS, LOCK, TODAY, STYLES, round, fmt, today, dayName, longDay, isoWeek, isLeave, dataOf, setStatus, statusOf,
   modeOf, commitsOn, runPy, split, rowsKey, todoDays, dayKind,
 } from "./data.js";
-import { icon, spinner, button, iconButton, segmented, dropdown, menuList } from "./ui.js";
+import { icon, stateIcon, button, iconButton, segmented, dropdown, menuList } from "./ui.js";
 
 export const EDITOR = {
   initEditor(cx) {
@@ -138,7 +138,7 @@ export const EDITOR = {
     const comment = r.field.value().trim(), used = Boolean(pr.text) && comment === pr.text.trim(), n = `${pr.n} commit${pr.n > 1 ? "s" : ""}`;
     let title = `${n} ce jour-là`, again = comment ? "Refaire une suggestion" : "Proposer un commentaire";
     if (pr.text) { title = used ? `Proposition utilisée · ${n}` : `Proposition · ${n}`; again = "Refaire"; }
-    const againEl = busy ? h_flex().gap(5).items_center().child(spinner(11, t.accent)).child(div().text_size(11.5).text_color(t.accent).child("Rédaction…"))
+    const againEl = busy ? h_flex().gap(5).items_center().child(stateIcon(t, "working", 11)).child(div().text_size(11.5).text_color(t.accent).child("Rédaction…"))
       : div().id(`again-${k}`).flex_none().text_size(11.5).font_semibold().text_color(t.accent).cursor_pointer()
         .hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => this.suggest(day, r.taskId, cx)).child(again);
     return v_flex().gap(6).p(10).rounded(8).bg(t.accent + "14").border_1().border_color(t.accent + "55")
@@ -198,25 +198,25 @@ export const EDITOR = {
       .child(div().text_size(13).font_semibold().text_color(x === now ? TODAY : t.foreground).child(String(Number(x.slice(8)))))
       .child(div().mt(2).w(18).h(3).rounded(2).bg(styles[dayKind(d, x, now)].line))
       .when(Boolean(this.edits[x] && this.dirty(x)), (el) => el.tooltip("Modifié, pas encore enregistré"));
-    const [stateIcon, stateText] = this.dayState(d, day, total, dirty, st);
+    const [dayIcon, stateText] = this.dayState(d, day, total, dirty, st);
     const stateColor = locked ? t.muted : !open ? t.foreground : stateText === "déclaré" ? t.ansi2 : warn;
     const next = this.nextTodo(), week = days.slice(i - (i % 5), i - (i % 5) + 5);
     let left = `Reste ${fmt(round(1 - total))} j à saisir`, leftColor = total > 0 ? t.working : t.dim;
     if (total >= 0.999) { left = "Journée complète"; leftColor = t.ansi2; }
     if (total > 1.0001) { left = `${fmt(round(total - 1))} j en trop`; leftColor = warn; }
     const top = v_flex().gap(10)
-      .child(h_flex().gap(6).items_center()
+      .child(h_flex().id("ed-head").mt(-14).mx(-16).pt(14).px(16).gap(6).items_center().cursor_grab().on_mouse_down("left", () => { this.headPress = true; })
         .child(div().size(28).flex_none().mr(4).rounded(8).bg(t.accent + "26").flex().items_center().justify_center().child(icon("calendar", 15, t.accent)))
         .child(div().text_size(14.5).font_semibold().child(longDay(day)))
-        .child(iconButton(t, "prev", "chevron-left", (_e, cx) => this.move(-1, cx), { off: i <= 0, size: 24, iconSize: 13 }))
-        .child(iconButton(t, "next", "chevron-right", (_e, cx) => this.move(1, cx), { off: i >= days.length - 1, size: 24, iconSize: 13 }))
+        .child(iconButton(t, "prev", "chevron-left", (_e, cx) => this.move(-1, cx), { off: i <= 0, size: 24, iconSize: 13 }).on_mouse_down("left", (_e, cx) => cx.stop_propagation()))
+        .child(iconButton(t, "next", "chevron-right", (_e, cx) => this.move(1, cx), { off: i >= days.length - 1, size: 24, iconSize: 13 }).on_mouse_down("left", (_e, cx) => cx.stop_propagation()))
         .child(div().flex_1())
         .child(h_flex().gap(5).items_center().px(8).py(2).rounded(6).text_size(11).font_semibold()
           .bg((locked ? t.dim : !open ? styles.holiday.line : stateColor) + "30").text_color(stateColor)
-          .when(Boolean(stateIcon), (el) => el.child(icon(stateIcon, 11, t.muted))).child(stateText))
+          .when(Boolean(dayIcon), (el) => el.child(icon(dayIcon, 11, t.muted))).child(stateText))
         .child(div().id("ed-total").font_family("JetBrainsMono Nerd Font").text_size(12).text_color(total > 1.0001 ? warn : t.dim).tooltip(left).child(`${fmt(total)} / 1 j`))
         .child(div().id("x-close").flex_none().px(5).rounded(5).border_1().border_color(t.foreground + "24").cursor_pointer().font_family("JetBrainsMono Nerd Font").text_size(10.5).text_color(t.dim)
-          .hover((s) => s.text_color(t.foreground)).tooltip("Fermer").on_click(() => closeOverlay(props().overlay)).child("Esc")))
+          .hover((s) => s.text_color(t.foreground)).tooltip("Fermer").on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(() => this.closeModal()).child("Esc")))
       .child(h_flex().gap(4).items_center()
         .child(div().text_size(11).text_color(t.dim).w(40).child(`S${isoWeek(day)}`))
         .children(week.map(dayChip))
@@ -269,7 +269,7 @@ export const EDITOR = {
 
     return v_flex().id("temps-editor").size_full().min_h(0).gap(12).text_size(13).text_color(t.foreground)
       .track_focus(this.focus).on_key_down((e, cx) => {
-        if (e.key === "escape") { if (this.openDrop) { this.openDrop = null; cx.notify(); } else closeOverlay(props().overlay); cx.stop_propagation(); }
+        if (e.key === "escape") { if (this.openDrop) { this.openDrop = null; cx.notify(); } else this.closeModal(); cx.stop_propagation(); }
         else if (e.key === "enter" && e.modifiers.platform) { this.submit?.(cx); cx.stop_propagation(); }
         else if (e.modifiers.alt && (e.key === "left" || e.key === "right")) { this.move(e.key === "left" ? -1 : 1, cx); cx.stop_propagation(); }
       })
