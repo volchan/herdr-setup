@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026.12.19.10
+- Mises à jour : nouvelle fenêtre en deux volets, liste à gauche, détail et code à droite
+- Mises à jour : plus jamais besoin de redémarrer Herdr après une mise à jour
+- Design système du setup (DESIGN.md) suivi par tous les mods
+
 ## 2026.12.19.9
 - Pull requests : suit le dépôt du terminal actif, même dans un seul space
 - Pull requests : plus d'ancienne liste affichée sous « Pas de dépôt git »

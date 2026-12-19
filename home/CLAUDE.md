@@ -13,3 +13,9 @@ Some mods here are copies of external projects with local patches (see `upstream
   `powershell -Command` joins its other arguments into the script: put paths in quoted (`'…'`, `'` doubled, and `’` too).
   macOS-only tools (`open`, `osascript`, `~/.Trash`) need a Windows branch.
 - Update notifications still come from three places: git-graph's own check, Herdr's app and core updates, and a daily macOS notification from `com.herdr.mod-update-check` (launchd) for the other external mods.
+
+## UI: the design system is mandatory
+
+- Read `DESIGN.md` before any change to what a mod shows (layout, colours, icons, text, states), and follow it.
+- When you hand UI work to another agent, its prompt must tell it to read `~/.config/herdr-app/DESIGN.md` first and follow it.
+- Redesigns go through design options in an artifact first; code only after the person picks one (DESIGN.md, section 11).
