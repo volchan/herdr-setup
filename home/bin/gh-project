@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """gh-project <git remote url>: the open GitHub Projects (v2) linked to that repository, as JSON.
 
-Prints {"repo", "projects": [Project], "error"}; "error" is "scope" when the gh token lacks read:project.
+Prints {"repo", "projects": [Project], "error"}; "error" is "scope" when the gh token lacks read:project,
+"auth" when gh isn't logged in (or its token was revoked).
 Project: {number, title, url, statuses: [{name, color}], phase: {kind: "iteration"|"select", field, options|iterations},
           items: [{n, title, url, repo, type, status, phase, who, fields: [[name, value, color]], updated}]}
 Colors are GitHub's names (GRAY, BLUE, GREEN, YELLOW, ORANGE, RED, PINK, PURPLE).
@@ -45,6 +46,9 @@ def gql(query, **variables):
     out = p.stdout or "{}"
     if "INSUFFICIENT_SCOPES" in out or "read:project" in (p.stderr or ""):
         raise PermissionError("scope")
+    said = f"{out}\n{p.stderr}"
+    if p.returncode and any(s in said for s in ("gh auth login", "Bad credentials", "Authenticated requests get a higher rate limit")):
+        raise PermissionError("auth")
     data = json.loads(out)
     if data.get("errors") and not data.get("data"):
         raise RuntimeError(data["errors"][0].get("message", "GitHub error"))
@@ -119,8 +123,8 @@ def main():
         nodes = gql(PROJECTS, o=m[1], n=m[2])["repository"]["projectsV2"]["nodes"]
         projects = [project(n) for n in nodes if not n["closed"]]
         print(json.dumps({"repo": repo, "projects": projects}))
-    except PermissionError:
-        print(json.dumps({"repo": repo, "projects": [], "error": "scope"}))
+    except PermissionError as e:
+        print(json.dumps({"repo": repo, "projects": [], "error": str(e)}))
     except Exception as e:
         print(json.dumps({"repo": repo, "projects": [], "error": str(e)}))
 

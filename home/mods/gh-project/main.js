@@ -49,6 +49,9 @@ const PROGRESS_RE = /progress|cours|doing|review|wip/i;
 const READY_RE = /ready|prêt|pret|todo|à faire/i;
 const GROUPS = [["blocked", "Bloqués"], ["progress", "En cours"], ["ready", "Prêts"]];
 
+// gh can't read projects: the token lacks read:project ("scope") or gh isn't logged in ("auth"). Both show the block.
+const BLOCKED = ["scope", "auth"];
+const LOGIN = ["gh", "auth", "login", "-h", "github.com", "-s", "read:project"];
 const icon = (name, color, size = 12) => svg(`mods/gh-project/${name}.svg`).size(size).flex_none().text_color(color);
 const tone = (t, c) => ({ GRAY: t.dim, BLUE: t.ansi4, GREEN: t.ansi2, YELLOW: t.ansi11 ?? t.ansi3, ORANGE: t.ansi3, RED: t.ansi1, PINK: t.ansi13 ?? t.ansi5, PURPLE: t.ansi5 }[c] ?? t.dim);
 const groupTone = (t, g) => ({ blocked: t.ansi1, progress: t.ansi3, ready: t.ansi4 }[g]);
@@ -149,7 +152,7 @@ export default class GhProject extends View {
         // Otherwise a ~0.5 s check (does it have an open project?) shows it before the full load (~5 s).
         if (!force && !known) {
           const c = await exec(PYTHON(), [`${appHome()}/bin/gh-project`, "--check", url], { timeout: 20000 }).then((r) => JSON.parse(r.stdout)).catch(() => null);
-          if (seq === this.seq && (c?.has || c?.error === "scope")) this.setShown(true, cx);
+          if (seq === this.seq && (c?.has || BLOCKED.includes(c?.error))) this.setShown(true, cx);
         }
         const r =await exec(PYTHON(), [`${appHome()}/bin/gh-project`, url], { timeout: 120000 });
         data = JSON.parse(r.stdout);
@@ -157,12 +160,12 @@ export default class GhProject extends View {
       if (seq !== this.seq) return;
       // A failed refresh keeps what was shown; a first failure (other than the missing scope) shows nothing.
       // The counter keeps the last success: a failed refresh turns it amber instead of resetting it.
-      if (data.error && data.error !== "scope" && this.data?.projects?.length) this.data = { ...this.data, stale: data.error, failedAt: Date.now() };
+      if (data.error && !BLOCKED.includes(data.error) && this.data?.projects?.length) this.data = { ...this.data, stale: data.error, failedAt: Date.now() };
       else { this.data = data; this.loadedAt = Date.now(); }
       this.loading = false;
-      const shown = Boolean(this.data.projects?.length) || this.data.error === "scope";
+      const shown = Boolean(this.data.projects?.length) || BLOCKED.includes(this.data.error);
       this.setShown(shown, cx);
-      if (url && (!data.error || data.error === "scope") && this.config.known?.[url] !== shown) {
+      if (url && (!data.error || BLOCKED.includes(data.error)) && this.config.known?.[url] !== shown) {
         this.config.known = { ...this.config.known, [url]: shown };
         this.save();
       }
@@ -315,7 +318,7 @@ export default class GhProject extends View {
     if (key !== this.key && !checking()) this.load(cx, false);
     const d = this.data;
     this.agoShown = this.loadedAt && ago(this.loadedAt);
-    const scope = d?.error === "scope";
+    const scope = d?.error === "scope", auth = d?.error === "auth";
     const has = Boolean(d?.projects?.length);
     const header = (title) => h_flex().px(4).h(20).items_center().gap(8).cursor_grab().on_mouse_down("left", (e) => dragPress(BLOCK, "Projet", e))
       .child(div().flex_none().text_size(13).font_bold().child("Projet"))
@@ -339,6 +342,13 @@ export default class GhProject extends View {
         .child(div().px(8).py(6).rounded(7).bg(t.foreground + "0d").font_family(MONO).text_size(10.5).child(cmd))
         .child(h_flex().id("ghp-copy").gap(6).items_center().self_start().h(26).px(10).rounded(7).bg(t.accent + "33").text_size(11.5).font_semibold().cursor_pointer()
           .on_click((_e, cx) => cx.write_to_clipboard(cmd)).child(icon("copy", t.foreground)).child("Copier la commande"))];
+    } else if (auth) {
+      // ponytail: the terminal opens in the current space, which may be another machine than the one gh runs on
+      content = [header(""), v_flex().px(6).py(4).gap(8)
+        .child(h_flex().gap(7).items_center().text_size(12).font_semibold().text_color(t.ansi3).child(icon("triangle-alert", t.ansi3, 14)).child("GitHub déconnecté"))
+        .child(div().text_size(11.5).line_height("16px").whitespace_normal().text_color(t.muted).child("gh n'est plus connecté à GitHub sur cette machine : reconnecte-le, puis rafraîchis."))
+        .child(h_flex().id("ghp-login").gap(6).items_center().self_start().h(26).px(10).rounded(7).bg(t.accent + "33").text_size(11.5).font_semibold().cursor_pointer()
+          .on_click(() => run("terminal.open", { argv: LOGIN, place: "down", name: "Connexion GitHub" })).child(icon("log-in", t.foreground)).child("Se reconnecter"))];
     } else content = [header(""), div().px(6).h(22).flex().items_center().text_size(11.5).text_color(t.dim).child("Chargement…")];
     let card = null;
     if (view && this.hoverId) {

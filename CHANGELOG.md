@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026.12.19.6
+- Projet : quand gh n'est plus connecté, le bloc affiche « GitHub déconnecté » avec un bouton « Se reconnecter »
+
 ## 2026.12.19.5
 - Calendrier : les très gros agendas Google (plusieurs Mo) se lisent aussi ; au-delà de 8 Mo, un message le dit
 
