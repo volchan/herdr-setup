@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026.12.19.2
+- Versions signées : les installations vérifient la signature avant de se mettre à jour
+- auto-title : empreintes du binaire figées dans le mod
+
 ## 2026.12.19.1
 - Stats plus rapides (fréquence 1-5 s), icônes d'état fixes à la place des spinners, corrections de sécurité et moins de polling
 

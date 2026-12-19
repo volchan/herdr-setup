@@ -26,12 +26,12 @@ try {
     Write-Host "Downloading Auto Title $Version"
     try {
         Invoke-WebRequest -UseBasicParsing -Uri "$url/$asset" -OutFile $binary
-        Invoke-WebRequest -UseBasicParsing -Uri "$url/SHA256SUMS" -OutFile $sums
     } catch {
         throw "The download of $Version failed."
     }
-    $pattern = '^([a-fA-F0-9]{64})\s+\*?' + [regex]::Escape($asset) + '$'
-    $want = Select-String -LiteralPath $sums -Pattern $pattern | Select-Object -First 1
+    # The expected hashes are pinned in this mod, not read from the release: a replaced release can't vouch for itself.
+    $pattern = '^' + [regex]::Escape($Version) + '\s+([a-fA-F0-9]{64})\s+' + [regex]::Escape($asset) + '$'
+    $want = Select-String -LiteralPath (Join-Path $PSScriptRoot 'SHA256SUMS.pinned') -Pattern $pattern | Select-Object -First 1
     $sha = [Security.Cryptography.SHA256]::Create()
     $stream = [IO.File]::OpenRead($binary)
     try {
@@ -41,7 +41,7 @@ try {
         $sha.Dispose()
     }
     if (-not $want -or $want.Matches[0].Groups[1].Value -ne $have) {
-        throw "$asset does not match SHA256SUMS."
+        throw "$asset does not match its pinned hash (or $Version is not pinned in SHA256SUMS.pinned)."
     }
     & $binary desktop install
     if ($LASTEXITCODE -ne 0) { throw 'desktop install failed.' }

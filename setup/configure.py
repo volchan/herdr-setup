@@ -239,6 +239,9 @@ def install(home, keep, known=None, never=(), later=()):
     known = sorted(known if known is not None else {m["id"] for m in CATALOGUE["optional"]})
     (home / "setup.json").write_text(json.dumps({"source": str(REPO), "version": VERSION, "skip": skip, "known": known,
                                                  "never": sorted(set(never) - keep), "later": sorted(set(later) - keep)}, indent=2) + "\n", encoding="utf-8")
+    # The publisher's key, kept from the first install on: later versions must be signed with it.
+    if not (home / "setup-signers").exists():
+        shutil.copyfile(REPO / "setup" / "allowed_signers", home / "setup-signers")
 
 
 def font_dir():
@@ -336,9 +339,28 @@ def check(home):
             "offer": offer, "new": sum(1 for m in offer if not m["later"]), "available": rest}
 
 
+def signed_head(home, branch):
+    """The commit of the newest version, once its tag is signed by the key kept at install and is what the branch points to."""
+    git("fetch", "-q", "-f", "--tags", "origin", branch)
+    tag = "v" + git("show", f"origin/{branch}:VERSION")
+    try:
+        git("-c", "gpg.format=ssh", "-c", f"gpg.ssh.allowedSignersFile={home / 'setup-signers'}", "verify-tag", tag)
+    except subprocess.CalledProcessError:
+        sys.exit(f"{tag} n'est pas signé par la clé de cette installation : mise à jour refusée.")
+    commit = git("rev-parse", f"{tag}^{{commit}}")
+    if commit != git("rev-parse", f"origin/{branch}"):
+        sys.exit(f"{tag} ne correspond pas à la branche publiée : mise à jour refusée.")
+    return commit
+
+
 def update(home, add, never):
     d = decisions(home)
-    git("pull", "-q", "--ff-only")
+    branch = git("rev-parse", "--abbrev-ref", "HEAD")
+    # A setup installed before signing has no key yet: this update is taken on trust and keeps the key it brings.
+    if (home / "setup-signers").exists():
+        git("merge", "-q", "--ff-only", signed_head(home, branch))
+    else:
+        git("pull", "-q", "--ff-only")
     fresh = json.loads((REPO / "setup" / "mods.json").read_text(encoding="utf-8"))["optional"]
     offered = {m["id"] for m in offers(fresh, d)}
     keep = {m["id"] for m in fresh if m["id"] in d["installed"]} | add

@@ -60,12 +60,13 @@ url="$releases/download/v$version"
 
 echo "Downloading Auto Title $version"
 
-if ! curl -fL --progress-bar -o "$dir/$asset" "$url/$asset" ||
-	! curl -fsSL -o "$dir/SHA256SUMS" "$url/SHA256SUMS"; then
+# The expected hashes are pinned in this mod, not read from the release: a replaced release can't vouch for itself.
+want=$(awk -v v="$version" -v asset="$asset" '$1 == v && $3 == asset { print $2; exit }' "$(dirname "$0")/SHA256SUMS.pinned")
+[ -n "$want" ] || fail "$version is not pinned in SHA256SUMS.pinned: add its hashes after checking the release."
+
+if ! curl -fL --progress-bar -o "$dir/$asset" "$url/$asset"; then
 	fail "The download of $version failed."
 fi
-
-want=$(awk -v asset="$asset" '$2 == asset || $2 == "*" asset { print $1; exit }' "$dir/SHA256SUMS")
 
 if command -v sha256sum >/dev/null 2>&1; then
 	have=$(sha256sum "$dir/$asset" | cut -d' ' -f1)
@@ -74,7 +75,7 @@ else
 fi
 
 if [ -z "$want" ] || [ "$want" != "$have" ]; then
-	fail "$asset does not match SHA256SUMS."
+	fail "$asset does not match its pinned hash."
 fi
 
 chmod 755 "$dir/$asset"
