@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026.12.19.11
+- Mises à jour : les mods à jour s'ouvrent aussi (origine, version copiée, tes modifications)
+
 ## 2026.12.19.10
 - Mises à jour : nouvelle fenêtre en deux volets, liste à gauche, détail et code à droite
 - Mises à jour : plus jamais besoin de redémarrer Herdr après une mise à jour

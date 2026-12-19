@@ -112,6 +112,7 @@ export default class ModUpdates extends View {
       try {
         const r = await sh(["status", "--json", ...(fetch ? ["--fetch"] : [])]);
         if (r.code !== 0) throw new Error(r.stderr.trim().split("\n").pop() || "check failed");
+        this.upstream = (await readJson(`${appHome()}/upstream.json`))?.mods ?? {};
         this.rows = JSON.parse(r.stdout);
         this.checkedAt = Date.now();
         // A newer upstream head: what was read is stale, read it again.
@@ -151,13 +152,13 @@ export default class ModUpdates extends View {
     const hot = [...(info.hot ? ["setup"] : []), ...pending].sort((a, b) => rank(a) - rank(b));
     const current = (this.rows ?? []).filter((r) => !pending.includes(r.name)).map((r) => r.name);
     const calmSetup = Boolean(info.s) && !info.hot;
-    return { hot, current, calmSetup, keys: [...hot, ...(calmSetup ? ["setup"] : [])], conflicts, info };
+    return { hot, current, calmSetup, keys: [...hot, ...(calmSetup ? ["setup"] : []), ...current], conflicts, info };
   }
 
   // The first item needing attention is shown until the person picks one; a picked item stays while it is listed.
   ensureSel(cx) {
-    const { keys } = this.lists();
-    if (!this.picked || !keys.includes(this.sel)) this.sel = keys[0] ?? null;
+    const { keys, hot, calmSetup } = this.lists();
+    if (!this.picked || !keys.includes(this.sel)) this.sel = hot[0] ?? (calmSetup ? "setup" : null);
     this.fetchFor(this.sel, cx);
   }
 
@@ -278,7 +279,7 @@ export default class ModUpdates extends View {
     const { hot, current, calmSetup, keys, conflicts } = this.lists();
     const rows = this.rows ?? [], rowOf = (name) => rows.find((r) => r.name === name);
     const todo = rows.filter((r) => r.update);
-    const sel = keys.includes(this.sel) ? this.sel : keys[0] ?? null;
+    const sel = keys.includes(this.sel) ? this.sel : hot[0] ?? (calmSetup ? "setup" : null);
     // The selected mod's upstream code is on screen (its review or its conflict pane): that head counts as read.
     const selRow = rowOf(sel), selDet = this.details[sel];
     if (selRow?.update && !this.results[sel] && selDet?.diff && selDet.head === selRow.head && this.busy !== sel) this.seen.add(`${sel}@${selRow.head}`);
@@ -301,6 +302,7 @@ export default class ModUpdates extends View {
       const reviewed = this.seen.has(`${r.name}@${r.head}`);
       const queued = this.all && ready.includes(r) && !res && !busy;
       let state = "refresh", meta, tag = null;
+      if (!r.update && !res) return { res, det, busy, state: "success", meta: r.patched ? plural(r.patched, "modification à toi", "modifications à toi") : "Identique à l'origine" };
       if (busy) { state = "working"; meta = "En cours"; }
       else if (res?.ok) { state = "success"; meta = "Appliqué, déjà actif"; }
       else if (conflictFiles) { state = "warning"; meta = `Conflit sur ${conflictFiles.join(", ")}`; }
@@ -353,9 +355,7 @@ export default class ModUpdates extends View {
       .when(hot.length > 0, (el) => el.child(group(ran ? "Cette mise à jour" : `À faire (${hot.length})`)).children(hot.map(listRow)))
       .when(calmCount > 0, (el) => el.child(group(`À jour (${calmCount})`))
         .when(calmSetup, (e2) => e2.child(listRow("setup")))
-        .when(hot.length === 0, (e2) => e2.children(current.map((n) => h_flex().h(26).px(10).gap(10)
-          .child(mark("success", 12)).child(div().text_size(12.5).text_color(t.muted).truncate().child(n)))))
-        .when(hot.length > 0 && current.length > 0, (e2) => e2.child(div().pl(34).pr(10).pt(2).text_size(11.5).text_color(t.dim).whitespace_normal().line_height("18px").child(current.join(", ")))));
+        .children(current.map(listRow)));
 
     // ---------- detail ----------
     const ago = this.checkedAt ? Math.round((Date.now() - this.checkedAt) / 60000) : null;
@@ -460,6 +460,13 @@ export default class ModUpdates extends View {
     // A mod's pane: { fill } when its diff takes the rest of the height, so the pane itself doesn't scroll.
     const modPane = (r) => {
       const x = modInfo(r), { res, det } = x;
+      if (!r.update && !res) {
+        const up = this.upstream?.[r.name];
+        return { items: [paneHead(r.name, "À jour : l'origine n'a rien changé depuis la dernière mise à jour", null, "success"),
+          sec("Origine", div().font_family(mono).text_size(12).text_color(t.foreground).whitespace_normal().child(up ? `${up.repo.replace(/^https:\/\/github\.com\//, "").replace(/\.git$/, "")} · ${up.path}` : "Inconnue")),
+          sec("Version copiée", div().font_family(mono).text_size(12).text_color(t.muted).child((r.base ?? "").slice(0, 7) || "?")),
+          sec("Tes modifications", para(r.patched ? `${plural(r.patched, "fichier modifié", "fichiers modifiés")} ici, gardés à chaque mise à jour` : "Aucune : le mod est identique à l'origine"))] };
+      }
       const parts = [plural(r.upstream_changed, "fichier changé à l'origine", "fichiers changés à l'origine"),
         r.patched ? plural(r.patched, "modification à toi conservée", "modifications à toi conservées") : null,
         r.both ? plural(r.both, "touché des deux côtés", "touchés des deux côtés") : null].filter(Boolean).join(", ");
