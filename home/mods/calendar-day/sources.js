@@ -73,7 +73,7 @@ export const masked = (url) => `${host(url) || "adresse"}/…`;
 async function download(url) {
   const u = httpUrl(url);
   if (!/^https?:\/\/[^/]+/i.test(u)) throw new Error("L'adresse doit commencer par https:// ou webcal://");
-  const r = await fetch(u);
+  const r = await fetch(u).catch((e) => { throw /byte limit/.test(String(e)) ? new Error("Agenda trop gros : plus de 8 Mo") : e; });
   if (!r.ok) throw new Error(r.status === 404 || r.status === 401 || r.status === 403 ? `Adresse refusée par ${host(u)} (${r.status})` : `${host(u)} répond ${r.status}`);
   return r.text();
 }

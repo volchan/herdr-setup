@@ -25,17 +25,27 @@ function property(line) {
 }
 
 // Components as nested { type, props: [property], children }.
+// Walked line by line (a whole-text regex on a multi-MB feed outlasts Herdr's budget); folded lines are joined.
 async function components(text, rest) {
   const root = { type: "ROOT", props: [], children: [] }, stack = [root];
-  let n = 0;
-  for (const line of text.replace(/\r?\n[ \t]/g, "").split(/\r\n|\n|\r/)) {
-    if ((++n & 511) === 0) await rest();
-    if (!line) continue;
+  const add = (line) => {
     const p = property(line), top = stack[stack.length - 1];
     if (p.name === "BEGIN") { const c = { type: p.value.toUpperCase(), props: [], children: [] }; top.children.push(c); stack.push(c); }
     else if (p.name === "END") { if (stack.length > 1) stack.pop(); }
     else top.props.push(p);
+  };
+  let at = 0, n = 0, line = "";
+  while (at < text.length) {
+    let end = text.indexOf("\n", at);
+    if (end < 0) end = text.length;
+    const raw = text.slice(at, text[end - 1] === "\r" ? end - 1 : end);
+    at = end + 1;
+    if ((++n & 511) === 0) await rest();
+    if (raw[0] === " " || raw[0] === "\t") { line += raw.slice(1); continue; }
+    if (line) add(line);
+    line = raw;
   }
+  if (line) add(line);
   return root;
 }
 

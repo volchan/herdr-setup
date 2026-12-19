@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026.12.19.5
+- Calendrier : les très gros agendas Google (plusieurs Mo) se lisent aussi ; au-delà de 8 Mo, un message le dit
+
 ## 2026.12.19.4
 - Calendrier : les gros agendas iCal (Google) ne restent plus bloqués sur « Lecture de l'agenda »
 
