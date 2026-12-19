@@ -78,14 +78,14 @@ async function download(url) {
   return r.text();
 }
 
-function fromIcal(body, src) {
-  const r = readIcs(body), name = r.name || src.name || "iCal", tag = (e) => ({ ...e, calendar: name, attendees: [] });
+async function fromIcal(body, src, cx) {
+  const r = await readIcs(body, new Date(), () => cx.sleep(0)), name = r.name || src.name || "iCal", tag = (e) => ({ ...e, calendar: name, attendees: [] });
   return { calendars: [name], events: r.events.map(tag), next: r.next && tag(r.next) };
 }
 
 // The setup's test: always a fresh download, which the polling then reuses.
 export async function testIcal(src, cx) {
-  const value = within(cx, 20000, download(src.url)).then((body) => fromIcal(body, src));
+  const value = within(cx, 20000, download(src.url)).then((body) => fromIcal(body, src, cx));
   const r = await value;
   cache.set(`ical|${src.url}|${today()}`, { at: Date.now(), value });
   return r;
@@ -152,7 +152,7 @@ export async function outlookInstalled() {
 export function readSource(src, cx) {
   if (src.type === "macos") return within(cx, 30000, cached("macos", 20000, readMac));
   if (src.type === "outlook") return within(cx, 70000, cached("outlook", 2 * MIN, readOutlook));
-  if (src.type === "ical") return within(cx, 25000, cached(`ical|${src.url}|${today()}`, 10 * MIN, () => download(src.url).then((body) => fromIcal(body, src))));
+  if (src.type === "ical") return within(cx, 25000, cached(`ical|${src.url}|${today()}`, 10 * MIN, () => download(src.url).then((body) => fromIcal(body, src, cx))));
   return Promise.reject(new Error("Source inconnue"));
 }
 

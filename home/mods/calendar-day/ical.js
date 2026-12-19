@@ -3,6 +3,8 @@
 const DAY = 86400000, HOUR = 3600000;
 const WD = { SU: 0, MO: 1, TU: 2, WE: 3, TH: 4, FR: 5, SA: 6 };
 const CAP = 20000;
+// Herdr stops a script that runs ~0.5 s without a break: a long feed hands control back every 100 ms.
+const breather = (pause) => { let last = Date.now(); return async () => { if (Date.now() - last > 100) { await pause(); last = Date.now(); } }; };
 
 const unescape = (v) => v.replace(/\\([\\;,nN])/g, (_m, c) => (c === "n" || c === "N" ? "\n" : c));
 const weekday = (day) => (((day + 4) % 7) + 7) % 7;
@@ -23,9 +25,11 @@ function property(line) {
 }
 
 // Components as nested { type, props: [property], children }.
-function components(text) {
+async function components(text, rest) {
   const root = { type: "ROOT", props: [], children: [] }, stack = [root];
+  let n = 0;
   for (const line of text.replace(/\r?\n[ \t]/g, "").split(/\r\n|\n|\r/)) {
+    if ((++n & 511) === 0) await rest();
     if (!line) continue;
     const p = property(line), top = stack[stack.length - 1];
     if (p.name === "BEGIN") { const c = { type: p.value.toUpperCase(), props: [], children: [] }; top.children.push(c); stack.push(c); }
@@ -157,8 +161,8 @@ function duration(v) {
 }
 
 // Every occurrence overlapping [from, to) (ms), as { title, start, end (ms), allDay, location, notes, url }.
-export function occurrences(body, from, to) {
-  const root = components(body), cal = root.children.find((c) => c.type === "VCALENDAR") ?? root, tzs = zones(cal);
+export async function occurrences(body, from, to, rest = async () => {}) {
+  const root = await components(body, rest), cal = root.children.find((c) => c.type === "VCALENDAR") ?? root, tzs = zones(cal);
   const events = cal.children.filter((c) => c.type === "VEVENT");
   const at = (p) => { const v = p && dateValue(p); return v && instant(v, v.wall, tzs); };
   // RECURRENCE-ID copies replace the occurrence they name; they are events of their own.
@@ -169,6 +173,7 @@ export function occurrences(body, from, to) {
   }
   const out = [];
   for (const e of events) {
+    await rest();
     const sp = prop(e, "DTSTART"), sv = sp && dateValue(sp);
     if (!sv || text(e, "STATUS").toUpperCase() === "CANCELLED") continue;
     const allDay = sv.kind === "date", start = instant(sv, sv.wall, tzs);
@@ -200,12 +205,12 @@ export function occurrences(body, from, to) {
 }
 
 // Today's events and the first timed one of a later working day within two weeks, as the macOS helper gives them.
-export function readIcs(body, now = new Date()) {
+export async function readIcs(body, now = new Date(), pause = () => Promise.resolve()) {
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
   const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime();
   const horizon = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 15).getTime();
   if (!/BEGIN:VCALENDAR/i.test(body)) throw new Error("Ce n'est pas un agenda iCal");
-  const { name, events } = occurrences(body, today, horizon);
+  const { name, events } = await occurrences(body, today, horizon, breather(pause));
   const iso = (e) => ({ ...e, title: e.title || "(sans titre)", start: new Date(e.start).toISOString(), end: new Date(e.end).toISOString() });
   const next = events.find((e) => !e.allDay && e.start >= tomorrow && ![0, 6].includes(new Date(e.start).getDay()));
   return { name, events: events.filter((e) => e.start < tomorrow).map(iso), next: next ? iso(next) : null };

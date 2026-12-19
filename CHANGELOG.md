@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026.12.19.4
+- Calendrier : les gros agendas iCal (Google) ne restent plus bloqués sur « Lecture de l'agenda »
+
 ## 2026.12.19.3
 - Calendrier sur tous les OS : fenêtre de setup avec plusieurs sources (Calendrier macOS, Google Agenda, adresses iCal, Outlook classique), choix des agendas, alertes et son
 - Layout : les blocs calendrier et stats des mods non installés sont bien retirés
