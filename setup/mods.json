@@ -22,7 +22,8 @@
       "label": "Stats machine",
       "desc": "carte Cette machine : CPU, RAM, disque de la machine du space",
       "blocks": [
-        "stats-row"
+        "stats-row",
+        "top-stats"
       ]
     },
     {
@@ -103,15 +104,13 @@
     {
       "id": "calendar-day",
       "label": "Calendrier du jour",
-      "desc": "événements du jour du Calendrier macOS",
+      "desc": "événements du jour : Calendrier macOS, iCal, Outlook",
       "blocks": [
-        "calendar"
+        "calendar",
+        "top-calendar"
       ],
       "files": [
         "data/calendar"
-      ],
-      "os": [
-        "macos"
       ]
     },
     {
