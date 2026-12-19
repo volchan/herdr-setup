@@ -106,6 +106,7 @@ function phaseOf(p, kinds, items) {
 export default class GhProject extends View {
   init(_props, cx) {
     this.key = null; this.data = null; this.loading = false; this.seq = 0;
+    this.last = new Map(); // url → { data, at }: the last success per repo, kept through a failed load after a space change
     this.config = { project: {}, scope: {}, known: {} };
     this.shownState = undefined;
     if (checking()) return;
@@ -160,10 +161,14 @@ export default class GhProject extends View {
       if (seq !== this.seq) return;
       // A failed refresh keeps what was shown; a first failure (other than the missing scope) shows nothing.
       // The counter keeps the last success: a failed refresh turns it amber instead of resetting it.
-      if (data.error && !BLOCKED.includes(data.error) && this.data?.projects?.length) this.data = { ...this.data, stale: data.error, failedAt: Date.now() };
-      else { this.data = data; this.loadedAt = Date.now(); }
+      // A failed load (rate limit, network) never changes whether the block shows: it keeps the repo's last success
+      // (counter amber) or says what failed. Only an answer from GitHub opens or folds it.
+      const prev = url && this.last.get(url), failed = data.error && !BLOCKED.includes(data.error);
+      if (failed && prev) { this.data = { ...prev.data, stale: data.error, failedAt: Date.now() }; this.loadedAt = prev.at; }
+      else if (failed) { this.data = { repo: data.repo, projects: [], failed: data.error }; this.loadedAt = null; }
+      else { this.data = data; this.loadedAt = Date.now(); if (url && data.projects?.length) this.last.set(url, { data, at: this.loadedAt }); }
       this.loading = false;
-      const shown = Boolean(this.data.projects?.length) || BLOCKED.includes(this.data.error);
+      const shown = failed ? this.shownState === true || Boolean(this.config.known?.[url]) : Boolean(this.data.projects?.length) || BLOCKED.includes(this.data.error);
       this.setShown(shown, cx);
       if (url && (!data.error || BLOCKED.includes(data.error)) && this.config.known?.[url] !== shown) {
         this.config.known = { ...this.config.known, [url]: shown };
@@ -349,6 +354,13 @@ export default class GhProject extends View {
         .child(div().text_size(11.5).line_height("16px").whitespace_normal().text_color(t.muted).child("gh n'est plus connecté à GitHub sur cette machine : reconnecte-le, puis rafraîchis."))
         .child(h_flex().id("ghp-login").gap(6).items_center().self_start().h(26).px(10).rounded(7).bg(t.accent + "33").text_size(11.5).font_semibold().cursor_pointer()
           .on_click(() => run("terminal.open", { argv: LOGIN, place: "down", name: "Connexion GitHub" })).child(icon("log-in", t.foreground)).child("Se reconnecter"))];
+    } else if (d?.failed) {
+      const limited = /rate limit/i.test(d.failed);
+      content = [header(d.repo ?? ""), v_flex().px(6).py(4).gap(6)
+        .child(h_flex().gap(7).items_center().text_size(12).font_semibold().text_color(t.ansi3).child(icon("triangle-alert", t.ansi3, 14))
+          .child(limited ? "GitHub limite les requêtes" : "Lecture du projet impossible"))
+        .child(div().text_size(11.5).line_height("16px").whitespace_normal().text_color(t.muted).tooltip(d.failed)
+          .child(limited ? "Nouvel essai automatique toutes les 2 minutes, ou avec le bouton rafraîchir." : d.failed))];
     } else content = [header(""), div().px(6).h(22).flex().items_center().text_size(11.5).text_color(t.dim).child("Chargement…")];
     let card = null;
     if (view && this.hoverId) {

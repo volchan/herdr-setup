@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026.12.19.8
+- Projet : le bloc ne se referme plus quand GitHub limite les requêtes ou qu'une mise à jour échoue ; il garde ses dernières données ou affiche l'erreur
+
 ## 2026.12.19.7
 - Projet : le bloc réapparaît après un redémarrage ou une mise à jour qui l'avait laissé masqué
 
