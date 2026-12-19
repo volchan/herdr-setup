@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026.12.19.7
+- Projet : le bloc réapparaît après un redémarrage ou une mise à jour qui l'avait laissé masqué
+
 ## 2026.12.19.6
 - Projet : quand gh n'est plus connecté, le bloc affiche « GitHub déconnecté » avec un bouton « Se reconnecter »
 

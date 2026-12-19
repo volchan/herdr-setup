@@ -1,7 +1,18 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, Popup } from "gpui-base";
-import { exec, theme, spaces, panes, focused, shared, appHome, checking, readTextFile, writeTextFile, window } from "herdr";
+import { exec, theme, spaces, panes, focused, shared, appHome, checking, readTextFile, writeTextFile, window, layout, run } from "herdr";
 import { dragPress, dragOver } from "./drag.js";
+
+const find = (node, id) => (node?.id === id ? node : (node?.children ?? []).map((c) => find(c, id)).find(Boolean));
+
+// The Projet block's mod only runs while its block shows, so once hidden across a restart or a reload it can't
+// show itself again. Hidden on a repo it knows has a project means exactly that: show it, it takes over from there.
+// ponytail: a repo it never saw stays hidden until the next restart; add a gh-project heartbeat if that matters
+async function wakeProject(url) {
+  if (!find(layout(), "gh-project")?.hidden) return;
+  const cfg = await readTextFile(`${appHome()}/mods/gh-project/config.json`).then(JSON.parse).catch(() => null);
+  if (cfg?.known?.[url] === true) run("layout.show", { id: "gh-project" });
+}
 
 const islandFill = (c) => {
   const o = shared("islands.opacity");
@@ -112,6 +123,7 @@ export default class PullRequests extends View {
         const remote = await exec("git", ["-C", ctx.folder, "remote", "get-url", "origin"], { on: ctx.machine, timeout: 20000 });
         if (remote.code !== 0) throw new Error("Pas de dépôt git");
         url = remote.stdout.trim();
+        wakeProject(url);
         const r = await exec(PYTHON(), [`${appHome()}/bin/pr-status`, url], { timeout: 120000 });
         data = JSON.parse(r.stdout);
       } catch (e) { data = { error: String(e?.message ?? e), mine: [], review: [] }; }
