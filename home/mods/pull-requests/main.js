@@ -103,16 +103,19 @@ export default class PullRequests extends View {
     return folder ? { folder, machine: s?.machine ?? null, space: s?.id ?? "" } : null;
   }
 
-  keyOf(ctx) { return ctx ? `${ctx.machine ?? ""}|${ctx.space}` : ""; }
+  // The focused terminal's folder counts: two terminals of one space can sit in different repos.
+  keyOf(ctx) { return ctx ? `${ctx.machine ?? ""}|${ctx.space}|${ctx.folder}` : ""; }
 
   load(cx, force) {
     const ctx = this.context();
     const key = this.keyOf(ctx);
     if (this.loading && key === this.loadingKey && Date.now() - this.startedAt < 130000) return;
     if (!force && key === this.key) return;
+    // Another folder or space: the old list goes, even on a timed refresh that lands right after the switch.
+    const moved = key !== this.key;
     this.loadingKey = key;
     this.key = key;
-    if (!force) { this.data = null; this.error = null; this.loadedAt = null; }
+    if (!force || moved) { this.data = null; this.error = null; this.loadedAt = null; }
     const seq = ++this.seq;
     this.loading = true;
     this.startedAt = Date.now();
@@ -133,7 +136,8 @@ export default class PullRequests extends View {
       // A failed refresh keeps the list it had (same space) and shows the error above it; the counter keeps the last success.
       this.error = data.error || null;
       if (!data.error) { this.data = data; this.loadedAt = this.checkedAt; }
-      else if (!force || !this.data) { this.data = null; this.loadedAt = null; }
+      // No folder or no repo is an answer, not a failed refresh: nothing of the old list stays under it.
+      else if (!force || !this.data || !url) { this.data = null; this.loadedAt = null; }
       this.loading = false;
       cx.notify();
     });

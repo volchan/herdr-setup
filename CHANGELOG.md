@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026.12.19.9
+- Pull requests : suit le dépôt du terminal actif, même dans un seul space
+- Pull requests : plus d'ancienne liste affichée sous « Pas de dépôt git »
+
 ## 2026.12.19.8
 - Projet : le bloc ne se referme plus quand GitHub limite les requêtes ou qu'une mise à jour échoue ; il garde ses dernières données ou affiche l'erreur
 
