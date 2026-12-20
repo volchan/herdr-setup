@@ -147,11 +147,9 @@ export default class CalendarDay extends View {
         if (!this.cfg) {
           const first = await firstConfig(cx);
           this.cfg = first.cfg;
-          // The island saves the first setup, and opens the setup window (in sight) when there was nothing to go on.
-          if (props()?.bar && (first.migrated || window()?.visible !== false)) {
-            await writeConfig(first.cfg);
-            if (!first.migrated) this.openSetup();
-          }
+          // The island saves the first setup. With nothing to go on it shows "to set up" (clickable), Volchan's Herd lists it:
+          // no window pops up on its own.
+          if (props()?.bar && (first.migrated || window()?.visible !== false)) await writeConfig(first.cfg);
         }
         this.data = await readAll(this.cfg, cx);
         this.failed = false;

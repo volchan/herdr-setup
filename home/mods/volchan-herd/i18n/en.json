@@ -8,7 +8,7 @@
   "state.noAgent": "Base installed. No agent found",
   "sec.toConfigure": "To set up",
   "sec.optionalMods": "Optional mods",
-  "sec.base": "Setup base",
+  "sec.base": "Previous setup backup",
   "sec.machines": "Remote machines",
   "mods.intro": "Offered for install: those whose prerequisites are on this Mac. Each mod installs without restarting Herdr; its settings then show at the top of this window.",
   "mods.installCount.one": "Install {n} mod",

@@ -1,5 +1,10 @@
 # Journal des modifications
 
+## 2026.12.20.12
+- Installation des mods sous Windows : plus de fenêtres PowerShell qui s'ouvrent par-dessus Herdr
+- Calendrier : la fenêtre de configuration ne s'ouvre plus d'elle-même au premier lancement
+- Volchan's Herd : la section « Base du setup » devient « Sauvegarde du setup précédent »
+
 ## 2026.12.20.11
 - Installation des mods : tous les mods choisis s'installent en une seule passe, avec une seule sauvegarde
 - Installation des mods : l'avancement survit au rechargement de Herdr, la fenêtre Volchan's Herd se rouvre pour le suivre

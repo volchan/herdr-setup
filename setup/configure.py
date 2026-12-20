@@ -1060,7 +1060,8 @@ def run(argv):
     global PROGRESS
     if "--detach" in argv:
         rest = [a for a in argv if a != "--detach"]
-        flags = 0x00000008 | 0x00000200 if os.name == "nt" else 0  # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
+        # A hidden console (not none): with DETACHED_PROCESS every git it runs would open its own window.
+        flags = 0x08000000 | 0x00000200 if os.name == "nt" else 0  # CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP
         subprocess.Popen([sys.executable, "-X", "utf8", str(Path(__file__).resolve()), *rest], stdin=subprocess.DEVNULL,
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=flags, start_new_session=os.name != "nt")
         return

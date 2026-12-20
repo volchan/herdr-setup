@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026.12.20.12
+- Mod install on Windows: no more PowerShell windows opening over Herdr
+- Calendar: the setup window no longer opens on its own at first launch
+- Volchan's Herd: the "Setup base" section becomes "Previous setup backup"
+
 ## 2026.12.20.11
 - Mod install: every chosen mod installs in one run, with a single backup
 - Mod install: progress survives Herdr reloads, the Volchan's Herd window reopens to follow it
