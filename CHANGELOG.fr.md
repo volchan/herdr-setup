@@ -1,5 +1,8 @@
 # Journal des modifications
 
+## 2026.12.20.17
+- Installation des mods : le statut ne saute plus d'un mod à l'autre, tous les mods avancent ensemble avec l'étape en cours (téléchargement, installation)
+
 ## 2026.12.20.16
 - Calendrier : la fenêtre de début de journée attend la fermeture des réglages au lieu de s'ouvrir par-dessus
 - Calendrier : ajouter le premier calendrier affiche la journée à la fermeture des réglages

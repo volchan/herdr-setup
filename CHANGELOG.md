@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026.12.20.17
+- Mod install: the status no longer jumps between mods, they all progress together with the current step (download, install)
+
 ## 2026.12.20.16
 - Calendar: the morning popup waits for the settings window to close instead of opening over it
 - Calendar: adding the first calendar shows the day once the settings window closes

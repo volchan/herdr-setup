@@ -3,7 +3,6 @@
   "state.chooseMods": "Base installée. Choisir les mods optionnels",
   "state.toDo.one": "Base installée. {n} réglage à faire",
   "state.toDo.other": "Base installée. {n} réglages à faire",
-  "state.installing": "Installation des mods : {done} sur {total}",
   "state.done": "Setup terminé, déjà actif",
   "state.noAgent": "Base installée. Aucun agent trouvé",
   "sec.toConfigure": "À configurer",
@@ -127,5 +126,10 @@
   "state.failed": "L'installation de {mod} a échoué, rien n'a été appliqué",
   "state.checking": "Lecture du setup…",
   "remote.chip": "Machine distante",
-  "progress.interrupted": "Installation interrompue (machine en veille ou processus arrêté). Rien n'est perdu : relancer l'installation."
+  "progress.interrupted": "Installation interrompue (machine en veille ou processus arrêté). Rien n'est perdu : relancer l'installation.",
+  "state.installing.one": "Installation de {n} mod",
+  "state.installing.other": "Installation de {n} mods",
+  "progress.preparing": "Préparation…",
+  "progress.copying": "Copie des mods et mise en place…",
+  "progress.downloadingName": "Téléchargement de {name}…"
 }

@@ -270,13 +270,15 @@ export default class VolchanHerd extends View {
     });
   }
 
-  // The view of a run: its mods queued, the one downloading busy, all done or all failed together.
+  // The view of a run: its mods under way together, then all done or all failed together.
   follow(run, cx) {
     // A run that stopped writing for 15 min died with its process (machine asleep, killed).
     if (run.state === "running" && Date.now() / 1000 - (run.at ?? 0) > 900) run = { ...run, state: "failed", error: t("progress.interrupted") };
     this.run = run;
     this.queue = run.mods ?? [];
-    this.busy = run.state === "running" ? (this.queue.includes(run.current) ? run.current : this.queue.find((id) => !this.results[id]?.ok) ?? this.queue[0]) : null;
+    // One run for every mod: they are all under way together, at the run's step (a download, then the install).
+    this.busy = run.state === "running";
+    this.step = run.step; this.current = run.current ?? null;
     for (const id of this.queue) {
       if (run.state === "done") { this.results[id] = { ok: true }; this.fresh.add(id); }
       else if (run.state === "failed") this.results[id] = { ok: false, error: run.error ?? "" };
@@ -574,7 +576,10 @@ export default class VolchanHerd extends View {
     for (const id of this.queue) {
       const m = byId.get(id) ?? { id, label: id }, res = this.results[id];
       let state = "queued", text = t("progress.queued"), tone = th.dim, retry = null;
-      if (this.busy === id) { state = "working"; text = m.repo ? t("progress.downloading", { repo: m.repo }) : t("progress.installingMod", { mod: m.label }); tone = th.working; }
+      if (this.busy && !res) {
+        state = "working"; tone = th.working;
+        text = this.step === "install" ? t("progress.installingMod", { mod: m.label }) : this.current === id && m.repo ? t("progress.downloading", { repo: m.repo }) : t("progress.preparing");
+      }
       else if (res?.ok) { state = "success"; text = m.repo ? t("progress.activeOrigin", { repo: m.repo }) : t("progress.activeSetup"); }
       else if (res) {
         state = "failed"; text = t("progress.failed"); tone = th.ansi1;
@@ -604,10 +609,9 @@ export default class VolchanHerd extends View {
     const out = all.filter((m) => !m.installed), inMods = all.filter((m) => m.installed);
     const toAdd = out.filter((m) => m.choice === "add" && !m.missing.length);
     const failed = this.queue.find((id) => this.results[id] && !this.results[id].ok);
-    const done = this.queue.filter((id) => this.results[id]).length;
 
     let state = t("state.checking"), tone = th.dim, stateMark = null;
-    if (this.busy) { state = t("state.installing", { done: done + 1, total: this.queue.length }); tone = th.working; stateMark = "working"; }
+    if (this.busy) { state = t("state.installing", { n: this.queue.length }); tone = th.working; stateMark = "working"; }
     else if (failed) { state = t("state.failed", { mod: all.find((m) => m.id === failed)?.label ?? failed }); tone = th.ansi1; }
     else if (ready && this.known !== null && !installed.length && !chosen) { state = t("state.noAgent"); tone = th.ansi3; }
     else if (count) { state = t("state.toDo", { n: count }); tone = th.accent; }
@@ -662,8 +666,8 @@ export default class VolchanHerd extends View {
     const later = out.filter((m) => m.choice === "later").length, never = out.filter((m) => m.choice === "never").length;
     let hint = null, primary;
     if (this.busy) {
-      const m = all.find((x) => x.id === this.busy);
-      hint = h_flex().gap(8).items_center().text_size(12).text_color(th.muted).child(mark("working", 13)).child(t("progress.installingMod", { mod: m?.label ?? this.busy }));
+      const step = this.step === "install" ? t("progress.copying") : this.current ? t("progress.downloadingName", { name: all.find((x) => x.id === this.current)?.label ?? this.current }) : t("progress.preparing");
+      hint = h_flex().gap(8).items_center().text_size(12).text_color(th.muted).child(mark("working", 13)).child(step);
       primary = button("vh-primary", t("progress.installing"), () => {}, { kind: "primary", off: true });
     } else if (toAdd.length && !source) {
       hint = sub(t("mods.hint", { add: toAdd.length, later, never })).text_size(12);

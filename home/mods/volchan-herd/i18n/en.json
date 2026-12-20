@@ -3,7 +3,6 @@
   "state.chooseMods": "Base installed. Choose the optional mods",
   "state.toDo.one": "Base installed. {n} setting to do",
   "state.toDo.other": "Base installed. {n} settings to do",
-  "state.installing": "Installing mods: {done} of {total}",
   "state.done": "Setup done, already active",
   "state.noAgent": "Base installed. No agent found",
   "sec.toConfigure": "To set up",
@@ -127,5 +126,10 @@
   "state.failed": "Installing {mod} failed, nothing was applied",
   "state.checking": "Reading the setup…",
   "remote.chip": "Remote machine",
-  "progress.interrupted": "Install interrupted (machine asleep or process stopped). Nothing is lost: start the install again."
+  "progress.interrupted": "Install interrupted (machine asleep or process stopped). Nothing is lost: start the install again.",
+  "state.installing.one": "Installing {n} mod",
+  "state.installing.other": "Installing {n} mods",
+  "progress.preparing": "Preparing…",
+  "progress.copying": "Copying the mods and setting them up…",
+  "progress.downloadingName": "Downloading {name}…"
 }
