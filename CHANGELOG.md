@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026.12.20.10
+- Installation : choix de la langue avec les flèches ↑ ↓ puis Entrée (Windows, macOS, Linux)
+- README : commande d'installation Windows en une ligne, qui passe aussi quand les scripts PowerShell sont bloqués
+
 ## 2026.12.20.9
 - Volchan's Herd : nouveau nom du setup, fenêtre de configuration (agents, mods optionnels, réglages) ouverte depuis la barre latérale ou Mises à jour
 - Installation : la base seule, la suite dans Herdr ; sauvegarde de la config d'avant gardée pour de bon ; langue français ou anglais

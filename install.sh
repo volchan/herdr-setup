@@ -38,11 +38,27 @@ ask=
 case "$lang" in fr|en) ;; *) lang=${installed:-}; case "$lang" in fr|en) ;; *) lang=$sys; ask=1 ;; esac ;; esac
 case "${1:-}" in --list|--doctor|-h|--help) ask= ;; esac
 if [ -n "$ask" ] && [ -t 0 ] && [ -t 1 ]; then
-  if [ "$lang" = fr ]; then m1="› 1  Français   $(msg lang.system)"; m2="  2  English"
-  else m1="  1  Français"; m2="› 2  English    $(msg lang.system)"; fi
-  printf '%s\n  %s\n  %s\n\n%s > ' "$(msg lang.title)" "$m1" "$m2" "$(msg lang.enterKeeps)"
-  read -r answer || answer=
-  case "$answer" in 1) lang=fr ;; 2) lang=en ;; esac
+  # Arrows (or 1 / 2) move the choice, Enter takes it; the system's language starts selected.
+  sel=$lang sysl=$lang esc=$(printf '\033')
+  old=$(stty -g); stty -icanon -echo min 1 time 0
+  trap 'stty "$old"; exit 130' INT
+  printf '%s\n' "$(msg lang.title)"
+  while :; do
+    for c in fr en; do
+      name=Français; [ "$c" = en ] && name=English
+      note=; [ "$c" = "$sysl" ] && note=$(msg lang.system)
+      if [ "$c" = "$sel" ]; then printf '\033[2K\033[36m  > %-10s%s\033[0m\n' "$name" "$note"; else printf '\033[2K    %-10s%s\n' "$name" "$note"; fi
+    done
+    printf '\033[2K%s\n' "$(msg lang.enterKeeps)"
+    key=$(dd bs=1 count=1 2>/dev/null)
+    [ "$key" = "$esc" ] && key=$key$(dd bs=2 count=1 2>/dev/null)
+    [ -z "$key" ] && break
+    if [ "$key" = "$esc[A" ] || [ "$key" = 1 ]; then sel=fr; fi
+    if [ "$key" = "$esc[B" ] || [ "$key" = 2 ]; then sel=en; fi
+    printf '\033[3A'
+  done
+  stty "$old"; trap - INT
+  lang=$sel
   echo
 elif [ -n "$ask" ]; then
   msg lang.auto

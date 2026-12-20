@@ -17,14 +17,13 @@ git clone <url de ce dépôt> ~/herdr-setup
 **Windows** (PowerShell)
 
 ```powershell
-git clone <url de ce dépôt> $HOME\herdr-setup
-& $HOME\herdr-setup\install.ps1
+git clone <url de ce dépôt> $HOME\herdr-setup; powershell -ExecutionPolicy Bypass -File $HOME\herdr-setup\install.ps1
 ```
 
 Sans git sur Windows : `winget install Git.Git`, puis rouvrir PowerShell.
 
 **Langue** : français ou anglais, pour l'installeur et les mods du setup. La première étape de l'installation la demande
-(« Langue / Language »), la langue du système déjà choisie : Entrée la garde. Sans terminal interactif, ou avec
+(« Langue / Language ») : flèches haut et bas, puis Entrée ; la langue du système est déjà choisie. Sans terminal interactif, ou avec
 `--lang fr` / `--lang en`, rien n'est demandé. Le choix est gardé dans `setup.json` (`"lang"`) ; une mise à jour ne le
 redemande jamais.
 

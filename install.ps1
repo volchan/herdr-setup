@@ -45,12 +45,24 @@ if ($lang -notin @("fr", "en")) {
 }
 $strings = Get-Content (Join-Path $PSScriptRoot "setup\i18n\$lang.json") -Raw -Encoding UTF8 | ConvertFrom-Json
 if ($ask -and [Environment]::UserInteractive -and -not [Console]::IsInputRedirected) {
-    $sys = Msg "lang.system"
-    $l1 = if ($lang -eq "fr") { "› 1  Français   $sys" } else { "  1  Français" }
-    $l2 = if ($lang -eq "en") { "› 2  English    $sys" } else { "  2  English" }
-    Write-Host "$(Msg 'lang.title')`n  $l1`n  $l2`n"
-    $answer = Read-Host (Msg "lang.enterKeeps")
-    if ($answer -eq "1") { $lang = "fr" } elseif ($answer -eq "2") { $lang = "en" }
+    # Arrows (or 1 / 2) move the choice, Enter takes it; the system's language starts selected.
+    $codes = @("fr", "en"); $names = @("Français", "English")
+    $sel = [array]::IndexOf($codes, $lang); $sysAt = $sel
+    Write-Host (Msg "lang.title")
+    while ($true) {
+        for ($k = 0; $k -lt 2; $k++) {
+            $line = "  " + $(if ($k -eq $sel) { ">" } else { " " }) + " " + $names[$k].PadRight(10) + $(if ($k -eq $sysAt) { Msg "lang.system" } else { "" })
+            if ($k -eq $sel) { Write-Host $line.PadRight(64) -ForegroundColor Cyan } else { Write-Host $line.PadRight(64) }
+        }
+        Write-Host (Msg "lang.enterKeeps")
+        $key = [Console]::ReadKey($true)
+        if ($key.Key -eq "Enter") { break }
+        if ($key.Key -eq "UpArrow" -or $key.KeyChar -eq "1") { $sel = 0 }
+        if ($key.Key -eq "DownArrow" -or $key.KeyChar -eq "2") { $sel = 1 }
+        [Console]::SetCursorPosition(0, [Console]::CursorTop - 3)
+    }
+    Write-Host ""
+    $lang = $codes[$sel]
     $strings = Get-Content (Join-Path $PSScriptRoot "setup\i18n\$lang.json") -Raw -Encoding UTF8 | ConvertFrom-Json
 } elseif ($ask) {
     Write-Host (Msg "lang.auto")

@@ -1,7 +1,7 @@
 {
   "lang.title": "Langue / Language",
   "lang.system": "langue du système / system language",
-  "lang.enterKeeps": "Entrée / Enter : English",
+  "lang.enterKeeps": "↑ ↓ then Enter / ↑ ↓ puis Entrée",
   "lang.auto": "Language: English (system). Other language: --lang fr",
   "sh.action.python": "install python3 (running ./install.sh without options does it), then run again",
   "sh.action.clt": "accept the install of Apple's Command Line Tools (window open), then run ./install.sh again",
