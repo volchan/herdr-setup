@@ -1,5 +1,7 @@
 // An iCalendar (RFC 5545) feed read down to today's events and the next working-day one.
 // No Intl in the mod runtime: a TZID is converted with the feed's own VTIMEZONE, else read as local time.
+import { t } from "./i18n.js";
+
 const DAY = 86400000, HOUR = 3600000;
 const WD = { SU: 0, MO: 1, TU: 2, WE: 3, TH: 4, FR: 5, SA: 6 };
 const CAP = 20000;
@@ -219,9 +221,9 @@ export async function readIcs(body, now = new Date(), pause = () => Promise.reso
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
   const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime();
   const horizon = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 15).getTime();
-  if (!/BEGIN:VCALENDAR/i.test(body)) throw new Error("Ce n'est pas un agenda iCal");
+  if (!/BEGIN:VCALENDAR/i.test(body)) throw new Error(t("err.notIcal"));
   const { name, events } = await occurrences(body, today, horizon, breather(pause));
-  const iso = (e) => ({ ...e, title: e.title || "(sans titre)", start: new Date(e.start).toISOString(), end: new Date(e.end).toISOString() });
+  const iso = (e) => ({ ...e, title: e.title || t("untitled"), start: new Date(e.start).toISOString(), end: new Date(e.end).toISOString() });
   const next = events.find((e) => !e.allDay && e.start >= tomorrow && ![0, 6].includes(new Date(e.start).getDay()));
   return { name, events: events.filter((e) => e.start < tomorrow).map(iso), next: next ? iso(next) : null };
 }

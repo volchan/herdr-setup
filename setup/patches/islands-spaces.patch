@@ -1,0 +1,406 @@
+diff --git a/jsconfig.json b/jsconfig.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..f1319591afd115b82dbbcd1b197286c0ce40655b
+--- /dev/null
++++ b/jsconfig.json
+@@ -0,0 +1,32 @@
++{
++  "// why": [
++    "Written once by gpui-shell, then yours: an existing jsconfig.json or",
++    "tsconfig.json is never replaced, and this file is not rewritten.",
++    "",
++    "`moduleResolution` is how a bare specifier is answered. Left to be",
++    "inferred it can still land on the resolution that never looks in",
++    "node_modules, and a Git dependency the runtime resolves fine is",
++    "underlined as a module the editor cannot find.",
++    "",
++    "`lib` decides which globals exist. The default hands a script the",
++    "browser's — a `console`, a `localStorage`, a `Window` this runtime does",
++    "not have — and their declarations collide with the ones gpui-kit.d.ts makes,",
++    "so the file describing the API is itself reported as the error.",
++    "",
++    "`strictNullChecks` is off, and this one is the runtime's shape rather than",
++    "a preference. A view assigns its state in `init`, which TypeScript cannot",
++    "see as definite assignment the way it sees a constructor, so every field",
++    "would read as possibly-undefined and every use would want a `?.` that",
++    "means nothing at run time. Turning it on would buy noise, not safety."
++  ],
++  "compilerOptions": {
++    "target": "ES2022",
++    "module": "ES2022",
++    "moduleResolution": "bundler",
++    "lib": ["ES2022"],
++    "checkJs": true,
++    "strict": true,
++    "strictNullChecks": false,
++    "noEmit": true
++  }
++}
+diff --git a/main.js b/main.js
+index 383d041598459c2ee454e657b860e12cba55fe8a..a14ff3f1f6f20a0b512cab2058307c80ef777ebb 100644
+--- a/main.js
++++ b/main.js
+@@ -7,36 +7,17 @@ import { View, div, svg } from "gpui-kit";
+ import { v_flex, h_flex } from "gpui-base";
+ import { spaces, machines, panes, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout, home, props } from "herdr";
+ 
++const STATE_TOKEN = { working: "working", waiting: "blocked", done: "done", idle: "idle", queued: "ansi3", refresh: "dim", refreshing: "working", success: "ansi2", failed: "ansi1", warning: "ansi3", info: "accent", paused: "ansi3", stopped: "dim", offline: "dim", none: "dim" };
++const stateIcon = (t, state, size = 12) => svg(`state-icons/${state}.svg`).size(size).flex_none().text_color(t[STATE_TOKEN[state]]);
++const AGENT_STATE = { working: "working", blocked: "waiting", done: "done" };
++
+ // The islands' fill at the opacity in islands-workspace-chrome/settings.json (1 when unset).
+-// Over a background picture with see-through terminals, at the terminals' opacity instead.
+ const islandFill = (c) => {
+-  const o = wallpaperOpacity() ?? shared("islands.opacity");
++  const o = shared("islands.opacity");
+   if (typeof o !== "number" || o >= 1 || !/^#[0-9a-f]{6}$/i.test(c)) return c;
+   return c + Math.round(Math.max(0, o) * 255).toString(16).padStart(2, "0");
+ };
+ 
+-// The panes' opacity when the background picker made them see-through on the shown layout: it
+-// records { layout, opacity } in shared state, clears the terminals and gives the pane frame the
+-// theme's background at that opacity. Null otherwise, so other setups look as they always have.
+-// Same as seeThroughOpacity in the mods' kit/theme.js.
+-// The opacity the Wallpaper mod recorded for the shown layout, 1 (solid) included, so its 100%
+-// wins over islands.opacity. Null when it recorded none for this layout.
+-function wallpaperOpacity() {
+-  const s = shared("backgrounds.seeThrough");
+-  if (!s || typeof s !== "object" || s.layout !== shared("layout")) return null;
+-  const o = Number(s.opacity);
+-  return Number.isFinite(o) ? Math.min(1, Math.max(0, o)) : null;
+-}
+-
+-function seeThroughOpacity() {
+-  const s = shared("backgrounds.seeThrough");
+-  if (!s || typeof s !== "object" || s.layout !== shared("layout")) return null;
+-  const root = layout();
+-  if (!root || typeof root.background !== "object" || typeof root.background?.image !== "string") return null;
+-  const o = Number(s.opacity);
+-  return Number.isFinite(o) && o < 1 ? Math.max(0, o) : null;
+-}
+-
+ // A new space starts in home, not the focused space's folder, so it shares no
+ // repo, name or processes with it. Another machine's space starts in that machine's home.
+ /** @param {string | null | undefined} m */
+@@ -53,6 +34,20 @@ function find(node, id) {
+ }
+ 
+ // The sidebar's rail goes by its width, not a flag: dragging its edge narrows it too.
++// Slides the rail to `to` px in about 180 ms (ease-out). A newer slide, from either rail mod, stops this one.
++function slideRail(cx, to) {
++  const from = find(layout(), "sidebar")?.size?.px ?? to;
++  if (from === to) return;
++  const token = Date.now() + Math.random(), start = Date.now(), ms = 180;
++  setShared("rail.anim", token);
++  const task = cx.timer.every(16, () => {
++    if (shared("rail.anim") !== token) { task.cancel(); return; }
++    const k = Math.min(1, (Date.now() - start) / ms), eased = 1 - Math.pow(1 - k, 3);
++    run("layout.resize", { id: "sidebar", px: Math.round(from + (to - from) * eased) });
++    if (k >= 1) task.cancel();
++  });
++}
++
+ const narrow = () => (find(layout(), "sidebar")?.size?.px ?? Infinity) < 100;
+ 
+ // Where a space is now: its first terminal's live folder, else where it was made.
+@@ -61,30 +56,17 @@ function place(s, ps) {
+   const tabs = new Set((s.tabs ?? []).map((c) => c.id));
+   return ps.find((p) => tabs.has(p.tab) && p.cwd)?.cwd || s.folder;
+ }
+-const rowHeight = ({ tree }) => (tree ? 34 : 36); // 6px taller than the content for padding
+ const where = (s, ps) => JSON.stringify([s.machine ?? null, place(s, ps)]);
+ const base = (path) => path.replace(/\/+$/, "").split("/").pop();
+ // Changes made outside Herdr (an editor's save, a commit in another app): looked
+ // for this often, in repos the list shows, while the window is in front.
+ const FALLBACK = 60000;
+ 
+-// What a stored color name looks like on an avatar (the same in every mod
+-// that draws space avatars): one strong color per hue, light and dark alike.
+-const MARK = { ansi6: "#22a99a", ansi3: "#e3814f", ansi4: "#5b8def", ansi5: "#8b7cf6", ansi2: "#3fae6a", ansi1: "#d9649a" };
+-
+-// A space speaks up only when something in it needs you.
+-export function glyph(status) {
+-  return status === "blocked" || status === "done" ? "●" : "·";
+-}
+-
+-export function tone(t, status) {
+-  return t[status] ?? t.unknown;
+-}
+-
+ export default class Spaces extends View {
+   init(_props, cx) {
+     this.git = {}; // where() -> { name, branch, ahead, behind, repo, linked }, null: not a repo
+     this.checked = {}; // where() -> when it was last looked at
++    this.dirs = {}; // where() -> { top, repo }: fixed for a place, read once
+     this.unsure = new Set(); // where()s git couldn't answer for (a machine away)
+     this.pending = new Set(); // where()s to look at next
+     this.busy = {}; // pane -> an agent working or a program in front of its shell
+@@ -105,7 +87,9 @@ export default class Spaces extends View {
+     cx.timer.every(15000, cx => this.refreshMachines(cx));
+     // `git status` walks the whole tree, on another machine a process there:
+     // only when its answer could have changed (see `due`).
+-    cx.timer.every(250, (cx) => this.checkNew(cx));
++    // Each tick compares with the previous one, so a command that ended while the window was hidden
++    // is still seen when it shows again: no need to look while nobody sees the rail.
++    cx.timer.every(1000, (cx) => { if (window()?.visible !== false) this.checkNew(cx); });
+   }
+ 
+   checkNew(cx) {
+@@ -159,8 +143,14 @@ export default class Spaces extends View {
+ 
+   refreshMachines(cx) {
+     cx.spawn(async cx => {
+-      try { const r = await hc(["machine", "ls", "--json"]); if (r.code === 0) this.machines = (JSON.parse(r.stdout).machines ?? []).filter((m) => !m.temporary); } catch {}
+-      cx.notify();
++      try {
++        const r = await hc(["machine", "ls", "--json"]);
++        if (r.code !== 0) return;
++        const machines = (JSON.parse(r.stdout).machines ?? []).filter((m) => !m.temporary);
++        if (JSON.stringify(machines) === JSON.stringify(this.machines)) return;
++        this.machines = machines;
++        cx.notify();
++      } catch {}
+     });
+   }
+ 
+@@ -237,7 +227,7 @@ export default class Spaces extends View {
+     try {
+       // No optional locks: a status that touched the index would wake the watch again.
+       // Writes nothing under .git (index lock, fsmonitor cookie): watch() would wake on it.
+-      const r = await exec("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", "status", "--porcelain=v2", "--branch"], { cwd, on });
++      const r = await exec("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", "status", "--porcelain=v2", "--branch", "-uno", "--ignore-submodules"], { cwd, on });
+       if (r.code !== 0) {
+         // Only git's own "no" is remembered as no repo; anything else is asked again.
+         if (!/not a git repository/i.test(r.stderr)) this.unsure.add(key);
+@@ -245,11 +235,16 @@ export default class Spaces extends View {
+         return;
+       }
+       // The repo's own .git folder names it; a worktree's top differs from it.
+-      const top = await exec("git", ["rev-parse", "--show-toplevel"], { cwd, on });
+-      const common = await exec("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd, on });
+-      const repo = common.stdout.trim();
++      // Only the branch lines are read (-uno: no walk of untracked files). Top and common dir never
++      // change for a place: one rev-parse, once.
++      if (!this.dirs[key]) {
++        const rp = await exec("git", ["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"], { cwd, on });
++        const [topDir, commonDir] = rp.stdout.trim().split("\n");
++        if (rp.code === 0 && commonDir) this.dirs[key] = { top: topDir, repo: commonDir };
++      }
++      const { top = "", repo = "" } = this.dirs[key] ?? {};
+       const name = repo.endsWith("/.git") ? base(repo.slice(0, -5)) : base(repo).replace(/\.git$/, "");
+-      const info = { name, branch: null, ahead: 0, behind: 0, repo: JSON.stringify([on, repo]), linked: repo !== `${top.stdout.trim()}/.git` };
++      const info = { name, branch: null, ahead: 0, behind: 0, repo: JSON.stringify([on, repo]), linked: repo !== `${top}/.git` };
+       for (const line of r.stdout.split("\n")) {
+         if (line.startsWith("# branch.head ")) info.branch = line.slice(14);
+         else if (line.startsWith("# branch.ab ")) {
+@@ -283,7 +278,7 @@ export default class Spaces extends View {
+ 
+   menu(w) {
+     // A popup is as tall as its items; height is only the most.
+-    openOverlay({ mod: "menu", kind: "popup", width: 200, height: 260, props: { tab: "space", target: { id: w.id } } });
++    openOverlay({ mod: "islands-menu", kind: "popup", width: 200, height: 260, props: { tab: "space", target: { id: w.id } } });
+   }
+ 
+   orderingDue(now) {
+@@ -370,7 +365,7 @@ export default class Spaces extends View {
+               .child(repair?.busy ? "Connecting…" : "Connect"))))
+           .when(connected, el => el.child(div().id(`machine-add-${m ?? "local"}`).flex_none().px(4).rounded(4).hover(s => s.bg(t.hover).text_color(t.foreground))
+             .on_click((_e, cx) => { cx.stop_propagation(); run("space.new", newSpaceArgs(m)); }).child("+")))
+-          .child(div().size(6).rounded(3).flex_none().bg(connected ? t.ansi2 : t.dim))
++          .child(stateIcon(t, connected ? "success" : "offline", 10))
+           .child(svg(`mods/workspace-chrome/chevron-${folded ? "right" : "down"}.svg`).size(11).flex_none()));
+       const empty = h_flex().id(`machine-new-${m ?? "local"}`).h(28).flex_none().px(8).gap(7).items_center().rounded(7)
+         .text_size(12).text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground))
+@@ -404,21 +399,19 @@ export default class Spaces extends View {
+   row({ w, i, g, tree }, t) {
+     const on = w.active;
+     const fromIndex = this.pressed === null ? -1 : spaces().findIndex(s => s.id === this.pressed);
+-    const colors = shared("space.colors") ?? {};
+-    const color = colors[w.id] ?? "ansi6";
+-    const fill = color.startsWith("#") ? color : (MARK[color] ?? t[color]);
+     const tail = g ? this.gitTail(g, tree, w.name, t) : null;
+     return v_flex()
+       .relative()
+       .id(`space-${w.id}`)
+-      .px(10)
+-      .h(tail ? 50 : rowHeight({ tree })) // taller only when the pill goes under the name
++      .pl(tree ? 30 : 6).pr(10)
++      .h(tree ? 40 : 52)
+       .flex_none()
+-      .my(2) // 4px between spaces
++      .my(1)
+       .justify_center()
+-      .rounded(8)
+-      .when(on, (el) => el.bg(t.selected))
+-      .when(!on, (el) => el.hover((s) => s.bg(t.hover)))
++      .rounded(10)
++      .border_1()
++      .when(on, (el) => el.bg(t.accent + "1f").border_color(t.accent + "66"))
++      .when(!on, (el) => el.border_color("#00000000").hover((s) => s.bg(t.hover)))
+       .when(this.pressed === w.id && this.over !== w.id, (el) => el.opacity(0.5))
+       .when(this.pressed !== null && this.over === w.id && this.pressed !== w.id, (el) => el.child(
+         div().absolute().left(0).right(0).h(2).bg(t.accent)
+@@ -452,57 +445,130 @@ export default class Spaces extends View {
+       // The name sits level with the letter; the pill goes under the name, lined up with it.
+       .child(
+         h_flex()
+-          .gap(9)
++          .gap(12)
+           .items_center()
+-          .when(Boolean(tree), el => el.pl(22).child(svg("mods/workspace-chrome/branch.svg").size(13).text_color(t.dim)))
+-          .when(!tree, el => el.child(h_flex().size(18).flex_none().rounded(5).bg(fill).items_center().justify_center().text_size(10.5).font_bold().text_color("#ffffff").child([...w.name][0]?.toUpperCase() ?? "?")))
+-          .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(w.name)),
+-      )
+-      .when(Boolean(tail), el => el.child(h_flex().min_w(0).mt(3).pl(tree ? 44 : 27).child(tail)));
++          .when(Boolean(tree), el => el.child(h_flex().size(28).flex_none().rounded(8).bg(t.foreground + "08").items_center().justify_center()
++            .child(svg("mods/workspace-chrome/branch.svg").size(12).text_color(t.dim))))
++          .when(!tree, el => el.child(h_flex().relative().size(40).flex_none().rounded(10).items_center().justify_center().text_size(14).font_semibold()
++            .bg(on ? t.accent + "33" : t.foreground + "0d").text_color(on ? t.foreground : t.muted)
++            .child([...w.name][0]?.toUpperCase() ?? "?")
++            .when(Boolean(AGENT_STATE[w.status]), (el) => el.child(stateIcon(t, AGENT_STATE[w.status], 10).absolute().top(3).right(3)))))
++          .child(v_flex().flex_1().min_w(0).gap(2)
++            .child(div().min_w(0).truncate().text_size(tree ? 12.5 : 13).when(on, (el) => el.font_semibold()).text_color(t.foreground).child(w.name))
++            .when(Boolean(tail), el => el.child(h_flex().min_w(0).child(tail)))
++            .when(!tail && !tree, el => el.child(div().min_w(0).truncate().text_size(11).text_color(t.dim)
++              .child(w.status === "working" ? "agent en cours" : w.status === "done" ? "agent terminé" : w.status === "blocked" ? "agent bloqué" : w.branch ?? (w.folder || "~"))))),
++      );
+   }
+ 
+-  // The rail: the space's letter tile, like the wide list.
+-  // Rounded and inset so the hover fill stays inside the card.
++  // The rail (redesign): neutral 40px tiles, the shown space tinted with the accent, the most urgent
++  // agent status as an icon, machine labels between groups, a dashed tile for a new space.
+   compact({ w }, t) {
+-    const colors = shared("space.colors") ?? {};
+-    const color = colors[w.id] ?? "ansi6";
+-    const fill = color.startsWith("#") ? color : (MARK[color] ?? t[color]);
+-    // The macOS rail (78 px, wide enough for the window buttons) has room for bigger tiles.
+-    const big = (find(layout(), "sidebar")?.size?.px ?? 0) >= 70;
++    const state = AGENT_STATE[w.status];
+     return h_flex()
+       .id(`space-${w.id}`)
+-      .size(big ? 40 : 28)
++      .relative()
++      .size(40)
+       .flex_none()
+-      .my(2) // 4px between spaces
+       .items_center()
+       .justify_center()
+-      .rounded(big ? 9 : 6)
+-      .when(w.active, (el) => el.bg(t.selected))
+-      .when(!w.active, (el) => el.hover((s) => s.bg(t.hover)))
++      .rounded(10)
++      .border_1()
++      .text_size(14)
++      .font_semibold()
++      .when(w.active, (el) => el.bg(t.accent + "33").border_color(t.accent).text_color(t.foreground))
++      .when(!w.active, (el) => el.bg(t.foreground + "0d").border_color("#00000000").text_color(t.muted).hover((s) => s.bg(t.foreground + "1a")))
++      .cursor_pointer()
++      .tooltip(w.branch ? `${w.name} · ${w.branch}` : w.name)
+       .on_click(() => run("space.select", { id: w.id }))
+       .on_mouse_down("right", () => this.menu(w))
+-      .child(h_flex().size(big ? 28 : 18).flex_none().rounded(big ? 7 : 5).bg(fill).items_center().justify_center().text_size(big ? 14 : 10.5).font_bold().text_color("#ffffff").child([...w.name][0]?.toUpperCase() ?? "?"));
++      .child([...w.name][0]?.toUpperCase() ?? "?")
++      .when(Boolean(state), (el) => el.child(stateIcon(t, state, 10).absolute().top(3).right(3)));
++  }
++
++  railItems(t) {
++    const rows = this.ordered();
++    const remote = [...new Set([...rows.map((r) => r.w.machine).filter(Boolean), ...this.machines.map((m) => m.name)])].sort();
++    const label = (text, m) => div().id(`rail-machine-${m ?? "local"}`).max_w(64).truncate().font_family("JetBrainsMono Nerd Font").text_size(9.5).text_color(t.dim)
++      .cursor_pointer().tooltip(m ?? "This computer")
++      .on_click((_e, cx) => { this.folded.has(m) ? this.folded.delete(m) : this.folded.add(m); localStorage.setItem("machines.folded", JSON.stringify([...this.folded])); cx.notify(); })
++      .child(text);
++    const groups = remote.length ? [null, ...remote] : [null];
++    const out = [];
++    groups.forEach((m, i) => {
++      if (i) out.push(div().w(28).h(1).flex_none().my(2).bg(t.border));
++      if (remote.length) out.push(label(m ?? (window()?.platform === "macos" ? "mac" : window()?.platform === "windows" ? "pc" : "local"), m));
++      if (!this.folded.has(m)) out.push(...rows.filter((r) => (r.w.machine ?? null) === m).map((r) => this.compact(r, t)));
++    });
++    out.push(div().id("space-new").size(40).flex_none().flex().items_center().justify_center().rounded(10).border_1().border_dashed().border_color(t.foreground + "33")
++      .text_color(t.dim).text_size(18).cursor_pointer().hover((s) => s.text_color(t.foreground)).tooltip("Nouveau space")
++      .on_click(() => run("space.new", newSpaceArgs(null))).child("+"));
++    return out;
+   }
+ 
+   render() {
+     const t = theme();
+     const collapsed = narrow();
+-    const palette = ["ansi6", "ansi3", "ansi4", "ansi5", "ansi2", "ansi1"];
+-    const sp = spaces();
+-    const ids = new Set(sp.map(p => p.id));
+-    const kept = Object.fromEntries(Object.entries(shared("space.colors") ?? {}).filter(([id]) => ids.has(id)));
+-    let changed = Object.keys(kept).length !== Object.keys(shared("space.colors") ?? {}).length;
+-    for (const p of sp) {
+-      if (kept[p.id] || p.name === "~") continue;
+-      const uses = c => Object.values(kept).filter(v => v === c).length;
+-      kept[p.id] = palette.reduce((best, c) => uses(c) < uses(best) ? c : best);
+-      changed = true;
+-    }
+-    if (changed) setShared("space.colors", kept);
+-    return v_flex().size_full().min_h(0).rounded(13).overflow_hidden().bg(islandFill(t.chrome)).text_size(13) // rounded so the card corners stay clean
++    // Hovering the rail unfolds it into the full list (the drawer); leaving folds it back.
++    // Hovering the rail for a moment unfolds it into the drawer; leaving the rail (list and foot) folds it back.
++    // Hover intent: the rail unfolds once the pointer rests on it for 350 ms, after being seen moving
++    // on it for a while. A sweep through to the left (to another screen) gives one to three moves in a
++    // few ms, often fast and leftward; the window hears nothing once the pointer has left it.
++    const rest = (e, cx) => {
++      const now = Date.now();
++      this.railMoves = [...(this.railMoves ?? []).filter((m) => now - m.t < 600), { x: e.position.x, t: now }];
++      if (!collapsed || shared("rail.opened")) return;
++      // Back on the rail while it folded: the drawer said "left" as it went and the rail, drawn under a
++      // still pointer, never hears "entered". A move here is proof enough.
++      setShared("rail.spaces", true);
++      this.railTask?.cancel();
++      this.railTask = cx.timer.after(350, (cx) => open(cx));
++    };
++    const intends = () => {
++      const moves = this.railMoves ?? [];
++      if (moves.length < 3) return false;
++      const last = moves[moves.length - 1], first = moves.find((m) => last.t - m.t <= 150) ?? moves[0];
++      if (last.t - moves[0].t < 80) return false;
++      const vx = (last.x - first.x) / Math.max(1, last.t - first.t);
++      if (vx < -0.15 || last.x < 20) return false;
++      const at = globalThis.window?.mouse_position?.();
++      return !at || at.x >= 14;
++    };
++    const open = (cx) => {
++        if (!shared("rail.spaces") || !intends()) return;
++        const width = shared("sidebar.width") ?? 300;
++        setShared("rail.opened", true);
++        slideRail(cx, width);
++        // Hover-out is not always heard (a dialog over the drawer, the pointer leaving the window):
++        // while open, fold as soon as the pointer is outside the drawer.
++        this.railWatch?.cancel();
++        this.railWatch = cx.timer.every(250, (cx) => {
++          if (!shared("rail.opened")) { this.railWatch?.cancel(); this.railWatch = null; return; }
++          const at = globalThis.window?.mouse_position?.();
++          const view = globalThis.window?.viewport_size?.();
++          if (!at || !view) return;
++          const inside = at.x >= 0 && at.x <= width + 12 && at.y >= 0 && at.y <= view.height;
++          if (inside) return;
++          setShared("rail.spaces", false); setShared("rail.footer", false); setShared("rail.opened", false);
++          slideRail(cx, window()?.platform === "macos" || window()?.buttons ? 78 : 64);
++        });
++    };
++    const unfold = (h, cx) => {
++      setShared("rail.spaces", h);
++      this.railTask?.cancel();
++      if (!h) this.railMoves = [];
++      if (!h) this.railTask = cx.timer.after(250, (cx) => {
++        if (shared("rail.spaces") || shared("rail.footer") || !shared("rail.opened")) return;
++        setShared("rail.opened", false);
++        slideRail(cx, window()?.platform === "macos" || window()?.buttons ? 78 : 64);
++      });
++    };
++    if (collapsed) return v_flex().id("rail").size_full().min_h(0).items_center().gap(8).pt(4).pb(8).overflow_y_scrollbar().on_hover((h, cx) => unfold(h, cx)).on_mouse_move((e, cx) => rest(e, cx)).children(this.railItems(t));
++    return v_flex().id("spaces-wide").size_full().min_h(0).rounded(13).overflow_hidden().when(!props()?.bare, (el) => el.bg(islandFill(t.chrome))).text_size(13) // rounded so the card corners stay clean
++      .on_hover((h, cx) => unfold(h, cx))
+       .when(collapsed, el => el.pt(10))
+       .child(h_flex().h(31).when(collapsed, el => el.justify_center()).when(!collapsed, el => el.pl(16).pr(10).justify_between()).items_center().text_size(11.5).text_color(t.dim)
+-        .when(!collapsed, el => el.child("Spaces"))
++        .when(!collapsed, el => el.child(div().text_size(13).font_bold().text_color(t.foreground).child("Spaces")))
+         .child(div().id("space-new").size(26).flex_none().flex().items_center().justify_center().rounded(6).hover(s => s.bg(t.hover).text_color(t.foreground))
+           .on_click(() => run("space.new", newSpaceArgs(null))).child(svg("mods/workspace-chrome/plus.svg").size(14))))
+       .child(v_flex().flex_1().min_h(0).px(collapsed ? 0 : 8).when(collapsed, el => el.items_center()).pb(14).overflow_y_scrollbar().mode("always")

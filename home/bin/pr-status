@@ -369,13 +369,14 @@ def azure(repo):
 
 
 ACTIONS = {"auto-off", "approve", "reject", "reset", "complete", "auto-on"}
-CHANGED = "La PR a reçu de nouveaux commits depuis l'affichage : rafraîchis puis relis-la"
+# Errors the mod shows are "@code [arg]": it words them in its language (i18n "error.<code>"); other text is shown as is.
+CHANGED = "@changed"
 
 
 # head is the commit the user saw: a merge never takes commits pushed after the list was shown.
 def act(repo, action, pr_id, method=None, head=None):
     if action not in ACTIONS:
-        raise RuntimeError(f"Action inconnue : {action}")
+        raise RuntimeError(f"@unknownAction {action}")
     if repo["provider"] == "github":
         slug = f"{repo['owner']}/{repo['name']}"
         if action == "auto-off":
@@ -388,10 +389,10 @@ def act(repo, action, pr_id, method=None, head=None):
         if action == "reject":
             return sh("gh", "pr", "review", pr_id, "--repo", slug, "--request-changes", "--body", "Changements demandés")
         if action == "reset":
-            raise RuntimeError("GitHub ne permet pas de retirer un vote")
+            raise RuntimeError("@noUnvote")
         allowed = gh_merges(slug, fresh=True)
         if not allowed:
-            raise RuntimeError("Aucune méthode de merge autorisée sur ce dépôt")
+            raise RuntimeError("@noMergeMethod")
         method = method if method in allowed else allowed[0]
         return sh("gh", "pr", "merge", pr_id, "--repo", slug, f"--{method}", *(["--auto"] if action == "auto-on" else []),
                   *(["--match-head-commit", head] if head else []))
@@ -406,7 +407,7 @@ def act(repo, action, pr_id, method=None, head=None):
         return az("repos", "pr", "set-vote", "--org", org, "--id", pr_id, "--vote", action)
     allowed = az_merges(az("repos", "pr", "policy", "list", "--org", org, "--id", pr_id) or [])
     if not allowed:
-        raise RuntimeError("Aucune stratégie de merge autorisée sur cette branche")
+        raise RuntimeError("@noMergeStrategy")
     method = method if method in allowed else allowed[0]
     pr = az(*rest)
     if head and pr["lastMergeSourceCommit"]["commitId"] != head:
@@ -429,14 +430,14 @@ def act(repo, action, pr_id, method=None, head=None):
 
 def friendly(e):
     if isinstance(e, FileNotFoundError):
-        return f"{e.filename} introuvable"
+        return f"@notFound {e.filename}"
     msg = str(e)
     if "Bad credentials" in msg or "gh auth login" in msg:
-        return "gh non connecté : gh auth login"
+        return "@ghAuth"
     if "az login" in msg or "AADSTS" in msg:
-        return "az non connecté : az login"
+        return "@azAuth"
     if "rate limit" in msg.lower():
-        return "Limite d'API GitHub atteinte : reprise automatique dans quelques minutes"
+        return "@rateLimit"
     return msg[:200]
 
 
@@ -446,14 +447,14 @@ def main():
         extra = sys.argv[5:] + [None, None]
         try:
             act(repo, sys.argv[2], sys.argv[4], extra[0] or None, extra[1] or None) if repo else None
-            print(json.dumps({"error": None if repo else "Remote non reconnu"}))
+            print(json.dumps({"error": None if repo else "@remote"}))
         except Exception as e:
             print(json.dumps({"error": friendly(e)}, ensure_ascii=False))
         return
     out = {"provider": None, "repo": None, "url": None, "mine": [], "review": [], "error": None}
     repo = parse(sys.argv[1]) if len(sys.argv) > 1 else None
     if not repo:
-        out["error"] = "Remote non reconnu (GitHub ou Azure DevOps attendu)"
+        out["error"] = "@remoteKind"
     else:
         out["provider"] = repo["provider"]
         try:

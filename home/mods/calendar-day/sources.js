@@ -3,16 +3,17 @@
 // (tracked, exported, and a write there reloads the mod).
 import { exec, appHome, readTextFile, writeTextFile, window, settings } from "herdr";
 import { readIcs } from "./ical.js";
+import { t } from "./i18n.js";
 
 const MIN = 60000;
-export const KINDS = [["10", "10 min avant"], ["1", "1 min avant"], ["now", "Au début"], ["overlap", "Débordement", "quand la réunion en cours déborde sur la suivante"]];
-export const TYPES = { macos: "Calendrier macOS", ical: "Adresse iCal", outlook: "Outlook installé" };
+export const KINDS = () => [["10", t("kinds.10")], ["1", t("kinds.1")], ["now", t("kinds.now")], ["overlap", t("kinds.overlap"), t("kinds.overlapSub")]];
+export const typeName = (type) => ({ macos: t("types.macos"), ical: t("types.ical"), outlook: t("types.outlook") })[type];
 export const platform = () => window()?.platform ?? "macos";
 const configPath = () => `${appHome()}/data/calendar-day.json`;
 
 function normalize(c) {
   const alerts = { enabled: true, sound: true, ...c?.alerts };
-  alerts.kinds = Object.fromEntries(KINDS.map(([k]) => [k, c?.alerts?.kinds?.[k] !== false]));
+  alerts.kinds = Object.fromEntries(KINDS().map(([k]) => [k, c?.alerts?.kinds?.[k] !== false]));
   return { sources: c?.sources ?? [], hidden: c?.hidden ?? [], alerts };
 }
 
@@ -56,25 +57,25 @@ function cached(key, ms, load) {
   return value;
 }
 
-const within = (cx, ms, p) => Promise.race([p, new Promise((_ok, no) => cx.timer.after(ms, () => no(new Error("Pas de réponse"))))]);
+const within = (cx, ms, p) => Promise.race([p, new Promise((_ok, no) => cx.timer.after(ms, () => no(new Error(t("err.noAnswer")))))]);
 const today = () => new Date().toDateString();
 
 async function readMac() {
   // through herdr-core: macOS grants Calendar access to it, not to the window app
   const raw = JSON.parse((await exec("hc", ["exec", `${appHome()}/data/calendar/today`])).stdout);
-  if (raw.error) throw new Error(raw.error === "denied" ? "Accès au calendrier refusé" : raw.error);
+  if (raw.error) throw new Error(raw.error === "denied" ? t("err.denied") : raw.error);
   return { calendars: [...new Set((raw.calendars ?? []).map((c) => c.title))], events: raw.events ?? [], next: raw.next ?? null };
 }
 
 export const httpUrl = (url) => url.trim().replace(/^webcal:/i, "https:");
 const host = (url) => /^[a-z]+:\/\/([^/?#:]+)/i.exec(url.trim())?.[1] ?? "";
-export const masked = (url) => `${host(url) || "adresse"}/…`;
+export const masked = (url) => `${host(url) || t("err.address")}/…`;
 
 async function download(url) {
   const u = httpUrl(url);
-  if (!/^https?:\/\/[^/]+/i.test(u)) throw new Error("L'adresse doit commencer par https:// ou webcal://");
-  const r = await fetch(u).catch((e) => { throw /byte limit/.test(String(e)) ? new Error("Agenda trop gros : plus de 8 Mo") : e; });
-  if (!r.ok) throw new Error(r.status === 404 || r.status === 401 || r.status === 403 ? `Adresse refusée par ${host(u)} (${r.status})` : `${host(u)} répond ${r.status}`);
+  if (!/^https?:\/\/[^/]+/i.test(u)) throw new Error(t("err.badScheme"));
+  const r = await fetch(u).catch((e) => { throw /byte limit/.test(String(e)) ? new Error(t("err.tooBig")) : e; });
+  if (!r.ok) throw new Error(r.status === 404 || r.status === 401 || r.status === 403 ? t("err.refused", { host: host(u), status: r.status }) : t("err.status", { host: host(u), status: r.status }));
   return r.text();
 }
 
@@ -135,11 +136,11 @@ function utf16Base64(s) {
 }
 export const outlookCommand = () => ["powershell", ["-NoProfile", "-NonInteractive", "-EncodedCommand", utf16Base64(OUTLOOK)]];
 
-export const OUTLOOK_MISSING = "Outlook classique introuvable : le nouvel Outlook ne partage pas son agenda, ajoute plutôt son adresse iCal publiée";
+export const outlookMissing = () => t("err.outlookMissing");
 async function readOutlook() {
   const [cmd, args] = outlookCommand();
   const raw = JSON.parse((await exec(cmd, args, { timeout: 60000 })).stdout.trim() || "{}");
-  if (raw.error) throw new Error(raw.error === "missing" ? OUTLOOK_MISSING : "Outlook ne répond pas");
+  if (raw.error) throw new Error(raw.error === "missing" ? outlookMissing() : t("err.outlookDown"));
   return { calendars: raw.calendars ?? [], events: raw.events ?? [], next: raw.next ?? null };
 }
 
@@ -153,7 +154,7 @@ export function readSource(src, cx) {
   if (src.type === "macos") return within(cx, 30000, cached("macos", 20000, readMac));
   if (src.type === "outlook") return within(cx, 70000, cached("outlook", 2 * MIN, readOutlook));
   if (src.type === "ical") return within(cx, 25000, cached(`ical|${src.url}|${today()}`, 10 * MIN, () => download(src.url).then((body) => fromIcal(body, src, cx))));
-  return Promise.reject(new Error("Source inconnue"));
+  return Promise.reject(new Error(t("err.unknownSource")));
 }
 
 // Every enabled source, merged: hidden calendars left out, the same title at the same time kept once.
@@ -167,7 +168,7 @@ export async function readAll(cfg, cx) {
     const key = `${e.title}|${new Date(e.start).getTime()}`;
     if (!shown(s, e) || seen.has(key)) continue;
     seen.add(key);
-    events.push({ ...e, source: s.id, title: e.title || "(sans titre)" });
+    events.push({ ...e, source: s.id, title: e.title || t("untitled") });
   }
   events.sort((a, b) => new Date(a.start) - new Date(b.start));
   const next = results.filter((r) => r.next && shown(r.s, r.next)).map((r) => r.next).sort((a, b) => new Date(a.start) - new Date(b.start))[0] ?? null;

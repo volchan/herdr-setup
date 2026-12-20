@@ -1,0 +1,8 @@
+{
+  "noFile": "No file",
+  "loading": "Loading…",
+  "gone": "This file is no longer available",
+  "binary": "Binary file · no preview",
+  "truncated": "… (file truncated)",
+  "scpFailed": "scp failed"
+}

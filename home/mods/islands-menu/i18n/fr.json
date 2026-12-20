@@ -1,0 +1,9 @@
+{
+  "rename": "Renommer",
+  "tab.new": "Nouvel onglet",
+  "tab.close": "Fermer l'onglet",
+  "space.newWorktree": "Nouveau worktree",
+  "space.openWorktree": "Ouvrir un worktree",
+  "space.removeWorktree": "Retirer le worktree",
+  "space.close": "Fermer le space"
+}

@@ -1,0 +1,1009 @@
+diff --git a/archive.svg b/archive.svg
+deleted file mode 100644
+index c2c0d5defbef1a8997272ed573b62faf007ba0b3..0000000000000000000000000000000000000000
+--- a/archive.svg
++++ /dev/null
+@@ -1,3 +0,0 @@
+-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+-  <rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/>
+-</svg>
+diff --git a/branch.svg b/branch.svg
+deleted file mode 100644
+index 06a4a813ba727d444992d29cf15388e23f5a3039..0000000000000000000000000000000000000000
+--- a/branch.svg
++++ /dev/null
+@@ -1 +0,0 @@
+-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="5.5" r="2"/><circle cx="6" cy="18.5" r="2"/><circle cx="18" cy="7.5" r="2"/><path d="M6 7.5v9M18 9.5c0 4.5-6.5 3.5-11 7.5"/></svg>
+diff --git a/check.svg b/check.svg
+deleted file mode 100644
+index 26928c2f1e428af19e068b43a051b669cc4c9d73..0000000000000000000000000000000000000000
+--- a/check.svg
++++ /dev/null
+@@ -1,3 +0,0 @@
+-<svg class="lucide lucide-check" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+-  <path d="M20 6 9 17l-5-5" />
+-</svg>
+diff --git a/chevron-down.svg b/chevron-down.svg
+deleted file mode 100644
+index 2f05ce229ec1dd2f848043a569cf37633a3a0f5a..0000000000000000000000000000000000000000
+--- a/chevron-down.svg
++++ /dev/null
+@@ -1,14 +0,0 @@
+-<svg
+-  class="lucide lucide-chevron-down"
+-  xmlns="http://www.w3.org/2000/svg"
+-  width="24"
+-  height="24"
+-  viewBox="0 0 24 24"
+-  fill="none"
+-  stroke="currentColor"
+-  stroke-width="2"
+-  stroke-linecap="round"
+-  stroke-linejoin="round"
+->
+-  <path d="m6 9 6 6 6-6" />
+-</svg>
+diff --git a/chevron-left.svg b/chevron-left.svg
+deleted file mode 100644
+index 1f3e278feb1fcdf3de6b2e39ffbdcf07d5f76dcd..0000000000000000000000000000000000000000
+--- a/chevron-left.svg
++++ /dev/null
+@@ -1,3 +0,0 @@
+-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+-  <path d="m15 18-6-6 6-6"/>
+-</svg>
+diff --git a/chevron-right.svg b/chevron-right.svg
+deleted file mode 100644
+index 8803baf2c93bed2edb8de9c92ad69a7913435dba..0000000000000000000000000000000000000000
+--- a/chevron-right.svg
++++ /dev/null
+@@ -1,14 +0,0 @@
+-<svg
+-  class="lucide lucide-chevron-right"
+-  xmlns="http://www.w3.org/2000/svg"
+-  width="24"
+-  height="24"
+-  viewBox="0 0 24 24"
+-  fill="none"
+-  stroke="currentColor"
+-  stroke-width="2"
+-  stroke-linecap="round"
+-  stroke-linejoin="round"
+->
+-  <path d="m9 18 6-6-6-6" />
+-</svg>
+diff --git a/circle-check.svg b/circle-check.svg
+deleted file mode 100644
+index 5cf37a4b4f85db4ee31c5094151316c8a91dc577..0000000000000000000000000000000000000000
+--- a/circle-check.svg
++++ /dev/null
+@@ -1,15 +0,0 @@
+-<svg
+-  class="lucide lucide-circle-check"
+-  xmlns="http://www.w3.org/2000/svg"
+-  width="24"
+-  height="24"
+-  viewBox="0 0 24 24"
+-  fill="none"
+-  stroke="currentColor"
+-  stroke-width="2"
+-  stroke-linecap="round"
+-  stroke-linejoin="round"
+->
+-  <circle cx="12" cy="12" r="10" />
+-  <path d="m16 9-5.5 5.5L8 12" />
+-</svg>
+diff --git a/clock.svg b/clock.svg
+deleted file mode 100644
+index 63d400ad0ea3ba1824aa2e313516dd8e93129990..0000000000000000000000000000000000000000
+--- a/clock.svg
++++ /dev/null
+@@ -1,4 +0,0 @@
+-<svg class="lucide lucide-clock" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+-  <circle cx="12" cy="12" r="10" />
+-  <path d="M12 6v6l4 2" />
+-</svg>
+diff --git a/docker.svg b/docker.svg
+new file mode 100644
+index 0000000000000000000000000000000000000000..e81b519eb5588e93cbcc820b9b95722a41a58344
+--- /dev/null
++++ b/docker.svg
+@@ -0,0 +1 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M20.5 5A2.5 2.5 0 0 0 18 7.5 2.5 2.5 0 0 0 15.5 5H12v2a3 3 0 0 0 3 3h1.5v1.5H15A4.5 4.5 0 0 1 10.5 7V5H4a4 4 0 0 0-4 4v6a4 4 0 0 0 4 4h11a4 4 0 0 0 4-4v-5h2a3 3 0 0 0 3-3V5Z"/></svg>
+\ No newline at end of file
+diff --git a/file-text.svg b/file-text.svg
+deleted file mode 100644
+index c1ed024e9c852aeb664896442d84ab597c6261b4..0000000000000000000000000000000000000000
+--- a/file-text.svg
++++ /dev/null
+@@ -1,7 +0,0 @@
+-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+-  <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" />
+-  <path d="M14 2v4a2 2 0 0 0 2 2h4" />
+-  <path d="M10 9H8" />
+-  <path d="M16 13H8" />
+-  <path d="M16 17H8" />
+-</svg>
+diff --git a/files.svg b/files.svg
+deleted file mode 100644
+index ab68abb8d9396170313278703f3ceaa6d6ab6e1d..0000000000000000000000000000000000000000
+--- a/files.svg
++++ /dev/null
+@@ -1,3 +0,0 @@
+-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+-  <path d="M20 7h-3a2 2 0 0 1-2-2V2"/><path d="M9 18a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h7l4 4v10a2 2 0 0 1-2 2Z"/><path d="M3 7.6v12.8A1.6 1.6 0 0 0 4.6 22h9.8"/>
+-</svg>
+diff --git a/folder-plus.svg b/folder-plus.svg
+deleted file mode 100644
+index b8b434fda35a8686eb7703bcdfde1387f18a8d8a..0000000000000000000000000000000000000000
+--- a/folder-plus.svg
++++ /dev/null
+@@ -1,5 +0,0 @@
+-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+-  <path d="M12 10v6" />
+-  <path d="M9 13h6" />
+-  <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />
+-</svg>
+diff --git a/folder.svg b/folder.svg
+deleted file mode 100644
+index 5f1c607c688ee42b495ece1b6179f6d7152c302c..0000000000000000000000000000000000000000
+--- a/folder.svg
++++ /dev/null
+@@ -1,14 +0,0 @@
+-<svg
+-  class="lucide lucide-folder"
+-  xmlns="http://www.w3.org/2000/svg"
+-  width="24"
+-  height="24"
+-  viewBox="0 0 24 24"
+-  fill="none"
+-  stroke="currentColor"
+-  stroke-width="2"
+-  stroke-linecap="round"
+-  stroke-linejoin="round"
+->
+-  <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />
+-</svg>
+diff --git a/git-branch.svg b/git-branch.svg
+deleted file mode 100644
+index 85b3f966fd49a1f72ba5df0e22ca0f60cf5b92c7..0000000000000000000000000000000000000000
+--- a/git-branch.svg
++++ /dev/null
+@@ -1,16 +0,0 @@
+-<svg
+-  class="lucide lucide-git-branch"
+-  xmlns="http://www.w3.org/2000/svg"
+-  width="24"
+-  height="24"
+-  viewBox="0 0 24 24"
+-  fill="none"
+-  stroke="currentColor"
+-  stroke-width="2"
+-  stroke-linecap="round"
+-  stroke-linejoin="round"
+->
+-  <path d="M15 6a9 9 0 0 0-9 9V3" />
+-  <circle cx="18" cy="6" r="3" />
+-  <circle cx="6" cy="18" r="3" />
+-</svg>
+diff --git a/git-compare.svg b/git-compare.svg
+deleted file mode 100644
+index 046918ba783ac98cd2dc7d1c8a56c535225c96dd..0000000000000000000000000000000000000000
+--- a/git-compare.svg
++++ /dev/null
+@@ -1,3 +0,0 @@
+-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+-  <circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><path d="M11 18H8a2 2 0 0 1-2-2V9"/>
+-</svg>
+diff --git a/i18n.js b/i18n.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..97943dcaa10c5360014d22310fcf83f14b5fb768
+--- /dev/null
++++ b/i18n.js
+@@ -0,0 +1,35 @@
++// The same file in every Volchan's Herd mod but for I18N_MOD (mods can't import each other). Texts come from
++// i18n/<lang>.json; the language is Volchan's Herd's FR / EN switch (shared "i18n.lang", every mod redraws at once),
++// else setup.json's "lang", else the system's (French when it can't be told).
++import { readTextFile, appHome, exec, window, shared } from "herdr";
++
++const I18N_MOD = "islands-workspace-chrome";
++let LANG = "fr", STRS = null, SYS_LANG = null;
++
++export const lang = () => (shared("i18n.lang") === "en" || shared("i18n.lang") === "fr" ? shared("i18n.lang") : LANG);
++
++// t("key", { name }) fills {name}; with { n } it takes "key.one" or "key.other" when they exist.
++export const t = (key, vars = {}) => {
++  if (!STRS) return "";
++  const l = lang(), STR = STRS[l];
++  const n = vars.n, form = n === undefined ? key : `${key}.${(l === "fr" ? n < 2 : n === 1) ? "one" : "other"}`;
++  return (STR[form] ?? STR[key] ?? key).replace(/\{(\w+)\}/g, (m, k) => String(vars[k] ?? m));
++};
++
++// Once per view, every await before the strings change (a render never sees half of them).
++export async function loadStrings() {
++  const read = async (p) => { try { return JSON.parse(await readTextFile(p)); } catch { return null; } };
++  let lang = (await read(`${appHome()}/setup.json`))?.lang;
++  if (lang !== "fr" && lang !== "en") lang = SYS_LANG ??= await systemLang();
++  const dir = `${appHome()}/mods/${I18N_MOD}/i18n`, fr = await read(`${dir}/fr.json`), en = await read(`${dir}/en.json`);
++  LANG = lang; STRS = { fr: fr ?? {}, en: en ?? {} };
++}
++
++async function systemLang() {
++  const os = window()?.platform;
++  const r = await (os === "macos" ? exec("defaults", ["read", "-g", "AppleLanguages"], { timeout: 5000 })
++    : os === "windows" ? exec("reg", ["query", "HKCU\\Control Panel\\International", "/v", "LocaleName"], { timeout: 5000 })
++    : exec("sh", ["-c", 'echo "${LC_ALL:-${LC_MESSAGES:-$LANG}}"'], { timeout: 5000 })).catch(() => null);
++  const code = /(?:^|[\s"(])([a-z]{2})(?:[-_][A-Za-z]+)?(?=[\s".,]|$)/m.exec(r?.stdout ?? "")?.[1];
++  return !code || code === "fr" ? "fr" : "en";
++}
+diff --git a/i18n/en.json b/i18n/en.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..175f4fbcf95aba7d0a51fdf0814876783719eea4
+--- /dev/null
++++ b/i18n/en.json
+@@ -0,0 +1,11 @@
++{
++  "rail.docker": "Docker",
++  "rail.dockerUpdate": "Docker · update {version} available",
++  "rail.modUpdates": "Updates",
++  "rail.addMachine": "Add a machine",
++  "rail.wallpaper": "Wallpaper",
++  "rail.settings": "Settings",
++  "top.commands": "Commands",
++  "notify.setupUpdate.title": "Volchan's Herd update",
++  "notify.setupUpdate.body": "Version {latest} available (installed: {current})"
++}
+diff --git a/i18n/fr.json b/i18n/fr.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..18cbd9413a0e4fa2b2196757e838d9a1ef654c41
+--- /dev/null
++++ b/i18n/fr.json
+@@ -0,0 +1,11 @@
++{
++  "rail.docker": "Docker",
++  "rail.dockerUpdate": "Docker · mise à jour {version} disponible",
++  "rail.modUpdates": "Mises à jour",
++  "rail.addMachine": "Ajouter une machine",
++  "rail.wallpaper": "Fond d'écran",
++  "rail.settings": "Réglages",
++  "top.commands": "Commandes",
++  "notify.setupUpdate.title": "Mise à jour de Volchan's Herd",
++  "notify.setupUpdate.body": "Version {latest} disponible (installée : {current})"
++}
+diff --git a/image.svg b/image.svg
+new file mode 100644
+index 0000000000000000000000000000000000000000..0c5f94e339d635cee510dbe52228f353edff8a9e
+--- /dev/null
++++ b/image.svg
+@@ -0,0 +1 @@
++<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.09-3.09a2 2 0 0 0-2.82 0L6 21"/></svg>
+diff --git a/jsconfig.json b/jsconfig.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..f1319591afd115b82dbbcd1b197286c0ce40655b
+--- /dev/null
++++ b/jsconfig.json
+@@ -0,0 +1,32 @@
++{
++  "// why": [
++    "Written once by gpui-shell, then yours: an existing jsconfig.json or",
++    "tsconfig.json is never replaced, and this file is not rewritten.",
++    "",
++    "`moduleResolution` is how a bare specifier is answered. Left to be",
++    "inferred it can still land on the resolution that never looks in",
++    "node_modules, and a Git dependency the runtime resolves fine is",
++    "underlined as a module the editor cannot find.",
++    "",
++    "`lib` decides which globals exist. The default hands a script the",
++    "browser's — a `console`, a `localStorage`, a `Window` this runtime does",
++    "not have — and their declarations collide with the ones gpui-kit.d.ts makes,",
++    "so the file describing the API is itself reported as the error.",
++    "",
++    "`strictNullChecks` is off, and this one is the runtime's shape rather than",
++    "a preference. A view assigns its state in `init`, which TypeScript cannot",
++    "see as definite assignment the way it sees a constructor, so every field",
++    "would read as possibly-undefined and every use would want a `?.` that",
++    "means nothing at run time. Turning it on would buy noise, not safety."
++  ],
++  "compilerOptions": {
++    "target": "ES2022",
++    "module": "ES2022",
++    "moduleResolution": "bundler",
++    "lib": ["ES2022"],
++    "checkJs": true,
++    "strict": true,
++    "strictNullChecks": false,
++    "noEmit": true
++  }
++}
+diff --git a/layers.svg b/layers.svg
+deleted file mode 100644
+index 5eaf658e72a0dda6d69ccdcac36b45b5333dbec3..0000000000000000000000000000000000000000
+--- a/layers.svg
++++ /dev/null
+@@ -1,16 +0,0 @@
+-<svg
+-  class="lucide lucide-layers"
+-  xmlns="http://www.w3.org/2000/svg"
+-  width="24"
+-  height="24"
+-  viewBox="0 0 24 24"
+-  fill="none"
+-  stroke="currentColor"
+-  stroke-width="2"
+-  stroke-linecap="round"
+-  stroke-linejoin="round"
+->
+-  <path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z" />
+-  <path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12" />
+-  <path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17" />
+-</svg>
+diff --git a/main.js b/main.js
+index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..9a226b52b1a3e502c288ab23e60b2bf33b09bd4a 100644
+--- a/main.js
++++ b/main.js
+@@ -1,13 +1,13 @@
+-import { View, div, image, svg } from "gpui-kit";
++import { View, div, svg } from "gpui-kit";
+ import { h_flex, v_flex } from "gpui-base";
+-import { theme, run, props, window, shared, setShared, updates, layout, appHome, readTextFile, watchFolder } from "herdr";
++import { theme, run, props, window, shared, setShared, updates, layout, appHome, openOverlay, readTextFile, watchFolder, exec, notify, spaces, checking } from "herdr";
++import { t as tr, loadStrings } from "./i18n.js";
+ 
+ // A #rrggbb color at an opacity (0..1), as #rrggbbaa. Other colors stay as they are.
+ const fade = (c, o) => typeof o !== "number" || o >= 1 || !/^#[0-9a-f]{6}$/i.test(c)
+   ? c : c + Math.round(Math.max(0, o) * 255).toString(16).padStart(2, "0");
+ // The islands' fill at "opacity" in this mod's settings.json (1 when unset).
+-// With the background picker's see-through panes, at the panes' opacity instead.
+-const islandFill = (c) => fade(c, wallpaperOpacity() ?? shared("islands.opacity"));
++const islandFill = (c) => fade(c, shared("islands.opacity"));
+ 
+ // The main panel's fill comes from the layout, not a mod, so "main_opacity" rewrites
+ // the main pane's background there: the theme's background, faded. At 1 it goes back
+@@ -16,9 +16,6 @@ function applyMainOpacity() {
+   const root = layout();
+   const pane = find(root, "main")?.content?.pane;
+   if (!pane) return;
+-  // The background picker made the panes see-through: their frame is the theme's background at
+-  // that opacity, written as a color, so it is written again when the theme changes (render).
+-  if (seeThroughOpacity() !== null) { syncSeeThrough(); return; }
+   const o = shared("islands.mainOpacity");
+   const want = typeof o === "number" && o < 1 ? fade(theme().background, o) : "background";
+   if (pane.background === want) return;
+@@ -27,16 +24,15 @@ function applyMainOpacity() {
+   run("layout.set", { layout: next });
+ }
+ 
+-/** See-through panes: the main pane frame at the theme's background and the panes' opacity. */
+-function syncSeeThrough() {
++// The islands the layout draws itself (rail, top bar, files) take the same fill as the mods' islands:
++// the theme's chrome at the islands' opacity, so they look alike and follow the setting.
++const LAYOUT_ISLANDS = ["sidebar", "topbar", "files-island"];
++function syncIslands() {
+   const root = layout();
+-  const pane = find(root, "main")?.content?.pane;
+-  const o = seeThroughOpacity();
+-  if (!pane || o === null) return;
+-  const want = fade(theme().background, o);
+-  if (pane.background === want) return;
++  const want = islandFill(theme().chrome);
++  if (!root || LAYOUT_ISLANDS.every((id) => !find(root, id) || find(root, id).background === want)) return;
+   const next = JSON.parse(JSON.stringify(root));
+-  find(next, "main").content.pane.background = want;
++  for (const id of LAYOUT_ISLANDS) { const n = find(next, id); if (n) n.background = want; }
+   run("layout.set", { layout: next });
+ }
+ 
+@@ -49,45 +45,44 @@ function find(node, id) {
+   return null;
+ }
+ 
+-// The panes' opacity when the background picker made them see-through on the shown layout: it
+-// records { layout, opacity } in shared state, clears the terminals and gives the pane frame the
+-// theme's background at that opacity. Null otherwise, so other setups look as they always have.
+-// Same as seeThroughOpacity in the mods' kit/theme.js.
+-// The opacity the Wallpaper mod recorded for the shown layout, 1 (solid) included, so its 100%
+-// wins over islands.opacity. Null when it recorded none for this layout.
+-function wallpaperOpacity() {
+-  const s = shared("backgrounds.seeThrough");
+-  if (!s || typeof s !== "object" || s.layout !== shared("layout")) return null;
+-  const o = Number(s.opacity);
+-  return Number.isFinite(o) ? Math.min(1, Math.max(0, o)) : null;
++// Herdr's layout doesn't animate: resizes block `id` to `to` px by steps (220 ms, ease-out) so its neighbours
++// slide. Starts from the block's current size; a newer slide on the same owner stops this one. The first one is instant.
++function slideBlock(owner, cx, id, to, done) {
++  owner.slideTask?.cancel();
++  const from = find(layout(), id)?.size?.px ?? to, start = Date.now();
++  if (!owner.slid || from === to) { owner.slid = true; run("layout.resize", { id, px: to }); return done?.(); }
++  owner.slideTask = cx.timer.every(16, () => {
++    const k = Math.min(1, (Date.now() - start) / 220), eased = 1 - Math.pow(1 - k, 3);
++    run("layout.resize", { id, px: Math.round(from + (to - from) * eased) });
++    if (k < 1) return;
++    owner.slideTask.cancel(); owner.slideTask = null; done?.();
++  });
+ }
+ 
+-function seeThroughOpacity() {
+-  const s = shared("backgrounds.seeThrough");
+-  if (!s || typeof s !== "object" || s.layout !== shared("layout")) return null;
+-  const root = layout();
+-  if (!root || typeof root.background !== "object" || typeof root.background?.image !== "string") return null;
+-  const o = Number(s.opacity);
+-  return Number.isFinite(o) && o < 1 ? Math.max(0, o) : null;
++// The sidebar's rail goes by its width, not a flag: dragging its edge narrows it too.
++// Slides the rail to `to` px in about 180 ms (ease-out). A newer slide, from either rail mod, stops this one.
++function slideRail(cx, to) {
++  const from = find(layout(), "sidebar")?.size?.px ?? to;
++  if (from === to) return;
++  const token = Date.now() + Math.random(), start = Date.now(), ms = 180;
++  setShared("rail.anim", token);
++  const task = cx.timer.every(16, () => {
++    if (shared("rail.anim") !== token) { task.cancel(); return; }
++    const k = Math.min(1, (Date.now() - start) / ms), eased = 1 - Math.pow(1 - k, 3);
++    run("layout.resize", { id: "sidebar", px: Math.round(from + (to - from) * eased) });
++    if (k >= 1) task.cancel();
++  });
+ }
+ 
+-// The sidebar's rail goes by its width, not a flag: dragging its edge narrows it too.
+ const narrow = () => (find(layout(), "sidebar")?.size?.px ?? Infinity) < 100;
+ 
+-// To the rail (on macOS wide enough for the traffic lights), or back to the width it had.
+-function toggleSidebar() {
+-  const width = find(layout(), "sidebar")?.size?.px;
+-  if (!narrow()) setShared("sidebar.width", width);
+-  // Mods edited before the rail went by width still read the flag.
+-  setShared("sidebar.collapsed", !narrow());
+-  run("layout.resize", { id: "sidebar", px: narrow() ? (shared("sidebar.width") ?? 268) : window()?.platform === "macos" ? 78 : 44 });
+-}
+-
+ export default class WorkspaceChrome extends View {
+   // The header copy reads settings.json and shares both opacities with every islands mod,
+   // again whenever the file changes.
+   init(p, cx) {
+-    if (p?.footer) return;
++    if (!checking() && (p?.footer || props()?.footer || p?.top || props()?.top)) cx.spawn(async (cx) => { await loadStrings(); cx.notify(); });
++    if (p?.footer || props()?.footer) { this.watchPending(cx); this.watchSetup(cx); this.watchDocker(cx); this.watchHerd(cx); return; }
++    if (p?.lights || props()?.lights) return;
+     const dir = `${appHome()}/mods/islands-workspace-chrome`;
+     const clamp = (v) => (typeof v === "number" ? Math.min(1, Math.max(0, v)) : 1);
+     cx.spawn(async () => {
+@@ -102,45 +97,227 @@ export default class WorkspaceChrome extends View {
+       }
+     });
+   }
+-  button(id, label, action) {
+-    const t = theme();
+-    return div().id(id).size(26).flex_none().flex().items_center().justify_center().rounded(6).text_color(t.muted).hover(s => s.bg(t.hover).text_color(t.foreground))
+-      .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(action).child(label);
++  // Mods with an upstream update, from the daily check's pending.json; read on the first draw, then every 20 s.
++  // An installed copy of the shared setup (setup.json, written by its installer) checks its GitHub repository every 10 min.
++  watchSetup(cx) {
++    const py = () => (window()?.platform === "windows" ? "python" : "python3");
++    const readJson = async (path) => { try { return JSON.parse(await readTextFile(path)); } catch { return null; } }; // null when missing
++    // Only an installed copy (setup.json) checks, every 10 min (one git fetch). The source Mac runs the published version.
++    let fetched = 0;
++    const check = async (cx) => {
++      const setup = await readJson(`${appHome()}/setup.json`);
++      if (!setup?.source || Date.now() - fetched < 600000) return;
++      // Marked before the call: one check at a time; a failed one is tried again in 2 minutes.
++      fetched = Date.now() - 600000 + 120000;
++      let state;
++      try {
++        const r = await exec(py(), ["-X", "utf8", `${setup.source}/setup/configure.py`, "--check", "--home", appHome()], { timeout: 120000 });
++        state = JSON.parse(r.stdout);
++      } catch { return; }
++      fetched = Date.now();
++      if (state.update && this.notified !== state.latest) {
++        this.notified = state.latest;
++        notify({ title: tr("notify.setupUpdate.title"), body: tr("notify.setupUpdate.body", { latest: state.latest, current: state.current }), level: "info", timeout: 15000,
++          action: { name: "mod.open", args: { name: "mod-updates" } } });
++      }
++      setShared("setup.update", state);
++      cx.notify();
++    };
++    cx.spawn(check);
++    cx.timer.every(60000, (cx) => cx.spawn(check));
+   }
++  // The Docker button follows the active space: shown when its machine has the docker command, or when
++  // it is a devcontainer without one whose host (this computer) has it, as the Docker window then
++  // falls back to the host. this.dockerOn names the machine whose Docker the window shows.
++  watchDocker(cx) {
++    this.docker = false; this.dockerOn = "";
++    this.watchDockerUpdate(cx);
++    if (checking()) return;
++    const probe = async (on) => {
++      try {
++        if (!on && window()?.platform === "windows") return { docker: (await exec("where", ["docker"])).code === 0 };
++        const out = (await exec("sh", ["-c", "command -v docker >/dev/null 2>&1 && echo docker; { [ -f /.dockerenv ] || [ -f /run/.containerenv ]; } && echo ctr"], { on, timeout: 20000 })).stdout;
++        return { docker: out.includes("docker"), container: out.includes("ctr") };
++      } catch { return { docker: false }; }
++    };
++    const known = new Map();
++    let last;
++    const check = async (cx, force) => {
++      const machine = spaces().find((s) => s.active)?.machine ?? null;
++      if (!force && machine === last) return;
++      last = machine;
++      if (force || !known.has(machine)) {
++        const here = await probe(machine);
++        let on = here.docker ? machine : null, found = here.docker;
++        if (!found && machine && here.container) found = (await probe(null)).docker;
++        known.set(machine, { found, on: on ?? "" });
++      }
++      if (machine !== last) return; // the space changed again while probing
++      const { found, on } = known.get(machine);
++      if (found !== this.docker) slideBlock(this, cx, "sidebar-footer", found ? 246 : 200);
++      this.docker = found; this.dockerOn = on;
++      cx.notify();
++    };
++    // A layout.set (a block dragged elsewhere, a layout file edit) puts the footer back at its file size.
++    const refit = (cx) => {
++      const want = this.docker ? 246 : 200;
++      if (!this.slideTask && find(layout(), "sidebar-footer")?.size?.px !== want) slideBlock(this, cx, "sidebar-footer", want);
++    };
++    cx.spawn((cx) => check(cx, true));
++    cx.timer.every(1000, (cx) => { refit(cx); cx.spawn((cx) => check(cx, false)); });
++    cx.timer.every(60000, (cx) => cx.spawn((cx) => check(cx, true)));
++  }
++  // Volchan's Herd: its window opens by itself after a base install (setup.json "welcome", cleared when it closes), and
++  // its compact dialog at the first launch of a space on a remote machine whose agents aren't chosen yet.
++  watchHerd(cx) {
++    if (checking()) return;
++    cx.spawn(async () => {
++      let setup = null;
++      try { setup = JSON.parse(await readTextFile(`${appHome()}/setup.json`)); } catch {}
++      // Shared state outlives a quit: a window still marked open at launch is gone.
++      if (shared("volchan-herd.modal")) setShared("volchan-herd.modal", null);
++      if (setup?.welcome) run("mod.open", { name: "volchan-herd" });
++    });
++    // A space opened on a machine never seen: a small window asks which of its agents the setup uses.
++    const asked = new Set();
++    cx.timer.every(2000, () => {
++      const m = spaces().find((s) => s.active)?.machine;
++      if (!m || asked.has(m) || (shared("herd.machines") ?? {})[m] || window()?.visible === false) return;
++      if (shared("volchan-herd.modal")?.modal || shared("mod-updates.modal")?.modal) return;
++      asked.add(m);
++      openOverlay({ mod: "volchan-herd", kind: "dialog", width: 640, height: 480, props: { remote: m } });
++    });
++  }
++  // Docker updates, hourly and when the active space's machine changes: Docker Desktop through its own
++  // CLI, a Linux engine through apt or dnf's cached package lists. Shared as { "<machine>|": {...} }
++  // for the Docker window, which runs the update.
++  watchDockerUpdate(cx) {
++    if (checking()) return;
++    const SCRIPT = `if docker desktop version >/dev/null 2>&1; then v=$(docker desktop update --check-only 2>&1 | sed -n 's/^Docker Desktop \\([0-9.]*\\) is available.*/\\1/p'); [ -n "$v" ] && echo "desktop $v"; exit 0; fi
++command -v docker >/dev/null 2>&1 || exit 0
++if command -v apt >/dev/null 2>&1; then v=$(apt list --upgradable 2>/dev/null | sed -n 's#^docker-ce/[^ ]* \\([^ ]*\\) .*#\\1#p' | head -1); [ -n "$v" ] && echo "engine $v apt"; exit 0; fi
++if command -v dnf >/dev/null 2>&1; then v=$(dnf -q check-update docker-ce 2>/dev/null | awk '/^docker-ce/{print $2; exit}'); [ -n "$v" ] && echo "engine $v dnf"; fi`;
++    const check = async (on) => {
++      try {
++        const r = on || window()?.platform !== "windows" ? await exec("sh", ["-c", SCRIPT], { on, timeout: 60000 })
++          : await exec("docker", ["desktop", "update", "--check-only"], { timeout: 60000 });
++        const out = r.stdout.trim();
++        const win = out.match(/Docker Desktop ([0-9.]+) is available/);
++        if (win) return { kind: "desktop", latest: win[1] };
++        const [kind, latest, pm] = out.split(" ");
++        return kind === "desktop" || kind === "engine" ? { kind, latest, pm } : null;
++      } catch { return null; }
++    };
++    // Per machine, at most hourly: switching spaces back and forth reuses the last answer.
++    // docker.recheck: a time (an apt/dnf upgrade asks for a look once it has had time to finish).
++    const seen = new Map();
++    let busy = false;
++    const tick = async (cx) => {
++      if (busy) return;
++      const machine = spaces().find((s) => s.active)?.machine ?? null, re = shared("docker.recheck");
++      const forced = typeof re === "number" && Date.now() >= re;
++      const keys = machine ? ["", machine] : [""];
++      const due = keys.filter((k) => forced || !seen.has(k) || Date.now() - seen.get(k).at > 3600000);
++      const shown = JSON.stringify(keys);
++      if (!due.length && shown === this.dockerKeys) return;
++      busy = true;
++      if (forced) setShared("docker.recheck", false);
++      for (const k of due) seen.set(k, { at: Date.now(), value: await check(k || null) });
++      busy = false;
++      this.dockerKeys = shown;
++      setShared("docker.update", Object.fromEntries(keys.filter((k) => seen.get(k)?.value).map((k) => [k, seen.get(k).value])));
++      cx.notify();
++    };
++    cx.spawn((cx) => tick(cx));
++    cx.timer.every(5000, (cx) => cx.spawn((cx) => tick(cx)));
++  }
++  watchPending(cx) {
++    this.pending = [];
++    const read = async () => {
++      let n = [];
++      try { n = JSON.parse((await readTextFile(`${appHome()}/data/mod-update/pending.json`)) ?? "{}").pending ?? []; } catch {}
++      if (n.join() !== this.pending.join()) { this.pending = n; cx.notify(); }
++    };
++    cx.spawn(read);
++    cx.timer.every(20000, () => cx.spawn(read));
++  }
++  // Windows and Linux draw no title bar with the islands layout: close, minimize and maximize as macOS's
++  // traffic lights, where the rail keeps their room; the glyphs show while the pointer is over them.
++  windowButtons() {
++    const w = window();
++    const light = (id, color, icon, action) => div().id(id).size(12).flex_none().rounded_full().bg(color).flex().items_center().justify_center()
++      .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(() => run(action))
++      .when(Boolean(this.lightsHover), (el) => el.child(svg(`mods/islands-workspace-chrome/${icon}.svg`).size(8).text_color("#00000099")));
++    return h_flex().id("lights").size_full().pt(6).gap(8).items_center().justify_center() // pt: centred on the tab bar
++      .on_hover((h, cx) => { this.lightsHover = h; cx.notify(); })
++      .child(light("win-close", "#ff5f57", "win-close", "window.close"))
++      .child(light("win-min", "#febc2e", "win-min", "window.minimize"))
++      .child(light("win-max", "#28c840", w.maximized ? "win-restore" : "win-max", "window.maximize"));
++  }
++
+   render() {
+     const t = theme();
+-    const collapsed = narrow();
+-    // Mods draw again when the theme changes: the header copy keeps see-through panes in its colors.
+-    if (!props()?.footer) syncSeeThrough();
++    const collapsed = props()?.footer ? narrow() : false; // the brand row sits by the window buttons: never a rail
++    if (props()?.top) { applyMainOpacity(); syncIslands(); } // the faded main pane follows a theme change
+     if (props()?.footer) {
+-      // Bigger icons on the macOS rail, matching the space tiles.
+-      const big = collapsed && (find(layout(), "sidebar")?.size?.px ?? 0) >= 70;
+-      const row = (id, icon, label, dim, action) => h_flex().id(id).h(28).px(collapsed ? 6 : 8).gap(9).items_center().rounded(8).when(collapsed, el => el.justify_center())
+-        .text_color(dim ? t.dim : t.muted).hover(s => s.bg(t.hover).text_color(t.foreground)).cursor_pointer()
+-        .on_click(action).child(svg(`mods/islands-workspace-chrome/${icon}.svg`).size(big ? 18 : 14))
+-        .when(!collapsed, el => el.child(div().min_w(0).truncate().child(label)));
+-      return v_flex().size_full().rounded(13).overflow_hidden().bg(islandFill(t.chrome)).px(collapsed ? 5 : 8).py(8).text_size(13) // its own card, no divider
+-        .child(row("settings", "settings", "Settings", false, () => run("app.settings"))
+-          .when(Boolean(updates().app.ready), el => el.child(div().size(6).rounded_full().bg(t.accent))))
+-        .child(row("machine", "plus", "Add machine", true, () => run("mod.open", { name: "machine-add" })));
++      // The rail's foot: 44 × 36 px icon buttons, at the same place folded or unfolded (the drawer only adds the labels).
++      const n = (this.pending?.length ?? 0) + ((shared("setup.update")?.update || shared("setup.update")?.new > 0) && shared("setup.update")?.role !== "source" ? 1 : 0);
++      const rail = window()?.platform === "macos" || window()?.buttons ? 78 : 64;
++      const inset = Math.round((rail - 2) / 2 - 22);
++      const hover = (h, cx) => {
++        setShared("rail.footer", h);
++        this.railTask?.cancel();
++        if (!h) this.railTask = cx.timer.after(250, (cx) => {
++          if (shared("rail.spaces") || shared("rail.footer") || !shared("rail.opened")) return;
++          setShared("rail.opened", false);
++          slideRail(cx, rail);
++        });
++      };
++      // A dialog covers the drawer, which then never hears the mouse leave: fold it before opening one.
++      const fold = (cx) => {
++        setShared("rail.footer", false); setShared("rail.spaces", false);
++        if (!shared("rail.opened")) return;
++        setShared("rail.opened", false);
++        slideRail(cx, rail);
++      };
++      // Volchan's Herd: a mark while something still needs setting up (agents, GitHub, calendars…).
++      const herdTodo = (shared("herd.todo") ?? []).some((r) => !r.optional);
++      const btn = (id, icon, tip, action, color, badge) => h_flex().id(id).h(36).gap(4).items_center().rounded(10)
++        .when(collapsed, (el) => el.w(44)).when(!collapsed, (el) => el.w_full().pr(10))
++        .text_color(color ?? (collapsed ? t.dim : t.muted)).cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground))
++        .on_click((e, cx) => { fold(cx); action(e, cx); })
++        .when(collapsed, (el) => el.tooltip(tip))
++        .child(h_flex().relative().w(44).h(36).flex_none().items_center().justify_center()
++          .child(svg(`mods/islands-workspace-chrome/${icon}.svg`).size(18))
++          .when(Boolean(badge), (el) => el.child(badge)))
++        .when(!collapsed, (el) => el.child(div().flex_1().min_w(0).truncate().text_size(12.5).child(tip)));
++      return v_flex().id("rail-foot").size_full().justify_end().gap(2).pb(8).pl(inset).when(!collapsed, (el) => el.pr(8))
++        .on_hover((h, cx) => hover(h, cx))
++        .when(Boolean(this.docker), (el) => {
++          const update = shared("docker.update")?.[this.dockerOn];
++          return el.child(btn("docker", "docker", update ? tr("rail.dockerUpdate", { version: update.latest.replace(/^\d+:/, "").split("-")[0] }) : tr("rail.docker"), () => openOverlay({ mod: "docker", kind: "dialog", width: 1160, height: 740 }), null,
++            update ? svg("state-icons/info.svg").absolute().top(4).right(7).size(10).text_color(t.accent) : null));
++        })
++        .child(btn("volchan-herd", "package-check", "Volchan's Herd", () => openOverlay({ mod: "volchan-herd", kind: "dialog", width: 780, height: 760 }), herdTodo ? t.accent : null,
++          herdTodo ? svg("state-icons/info.svg").absolute().top(4).right(7).size(10).text_color(t.accent) : null))
++        .child(btn("mod-updates", "refresh", tr("rail.modUpdates"), () => openOverlay({ mod: "mod-updates", kind: "dialog", width: 900, height: 780 }), n > 0 ? t.accent : null,
++          n > 0 ? div().absolute().top(1).right(4).min_w(15).h(15).px(3).rounded(8).bg(t.accent).text_color(t.background).text_size(10).font_bold().flex().items_center().justify_center().child(String(n)) : null))
++        .child(btn("machine", "monitor", tr("rail.addMachine"), () => run("mod.open", { name: "machine-add" })))
++        .child(btn("background", "image", tr("rail.wallpaper"), () => run("mod.open", { name: "background-settings" })))
++        .child(btn("settings", "settings", tr("rail.settings"), () => run("app.settings"), null,
++          updates().app.ready ? svg("state-icons/info.svg").absolute().top(4).right(7).size(10).text_color(t.accent) : null));
+     }
+-    // A narrow sidebar drops the logo, then search, so nothing overlaps.
+-    // Room needed: left padding, logo 20, buttons 26 each, gaps 4, right padding 10, plus the card border.
+-    const lights = window()?.platform === "macos" && !window()?.fullscreen;
+-    const left = lights ? 76 : 14;
+-    const width = find(layout(), "sidebar")?.size?.px ?? Infinity;
+-    // On macOS the sidebar never gets narrower than the window buttons plus a 12pt inset on each side.
+-    if (lights && width < 78) run("layout.resize", { id: "sidebar", px: 78 });
+-    const showSearch = width >= left + 26 + 4 + 26 + 10 + 4;
+-    const showLogo = width >= left + 20 + 4 + 26 + 4 + 26 + 10 + 4;
+-    return h_flex().size_full().rounded(13).overflow_hidden().bg(islandFill(t.chrome)).when(collapsed, el => el.justify_center()).when(!collapsed, el => el.pl(14).pr(10)).gap(4).items_center().text_size(13.5)
+-      .when(lights && !collapsed, el => el.pl(76))
+-      .when(!collapsed, el => el.child(h_flex().flex_1().min_w(0).gap(8).items_center()
+-        .when(showLogo, el => el.child(image("frame/welcome/herdr.png").size(20).flex_none().rounded(5)))))
+-      // The macOS rail without traffic lights (full screen) has the row free: the logo alone.
+-      .when(collapsed && window()?.platform === "macos" && Boolean(window()?.fullscreen), el => el.child(image("frame/welcome/herdr.png").size(20).flex_none().rounded(5)))
+-      .when(!collapsed && showSearch, el => el.child(this.button("search", svg("mods/islands-workspace-chrome/search.svg").size(15), () => run("mod.open", { name: "picker" }))))
+-      // On the macOS rail the traffic lights fill the row; the agents list's » unfolds it.
+-      .when(!(collapsed && window()?.platform === "macos"), el => el.child(this.button("sidebar-toggle", svg("mods/islands-workspace-chrome/sidebar.svg").size(15), toggleSidebar)));
++    // Redesign: the rail's top keeps room for the window buttons; the top bar's right end holds the
++    // command box (the palette); the date lives in the calendar island.
++    if (props()?.lights) return window()?.buttons ? this.windowButtons() : div().size_full();
++    if (props()?.top) return h_flex().size_full().pr(14).gap(14).items_center().justify_end()
++      .child(h_flex().id("commands").w(250).h(30).px(10).gap(8).items_center().rounded(8).bg(t.foreground + "0a").border_1().border_color(t.foreground + "1a")
++        .text_size(12.5).text_color(t.dim).cursor_pointer().hover((s) => s.text_color(t.foreground))
++        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
++        .on_click(() => run("app.palette"))
++        .child(svg("mods/islands-workspace-chrome/search.svg").size(14))
++        .child(div().flex_1().child(tr("top.commands")))
++        .child(div().font_family("JetBrainsMono Nerd Font").text_size(11).child(window()?.platform === "macos" ? "⇧⌘P" : "Ctrl ⇧ P")));
++    return div();
+   }
+ }
+diff --git a/minus.svg b/minus.svg
+deleted file mode 100644
+index f3fb4e5a42a344c744317c08d166511ab29e7762..0000000000000000000000000000000000000000
+--- a/minus.svg
++++ /dev/null
+@@ -1,14 +0,0 @@
+-<svg
+-  class="lucide lucide-minus"
+-  xmlns="http://www.w3.org/2000/svg"
+-  width="24"
+-  height="24"
+-  viewBox="0 0 24 24"
+-  fill="none"
+-  stroke="currentColor"
+-  stroke-width="2"
+-  stroke-linecap="round"
+-  stroke-linejoin="round"
+->
+-  <path d="M5 12h14" />
+-</svg>
+diff --git a/package-check.svg b/package-check.svg
+new file mode 100644
+index 0000000000000000000000000000000000000000..3722cc6eee4c36528b1f7c402116f242873218db
+--- /dev/null
++++ b/package-check.svg
+@@ -0,0 +1,17 @@
++<svg
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="currentColor"
++  stroke-width="2"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M12 22V12" />
++  <path d="m16 17 2 2 4-4" />
++  <path d="M21 11.127V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.729l7 4a2 2 0 0 0 2 .001l1.32-.753" />
++  <path d="M3.29 7 12 12l8.71-5" />
++  <path d="m7.5 4.27 8.997 5.148" />
++</svg>
+diff --git a/panel-left.svg b/panel-left.svg
+deleted file mode 100644
+index 16aa5b3c86ad1dd387966491497dbe654452567b..0000000000000000000000000000000000000000
+--- a/panel-left.svg
++++ /dev/null
+@@ -1,15 +0,0 @@
+-<svg
+-  class="lucide lucide-panel-left"
+-  xmlns="http://www.w3.org/2000/svg"
+-  width="24"
+-  height="24"
+-  viewBox="0 0 24 24"
+-  fill="none"
+-  stroke="currentColor"
+-  stroke-width="2"
+-  stroke-linecap="round"
+-  stroke-linejoin="round"
+->
+-  <rect width="18" height="18" x="3" y="3" rx="2" />
+-  <path d="M9 3v18" />
+-</svg>
+diff --git a/panel-right.svg b/panel-right.svg
+deleted file mode 100644
+index 732dd02d097025e4b36598941579ca8864720845..0000000000000000000000000000000000000000
+--- a/panel-right.svg
++++ /dev/null
+@@ -1,4 +0,0 @@
+-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+-  <rect width="18" height="18" x="3" y="3" rx="2" />
+-  <path d="M15 3v18" />
+-</svg>
+diff --git a/pin-off.svg b/pin-off.svg
+deleted file mode 100644
+index 9d210b9a96a9b6fab07e12a7e661755169caf5ab..0000000000000000000000000000000000000000
+--- a/pin-off.svg
++++ /dev/null
+@@ -1,6 +0,0 @@
+-<svg class="lucide lucide-pin-off" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+-  <path d="M12 17v5" />
+-  <path d="M15 9.34V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H7.89" />
+-  <path d="m2 2 20 20" />
+-  <path d="M9 9v1.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h11" />
+-</svg>
+diff --git a/pin.svg b/pin.svg
+deleted file mode 100644
+index 8b77cf25663ae4613a99b9babd915c363de6b0fe..0000000000000000000000000000000000000000
+--- a/pin.svg
++++ /dev/null
+@@ -1,4 +0,0 @@
+-<svg class="lucide lucide-pin" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+-  <path d="M12 17v5" />
+-  <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" />
+-</svg>
+diff --git a/plus.svg b/plus.svg
+deleted file mode 100644
+index 75170c50388da25932069320994ed84bdce8fcf1..0000000000000000000000000000000000000000
+--- a/plus.svg
++++ /dev/null
+@@ -1,15 +0,0 @@
+-<svg
+-  class="lucide lucide-plus"
+-  xmlns="http://www.w3.org/2000/svg"
+-  width="24"
+-  height="24"
+-  viewBox="0 0 24 24"
+-  fill="none"
+-  stroke="currentColor"
+-  stroke-width="2"
+-  stroke-linecap="round"
+-  stroke-linejoin="round"
+->
+-  <path d="M5 12h14" />
+-  <path d="M12 5v14" />
+-</svg>
+diff --git a/refresh.svg b/refresh.svg
+new file mode 100644
+index 0000000000000000000000000000000000000000..8154f0fcad89a4641548bc907cb8d4816427644b
+--- /dev/null
++++ b/refresh.svg
+@@ -0,0 +1,17 @@
++<svg
++  class="lucide lucide-refresh-cw"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="currentColor"
++  stroke-width="2"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" />
++  <path d="M21 3v5h-5" />
++  <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" />
++  <path d="M8 16H3v5" />
++</svg>
+diff --git a/server.svg b/server.svg
+deleted file mode 100644
+index 5ab2a05bb6f9f300b1335dedeb2ad0c1bd0b7c3e..0000000000000000000000000000000000000000
+--- a/server.svg
++++ /dev/null
+@@ -1 +0,0 @@
+-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4" width="17" height="7" rx="2"/><rect x="3.5" y="13" width="17" height="7" rx="2"/></svg>
+diff --git a/settings.json b/settings.json
+index 5f1c28475f95bd5211f5ff023c39bb3359a5e5c2..f943fb3fa0fe287ef72e0d43fd389ebfbc2ab449 100644
+--- a/settings.json
++++ b/settings.json
+@@ -1,4 +1,4 @@
+ {
+-  "opacity": 0.85,
+-  "main_opacity": 0.85
+-}
++  "opacity": 0.95,
++  "main_opacity": 0.95
++}
+\ No newline at end of file
+diff --git a/sidebar.svg b/sidebar.svg
+deleted file mode 100644
+index 0943b19427ed8e5b0bff254456257b10c95b3850..0000000000000000000000000000000000000000
+--- a/sidebar.svg
++++ /dev/null
+@@ -1 +0,0 @@
+-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9.5 4v16"/></svg>
+diff --git a/spinner.svg b/spinner.svg
+deleted file mode 100644
+index 4ccbcf3dc5737b3459b6912b3758d1798b81ef66..0000000000000000000000000000000000000000
+--- a/spinner.svg
++++ /dev/null
+@@ -1,4 +0,0 @@
+-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round">
+-  <circle cx="12" cy="12" r="9.4" stroke-opacity="0.24"/>
+-  <path d="M12 2.6a9.4 9.4 0 0 1 9.4 9.4"/>
+-</svg>
+diff --git a/square-pen.svg b/square-pen.svg
+deleted file mode 100644
+index aa0c03eef89940e493e364143f09631ebefbce5d..0000000000000000000000000000000000000000
+--- a/square-pen.svg
++++ /dev/null
+@@ -1,15 +0,0 @@
+-<svg
+-  class="lucide lucide-square-pen"
+-  xmlns="http://www.w3.org/2000/svg"
+-  width="24"
+-  height="24"
+-  viewBox="0 0 24 24"
+-  fill="none"
+-  stroke="currentColor"
+-  stroke-width="2"
+-  stroke-linecap="round"
+-  stroke-linejoin="round"
+->
+-  <path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+-  <path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z" />
+-</svg>
+diff --git a/square.svg b/square.svg
+deleted file mode 100644
+index 0addb4f275cb7823b6ede39135305110918cd43a..0000000000000000000000000000000000000000
+--- a/square.svg
++++ /dev/null
+@@ -1,14 +0,0 @@
+-<svg
+-  class="lucide lucide-square"
+-  xmlns="http://www.w3.org/2000/svg"
+-  width="24"
+-  height="24"
+-  viewBox="0 0 24 24"
+-  fill="none"
+-  stroke="currentColor"
+-  stroke-width="2"
+-  stroke-linecap="round"
+-  stroke-linejoin="round"
+->
+-  <rect width="18" height="18" x="3" y="3" rx="2" />
+-</svg>
+diff --git a/terminal.svg b/terminal.svg
+deleted file mode 100644
+index 1b2b009a1f79f46c856cf970b83654ec0d90fbf6..0000000000000000000000000000000000000000
+--- a/terminal.svg
++++ /dev/null
+@@ -1,4 +0,0 @@
+-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+-  <path d="M12 19h8" />
+-  <path d="m4 17 6-6-6-6" />
+-</svg>
+diff --git a/win-close.svg b/win-close.svg
+new file mode 100644
+index 0000000000000000000000000000000000000000..703b172a834f80134f606373f5d2aad37be753bb
+--- /dev/null
++++ b/win-close.svg
+@@ -0,0 +1 @@
++<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1"><path d="m3.5 3.5 9 9m0-9-9 9"/></svg>
+diff --git a/win-max.svg b/win-max.svg
+new file mode 100644
+index 0000000000000000000000000000000000000000..0147460da3c57e191bf023ba4df3e319b146d3cb
+--- /dev/null
++++ b/win-max.svg
+@@ -0,0 +1 @@
++<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1"><rect x="3.5" y="3.5" width="9" height="9"/></svg>
+diff --git a/win-min.svg b/win-min.svg
+new file mode 100644
+index 0000000000000000000000000000000000000000..7974a96e3df2a29600435349ffbc3c1450cfa68f
+--- /dev/null
++++ b/win-min.svg
+@@ -0,0 +1 @@
++<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1"><path d="M3 8.5h10"/></svg>
+diff --git a/win-restore.svg b/win-restore.svg
+new file mode 100644
+index 0000000000000000000000000000000000000000..2bc190571516e777587122623b32abebb15762cc
+--- /dev/null
++++ b/win-restore.svg
+@@ -0,0 +1 @@
++<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1"><path d="M5.5 3.5h7v7"/><rect x="3.5" y="5.5" width="7" height="7"/></svg>
+diff --git a/x.svg b/x.svg
+deleted file mode 100644
+index a15567accfe4fe9d7f40850b3a79a6945601e7a6..0000000000000000000000000000000000000000
+--- a/x.svg
++++ /dev/null
+@@ -1,15 +0,0 @@
+-<svg
+-  class="lucide lucide-x"
+-  xmlns="http://www.w3.org/2000/svg"
+-  width="24"
+-  height="24"
+-  viewBox="0 0 24 24"
+-  fill="none"
+-  stroke="currentColor"
+-  stroke-width="2"
+-  stroke-linecap="round"
+-  stroke-linejoin="round"
+->
+-  <path d="M18 6 6 18" />
+-  <path d="m6 6 12 12" />
+-</svg>

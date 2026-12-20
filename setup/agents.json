@@ -1,0 +1,12 @@
+{
+  "agents": {
+    "claude": { "name": "Claude Code", "program": "claude", "bin": ["claude"], "setup": ["open-hook", "session-bar"], "missing": [] },
+    "codex": { "name": "Codex", "program": "codex", "bin": ["codex"], "missing": ["sessionBar", "pages"] },
+    "pi": { "name": "Pi", "program": "pi", "bin": ["pi"], "missing": ["sessionBar", "pages"] },
+    "omp": { "name": "oh-my-pi", "program": "omp", "bin": ["omp"], "missing": ["sessionBar", "pages"] },
+    "cursor": { "name": "Cursor", "program": "cursor", "bin": ["agent", "cursor-agent"], "missing": ["sessionBar", "pages", "status"] },
+    "gemini": { "name": "Gemini", "program": "gemini", "bin": ["gemini"], "missing": ["sessionBar", "pages", "revive"] },
+    "copilot": { "name": "Copilot", "program": "copilot", "bin": ["copilot"], "missing": ["sessionBar", "pages", "revive"] },
+    "opencode": { "name": "OpenCode", "program": "opencode", "bin": ["opencode"], "missing": ["sessionBar", "pages", "revive"] }
+  }
+}

@@ -1,0 +1,521 @@
+diff --git a/islands.json b/islands.json
+index f2539b97b298b69530f484f4229cc0a55ef5b35a..079717d8b4973b17199b974ec6b0bbd35527a4c5 100644
+--- a/islands.json
++++ b/islands.json
+@@ -7,59 +7,32 @@
+       "type": "column",
+       "children": [
+         {
+-          "id": "brand",
++          "id": "lights",
+           "type": "block",
+           "content": {
+-            "mod": "islands-workspace-chrome"
++            "mod": "islands-workspace-chrome",
++            "props": {
++              "lights": true
++            }
+           },
+           "size": {
+             "px": 38
+           },
+-          "border": {
+-            "width": 1,
+-            "color": "border"
+-          },
+-          "radius": 14,
+           "window_drag": true
+         },
+         {
+-          "id": "sidebar-lists",
+-          "type": "column",
+-          "children": [
+-            {
+-              "id": "spaces",
+-              "type": "block",
+-              "content": {
+-                "mod": "islands-spaces"
+-              },
+-              "size": {
+-                "weight": 1
+-              },
+-              "min": 90,
+-              "border": {
+-                "width": 1,
+-                "color": "border"
+-              },
+-              "radius": 14
+-            },
+-            {
+-              "id": "agents",
+-              "type": "block",
+-              "content": {
+-                "mod": "islands-agents"
+-              },
+-              "size": {
+-                "weight": 1
+-              },
+-              "min": 90,
+-              "border": {
+-                "width": 1,
+-                "color": "border"
+-              },
+-              "radius": 14
++          "id": "spaces",
++          "type": "block",
++          "content": {
++            "mod": "islands-spaces",
++            "props": {
++              "bare": true
+             }
+-          ],
+-          "gap": 12
++          },
++          "size": {
++            "weight": 1
++          },
++          "min": 90
+         },
+         {
+           "id": "sidebar-footer",
+@@ -71,113 +44,349 @@
+             }
+           },
+           "size": {
+-            "px": 72
+-          },
+-          "border": {
+-            "width": 1,
+-            "color": "border"
+-          },
+-          "radius": 14
++            "px": 246
++          }
+         }
+       ],
+       "size": {
+-        "px": 202
++        "px": 78
+       },
+       "min": 44,
+       "max": 480,
+-      "gap": 12,
++      "background": "#161b29f2",
++      "border": {
++        "width": 1,
++        "color": "border"
++      },
++      "radius": 14,
++      "gap": 0,
+       "resizable": false
+     },
+     {
+-      "id": "work",
++      "id": "desk",
+       "type": "column",
+       "children": [
+         {
+-          "id": "tabs",
+-          "type": "block",
+-          "content": {
+-            "mod": "islands-tabs"
+-          },
+-          "size": {
+-            "px": 38
+-          },
+-          "window_drag": true
+-        },
+-        {
+-          "id": "work-body",
++          "id": "desk-row",
+           "type": "row",
+           "children": [
+             {
+-              "id": "main",
+-              "type": "block",
+-              "content": {
+-                "tab": "active",
+-                "pane": {
+-                  "header": {
+-                    "content": {
+-                      "mod": "islands-pane"
++              "id": "left",
++              "type": "column",
++              "children": [
++                {
++                  "id": "top-stats",
++                  "type": "block",
++                  "content": {
++                    "mod": "stats-panel",
++                    "props": {
++                      "bar": true
++                    }
++                  },
++                  "size": {
++                    "px": 44
++                  }
++                },
++                {
++                  "id": "right",
++                  "type": "column",
++                  "children": [
++                    {
++                      "id": "files-island",
++                      "type": "column",
++                      "children": [
++                        {
++                          "id": "panel-actions",
++                          "type": "block",
++                          "content": {
++                            "mod": "islands-tabs",
++                            "props": {
++                              "part": "panels",
++                              "bare": true
++                            }
++                          },
++                          "size": {
++                            "px": 44
++                          }
++                        },
++                        {
++                          "id": "panel",
++                          "type": "column",
++                          "children": [
++                            {
++                              "id": "panel-body",
++                              "type": "stack",
++                              "children": [
++                                {
++                                  "id": "files",
++                                  "type": "block",
++                                  "content": {
++                                    "mod": "filetree",
++                                    "props": {
++                                      "bare": true
++                                    }
++                                  }
++                                },
++                                {
++                                  "id": "changes",
++                                  "type": "block",
++                                  "content": {
++                                    "mod": "islands-changes",
++                                    "props": {
++                                      "bare": true
++                                    }
++                                  }
++                                },
++                                {
++                                  "id": "git",
++                                  "type": "block",
++                                  "content": {
++                                    "mod": "git-graph",
++                                    "props": {
++                                      "bare": true
++                                    }
++                                  }
++                                }
++                              ],
++                              "active": "files",
++                              "background": "#00000000"
++                            }
++                          ],
++                          "size": {
++                            "weight": 1
++                          },
++                          "background": "#00000000"
++                        }
++                      ],
++                      "size": {
++                        "weight": 1
++                      },
++                      "background": "#161b29f2",
++                      "border": {
++                        "width": 1,
++                        "color": "border"
++                      },
++                      "radius": 14,
++                      "gap": 0,
++                      "resizable": false
++                    },
++                    {
++                      "id": "devpod",
++                      "type": "block",
++                      "content": {
++                        "mod": "devpod-controls"
++                      },
++                      "size": {
++                        "px": 86
++                      },
++                      "border": {
++                        "width": 1,
++                        "color": "border"
++                      },
++                      "radius": 14
++                    },
++                    {
++                      "id": "ports",
++                      "type": "block",
++                      "content": {
++                        "mod": "port-forward"
++                      },
++                      "size": {
++                        "px": 69
++                      },
++                      "border": {
++                        "width": 1,
++                        "color": "border"
++                      },
++                      "radius": 14
++                    }
++                  ],
++                  "size": {
++                    "weight": 1
++                  },
++                  "background": "#00000000",
++                  "gap": 12
++                }
++              ],
++              "size": {
++                "px": 336
++              },
++              "min": 240,
++              "max": 600,
++              "gap": 12
++            },
++            {
++              "id": "work-side",
++              "type": "column",
++              "children": [
++                {
++                  "id": "topbar",
++                  "type": "row",
++                  "children": [
++                    {
++                      "id": "tabs",
++                      "type": "block",
++                      "content": {
++                        "mod": "islands-tabs",
++                        "props": {
++                          "part": "tabs",
++                          "bare": true
++                        }
++                      },
++                      "size": {
++                        "weight": 1
++                      },
++                      "window_drag": true
+                     },
+-                    "reveal": "always",
+-                    "height": 30,
+-                    "position": "top"
++                    {
++                      "id": "brand",
++                      "type": "block",
++                      "content": {
++                        "mod": "islands-workspace-chrome",
++                        "props": {
++                          "top": true
++                        }
++                      },
++                      "size": {
++                        "px": 280
++                      },
++                      "window_drag": true
++                    }
++                  ],
++                  "size": {
++                    "px": 44
+                   },
+-                  "background": "#0d0f13d9",
++                  "background": "#161b29f2",
+                   "border": {
+                     "width": 1,
+                     "color": "border"
+                   },
+-                  "focus": {
+-                    "width": 1,
+-                    "color": "border"
+-                  },
+                   "radius": 14,
++                  "gap": 0,
++                  "resizable": false
++                },
++                {
++                  "id": "work",
++                  "type": "column",
++                  "children": [
++                    {
++                      "id": "main",
++                      "type": "block",
++                      "content": {
++                        "tab": "active",
++                        "pane": {
++                          "header": {
++                            "content": {
++                              "mod": "islands-pane"
++                            },
++                            "reveal": "always",
++                            "height": 30,
++                            "position": "top"
++                          },
++                          "background": "#161b29f2",
++                          "border": {
++                            "width": 1,
++                            "color": "border"
++                          },
++                          "focus": {
++                            "width": 1,
++                            "color": "#ffffff4d"
++                          },
++                          "radius": 14,
++                          "gap": 12,
++                          "lone": true
++                        }
++                      }
++                    }
++                  ],
++                  "size": {
++                    "weight": 1
++                  },
++                  "background": "#00000000",
+                   "gap": 12,
+-                  "lone": true
++                  "resizable": false
+                 }
+-              }
++              ],
++              "gap": 12
+             },
+             {
+-              "id": "panel",
++              "id": "right-side",
+               "type": "column",
+               "children": [
+                 {
+-                  "id": "panel-body",
+-                  "type": "stack",
++                  "id": "top-calendar",
++                  "type": "block",
++                  "content": {
++                    "mod": "calendar-day",
++                    "props": {
++                      "bar": true
++                    }
++                  },
++                  "size": {
++                    "px": 44
++                  }
++                },
++                {
++                  "id": "infos",
++                  "type": "column",
+                   "children": [
+                     {
+-                      "id": "files",
++                      "id": "timesheet",
+                       "type": "block",
+                       "content": {
+-                        "mod": "files"
+-                      }
++                        "mod": "timesheet"
++                      },
++                      "size": {
++                        "px": 88
++                      },
++                      "min": 120,
++                      "max": 340
+                     },
+                     {
+-                      "id": "changes",
++                      "id": "pull-requests",
+                       "type": "block",
+                       "content": {
+-                        "mod": "changes"
+-                      }
++                        "mod": "pull-requests"
++                      },
++                      "size": {
++                        "weight": 1.2999999523162842
++                      },
++                      "min": 200
++                    },
++                    {
++                      "id": "gh-project",
++                      "type": "block",
++                      "content": {
++                        "mod": "gh-project"
++                      },
++                      "size": {
++                        "px": 322
++                      },
++                      "min": 0
+                     }
+                   ],
+-                  "active": "files"
++                  "size": {
++                    "weight": 1
++                  },
++                  "background": "#00000000",
++                  "gap": 12
+                 }
+               ],
+               "size": {
+-                "px": 368
++                "px": 336
+               },
+-              "min": 280,
+-              "max": 900,
+-              "hidden": true
++              "min": 240,
++              "max": 600,
++              "gap": 12
+             }
+           ],
+-          "padding": 0,
+           "gap": 12
+         },
+         {
+           "id": "status",
+           "type": "block",
+           "content": {
+-            "mod": "islands-workspace-status"
++            "mod": "session-bar"
+           },
+           "size": {
+             "px": 32
+@@ -189,26 +398,27 @@
+           "radius": 14
+         }
+       ],
++      "background": "#00000000",
+       "gap": 12,
+       "resizable": false
+     }
+   ],
+-  "background": "canvas",
+-  "padding": 12,
+-  "theme": {
+-    "light": "paper",
+-    "dark": "slate-dark"
++  "background": {
++    "image": "backgrounds/bg-mwkwkyvx.png",
++    "fit": "cover"
+   },
++  "padding": 12,
+   "terminal_padding": [
+     16,
+     14
+   ],
+-  "terminal_opacity": 0,
++  "terminal_opacity": 0.009999999776482582,
+   "gap": 12,
+   "titlebar": "none",
+   "traffic_lights": [
+     24,
+     24
+   ],
+-  "preview": "layouts/islands.svg"
++  "preview": "layouts/islands.svg",
++  "toast": "islands-toast"
+ }

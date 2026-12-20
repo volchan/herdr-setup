@@ -1,6 +1,7 @@
-import { View, div, svg } from "gpui-kit";
-import { v_flex, h_flex } from "gpui-base";
-import { exec, theme, props, appHome, openOverlay, closeOverlay, checking, run, spaces, window, shared, setShared, readTextFile } from "herdr";
+import { View, div, svg, image } from "gpui-kit";
+import { v_flex, h_flex, Popup } from "gpui-base";
+import { exec, theme, props, appHome, openOverlay, closeOverlay, checking, run, spaces, window, shared, setShared, readTextFile, knownAgents } from "herdr";
+import { t, loadStrings, lang } from "./i18n.js";
 
 const SPACE = "Mod updates";
 const PATHENV = "PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin";
@@ -14,9 +15,12 @@ const py = (script, args, timeout) => (window()?.platform === "windows"
 const readJson = async (path) => { try { return JSON.parse(await readTextFile(path)); } catch { return null; } };
 const lastLine = (r) => (r.stderr || r.stdout).trim().split("\n").pop();
 const sh = (args) => py(`${appHome()}/bin/herdr-mod-update`, args, 180000);
-const plural = (n, one, many) => `${n} ${n > 1 ? many : one}`;
+// The setup's name: never translated.
+const HERD = "Volchan's Herd";
+// A catalogue entry's label or desc in the language shown (setup/mods.json: label_en, desc_en).
+const loc = (m, k) => (lang() === "en" ? m[`${k}_en`] : null) ?? m[k];
 const MOD_ICON = { filetree: "folder-tree", "git-graph": "git-branch", "stats-panel": "cpu", "session-bar": "panel-bottom", "pull-requests": "git-pull-request",
-  "gh-project": "square-kanban", "devpod-controls": "container", "port-forward": "arrow-right-left", "calendar-day": "calendar", temps: "clock", "auto-title": "type", revive: "rotate-ccw" };
+  "gh-project": "square-kanban", "devpod-controls": "container", "port-forward": "arrow-right-left", "calendar-day": "calendar", timesheet: "clock", "auto-title": "type", revive: "rotate-ccw" };
 
 // The dialogs are windows, so they can be moved; without a key they open centered every time. Under
 // them, a frameless window over the whole app dims it as a dialog's backdrop does (black at 35%)
@@ -45,13 +49,16 @@ export default class ModUpdates extends View {
     // A backdrop closes itself once it isn't the open dialog's any more (closed some other way, mod reloaded).
     if (props()?.backdrop) cx.timer.every(1000, () => { if (shared(MODAL_KEY)?.backdrop !== props().overlay) closeOverlay(props().overlay); });
     this.keys = cx.focus_handle();
+    if (!checking() && !props()?.backdrop) cx.spawn(async (cx) => { await loadStrings(); cx.notify(); });
     if (props()?.backdrop || (!props()?.modal && !checking())) return;
     if (props()?.modal) this.keys.focus();
     // rows: name -> last known status, then the fresh one ({ fresh }), or the failure kept beside it ({ failed }).
     this.names = []; this.rows = {}; this.upstream = {}; this.local = null; this.catalogue = []; this.doctor = null;
     this.sel = null; this.picked = false; this.details = {}; this.busy = null; this.error = null; this.results = {};
     this.setup = null; this.setupResult = null; this.choice = {}; this.added = new Map(); this.lastInstall = null;
-    this.batch = { done: 0, total: 0 }; this.locks = {}; this.catFilter = null;
+    this.batch = { done: 0, total: 0 }; this.locks = {}; this.fixMenu = null;
+    // The agents Herdr knows here, as Herdr's + menu last saw them until they are checked again.
+    this.agents = shared("new-menu.agents")?.[""] ?? [];
     // "name@head" of each mod whose upstream diff has been on screen: only those can be updated.
     this.seen = new Set();
     if (checking()) return;
@@ -110,7 +117,7 @@ export default class ModUpdates extends View {
   start(cx) {
     cx.spawn(async (cx) => {
       const local = await this.readLocal();
-      if (!local.mods) this.error = "upstream.json est illisible";
+      if (!local.mods) this.error = t("error.upstreamUnreadable");
       this.upstream = local.mods ?? {}; this.names = Object.keys(this.upstream); this.catalogue = local.catalogue; this.local = local.local;
       for (const name of this.names) this.rows[name] = { name };
       const applyKnown = (known) => { for (const r of known ?? []) if (!r.error && this.rows[r.name] && !this.rows[r.name].fresh && !this.rows[r.name].failed) this.rows[r.name] = { ...r, fresh: false, checking: true }; };
@@ -125,6 +132,7 @@ export default class ModUpdates extends View {
       cx.notify();
       if (!first) cx.spawn(async (cx) => { applyKnown(await known); cx.notify(); });
       cx.spawn(async (cx) => { const doctor = await this.readDoctor(); this.doctor = doctor; cx.notify(); });
+      cx.spawn(async (cx) => { const agents = await knownAgents().catch(() => null); if (agents) this.agents = agents; cx.notify(); });
     });
   }
 
@@ -215,14 +223,6 @@ export default class ModUpdates extends View {
     return [...(pick("add") ? ["--add", pick("add")] : []), ...(pick("never") ? ["--never", pick("never")] : []), ...(withLater && pick("later") ? ["--later", pick("later")] : [])];
   }
 
-  // A mod of the catalogue: with a setup update waiting, it comes with that update (the new configure.py installs it).
-  install(id, cx) {
-    if (this.busy) return;
-    const never = (this.setup?.offer ?? []).filter((m) => this.choiceOf(m.id) === "never" && m.id !== id).map((m) => m.id);
-    this.adding = id;
-    this.runSetup(cx, this.setup?.update ? ["--update", "--add", id, ...(never.length ? ["--never", never.join(",")] : [])] : ["--add", id]);
-  }
-
   runSetup(cx, args) {
     if (this.busy) return;
     cx.spawn(async (cx) => { await this.setupTask(cx, args); this.checkSetup(cx); });
@@ -271,7 +271,7 @@ export default class ModUpdates extends View {
   order() {
     const { present } = this.setupInfo();
     const added = [...this.added.keys()];
-    return [...(present ? ["setup"] : []), ...(this.catalogue.length ? ["catalogue"] : []), ...added, ...this.names.filter((n) => !this.added.has(n))];
+    return [...(present ? ["setup"] : []), ...added, ...this.names.filter((n) => !this.added.has(n))];
   }
 
   // The setup is shown first until the person picks something; a picked item stays while it is listed.
@@ -317,17 +317,33 @@ export default class ModUpdates extends View {
     return [...names];
   }
 
-  resolveWithClaude(names) {
-    // The tab opens in the app folder (appHome, custom homes included), through the login shell for claude's PATH.
-    const script = 'exec claude "$(cat prompts/resolve-update-conflicts.md; printf "\\n\\nMods en conflit : %s\\n" "$1")"';
-    const argv = window()?.platform === "windows"
-      ? ["bash", "-lc", script, "_", names.join(", ")]
-      : [window()?.platform === "macos" ? "zsh" : "bash", "-ic", script, "_", names.join(", ")];
-    const folder = appHome();
-    const home = spaces().find((x) => x.name === SPACE && !x.machine);
-    if (home) run("tab.new", { space: home.id, folder, argv, name: names.length === 1 ? names[0] : "conflicts", focus: true });
-    else run("space.new", { name: SPACE, folder, argv, focus: true });
-    closeModal();
+  // The agents that can resolve a conflict here, the main one first: those chosen in Volchan's Herd (setup.json
+  // on an installed copy, shared state on the source Mac), else every installed one Herdr knows.
+  resolvers() {
+    const installed = this.agents.filter((a) => a.installed && a.run?.length);
+    const a = this.local?.answers;
+    const choice = a?.agents ? { agents: a.agents, main: a.main_agent } : shared("herd.agents");
+    const chosen = installed.filter((x) => choice?.agents?.includes(x.key));
+    const list = chosen.length ? chosen : installed;
+    const main = list.find((x) => x.key === choice?.main) ?? list[0];
+    return main ? [main, ...list.filter((x) => x !== main)] : [];
+  }
+
+  // The agent starts in a tab of the app folder (appHome, custom homes included), the neutral prompt as its first message.
+  // kind "setup": files the setup's update staged in .merge/_setup; "update": mods from their origin.
+  resolveWith(agent, names, cx, kind = "update") {
+    cx.spawn(async () => {
+      const dir = `${appHome()}/prompts`;
+      const en = lang() === "en" ? await readTextFile(`${dir}/resolve-${kind}-conflicts.en.md`).catch(() => null) : null;
+      const prompt = en ?? (await readTextFile(`${dir}/resolve-${kind}-conflicts.md`).catch(() => null)) ?? "";
+      const list = kind === "setup" ? t("prompt.conflictingFiles", { files: names.join(", ") }) : t("prompt.conflictingMods", { mods: names.join(", ") });
+      const task = `${prompt.trim()}\n\n${list}\n`;
+      const folder = appHome(), name = kind === "setup" ? HERD : names.length === 1 ? names[0] : "conflicts";
+      const home = spaces().find((x) => x.name === SPACE && !x.machine);
+      if (home) run("tab.new", { space: home.id, folder, argv: agent.run, task, name, focus: true });
+      else run("space.new", { name: SPACE, folder, argv: agent.run, task, focus: true });
+      closeModal();
+    });
   }
 
   async runOne(name) {
@@ -355,24 +371,14 @@ export default class ModUpdates extends View {
     });
   }
 
-  // The setup's catalogue: every optional mod this machine supports, with what it needs and the answer given.
+  // The setup's catalogue, counted here: every optional mod this machine supports. It is shown and installed
+  // in Volchan's Herd's window.
   catalogueEntries() {
-    const { offer } = this.setupInfo(), doc = this.doctor, ans = this.local?.answers ?? {};
-    const byId = new Map(offer.map((m) => [m.id, m])), os = window()?.platform;
-    const base = this.catalogue.filter((m) => doc?.[m.id]?.supported ?? (!m.os || m.os.includes(os)));
+    const { offer } = this.setupInfo(), doc = this.doctor, os = window()?.platform;
+    const base = this.catalogue.filter((m) => doc?.[m.id]?.supported ?? (!m.os?.length || m.os.includes(os)));
     const next = offer.filter((m) => !base.some((b) => b.id === m.id));
-    return [...base, ...next].map((m) => {
-      const installed = Boolean(doc?.[m.id]?.installed) || this.added.has(m.id);
-      const o = byId.get(m.id);
-      let answer = null;
-      if (installed) answer = "installé";
-      else if (o && !o.later) answer = "proposé";
-      else if (o?.later || (ans.later ?? []).includes(m.id)) answer = "plus tard";
-      else if ((ans.never ?? []).includes(m.id)) answer = "jamais";
-      const missing = doc?.[m.id]?.missing ?? [];
-      const needs = (m.needs ?? []).map((alts) => ({ label: alts.join(" ou "), ok: doc ? !missing.includes(alts.join(" or ")) : null }));
-      return { ...m, installed, answer, missing, needs, known: Boolean(doc), offered: Boolean(o) };
-    });
+    return [...base, ...next].map((m) => ({ ...m, label: loc(m, "label"), desc: loc(m, "desc"),
+      installed: Boolean(doc?.[m.id]?.installed) || this.added.has(m.id), offered: offer.some((o) => o.id === m.id) }));
   }
 
   render() {
@@ -383,9 +389,9 @@ export default class ModUpdates extends View {
       if (!this.reopened) { this.reopened = true; openModal(900, 780, { modal: true }); }
       return div();
     }
-    const t = theme(), close = () => closeModal();
-    const mono = "JetBrainsMono Nerd Font", line = t.foreground + "14";
-    const TONE = { success: t.ansi2, failed: t.ansi1, warning: t.ansi3, working: t.working, refreshing: t.working, refresh: t.accent, queued: t.dim, none: t.dim };
+    const th = theme(), close = () => closeModal();
+    const mono = "JetBrainsMono Nerd Font", line = th.foreground + "14";
+    const TONE = { success: th.ansi2, failed: th.ansi1, warning: th.ansi3, working: th.working, refreshing: th.working, refresh: th.accent, queued: th.dim, none: th.dim, info: th.accent };
     const mark = (state, size = 14) => svg(`state-icons/${state}.svg`).size(size).flex_none().text_color(TONE[state]);
     const icon = (name, size, color) => svg(`mods/mod-updates/${name}.svg`).size(size).flex_none().text_color(color);
     const modIcon = (id) => MOD_ICON[id] ?? "package";
@@ -393,35 +399,35 @@ export default class ModUpdates extends View {
     const chip = (text, color, bg) => div().flex_none().px(7).py(1).rounded_full().text_size(11).font_semibold().text_color(color).bg(bg ?? color + "1f").child(text);
     // primary: the one action of the dialog; soft: the selected item's action; ghost: neutral.
     const button = (id, label, onClick, { kind, busy, icon: ic, sm, off, why } = {}) => div().id(id).h(sm ? 26 : 30).px(sm ? 10 : 14).gap(6).flex().items_center().flex_none().rounded(8).text_size(sm ? 12 : 12.5).font_semibold()
-      .bg(kind === "primary" && !busy ? t.accent : kind === "soft" ? t.accent + "33" : t.foreground + "12")
-      .text_color(kind === "primary" && !busy ? t.accent_foreground ?? t.background : t.foreground)
+      .bg(kind === "primary" && !busy ? th.accent : kind === "soft" ? th.accent + "33" : th.foreground + "12")
+      .text_color(kind === "primary" && !busy ? th.accent_foreground ?? th.background : th.foreground)
       .when(Boolean(off || busy), (el) => el.opacity(off ? 0.45 : 1).cursor_default().when(Boolean(why), (e2) => e2.tooltip(why)))
       .when(!off && !busy, (el) => el.cursor_pointer().hover((st) => st.opacity(0.9)).on_click(onClick))
       .when(Boolean(busy), (el) => el.child(mark("working", 12)))
-      .when(Boolean(ic) && !busy, (el) => el.child(icon(ic, 13, kind === "soft" ? t.accent : t.foreground)))
+      .when(Boolean(ic) && !busy, (el) => el.child(icon(ic, 13, kind === "soft" ? th.accent : th.foreground)))
       .child(label);
-    const sub = (text, color) => div().text_size(11.5).text_color(color ?? t.dim).child(text);
-    const para = (text, color) => div().text_size(12.5).text_color(color ?? t.muted).whitespace_normal().line_height("18px").child(text);
+    const sub = (text, color) => div().text_size(11.5).text_color(color ?? th.dim).child(text);
+    const para = (text, color) => div().text_size(12.5).text_color(color ?? th.muted).whitespace_normal().line_height("18px").child(text);
     const note = (text) => sub(text).whitespace_normal().line_height("16px");
-    const lbl = (text) => div().text_size(11).font_semibold().text_color(t.dim).child(text.toUpperCase());
+    const lbl = (text) => div().text_size(11).font_semibold().text_color(th.dim).child(text.toUpperCase());
     const sec = (label, ...children) => v_flex().flex_none().gap(8).child(lbl(label)).children(children.flat().filter(Boolean));
     const rule = () => div().flex_none().h(1).bg(line);
     const message = (color, state, title, text) => h_flex().flex_none().gap(10).items_start().px(12).py(10).rounded(8).bg(color + "14").border_1().border_color(color + "40")
       .child(div().pt(1).child(mark(state, 14)))
       .child(v_flex().flex_1().min_w(0).gap(3)
         .child(div().text_size(11.5).font_semibold().text_color(color).child(title))
-        .when(Boolean(text), (el) => el.child(div().text_size(11.5).text_color(t.muted).whitespace_normal().line_height("16px").child(text))));
+        .when(Boolean(text), (el) => el.child(div().text_size(11.5).text_color(th.muted).whitespace_normal().line_height("16px").child(text))));
     const paneHead = (title, subtitle, action, state) => h_flex().flex_none().gap(14).items_start()
       .child(v_flex().flex_1().min_w(0).gap(4)
         .child(h_flex().gap(10).items_center().when(Boolean(state), (el) => el.child(mark(state, 18)))
           .child(div().min_w(0).text_size(18).font_bold().truncate().child(title)))
         .when(subtitle != null, (el) => el.child(typeof subtitle === "string" ? para(subtitle) : subtitle)))
       .when(Boolean(action), (el) => el.child(action));
-    const seg = (m) => h_flex().flex_none().gap(2).p(2).rounded(7).bg(t.foreground + "0d").children([["add", "Installer"], ["later", "Plus tard"], ["never", "Jamais"]].map(([c, text]) => {
+    const seg = (m) => h_flex().flex_none().gap(2).p(2).rounded(7).bg(th.foreground + "0d").children([["add", t("choice.add")], ["later", t("choice.later")], ["never", t("choice.never")]].map(([c, text]) => {
       const on = this.choiceOf(m.id) === c;
       return div().id(`mu-offer-${m.id}-${c}`).px(8).py(3).rounded(5).text_size(11).font_semibold()
-        .when(on, (el) => el.bg((c === "never" ? t.ansi1 : t.accent) + "33").text_color(t.foreground))
-        .when(!on, (el) => el.text_color(t.dim).cursor_pointer().hover((st) => st.text_color(t.foreground)).on_click((_e, cx) => { this.choice[m.id] = c; cx.notify(); }))
+        .when(on, (el) => el.bg((c === "never" ? th.ansi1 : th.accent) + "33").text_color(th.foreground))
+        .when(!on, (el) => el.text_color(th.dim).cursor_pointer().hover((st) => st.text_color(th.foreground)).on_click((_e, cx) => { this.choice[m.id] = c; cx.notify(); }))
         .child(text);
     }));
 
@@ -440,20 +446,28 @@ export default class ModUpdates extends View {
     const checkingNow = this.checking();
     const cat = this.catalogueEntries(), catOut = cat.filter((m) => !m.installed), catNew = s?.new ?? 0;
     const catOthers = catOut.filter((m) => !m.offered).length;
+    const herdTodo = shared("herd.todo") ?? [], herdOpen = herdTodo.filter((r) => !r.optional).length;
+    // Straight to Volchan's Herd's window and its backdrop, opened before this one closes: no dialog step, no flash.
+    const openHerd = () => {
+      const backdrop = openOverlay({ mod: "volchan-herd", kind: "window", frame: "none", width: viewport.width, height: viewport.height, at: { x: 0, y: 0 }, props: { backdrop: true } });
+      const modal = openOverlay({ mod: "volchan-herd", kind: "window", width: 780, height: 760, props: { modal: true, backdropId: backdrop } });
+      setShared("volchan-herd.modal", { modal, backdrop, remote: null });
+      closeModal();
+    };
     const applied = Boolean(this.setupResult?.ok && this.setupResult.updated);
 
-    const ACTION = { "take upstream": ["nouveau", t.ansi2], merged: ["fusionné", t.ansi4 ?? t.accent], same: ["identique", t.dim], "removed upstream": ["retiré", t.ansi3] };
+    const ACTION = { "take upstream": [t("mod.action.new"), th.ansi2], merged: [t("mod.action.merged"), th.ansi4 ?? th.accent], same: [t("mod.action.same"), th.dim], "removed upstream": [t("mod.action.removed"), th.ansi3] };
     const diffTone = (l) => {
-      if (l.startsWith("+++") || l.startsWith("---") || l.startsWith("diff ") || l.startsWith("index ")) return t.dim;
-      if (l.startsWith("+")) return t.ansi2;
-      if (l.startsWith("-")) return t.ansi1;
-      if (l.startsWith("@@")) return t.ansi4 ?? t.accent;
-      return t.muted;
+      if (l.startsWith("+++") || l.startsWith("---") || l.startsWith("diff ") || l.startsWith("index ")) return th.dim;
+      if (l.startsWith("+")) return th.ansi2;
+      if (l.startsWith("-")) return th.ansi1;
+      if (l.startsWith("@@")) return th.ansi4 ?? th.accent;
+      return th.muted;
     };
 
     const knownMeta = (r) => {
-      if (r.update) return plural(r.upstream_changed, "fichier changé à l'origine", "fichiers changés à l'origine");
-      if (r.patched != null) return r.patched ? plural(r.patched, "modification du setup", "modifications du setup") : "Identique à l'origine";
+      if (r.update) return t("meta.upstreamChanged", { n: r.upstream_changed });
+      if (r.patched != null) return r.patched ? t("meta.patched", { n: r.patched }) : t("meta.sameAsOrigin");
       return null;
     };
     const modInfo = (r) => {
@@ -462,243 +476,216 @@ export default class ModUpdates extends View {
       const reviewed = this.seen.has(`${r.name}@${r.head}`);
       const queued = this.all && ready.includes(r) && !res && !busy;
       let state = "refresh", meta, tag = null;
-      if (busy) return { res, det, busy, state: "working", meta: "En cours" };
-      if (res?.ok) return { res, det, state: "success", meta: "Appliqué, déjà actif" };
-      if (r.failed) return { res, det, state: "failed", meta: "Vérification impossible" };
-      if (!r.fresh) return { res, det, stale: true, state: "refreshing", meta: knownMeta(r) ?? "Vérification…", tag: ["vérification…", t.working] };
+      if (busy) return { res, det, busy, state: "working", meta: t("row.running") };
+      if (res?.ok) return { res, det, state: "success", meta: t("row.applied") };
+      if (r.failed) return { res, det, state: "failed", meta: t("row.checkFailed") };
+      if (!r.fresh) return { res, det, stale: true, state: "refreshing", meta: knownMeta(r) ?? t("row.checking"), tag: [t("chip.checking"), th.working] };
       if (!r.update && !res) return { res, det, state: "success", meta: knownMeta(r) };
-      if (conflictFiles) { state = "warning"; meta = `Conflit sur ${conflictFiles.join(", ")}`; }
-      else if (res) { state = "failed"; meta = "Échec, rien n'a été appliqué"; }
-      else if (queued) { state = "queued"; meta = "En file"; }
-      else if (r.both > 0 && (!det || det.loading)) { state = "refreshing"; meta = "Recherche de conflits…"; }
+      if (conflictFiles) { state = "warning"; meta = t("row.conflictOn", { files: conflictFiles.join(", ") }); }
+      else if (res) { state = "failed"; meta = t("row.failedNothingApplied"); }
+      else if (queued) { state = "queued"; meta = t("row.queued"); }
+      else if (r.both > 0 && (!det || det.loading)) { state = "refreshing"; meta = t("row.lookingForConflicts"); }
       else {
-        meta = det?.commits ? `${plural(det.commits.length, "commit", "commits")}, ${plural(det.files.length, "fichier", "fichiers")}` : plural(r.upstream_changed, "fichier changé", "fichiers changés");
-        tag = reviewed ? ["Relu", t.ansi2] : ["À relire", t.ansi3];
+        meta = det?.commits ? `${t("meta.commits", { n: det.commits.length })}, ${t("meta.files", { n: det.files.length })}` : t("meta.filesChanged", { n: r.upstream_changed });
+        tag = reviewed ? [t("chip.reviewed"), th.ansi2] : [t("chip.toReview"), th.ansi3];
       }
       return { res, det, busy, conflictFiles, reviewed, queued, state, meta, tag };
     };
     const setupRow = () => {
       const res = this.setupResult, busy = this.busy === "setup";
       const notes = s?.notes?.length ?? 0;
-      if (busy) return { state: "working", meta: this.adding ? `Installation de ${this.adding}…` : "Mise à jour…" };
-      if (applied) return { state: "success", meta: `${res.version ?? s?.current}, appliqué, déjà actif`, done: true };
-      if (res && !res.ok && !res.adding) return { state: "failed", meta: "Échec, rien n'a été appliqué" };
-      if (!s) return { state: "refreshing", meta: this.local?.version ? `${this.local.version} · vérification…` : "Vérification…" };
-      if (s.error) return { state: "failed", meta: "Vérification impossible" };
+      if (busy) return { state: "working", meta: this.adding ? t("setup.installing", { mod: this.adding }) : t("setup.updating") };
+      if (applied) return { state: "success", meta: t("setup.appliedVersion", { version: res.version ?? s?.current }), done: true };
+      if (res && !res.ok && !res.adding) return { state: "failed", meta: t("row.failedNothingApplied") };
+      if (!s) return { state: "refreshing", meta: this.local?.version ? t("setup.versionChecking", { version: this.local.version }) : t("row.checking") };
+      if (s.error) return { state: "failed", meta: t("row.checkFailed") };
       if (s.update || offer.length) {
-        return { state: "refresh", meta: [s.update ? (notes > 1 ? plural(notes, "version", "versions") : `vers ${s.latest}`) : null, offer.length ? plural(offer.length, "mod proposé", "mods proposés") : null].filter(Boolean).join(", ") };
+        return { state: "refresh", meta: [s.update ? (notes > 1 ? t("setup.versions", { n: notes }) : t("setup.toVersion", { version: s.latest })) : null, offer.length ? t("setup.offered", { n: offer.length }) : null].filter(Boolean).join(", ") };
       }
-      return { state: "success", meta: `${s.current}, à jour` };
+      return { state: "success", meta: [t("setup.upToDate", { version: s.current }), herdOpen ? t("setup.toDo", { n: herdOpen }) : null].filter(Boolean).join(", ") };
     };
 
     // ---------- list ----------
     const row = (key, state, name, meta, { tag, isNew, dim } = {}) => {
       const on = key === sel;
       return h_flex().id(`mu-row-${key}`).flex_none().h(40).px(10).gap(10).rounded(8).cursor_pointer()
-        .when(on, (el) => el.bg(t.accent + "1f")).when(!on, (el) => el.hover((st) => st.bg(t.hover ?? t.foreground + "0d")))
+        .when(on, (el) => el.bg(th.accent + "1f")).when(!on, (el) => el.hover((st) => st.bg(th.hover ?? th.foreground + "0d")))
         .on_click((_e, cx) => this.select(key, cx))
         .child(mark(state, 14))
         .child(v_flex().flex_1().min_w(0)
-          .child(div().text_size(13).font_semibold().truncate().text_color(dim ? t.muted : t.foreground).child(name))
+          .child(div().text_size(13).font_semibold().truncate().text_color(dim ? th.muted : th.foreground).child(name))
           .child(sub(meta).truncate()))
-        .when(Boolean(isNew), (el) => el.child(chip("nouveau", t.accent, t.accent + "33")))
+        .when(Boolean(isNew), (el) => el.child(chip(t("chip.new"), th.accent, th.accent + "33")))
         .when(Boolean(tag), (el) => el.child(chip(tag?.[0], tag?.[1])));
     };
     const modRow = (name) => {
       const r = rowOf(name), isNew = this.added.has(name);
-      if (!r) return row(name, "success", name, "Installé, déjà actif", { isNew });
+      if (!r) return row(name, "success", name, t("row.installedActive"), { isNew });
       const x = modInfo(r);
-      if (isNew && x.stale) return row(name, x.state, name, "Vérification…", { isNew });
+      if (isNew && x.stale) return row(name, x.state, name, t("row.checking"), { isNew });
       return row(name, x.state, name, x.meta, { tag: x.tag, isNew, dim: x.stale });
     };
     const setupListRow = () => {
-      const x = setupRow(), on = sel === "setup", hot = info.needs || Boolean(s?.error) || (this.setupResult && !this.setupResult.ok && !this.setupResult.adding);
+      const x = setupRow(), on = sel === "setup", hot = info.needs || herdOpen > 0 || Boolean(s?.error) || (this.setupResult && !this.setupResult.ok && !this.setupResult.adding);
       return h_flex().id("mu-row-setup").flex_none().mt(8).h(56).px(10).gap(10).rounded(10).cursor_pointer()
-        .bg(on ? t.accent + "1f" : t.foreground + "0d").border_1().border_color(hot ? t.accent + "55" : t.foreground + "24")
-        .when(!on, (el) => el.hover((st) => st.bg(t.hover ?? t.foreground + "14")))
+        .bg(on ? th.accent + "1f" : th.foreground + "0d").border_1().border_color(hot ? th.accent + "55" : th.foreground + "24")
+        .when(!on, (el) => el.hover((st) => st.bg(th.hover ?? th.foreground + "14")))
         .on_click((_e, cx) => this.select("setup", cx))
         .child(mark(x.state, 16))
         .child(v_flex().flex_1().min_w(0).gap(2)
-          .child(div().text_size(13.5).font_bold().truncate().child("Setup Herdr"))
+          .child(div().text_size(13.5).font_bold().truncate().child(HERD))
           .child(sub(x.meta).truncate()))
-        .when(Boolean(x.done), (el) => el.child(chip("fait", t.accent, t.accent + "26")));
+        .when(Boolean(x.done), (el) => el.child(chip(t("chip.done"), th.accent, th.accent + "26")));
     };
-    const catalogueRow = () => {
-      const on = sel === "catalogue";
-      return h_flex().id("mu-row-catalogue").flex_none().mt(4).h(40).px(10).gap(10).rounded(8).cursor_pointer()
-        .when(on, (el) => el.bg(t.accent + "1f")).when(!on, (el) => el.hover((st) => st.bg(t.hover ?? t.foreground + "0d")))
-        .on_click((_e, cx) => this.select("catalogue", cx))
-        .child(icon("layout-grid", 14, catNew || on ? t.accent : t.dim))
+    const catalogueRow = () => h_flex().id("mu-row-catalogue").flex_none().mt(4).h(40).px(10).gap(10).rounded(8).cursor_pointer()
+        .hover((st) => st.bg(th.hover ?? th.foreground + "0d")).tooltip(t("setup.openHerd"))
+        .on_click(() => openHerd())
+        .child(icon("layout-grid", 14, catNew ? th.accent : th.dim))
         .child(v_flex().flex_1().min_w(0)
-          .child(div().text_size(13).font_semibold().child("Catalogue du setup"))
-          .child(sub(this.doctor ? `${plural(cat.length, "mod", "mods")}, ${catOut.length ? `${catOut.length} pas ${catOut.length > 1 ? "installés" : "installé"}` : "tous installés"}` : plural(cat.length, "mod", "mods")).truncate()))
-        .when(catNew > 0, (el) => el.child(chip(plural(catNew, "nouveau", "nouveaux"), t.accent, t.accent + "26")));
-    };
+          .child(div().text_size(13).font_semibold().child(t("list.catalogue")))
+          .child(sub(this.doctor ? `${t("list.mods", { n: cat.length })}, ${catOut.length ? t("list.notInstalled", { n: catOut.length }) : t("list.allInstalled")}` : t("list.mods", { n: cat.length })).truncate()))
+        .when(catNew > 0, (el) => el.child(chip(t("list.newCount", { n: catNew }), th.accent, th.accent + "26")));
     const addedNames = [...this.added.keys()];
     const listed = this.names.filter((n) => !this.added.has(n));
     const list = v_flex().flex_none().gap(2)
       .when(info.present, (el) => el.child(setupListRow()))
       .when(this.catalogue.length > 0, (el) => el.child(catalogueRow()))
-      .when(addedNames.length > 0, (el) => el.child(v_flex().flex_none().gap(2).mt(4).ml(18).pl(6).border_l(1).border_color(t.accent + "55").children(addedNames.map(modRow))))
-      .when(listed.length > 0, (el) => el.child(lbl(`Mods suivis (${listed.length})`).px(10).pt(12).pb(4)).children(listed.map(modRow)));
+      .when(addedNames.length > 0, (el) => el.child(v_flex().flex_none().gap(2).mt(4).ml(18).pl(6).border_l(1).border_color(th.accent + "55").children(addedNames.map(modRow))))
+      .when(listed.length > 0, (el) => el.child(lbl(t("list.tracked", { n: listed.length })).px(10).pt(12).pb(4)).children(listed.map(modRow)));
 
     // ---------- detail ----------
     const ago = this.checkedAt ? Math.round((Date.now() - this.checkedAt) / 60000) : null;
     const done = () => {
-      const items = [...(applied ? [["Setup Herdr", `${this.setupResult.version ?? s?.current}, déjà actif, sans redémarrer Herdr`]] : []),
-        ...Object.entries(this.results).filter(([, r]) => r?.ok).map(([name, r]) => [name, `${plural(r.files, "fichier", "fichiers")}, déjà actif. Sauvegarde conservée`])];
+      const items = [...(applied ? [[HERD, t("setup.activeNoRestart", { version: this.setupResult.version ?? s?.current })]] : []),
+        ...Object.entries(this.results).filter(([, r]) => r?.ok).map(([name, r]) => [name, t("setup.modApplied", { files: t("meta.files", { n: r.files }) })])];
       if (!items.length) return [];
-      return [rule(), sec("Déjà appliqué", items.map(([name, text]) => h_flex().gap(10).items_center().text_size(12.5)
-        .child(mark("success", 13)).child(div().font_semibold().child(name)).child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(text))))];
+      return [rule(), sec(t("setup.alreadyApplied"), items.map(([name, text]) => h_flex().gap(10).items_center().text_size(12.5)
+        .child(mark("success", 13)).child(div().font_semibold().child(name)).child(div().flex_1().min_w(0).truncate().text_color(th.muted).child(text))))];
     };
-    const catLine = (text) => h_flex().id("mu-to-catalogue").flex_none().gap(8).items_center().cursor_pointer().text_color(t.dim).hover((st) => st.text_color(t.foreground))
-      .on_click((_e, cx) => this.select("catalogue", cx))
-      .child(icon("layout-grid", 13, t.dim)).child(div().text_size(11.5).child(text));
+    const catLine = (text) => h_flex().id("mu-to-catalogue").flex_none().gap(8).items_center().cursor_pointer().text_color(th.dim).hover((st) => st.text_color(th.foreground))
+      .on_click(() => openHerd())
+      .child(icon("layout-grid", 13, th.dim)).child(div().text_size(11.5).child(text));
     const addedLine = (name) => {
       const r = rowOf(name), e = cat.find((m) => m.id === name);
-      let state = "success", text = "Installé, déjà actif. Il suit les versions du setup";
-      if (r && !r.fresh && !r.failed) { state = "refreshing"; text = "Installé, déjà actif. Vérification de son origine…"; }
-      else if (r) { const x = modInfo(r); state = x.state; text = `Installé, déjà actif. ${x.meta}`; }
-      return h_flex().id(`mu-added-${name}`).flex_none().gap(12).items_center().px(12).py(10).rounded(10).bg(t.foreground + "0d").border_1().border_color(t.accent + "55").cursor_pointer()
+      let state = "success", text = t("setup.addedFollowsSetup");
+      if (r && !r.fresh && !r.failed) { state = "refreshing"; text = t("setup.addedCheckingOrigin"); }
+      else if (r) { const x = modInfo(r); state = x.state; text = t("setup.addedMeta", { meta: x.meta }); }
+      return h_flex().id(`mu-added-${name}`).flex_none().gap(12).items_center().px(12).py(10).rounded(10).bg(th.foreground + "0d").border_1().border_color(th.accent + "55").cursor_pointer()
         .on_click((_e, cx) => this.select(name, cx))
-        .child(tile(modIcon(name), 28, t.accent))
+        .child(tile(modIcon(name), 28, th.accent))
         .child(v_flex().flex_1().min_w(0).gap(1).child(div().text_size(13).font_semibold().child(e?.label ?? name)).child(sub(text).truncate()))
         .child(mark(state, 14));
     };
+    // What is left to set up, as Volchan's Herd last listed it, with the same actions.
+    const todoSec = () => (herdTodo.length ? [sec(t("setup.toConfigure"), herdTodo.map((r) => h_flex().id(`mu-herd-${r.id}`).flex_none().gap(12).items_center().px(12).py(10).rounded(10)
+      .bg(r.optional ? th.foreground + "00" : th.foreground + "0d").border_1().border_color(r.optional ? th.foreground + "24" : th.accent + "55")
+      .child(tile(r.icon ?? "package", 28, r.optional ? th.dim : th.accent))
+      .child(v_flex().flex_1().min_w(0).gap(1)
+        .child(h_flex().gap(8).items_center().child(div().text_size(13).font_semibold().child(r.title)).when(Boolean(r.optional), (el) => el.child(chip(t("chip.optional"), th.muted, th.foreground + "0d"))))
+        .child(sub(r.text ?? "").whitespace_normal()))
+      .when(Boolean(r.action && r.cmd), (el) => el.child(button(`mu-herd-go-${r.id}`, r.action, () => { closeModal(); run(...r.cmd); }, { kind: r.optional ? undefined : "soft", sm: true })))),
+      div().flex().child(button("mu-open-herd", t("setup.openHerd"), () => openHerd(), { sm: true, icon: "package-check" })))] : []);
+    // The setup's files changed here: kept and merged at the update; same-line changes wait for an agent.
+    const fileList = (files) => v_flex().gap(2).children(files.map((f) => div().font_family(mono).text_size(11.5).text_color(th.muted).truncate().child(f)));
+    const localSec = () => {
+      if (s?.conflicts?.length) return [message(th.ansi3, "warning", t("setup.localConflicts", { n: s.conflicts.length }), t("setup.localConflictsText")),
+        sec(t("setup.localConflictFiles"), [fileList(s.conflicts), div().flex().child(fixButton("setup", this.resolvers(), s.conflicts))])];
+      if (s?.update && s?.edited?.length) return [sec(t("setup.localEdits"), [para(t("setup.localEditsText", { n: s.edited.length })), fileList(s.edited)])];
+      return [];
+    };
     const setupPane = () => {
       const res = this.setupResult, busy = this.busy === "setup";
-      const title = "Setup Herdr";
-      if (busy) return [paneHead(title, this.adding ? `Installation de ${this.adding}…` : "Mise à jour…", null, "working"),
-        para("Sauvegarde, puis application. Rien ne redémarre")];
+      const title = HERD;
+      if (busy) return [paneHead(title, this.adding ? t("setup.installing", { mod: this.adding }) : t("setup.updating"), null, "working"),
+        para(t("setup.backupThenApply"))];
       if (applied) {
         const mine = addedNames.filter((n) => this.added.get(n) === "setup");
-        return [paneHead(title, "Appliqué, déjà actif, sans redémarrer Herdr. Sauvegarde conservée", null, "success"),
-          ...(mine.length ? [sec("Ajouté par cette version", mine.map(addedLine),
-            note("Chaque mod ajouté rejoint la liste, marqué nouveau. Celui qui suit une origine se vérifie tout seul ; les autres suivent les versions du setup."))] : []),
-          sec("Version", div().font_family(mono).text_size(12.5).child(res.version ?? s?.current ?? "")), ...done()];
+        return [paneHead(title, t("setup.appliedPane"), null, "success"),
+          ...(mine.length ? [sec(t("setup.addedByVersion"), mine.map(addedLine),
+            note(t("setup.addedNote")))] : []),
+          sec(t("setup.version"), div().font_family(mono).text_size(12.5).child(res.version ?? s?.current ?? "")), ...done()];
       }
-      if (res && !res.ok && !res.adding) return [paneHead(title, para("Échec, rien n'a été appliqué", t.ansi1), button("mu-setup-retry", "Réessayer", (_e, cx) => this.runSetup(cx), { kind: "soft", icon: "rotate-ccw", off: Boolean(this.busy), why: "Une mise à jour est en cours" }), "failed"),
-        message(t.ansi1, "failed", "La mise à jour du setup a échoué", res.error), ...done()];
-      if (!s) return [paneHead(title, "Vérification de la version publiée…", null, "refreshing"),
-        sec("Installé", div().font_family(mono).text_size(12.5).child(this.local?.version || "?")),
-        sec("Avant les mods", para("Le setup apporte ses mods et les copies retouchées des mods suivis. Il s'installe avant eux, puis chaque mod se vérifie à partir de sa nouvelle version.")),
-        sec("Pendant ce temps", para("Chaque mod de la liste se vérifie de son côté. Tu peux en ouvrir un sans attendre les autres."))];
-      if (s.error) return [paneHead(title, null, button("mu-setup-check", "Vérifier à nouveau", (_e, cx) => this.checkSetup(cx), { kind: "soft", icon: "refresh-cw" }), "failed"),
-        message(t.ansi1, "failed", "Impossible de vérifier le setup", s.error)];
+      if (res && !res.ok && !res.adding) return [paneHead(title, para(t("row.failedNothingApplied"), th.ansi1), button("mu-setup-retry", t("setup.retry"), (_e, cx) => this.runSetup(cx), { kind: "soft", icon: "rotate-ccw", off: Boolean(this.busy), why: t("footer.busyWhy") }), "failed"),
+        ...(s?.conflicts?.length ? [] : [message(th.ansi1, "failed", t("setup.updateFailed"), res.error)]), ...localSec(), ...done()];
+      if (!s) return [paneHead(title, t("setup.checkingPublished"), null, "refreshing"),
+        sec(t("setup.installed"), div().font_family(mono).text_size(12.5).child(this.local?.version || "?")),
+        sec(t("setup.beforeMods"), para(t("setup.beforeModsText"))),
+        sec(t("setup.meanwhile"), para(t("setup.meanwhileText")))];
+      if (s.error) return [paneHead(title, null, button("mu-setup-check", t("setup.checkAgain"), (_e, cx) => this.checkSetup(cx), { kind: "soft", icon: "refresh-cw" }), "failed"),
+        message(th.ansi1, "failed", t("setup.cannotCheck"), s.error)];
       if (!s.update && !offer.length) {
-        return [paneHead(title, `${s.current}, à jour`, null, "success"),
-          sec("Installé", div().font_family(mono).text_size(12.5).child(`${s.current}, vérifié ${ago === null || ago < 1 ? "à l'instant" : `il y a ${ago} min`}`)),
-          ...(this.catalogue.length ? [sec("Mods du setup", para(this.doctor ? `${cat.length - catOut.length} installés. ${catOut.length ? `${plural(catOut.length, "autre", "autres")} dans le catalogue, rien de nouveau.` : "Tous les mods du setup sont installés."}` : `${plural(cat.length, "mod", "mods")} dans le catalogue.`),
-            div().flex().child(button("mu-open-cat", "Ouvrir le catalogue", (_e, cx) => this.select("catalogue", cx), { sm: true, icon: "layout-grid" })))] : []), ...done()];
+        return [paneHead(title, t("setup.upToDate", { version: s.current }), null, "success"), ...todoSec(),
+          sec(t("setup.installed"), div().font_family(mono).text_size(12.5).child(t("setup.checkedWhen", { version: s.current, when: ago === null || ago < 1 ? t("setup.justNow") : t("setup.minAgo", { n: ago }) }))),
+          ...(this.catalogue.length ? [sec(t("setup.setupMods"), para(this.doctor ? t("setup.installedCount", { n: cat.length - catOut.length, rest: catOut.length ? t("setup.othersInCatalogue", { n: catOut.length }) : t("setup.allSetupModsInstalled") }) : t("setup.modsInCatalogue", { n: cat.length })),
+            div().flex().child(button("mu-open-cat", t("setup.openCatalogue"), () => openHerd(), { sm: true, icon: "layout-grid" })))] : []), ...done()];
       }
       const answered = !s.update && offer.length > 0;
       let action = null;
-      if (s.update) action = button("mu-setup", "Mettre à jour", (_e, cx) => { this.adding = null; this.runSetup(cx); }, { kind: "soft", off: Boolean(this.busy), why: "Une mise à jour est en cours" });
-      else if (answered) action = button("mu-setup-apply", "Appliquer mes choix", (_e, cx) => { this.adding = null; this.runSetup(cx, this.choiceArgs(true)); }, { kind: "soft", off: Boolean(this.busy), why: "Une mise à jour est en cours" });
-      const jump = h_flex().gap(6).font_family(mono).text_size(12.5).text_color(t.muted).child(s.current).child(div().text_color(t.dim).child("vers")).child(div().text_color(t.accent).font_semibold().child(s.latest));
+      if (s.update) action = button("mu-setup", t("setup.update"), (_e, cx) => { this.adding = null; this.runSetup(cx); }, { kind: "soft", off: Boolean(this.busy), why: t("footer.busyWhy") });
+      else if (answered) action = button("mu-setup-apply", t("setup.applyChoices"), (_e, cx) => { this.adding = null; this.runSetup(cx, this.choiceArgs(true)); }, { kind: "soft", off: Boolean(this.busy), why: t("footer.busyWhy") });
+      const jump = h_flex().gap(6).font_family(mono).text_size(12.5).text_color(th.muted).child(s.current).child(div().text_color(th.dim).child(t("setup.to"))).child(div().text_color(th.accent).font_semibold().child(s.latest));
       const notes = (s.notes ?? []).filter((v) => v.notes.length);
-      return [paneHead(title, s.update ? jump : `${s.current}, ${plural(offer.length, "mod proposé", "mods proposés")}`, action),
-        ...(s.update && notes.length ? [sec("Ce qui change", notes.map((v) => h_flex().gap(12).items_start()
-          .child(div().flex_none().w(104).pt(1).font_family(mono).text_size(11.5).text_color(t.dim).child(v.version))
+      return [paneHead(title, s.update ? jump : `${s.current}, ${t("setup.offered", { n: offer.length })}`, action), ...localSec(), ...todoSec(),
+        ...(s.update && notes.length ? [sec(t("setup.whatChanges"), notes.map((v) => h_flex().gap(12).items_start()
+          .child(div().flex_none().w(104).pt(1).font_family(mono).text_size(11.5).text_color(th.dim).child(v.version))
           .child(v_flex().flex_1().min_w(0).gap(4).children(v.notes.map((n) => div().text_size(12.5).whitespace_normal().line_height("18px").child(n))))))] : []),
-        ...(offer.length ? [sec(s.update ? "Nouveau avec cette version" : "Mods proposés",
-          offer.map((m) => h_flex().gap(12).items_center().px(12).py(10).rounded(10).bg(t.foreground + "0d").border_1().border_color(t.accent + "55")
-            .child(tile(modIcon(m.id), 28, t.accent))
-            .child(v_flex().flex_1().min_w(0).gap(1).child(div().text_size(13).font_semibold().child(m.id)).child(div().text_size(11.5).text_color(t.dim).whitespace_normal().child(m.desc)))
+        ...(offer.length ? [sec(s.update ? t("setup.newWithVersion") : t("setup.offeredMods"),
+          offer.map((m) => h_flex().gap(12).items_center().px(12).py(10).rounded(10).bg(th.foreground + "0d").border_1().border_color(th.accent + "55")
+            .child(tile(modIcon(m.id), 28, th.accent))
+            .child(v_flex().flex_1().min_w(0).gap(1).child(div().text_size(13).font_semibold().child(m.id)).child(div().text_size(11.5).text_color(th.dim).whitespace_normal().child(loc(m, "desc"))))
             .child(seg(m))),
-          note(s.update ? "Choisi une fois : Plus tard le repropose à la prochaine version, Jamais ne le propose plus." : "Plus tard : proposé à la prochaine mise à jour. Jamais : plus proposé, reste installable depuis le catalogue."))] : []),
-        ...(catOthers ? [catLine(catOthers > 1 ? `Les ${catOthers} autres mods du setup sont dans le catalogue.` : "Un autre mod du setup est dans le catalogue.")] : []),
+          note(s.update ? t("setup.offerNoteUpdate") : t("setup.offerNote")))] : []),
+        ...(catOthers ? [catLine(t("setup.othersInCatalogueLine", { n: catOthers }))] : []),
         ...done()];
-    };
-    const prereqs = (m) => {
-      if (!m.known) return div();
-      if (!m.needs.length) return sub("Aucun prérequis").text_size(11);
-      return h_flex().flex_wrap().gap_x(10).gap_y(2).children(m.needs.map((n) => h_flex().gap(5).items_center()
-        .child(mark(n.ok ? "success" : "failed", 12)).child(div().text_size(11).text_color(n.ok ? t.muted : t.ansi1).child(`${n.label} ${n.ok ? "trouvé" : "introuvable"}`))));
-    };
-    const catCard = (m) => {
-      const fresh = this.added.has(m.id), off = m.missing.length > 0;
-      const r = rowOf(m.id);
-      let chipEl = null;
-      if (fresh) chipEl = chip("nouveau", t.accent, t.accent + "33");
-      else if (m.answer === "installé") chipEl = chip("installé", t.ansi2);
-      else if (m.answer === "proposé") chipEl = chip("nouveau", t.accent, t.accent + "26");
-      else if (m.answer === "plus tard") chipEl = chip("plus tard", t.muted, t.foreground + "0d");
-      else if (m.answer === "jamais") chipEl = chip("jamais", t.dim, t.foreground + "0d");
-      let action = null;
-      if (fresh) {
-        const checkingIt = r && !r.fresh && !r.failed;
-        action = h_flex().flex_none().gap(6).items_center().text_size(11.5).text_color(t.ansi2).child(mark(checkingIt ? "refreshing" : "success", 12)).child(checkingIt ? "Installé, vérification…" : "Installé, déjà actif");
-      } else if (m.installed) action = null;
-      else if (m.answer === "proposé" && s?.update) action = seg(m);
-      else {
-        const busy = this.busy === "setup" && this.adding === m.id;
-        let why = null;
-        if (source) why = "Mac source : les mods du setup sont déjà dans ce dossier";
-        else if (off) why = `${m.missing.join(", ").replaceAll(" or ", " ou ")} introuvable sur ce poste`;
-        else if (this.busy) why = "Une mise à jour est en cours";
-        else if (!m.known) why = "Lecture des prérequis…";
-        action = button(`mu-add-${m.id}`, busy ? "Installation…" : "Installer", (_e, cx) => this.install(m.id, cx), { kind: "soft", sm: true, icon: "plus", busy, off: !busy && Boolean(why), why });
-      }
-      return v_flex().flex_1().min_w(0).gap(8).p(12).rounded(10).bg(t.foreground + "0d").border_1()
-        .border_color(fresh ? t.ansi2 + "55" : m.answer === "proposé" ? t.accent + "55" : t.foreground + "24")
-        .child(h_flex().gap(10).items_center()
-          .child(tile(modIcon(m.id), 28, off ? t.dim : t.accent))
-          .child(v_flex().flex_1().min_w(0).child(div().text_size(13).font_semibold().truncate().child(m.label ?? m.id)).child(div().font_family(mono).text_size(10.5).text_color(t.dim).truncate().child(m.id)))
-          .when(Boolean(chipEl), (el) => el.child(chipEl)))
-        .child(div().h(32).overflow_hidden().text_size(11.5).text_color(t.muted).whitespace_normal().line_height("16px").child(m.desc ? m.desc[0].toUpperCase() + m.desc.slice(1) : ""))
-        .child(h_flex().min_h(26).gap(8).items_center().child(div().flex_1().min_w(0).child(m.answer === "proposé" && s?.update && !fresh ? div() : prereqs(m))).when(Boolean(action), (el) => el.child(action)));
-    };
-    const cataloguePane = () => {
-      const filter = this.catFilter ?? (catOut.length ? "out" : "all");
-      // A mod installed from here stays in view with its result.
-      const shown = filter === "out" ? cat.filter((m) => !m.installed || this.added.has(m.id)) : filter === "in" ? cat.filter((m) => m.installed) : cat;
-      const tabs = h_flex().flex_none().gap(2).p(2).rounded(8).bg(t.foreground + "0d").children([["out", `Pas installés (${catOut.length})`], ["in", `Installés (${cat.length - catOut.length})`], ["all", `Tous (${cat.length})`]].map(([k, text]) =>
-        div().id(`mu-cat-${k}`).px(10).py(4).rounded(6).text_size(12).font_semibold()
-          .when(k === filter, (el) => el.bg(t.accent + "33").text_color(t.foreground))
-          .when(k !== filter, (el) => el.text_color(t.dim).cursor_pointer().hover((st) => st.text_color(t.foreground)).on_click((_e, cx) => { this.catFilter = k; cx.notify(); }))
-          .child(text)));
-      const pairs = [];
-      for (let i = 0; i < shown.length; i += 2) pairs.push(h_flex().flex_none().gap(10).items_stretch().child(catCard(shown[i])).child(shown[i + 1] ? catCard(shown[i + 1]) : div().flex_1().min_w(0)));
-      const waiting = catOut.filter((m) => m.missing.length).map((m) => `${m.id} attend ${m.missing.join(", ").replaceAll(" or ", " ou ")} sur ce poste.`);
-      const res = this.setupResult;
-      return [h_flex().flex_none().gap(12).items_start()
-          .child(tile("layout-grid", 38, t.accent))
-          .child(v_flex().flex_1().min_w(0).gap(3).child(div().text_size(18).font_bold().child("Catalogue du setup"))
-            .child(para("Les mods que le setup sait installer. Rien ne s'installe sans toi."))),
-        ...(res && !res.ok && res.adding ? [message(t.ansi1, "failed", `L'installation de ${res.adding} a échoué, rien n'a été appliqué`, res.error)] : []),
-        div().flex().child(tabs),
-        ...(this.doctor || filter !== "out" ? [] : [sub("Lecture des mods installés…")]),
-        ...(shown.length ? pairs : [sub(filter === "out" ? "Tous les mods du setup sont installés sur ce poste." : "Aucun mod")]),
-        note([...waiting, "Un mod refusé (Jamais) reste ici, installable à tout moment.",
-          ...(s?.update && !source ? [`Installer passe aussi le setup en ${s.latest}, avec les changements de cette version.`] : [])].join(" "))];
     };
     const commitsOf = (d) => {
       const shown = d.commits.slice(0, 6);
       return [...shown.map((c) => h_flex().gap(10).items_start().text_size(12.5)
-        .child(div().flex_none().w(58).pt(1).font_family(mono).text_size(11).text_color(t.dim).child(c.sha))
+        .child(div().flex_none().w(58).pt(1).font_family(mono).text_size(11).text_color(th.dim).child(c.sha))
         .child(div().flex_1().min_w(0).truncate().child(c.subject))
-        .child(div().flex_none().text_size(11.5).text_color(t.dim).child(c.date))),
-        ...(d.commits.length > shown.length ? [sub(`et ${plural(d.commits.length - shown.length, "autre", "autres")}`)] : [])];
+        .child(div().flex_none().text_size(11.5).text_color(th.dim).child(c.date))),
+        ...(d.commits.length > shown.length ? [sub(t("mod.andOthers", { n: d.commits.length - shown.length }))] : [])];
     };
     const filesOf = (d) => h_flex().flex_wrap().gap_x(16).gap_y(6).children(d.files.slice(0, 12).map((f) => {
-      const [text, color] = f.action.startsWith("CONFLICT") ? ["conflit", t.ansi1] : (ACTION[f.action] ?? [f.action, t.dim]);
+      const [text, color] = f.action.startsWith("CONFLICT") ? [t("mod.action.conflict"), th.ansi1] : (ACTION[f.action] ?? [f.action, th.dim]);
       return h_flex().gap(6).items_center().child(div().font_family(mono).text_size(12).child(f.file)).child(div().text_size(11).font_semibold().text_color(color).child(text));
-    })).when(d.files.length > 12, (el) => el.child(sub(`et ${d.files.length - 12} autres`)));
+    })).when(d.files.length > 12, (el) => el.child(sub(t("mod.andOthers", { n: d.files.length - 12 }))));
     const diffBlock = (r, d, label, reviewed, footnote) => v_flex().flex_1().min_h(0).gap(8)
       .child(h_flex().flex_none().gap(8).items_center().child(lbl(label).flex_1())
-        .when(reviewed, (el) => el.child(h_flex().gap(5).items_center().text_size(11.5).text_color(t.ansi2).child(icon("eye", 13, t.ansi2)).child("Relu"))))
-      .child(v_flex().id(`mu-diff-${r.name}`).flex_1().min_h(0).px(10).py(8).rounded(8).bg(t.background).overflow_y_scrollbar()
+        .when(reviewed, (el) => el.child(h_flex().gap(5).items_center().text_size(11.5).text_color(th.ansi2).child(icon("eye", 13, th.ansi2)).child(t("mod.reviewed")))))
+      .child(v_flex().id(`mu-diff-${r.name}`).flex_1().min_h(0).px(10).py(8).rounded(8).bg(th.background).overflow_y_scrollbar()
         .child(v_flex().flex_none().font_family(mono).text_size(11).line_height("16px")
           .children((d.diff ?? []).map((l) => div().whitespace_normal().text_color(diffTone(l)).child(l || " ")))
-          .when(!d.diff?.length, (el) => el.child(sub("Aucune ligne de code ne change")))
-          .when(d.diff_more > 0, (el) => el.child(div().mt(4).text_color(t.dim).child(`… ${d.diff_more} lignes de plus`)))))
+          .when(!d.diff?.length, (el) => el.child(sub(t("mod.noCodeChange"))))
+          .when(d.diff_more > 0, (el) => el.child(div().mt(4).text_color(th.dim).child(t("mod.moreLines", { n: d.diff_more }))))))
       .child(sub(footnote).flex_none().whitespace_normal());
     const originSecs = (r) => {
       const up = this.upstream?.[r.name];
-      return [sec("Origine", div().font_family(mono).text_size(12).text_color(t.foreground).whitespace_normal().child(up ? `${up.repo.replace(/^https:\/\/github\.com\//, "").replace(/\.git$/, "")} · ${up.path}` : "Inconnue")),
-        sec("Version copiée", div().font_family(mono).text_size(12).text_color(t.muted).child((r.base ?? up?.base ?? "").slice(0, 7) || "?")),
-        ...(r.patched != null ? [sec("Modifications du setup", para(r.patched ? `${plural(r.patched, "fichier modifié", "fichiers modifiés")} par le setup, gardés à chaque mise à jour` : "Aucune : le mod est identique à l'origine"))] : [])];
+      return [sec(t("mod.origin"), div().font_family(mono).text_size(12).text_color(th.foreground).whitespace_normal().child(up ? `${up.repo.replace(/^https:\/\/github\.com\//, "").replace(/\.git$/, "")} · ${up.path}` : t("mod.unknown"))),
+        sec(t("mod.copiedVersion"), div().font_family(mono).text_size(12).text_color(th.muted).child((r.base ?? up?.base ?? "").slice(0, 7) || "?")),
+        ...(r.patched != null ? [sec(t("mod.setupChanges"), para(r.patched ? t("mod.patchedFiles", { n: r.patched }) : t("mod.noPatch")))] : [])];
+    };
+    // Resolve a conflict with the main agent; the chevron lists the others. One agent: no chevron. None: disabled.
+    const agentIcon = (a) => div().size(20).flex_none().flex().items_center().justify_center().rounded(5).bg(a.tile ?? th.foreground + "0d").border_1().border_color(th.foreground + "1f")
+      .when(Boolean(a.icon), (el) => el.child(a.tint ? svg(a.icon).size(12).text_color(a.color ?? th.foreground) : image(a.icon).size(12)));
+    const fixButton = (key, agents, names) => {
+      const [main, ...others] = agents;
+      if (!main) return button(`mu-fix-${key}`, t("resolve.withAgent"), () => {}, { kind: "soft", icon: "sparkles", off: true, why: t("resolve.noAgentWhy") });
+      const go = (a) => (_e, cx) => { this.fixMenu = null; this.resolveWith(a, names, cx, key === "setup" ? "setup" : "update"); };
+      const one = button(`mu-fix-${key}`, t("resolve.with", { agent: main.name }), go(main), { kind: "soft", icon: "sparkles" });
+      if (!others.length) return one;
+      const open = this.fixMenu === key;
+      const menu = v_flex().w(260).p(4).rounded(10).bg(th.popover ?? th.surface).border_1().border_color(th.foreground + "24").shadow_lg()
+        .child(div().px(8).pt(4).pb(6).text_size(11).font_semibold().text_color(th.dim).child(t("resolve.otherAgent")))
+        .children(others.map((a) => h_flex().id(`mu-fix-${key}-${a.key}`).h(32).px(8).gap(10).items_center().rounded(6).cursor_pointer()
+          .hover((st) => st.bg(th.hover ?? th.foreground + "0d")).on_click(go(a))
+          .child(agentIcon(a)).child(div().text_size(12.5).child(a.name))));
+      const chevron = div().id(`mu-fix-more-${key}`).h(30).w(28).flex().items_center().justify_center().rounded_r(8).bg(th.accent + "33").border_l(1).border_color(th.background + "80")
+        .cursor_pointer().hover((st) => st.opacity(0.9)).tooltip(t("resolve.otherAgent"))
+        .on_click((_e, cx) => { this.fixMenu = open ? null : key; cx.notify(); })
+        .child(icon(open ? "chevron-up" : "chevron-down", 13, th.accent));
+      return Popup.new(`mu-fix-pop-${key}`, h_flex().flex_none().items_center().child(one.rounded_l(8).rounded_r(0)).child(chevron))
+        .anchor("top_right").when(open, (el) => el.content(div().pt(4).child(menu)));
     };
     // A mod's pane: { fill } when its diff takes the rest of the height, so the pane itself doesn't scroll.
     const modPane = (r) => {
@@ -706,63 +693,63 @@ export default class ModUpdates extends View {
       const recheck = (_e, cx) => this.checkMods(cx, this.names.filter((n) => this.cacheOf(n) === this.cacheOf(r.name) && (n === r.name || this.rows[n]?.failed)));
       if (r.failed && !x.busy && !res) {
         const known = knownMeta(r);
-        return { items: [paneHead(r.name, para("Vérification impossible", t.ansi1), button(`mu-recheck-${r.name}`, "Réessayer", recheck, { kind: "soft", icon: "rotate-ccw", off: Boolean(r.checking) }), "failed"),
-          message(t.ansi1, "failed", "L'origine de ce mod ne répond pas", `${r.failed}. Les autres mods ne sont pas touchés. Réessaie dans un moment, ou vérifie la connexion.`),
-          ...(known ? [sec("Dernier état connu", h_flex().gap(8).items_center().child(mark(r.update ? "refresh" : "success", 13)).child(para(`${known}, gardé tant que l'origine ne répond pas`)))] : []),
+        return { items: [paneHead(r.name, para(t("mod.checkFailed"), th.ansi1), button(`mu-recheck-${r.name}`, t("mod.retry"), recheck, { kind: "soft", icon: "rotate-ccw", off: Boolean(r.checking) }), "failed"),
+          message(th.ansi1, "failed", t("mod.originDown"), t("mod.originDownText", { error: r.failed })),
+          ...(known ? [sec(t("mod.lastKnown"), h_flex().gap(8).items_center().child(mark(r.update ? "refresh" : "success", 13)).child(para(t("mod.lastKnownKept", { known }))))] : []),
           ...originSecs(r)] };
       }
       if (x.stale) {
-        return { items: [paneHead(r.name, "Vérification de l'origine…", null, "refreshing"),
-          ...(r.patched != null ? [message(t.working, "refreshing", "Dernier état connu affiché", "Ces informations viennent de la dernière vérification. Elles se remplacent dès que l'origine de ce mod répond."),
-            ...(r.update ? [sec("Dernier état connu", para(knownMeta(r)))] : [])] : []), ...originSecs(r)] };
+        return { items: [paneHead(r.name, t("mod.checkingOrigin"), null, "refreshing"),
+          ...(r.patched != null ? [message(th.working, "refreshing", t("mod.lastKnownShown"), t("mod.lastKnownShownText")),
+            ...(r.update ? [sec(t("mod.lastKnown"), para(knownMeta(r)))] : [])] : []), ...originSecs(r)] };
       }
       if (!r.update && !res) {
-        return { items: [paneHead(r.name, "À jour : l'origine n'a rien changé depuis la dernière mise à jour", null, "success"), ...originSecs(r)] };
+        return { items: [paneHead(r.name, t("mod.upToDate"), null, "success"), ...originSecs(r)] };
       }
-      const parts = [plural(r.upstream_changed, "fichier changé à l'origine", "fichiers changés à l'origine"),
-        r.patched ? plural(r.patched, "modification du setup conservée", "modifications du setup conservées") : null,
-        r.both ? plural(r.both, "touché des deux côtés", "touchés des deux côtés") : null].filter(Boolean).join(", ");
-      if (x.busy) return { items: [paneHead(r.name, "Mise à jour…", null, "working"), para("Sauvegarde, fusion avec les modifications du setup, puis rechargement du mod")] };
-      if (res?.ok) return { items: [paneHead(r.name, `${plural(res.files, "fichier mis à jour", "fichiers mis à jour")}. Appliqué, déjà actif, sans redémarrer Herdr`, null, "success"),
-        ...(res.backup ? [sec("Sauvegarde conservée", div().font_family(mono).text_size(11.5).text_color(t.muted).whitespace_normal().child(res.backup))] : [])] };
-      if (x.queued) return { items: [paneHead(r.name, "En file, après la mise à jour en cours", null, "queued")] };
+      const parts = [t("meta.upstreamChanged", { n: r.upstream_changed }),
+        r.patched ? t("meta.patchedKept", { n: r.patched }) : null,
+        r.both ? t("meta.bothSides", { n: r.both }) : null].filter(Boolean).join(", ");
+      if (x.busy) return { items: [paneHead(r.name, t("mod.updating"), null, "working"), para(t("mod.updatingText"))] };
+      if (res?.ok) return { items: [paneHead(r.name, t("mod.filesUpdated", { n: res.files }), null, "success"),
+        ...(res.backup ? [sec(t("mod.backupKept"), div().font_family(mono).text_size(11.5).text_color(th.muted).whitespace_normal().child(res.backup))] : [])] };
+      if (x.queued) return { items: [paneHead(r.name, t("mod.queued"), null, "queued")] };
       if (x.conflictFiles) {
-        const fix = button(`mu-fix-${r.name}`, "Résoudre avec Claude", () => this.resolveWithClaude([r.name]), { kind: "soft", icon: "sparkles" });
-        const items = [paneHead(r.name, para(`Conflit sur ${x.conflictFiles.join(", ")}. Rien ne sera appliqué pour ce mod`, t.ansi3), fix, "warning"),
-          div().max_w(560).child(para("Tu as modifié ces lignes, et l'origine les a changées aussi. Claude ouvre un onglet avec les deux versions et te propose une fusion à valider."))];
-        if (res) items.push(sub(`Fichiers mis de côté dans ~/.config/herdr-app/.merge/${r.name}`).font_family(mono));
+        const agents = this.resolvers();
+        const items = [paneHead(r.name, para(t("mod.conflictOn", { files: x.conflictFiles.join(", ") }), th.ansi3), fixButton(r.name, agents, [r.name]), "warning"),
+          agents.length ? div().max_w(560).child(para(t("resolve.text", { agent: agents[0].name })))
+            : h_flex().gap(8).items_center().child(mark("info", 13)).child(sub(t("resolve.noAgentWhy")).text_size(12.5))];
+        if (res) items.push(sub(t("mod.setAsideIn", { path: `~/.config/herdr-app/.merge/${r.name}` })).font_family(mono));
         if (!det?.diff) return { items };
-        return { fill: true, items: [...items, sec(`Ce qui change (${plural(det.commits.length, "commit", "commits")})`, commitsOf(det)), sec("Fichiers", filesOf(det)),
-          diffBlock(r, det, "Code d'origine", false, "Conflit : la mise à jour s'arrête pour ce mod, rien n'est appliqué.")] };
+        return { fill: true, items: [...items, sec(t("mod.whatChangesCount", { commits: t("meta.commits", { n: det.commits.length }) }), commitsOf(det)), sec(t("mod.files"), filesOf(det)),
+          diffBlock(r, det, t("mod.originCode"), false, t("mod.conflictFootnote"))] };
       }
       if (res) {
-        const retry = button(`mu-retry-${r.name}`, "Réessayer", (_e, cx) => { delete this.results[r.name]; if (x.reviewed) this.update([r.name], cx); else this.fetchFor(r.name, cx); cx.notify(); }, { kind: "soft", icon: "rotate-ccw", off: Boolean(this.busy), why: "Une mise à jour est en cours" });
-        return { items: [paneHead(r.name, para("Échec, rien n'a été appliqué", t.ansi1), retry, "failed"),
-          message(t.ansi1, "failed", "La mise à jour s'est arrêtée", res.error ?? "Erreur inconnue"),
-          para("Le mod n'a pas bougé : la sauvegarde n'a pas servi"), ...done()] };
+        const retry = button(`mu-retry-${r.name}`, t("mod.retry"), (_e, cx) => { delete this.results[r.name]; if (x.reviewed) this.update([r.name], cx); else this.fetchFor(r.name, cx); cx.notify(); }, { kind: "soft", icon: "rotate-ccw", off: Boolean(this.busy), why: t("footer.busyWhy") });
+        return { items: [paneHead(r.name, para(t("mod.failed"), th.ansi1), retry, "failed"),
+          message(th.ansi1, "failed", t("mod.updateStopped"), res.error ?? t("mod.unknownError")),
+          para(t("mod.backupUnused")), ...done()] };
       }
-      if (!det || det.loading) return { items: [paneHead(r.name, parts, button(`mu-${r.name}`, "Lecture du code…", () => {}, { busy: true })), sub("Lecture du code d'origine…")] };
-      if (det.error) return { items: [paneHead(r.name, parts, null, "failed"), message(t.ansi1, "failed", "Impossible de lire le code d'origine", det.error)] };
-      const go = button(`mu-${r.name}`, "Mettre à jour", (_e, cx) => this.update([r.name], cx), { kind: "soft", off: Boolean(this.busy) || !x.reviewed, why: this.busy ? "Une mise à jour est en cours" : "Le code d'origine doit s'afficher d'abord" });
+      if (!det || det.loading) return { items: [paneHead(r.name, parts, button(`mu-${r.name}`, t("mod.readingCode"), () => {}, { busy: true })), sub(t("mod.readingOriginCode"))] };
+      if (det.error) return { items: [paneHead(r.name, parts, null, "failed"), message(th.ansi1, "failed", t("mod.cannotReadCode"), det.error)] };
+      const go = button(`mu-${r.name}`, t("mod.update"), (_e, cx) => this.update([r.name], cx), { kind: "soft", off: Boolean(this.busy) || !x.reviewed, why: this.busy ? t("footer.busyWhy") : t("mod.codeFirstWhy") });
       return { fill: true, items: [paneHead(r.name, parts, go),
-        sec(det.commits.length ? `Ce qui change (${plural(det.commits.length, "commit", "commits")})` : "Ce qui change", det.commits.length ? commitsOf(det) : [sub("Aucun commit ne touche les fichiers de ce mod")]),
-        sec("Fichiers", filesOf(det)),
-        diffBlock(r, det, "Code d'origine qui sera fusionné", x.reviewed, "Fusionné avec les modifications du setup après une sauvegarde. Le mod se recharge tout seul.")] };
+        sec(det.commits.length ? t("mod.whatChangesCount", { commits: t("meta.commits", { n: det.commits.length }) }) : t("mod.whatChanges"), det.commits.length ? commitsOf(det) : [sub(t("mod.noCommit"))]),
+        sec(t("mod.files"), filesOf(det)),
+        diffBlock(r, det, t("mod.codeToMerge"), x.reviewed, t("mod.mergeFootnote"))] };
     };
     // A setup mod installed in this session without an origin of its own.
     const installedPane = (name) => {
       const e = cat.find((m) => m.id === name);
-      return [paneHead(e?.label ?? name, "Installé, déjà actif, sans redémarrer Herdr. Sauvegarde conservée", null, "success"),
-        ...(e?.desc ? [sec("Ce qu'il fait", para(e.desc[0].toUpperCase() + e.desc.slice(1), t.foreground))] : []),
-        sec("Mises à jour", para("Pas d'origine extérieure : il suit les versions du setup, rien d'autre à vérifier."))];
+      return [paneHead(e?.label ?? name, t("mod.installedPane"), null, "success"),
+        ...(e?.desc ? [sec(t("mod.whatItDoes"), para(e.desc[0].toUpperCase() + e.desc.slice(1), th.foreground))] : []),
+        sec(t("mod.updates"), para(t("mod.noOwnOrigin")))];
     };
     let pane;
     if (sel === "setup") pane = { items: setupPane() };
-    else if (sel === "catalogue") pane = { items: cataloguePane() };
     else if (selRow?.patched != null || selRow?.failed || (selRow && this.upstream[sel])) pane = modPane(selRow);
     else if (sel) pane = { items: installedPane(sel) };
     else pane = { items: [] };
-    if (this.error) pane.items.unshift(message(t.ansi1, "failed", "Impossible de lire l'état des mods", this.error));
+    if (this.error) pane.items.unshift(message(th.ansi1, "failed", t("error.cannotReadState"), this.error));
     const detail = pane.fill
       ? v_flex().flex_1().min_w(0).h_full().px(24).py(20).gap(18).children(pane.items)
       : v_flex().id("mu-detail").flex_1().min_w(0).h_full().overflow_y_scrollbar().child(v_flex().flex_none().px(24).py(20).gap(18).children(pane.items));
@@ -775,60 +762,60 @@ export default class ModUpdates extends View {
     const available = todo.length + (setupUpdatable ? 1 : 0);
     const failedChecks = tracked.filter((r) => r.failed).length + (s?.error ? 1 : 0);
     const li = this.lastInstall, liChecking = (li?.mods ?? []).some((n) => rowOf(n) && !rowOf(n).fresh && !rowOf(n).failed);
-    let headline = "Tout est à jour", tone = t.muted;
+    let headline = t("header.allUpToDate"), tone = th.muted;
     if (!this.ready) headline = "";
-    else if (this.error) { headline = "La vérification a échoué"; tone = t.ansi1; }
+    else if (this.error) { headline = t("header.checkFailed"); tone = th.ansi1; }
     else if (this.busy || okN || failN) {
-      headline = [okN ? plural(okN, "appliquée", "appliquées") : null, failN ? plural(failN, "échec", "échecs") : null, this.busy ? "1 en cours" : null,
-        !this.busy && waiting ? plural(waiting, "restante", "restantes") : null].filter(Boolean).join(", ");
-      tone = this.busy ? t.working : failN ? t.ansi1 : t.ansi2;
+      headline = [okN ? t("header.applied", { n: okN }) : null, failN ? t("header.failures", { n: failN }) : null, this.busy ? t("header.oneRunning") : null,
+        !this.busy && waiting ? t("header.remaining", { n: waiting }) : null].filter(Boolean).join(", ");
+      tone = this.busy ? th.working : failN ? th.ansi1 : th.ansi2;
     } else if (li && !li.ok) {
-      headline = li.adding ? `L'installation de ${li.adding} a échoué` : "La mise à jour du setup a échoué"; tone = t.ansi1;
+      headline = li.adding ? t("header.installFailed", { mod: li.adding }) : t("header.setupUpdateFailed"); tone = th.ansi1;
     } else if (li?.ok && (li.updated || li.mods?.length)) {
       const names = li.mods ?? [];
-      if (li.updated) headline = `Setup appliqué${names.length ? `, ${names.join(", ")} ${names.length > 1 ? "ajoutés" : "ajouté"}${liChecking ? " et en vérification" : ""}` : ", déjà actif"}`;
-      else headline = `${names.join(", ")} ${names.length > 1 ? "installés" : "installé"}, déjà actif${liChecking ? ". Vérification de son origine…" : ""}`;
-      tone = t.ansi2;
+      if (li.updated) headline = names.length ? t("header.setupAppliedAdded", { n: names.length, mods: names.join(", ") }) + (liChecking ? t("header.andChecking") : "") : t("header.setupApplied");
+      else headline = t("header.installed", { n: names.length, mods: names.join(", ") }) + (liChecking ? t("header.checkingOrigin") : "");
+      tone = th.ansi2;
     } else if (checkingNow) {
       const found = todo.length + (setupUpdatable ? 1 : 0);
-      headline = found ? `${plural(found, "mise à jour trouvée", "mises à jour trouvées")}, vérification en cours` : `Vérification de ${plural(this.batch.total, "élément", "éléments")}, chacun de son côté`;
-      tone = found ? t.accent : t.working;
+      headline = found ? t("header.foundChecking", { n: found }) : t("header.checkingItems", { n: this.batch.total });
+      tone = found ? th.accent : th.working;
     } else if (conflicts.length) {
       const other = available - conflicts.length;
-      headline = [plural(conflicts.length, "conflit", "conflits"), other > 0 ? plural(other, "mise à jour prête", "mises à jour prêtes") : null, failedChecks ? plural(failedChecks, "vérification impossible", "vérifications impossibles") : null].filter(Boolean).join(", "); tone = t.ansi3;
+      headline = [t("header.conflicts", { n: conflicts.length }), other > 0 ? t("header.ready", { n: other }) : null, failedChecks ? t("header.checksFailed", { n: failedChecks }) : null].filter(Boolean).join(", "); tone = th.ansi3;
     } else if (available || failedChecks) {
-      headline = [available ? plural(available, "mise à jour disponible", "mises à jour disponibles") : null, failedChecks ? plural(failedChecks, "vérification impossible", "vérifications impossibles") : null].filter(Boolean).join(", ");
-      tone = available ? t.accent : t.ansi3;
-    } else if (info.needs) { headline = "De nouveaux mods sont proposés"; tone = t.accent; }
+      headline = [available ? t("header.available", { n: available }) : null, failedChecks ? t("header.checksFailed", { n: failedChecks }) : null].filter(Boolean).join(", ");
+      tone = available ? th.accent : th.ansi3;
+    } else if (info.needs) { headline = t("header.newMods"); tone = th.accent; }
     let meta = null;
-    if (checkingNow) meta = `${this.batch.done} sur ${this.batch.total}`;
-    else if (ago !== null) meta = ago < 1 ? "vérifié à l'instant" : `vérifié il y a ${ago} min`;
+    if (checkingNow) meta = t("header.progress", { done: this.batch.done, total: this.batch.total });
+    else if (ago !== null) meta = ago < 1 ? t("header.checkedNow") : t("header.checkedAgo", { n: ago });
     const iconButton = (id, child, tip, onClick) => div().id(id).size(28).flex_none().flex().items_center().justify_center().rounded(6).cursor_pointer()
-      .hover((st) => st.bg(t.hover ?? t.foreground + "0d")).tooltip(tip).on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(onClick).child(child);
+      .hover((st) => st.bg(th.hover ?? th.foreground + "0d")).tooltip(tip).on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(onClick).child(child);
 
     // ---------- footer ----------
     const unread = todo.filter((r) => !conflicts.includes(r.name) && !this.results[r.name] && !this.seen.has(`${r.name}@${r.head}`)).map((r) => r.name);
     let hint = "";
-    if (conflicts.length && count) hint = `${conflicts.join(", ")} ${conflicts.length > 1 ? "sont mis" : "est mis"} de côté, le reste peut partir`;
-    else if (unread.length) hint = `${unread.join(", ")} ${unread.length > 1 ? "attendent d'être relus" : "attend d'être relu"}`;
-    else if (count) hint = "Tout est relu";
-    else if (checkingNow) hint = "Les mises à jour trouvées s'ajoutent ici";
+    if (conflicts.length && count) hint = t("footer.setAside", { n: conflicts.length, mods: conflicts.join(", ") });
+    else if (unread.length) hint = t("footer.unread", { n: unread.length, mods: unread.join(", ") });
+    else if (count) hint = t("footer.allReviewed");
+    else if (checkingNow) hint = t("footer.foundAddedHere");
     const calmFooter = !this.busy && !checkingNow && count === 0 && unread.length === 0 && this.ready;
     const footer = h_flex().flex_none().px(20).py(12).gap(10).items_center().border_t(1).border_color(line)
-      .child(h_flex().flex_none().gap(6).items_center().text_size(11.5).text_color(t.dim)
-        .child(div().px(5).rounded(5).border_1().border_color(t.foreground + "24").font_family(mono).text_size(10.5).child("Échap")).child("pour fermer"))
+      .child(h_flex().flex_none().gap(6).items_center().text_size(11.5).text_color(th.dim)
+        .child(div().px(5).rounded(5).border_1().border_color(th.foreground + "24").font_family(mono).text_size(10.5).child(t("footer.esc"))).child(t("footer.toClose")))
       .child(div().flex_1())
-      .when(Boolean(this.busy), (el) => el.child(h_flex().gap(8).items_center().text_size(12.5).text_color(t.muted)
-        .child(mark("working", 13)).child(this.busy === "setup" && this.adding ? `Installation de ${this.adding}…` : `Mise à jour de ${this.busy === "setup" ? "Setup Herdr" : this.busy}…`)))
+      .when(Boolean(this.busy), (el) => el.child(h_flex().gap(8).items_center().text_size(12.5).text_color(th.muted)
+        .child(mark("working", 13)).child(this.busy === "setup" && this.adding ? t("footer.installing", { mod: this.adding }) : t("footer.updating", { name: this.busy === "setup" ? HERD : this.busy }))))
       .when(!this.busy && Boolean(hint), (el) => el.child(sub(hint).text_size(12)))
-      .when(calmFooter, (el) => el.child(button("mu-close", "Fermer", () => close(), {})))
-      .when(!calmFooter && this.ready, (el) => el.child(button("mu-all", count && !this.busy ? `Tout mettre à jour (${count})` : "Tout mettre à jour",
+      .when(calmFooter, (el) => el.child(button("mu-close", t("footer.close"), () => close(), {})))
+      .when(!calmFooter && this.ready, (el) => el.child(button("mu-all", count && !this.busy ? t("footer.updateAllCount", { n: count }) : t("footer.updateAll"),
         (_e, cx) => this.update(ready.map((r) => r.name), cx, setupUpdatable),
-        { kind: "primary", off: Boolean(this.busy) || count === 0, why: this.busy ? "Une mise à jour est en cours" : "Relis le code d'un mod pour pouvoir le mettre à jour" })));
+        { kind: "primary", off: Boolean(this.busy) || count === 0, why: this.busy ? t("footer.busyWhy") : t("footer.reviewWhy") })));
 
     // Esc closes it, arrows move the selection. Only a press on the header moves the window: the header marks
     // its presses (children see them first), the root stops every other one.
-    return v_flex().id("mod-updates").size_full().min_h(0).bg(t.popover ?? t.surface).text_color(t.foreground)
+    return v_flex().id("mod-updates").size_full().min_h(0).bg(th.popover ?? th.surface).text_color(th.foreground)
       .track_focus(this.keys).on_key_down((e, cx) => {
         if (e.key === "escape") close();
         else if (e.key === "up" || e.key === "down") this.move(e.key === "down" ? 1 : -1, cx);
@@ -838,14 +825,14 @@ export default class ModUpdates extends View {
       .on_mouse_down("left", (_e, cx) => { if (!this.headPress) cx.stop_propagation(); this.headPress = false; })
       .child(h_flex().id("mu-head").flex_none().px(20).py(14).items_center().gap(10).border_b(1).border_color(line).cursor_grab().on_mouse_down("left", () => { this.headPress = true; })
         .child(v_flex().flex_1().min_w(0).gap(2)
-          .child(div().text_size(18).font_bold().child("Mises à jour"))
+          .child(div().text_size(18).font_bold().child(t("header.title")))
           .child(div().text_size(12.5).text_color(tone).truncate().child(headline)))
-        .when(Boolean(meta), (el) => el.child(div().font_family(mono).text_size(10.5).text_color(t.dim).child(meta)))
-        .child(iconButton("mu-check", checkingNow ? mark("refreshing", 14) : icon("refresh-cw", 14, t.muted), checkingNow ? "Vérification…" : "Vérifier à nouveau",
+        .when(Boolean(meta), (el) => el.child(div().font_family(mono).text_size(10.5).text_color(th.dim).child(meta)))
+        .child(iconButton("mu-check", checkingNow ? mark("refreshing", 14) : icon("refresh-cw", 14, th.muted), checkingNow ? t("header.checking") : t("header.checkAgain"),
           (_e, cx) => { if (!this.checking() && !this.busy) { this.recheck(cx); cx.notify(); } }))
-        .child(iconButton("x-close", icon("x", 14, t.muted), "Fermer", () => close())))
+        .child(iconButton("x-close", icon("x", 14, th.muted), t("header.close"), () => close())))
       .child(h_flex().flex_1().min_h(0).items_stretch()
-        .child(v_flex().id("mu-list").w(292).h_full().flex_none().px(8).pb(10).bg(t.background + "80").border_r(1).border_color(line).overflow_y_scrollbar().when(this.ready, (el) => el.child(list)))
+        .child(v_flex().id("mu-list").w(292).h_full().flex_none().px(8).pb(10).bg(th.background + "80").border_r(1).border_color(line).overflow_y_scrollbar().when(this.ready, (el) => el.child(list)))
         .child(this.ready ? detail : div().flex_1()))
       .child(footer);
   }

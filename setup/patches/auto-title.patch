@@ -1,0 +1,113 @@
+diff --git a/SHA256SUMS.pinned b/SHA256SUMS.pinned
+new file mode 100644
+index 0000000000000000000000000000000000000000..4d64b0267db4392c63be3415804cbf5db5e1bfa6
+--- /dev/null
++++ b/SHA256SUMS.pinned
+@@ -0,0 +1,6 @@
++0.26.1 c46270b878d208a40fb7d2fabc8f1b3c336b09fa4a8879e3ab21d980199cf85f herdr-auto-title-linux-amd64
++0.26.1 c9eaad81a3995ce18ad04d8db094b3a9b42701cb31a215aeb17eac8a58d402fe herdr-auto-title-linux-arm64
++0.26.1 5bd8eff45e21521854bb410b4f412937aa00aae13506fc5aff238d560b86da62 herdr-auto-title-macos-amd64
++0.26.1 fff3af9108c7bf58b5422eb4bf8c0e76a067cab24f5a08ae823aa9fc766f4111 herdr-auto-title-macos-arm64
++0.26.1 e85102741028623a81dde38cec78e2e09235e59cab319a862008e33bdc7ecb40 herdr-auto-title-windows-amd64.exe
++0.26.1 1c519db30185d2ed1d3f80d831fb19b0e0ea493ce6f735cc618860e5f6b26efb herdr-auto-title-windows-arm64.exe
+diff --git a/install.ps1 b/install.ps1
+index 1242eefb2ee729ad34e98b54f828d5ae287bbd29..25d51d1073acbaee0af8c6b6528aac6610c9a2b5 100644
+--- a/install.ps1
++++ b/install.ps1
+@@ -26,12 +26,12 @@ try {
+     Write-Host "Downloading Auto Title $Version"
+     try {
+         Invoke-WebRequest -UseBasicParsing -Uri "$url/$asset" -OutFile $binary
+-        Invoke-WebRequest -UseBasicParsing -Uri "$url/SHA256SUMS" -OutFile $sums
+     } catch {
+         throw "The download of $Version failed."
+     }
+-    $pattern = '^([a-fA-F0-9]{64})\s+\*?' + [regex]::Escape($asset) + '$'
+-    $want = Select-String -LiteralPath $sums -Pattern $pattern | Select-Object -First 1
++    # The expected hashes are pinned in this mod, not read from the release: a replaced release can't vouch for itself.
++    $pattern = '^' + [regex]::Escape($Version) + '\s+([a-fA-F0-9]{64})\s+' + [regex]::Escape($asset) + '$'
++    $want = Select-String -LiteralPath (Join-Path $PSScriptRoot 'SHA256SUMS.pinned') -Pattern $pattern | Select-Object -First 1
+     $sha = [Security.Cryptography.SHA256]::Create()
+     $stream = [IO.File]::OpenRead($binary)
+     try {
+@@ -41,7 +41,7 @@ try {
+         $sha.Dispose()
+     }
+     if (-not $want -or $want.Matches[0].Groups[1].Value -ne $have) {
+-        throw "$asset does not match SHA256SUMS."
++        throw "$asset does not match its pinned hash (or $Version is not pinned in SHA256SUMS.pinned)."
+     }
+     & $binary desktop install
+     if ($LASTEXITCODE -ne 0) { throw 'desktop install failed.' }
+diff --git a/install.sh b/install.sh
+old mode 100755
+new mode 100644
+index d723b9bb1bdf05661924534727428240f942883a..a2d17800c719effbd21ba74c5cbf767d638ab3f6
+--- a/install.sh
++++ b/install.sh
+@@ -60,13 +60,14 @@ url="$releases/download/v$version"
+ 
+ echo "Downloading Auto Title $version"
+ 
+-if ! curl -fL --progress-bar -o "$dir/$asset" "$url/$asset" ||
+-	! curl -fsSL -o "$dir/SHA256SUMS" "$url/SHA256SUMS"; then
++# The expected hashes are pinned in this mod, not read from the release: a replaced release can't vouch for itself.
++want=$(awk -v v="$version" -v asset="$asset" '$1 == v && $3 == asset { print $2; exit }' "$(dirname "$0")/SHA256SUMS.pinned")
++[ -n "$want" ] || fail "$version is not pinned in SHA256SUMS.pinned: add its hashes after checking the release."
++
++if ! curl -fL --progress-bar -o "$dir/$asset" "$url/$asset"; then
+ 	fail "The download of $version failed."
+ fi
+ 
+-want=$(awk -v asset="$asset" '$2 == asset || $2 == "*" asset { print $1; exit }' "$dir/SHA256SUMS")
+-
+ if command -v sha256sum >/dev/null 2>&1; then
+ 	have=$(sha256sum "$dir/$asset" | cut -d' ' -f1)
+ else
+@@ -74,7 +75,7 @@ else
+ fi
+ 
+ if [ -z "$want" ] || [ "$want" != "$have" ]; then
+-	fail "$asset does not match SHA256SUMS."
++	fail "$asset does not match its pinned hash."
+ fi
+ 
+ chmod 755 "$dir/$asset"
+diff --git a/jsconfig.json b/jsconfig.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..f1319591afd115b82dbbcd1b197286c0ce40655b
+--- /dev/null
++++ b/jsconfig.json
+@@ -0,0 +1,32 @@
++{
++  "// why": [
++    "Written once by gpui-shell, then yours: an existing jsconfig.json or",
++    "tsconfig.json is never replaced, and this file is not rewritten.",
++    "",
++    "`moduleResolution` is how a bare specifier is answered. Left to be",
++    "inferred it can still land on the resolution that never looks in",
++    "node_modules, and a Git dependency the runtime resolves fine is",
++    "underlined as a module the editor cannot find.",
++    "",
++    "`lib` decides which globals exist. The default hands a script the",
++    "browser's — a `console`, a `localStorage`, a `Window` this runtime does",
++    "not have — and their declarations collide with the ones gpui-kit.d.ts makes,",
++    "so the file describing the API is itself reported as the error.",
++    "",
++    "`strictNullChecks` is off, and this one is the runtime's shape rather than",
++    "a preference. A view assigns its state in `init`, which TypeScript cannot",
++    "see as definite assignment the way it sees a constructor, so every field",
++    "would read as possibly-undefined and every use would want a `?.` that",
++    "means nothing at run time. Turning it on would buy noise, not safety."
++  ],
++  "compilerOptions": {
++    "target": "ES2022",
++    "module": "ES2022",
++    "moduleResolution": "bundler",
++    "lib": ["ES2022"],
++    "checkJs": true,
++    "strict": true,
++    "strictNullChecks": false,
++    "noEmit": true
++  }
++}

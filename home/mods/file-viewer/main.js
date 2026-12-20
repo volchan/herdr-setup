@@ -1,6 +1,7 @@
 import { View, div, image } from "gpui-kit";
 import { v_flex, Editor, EditorState, TextView } from "gpui-base";
 import { shared, exec, readTextFile, theme, settings, props, appHome, home, checking } from "herdr";
+import { t as tr, loadStrings } from "./i18n.js";
 
 // The islands' fill at the opacity set in islands-workspace-chrome/settings.json, like the islands mods.
 const islandFill = (c) => {
@@ -25,9 +26,10 @@ export default class FileViewer extends View {
 
   load(cx) {
     const { file, on } = props() ?? {};
-    if (!file) { this.kind = "error"; this.error = "No file"; return; }
-    const ext = file.includes(".") ? file.split(".").pop().toLowerCase() : "txt";
     cx.spawn(async (cx) => {
+      await loadStrings();
+      if (!file) { this.kind = "error"; this.error = tr("noFile"); cx.notify(); return; }
+      const ext = file.includes(".") ? file.split(".").pop().toLowerCase() : "txt";
       try {
         if (IMAGES.has(ext)) {
           // image() only takes paths under the Herdr home: copy a local picture there, fetch a remote one
@@ -38,9 +40,9 @@ export default class FileViewer extends View {
           try { text = await readTextFile(file, { on }); } catch {}
           // macOS keeps Downloads, Documents and Desktop closed to the window app: herdr-core reads them
           if (text === null && !on) { const r = await exec("hc", ["exec", "cat", file]); if (r.code === 0) text = r.stdout; }
-          if (text === null) throw new Error("This file is no longer available");
-          if (text.includes("\0")) throw new Error("Binary file · no preview");
-          this.value = text.length > 400000 ? text.slice(0, 400000) + "\n… (file truncated)" : text;
+          if (text === null) throw new Error(tr("gone"));
+          if (text.includes("\0")) throw new Error(tr("binary"));
+          this.value = text.length > 400000 ? text.slice(0, 400000) + "\n" + tr("truncated") : text;
           if (MARKDOWN.has(ext)) this.kind = "markdown";
           else {
             const t = theme();
@@ -73,7 +75,7 @@ export default class FileViewer extends View {
     const target = list.find((m) => m.name === on)?.target;
     if (!target) throw new Error(`no ssh target for ${on}`);
     const r = await exec("scp", ["-q", "-o", "BatchMode=yes", "-o", `ControlPath=${home()}/.local/state/herdr-ports/${on}.sock`, "-o", "ControlMaster=no", `${target}:${file}`, abs]);
-    if (r.code !== 0) throw new Error(r.stderr.trim().split("\n").pop() || "scp failed");
+    if (r.code !== 0) throw new Error(r.stderr.trim().split("\n").pop() || tr("scpFailed"));
     return rel;
   }
 
@@ -89,7 +91,7 @@ export default class FileViewer extends View {
     if (this.kind === "code") body = Editor.new(this.code).flex_1().min_h(0);
     else if (this.kind === "markdown") body = div().id("fv-md").flex_1().min_h(0).overflow_y_scrollbar().px(16).py(12).child(TextView.markdown("fv-md-text", this.value).selectable(true));
     else if (this.kind === "image") body = div().id("fv-img").flex_1().min_h(0).flex().items_center().justify_center().p(12).overflow_hidden().child(image(this.image).size_full());
-    else body = note(this.kind === "error" ? this.error : "Loading…", this.kind === "error" ? t.ansi1 : t.dim);
+    else body = note(this.kind === "error" ? this.error : tr("loading"), this.kind === "error" ? t.ansi1 : t.dim);
     return v_flex().size_full().min_h(0).bg(islandFill(t.chrome)).text_color(t.foreground)
       .child(div().h(24).flex_none().px(12).flex().items_center().text_size(11).text_color(t.dim).truncate().child(file ?? ""))
       .child(body);

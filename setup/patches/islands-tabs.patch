@@ -1,0 +1,382 @@
+diff --git a/drag.js b/drag.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..552005e588fa0b7f4320b4a954512330927d2ea3
+--- /dev/null
++++ b/drag.js
+@@ -0,0 +1,81 @@
++// Moves a side-column block by dragging its header, into either side column. The same file sits in
++// every movable mod (mods can't import each other): edit mods/drag-slot/drag.js, then copy it over.
++// The dragged block hides; a drag-slot block (a skeleton) stands where it will land and moves as the
++// pointer crosses the other blocks, which reflow around it. The drag-slot mod ends the drag.
++import { shared, setShared, layout, run, exec } from "herdr";
++
++const COLUMNS = ["right", "infos"];
++const SLOT = "drag-slot";
++const THRESHOLD = 5;
++let press = null;
++
++const clone = (n) => JSON.parse(JSON.stringify(n));
++function walk(n, f, parent = null) { f(n, parent); for (const c of n.children ?? []) walk(c, f, n); }
++function locate(root, id) { let at = null; walk(root, (n, parent) => { if (n.id === id) at = { node: n, parent }; }); return at; }
++const inColumn = (at) => Boolean(at?.parent && COLUMNS.includes(at.parent.id));
++const remove = (at) => at.parent.children.splice(at.parent.children.indexOf(at.node), 1);
++
++// layout.set saves to the layout file: runtime hides (a block hiding itself) are put back after, not saved.
++// The tree is deeper than a mod's host call takes (16 levels), so it goes through the herdr-app CLI.
++async function apply(tree, keepHidden = []) {
++  const hidden = [];
++  walk(tree, (n) => { if (n.hidden && !keepHidden.includes(n.id)) { hidden.push(n.id); delete n.hidden; } });
++  await exec("herdr-app", ["do", "layout.set", JSON.stringify({ layout: tree })]).catch(() => {});
++  for (const id of hidden) run("layout.hide", { id });
++}
++
++// One layout change at a time: moves wait while one is applied.
++function change(d, tree) {
++  setShared("drag", { ...d, busy: true });
++  apply(tree, [d.id]).finally(() => { const cur = shared("drag"); if (cur) setShared("drag", { ...cur, busy: false }); });
++}
++
++// The block hides and a slot of its size takes its place.
++function start(id, title, e) {
++  const tree = clone(layout()), at = locate(tree, id);
++  if (!inColumn(at)) return;
++  const h = Math.round(e.bounds.height), w = Math.round(e.bounds.width);
++  at.parent.children.splice(at.parent.children.indexOf(at.node), 0, { id: SLOT, type: "block", content: { mod: SLOT }, size: at.node.size?.weight ? at.node.size : { px: h }, min: 0 }); // a weighted block keeps its share
++  at.node.hidden = true;
++  change({ id, title, h, w, target: null, at: Date.now() }, tree);
++}
++
++// The slot goes before or after the hovered block: the half of its visible part the pointer is in
++// (a block running past the window's bottom keeps a reachable lower half).
++function move(d, id, e) {
++  const bottom = Math.min(e.bounds.y + e.bounds.height, d.vh ?? Infinity);
++  const after = e.position.y > (e.bounds.y + bottom) / 2;
++  if (d.target?.id === id && d.target.after === after) return;
++  const tree = clone(layout()), s = locate(tree, SLOT), at = locate(tree, id);
++  if (!s || !inColumn(at)) return;
++  remove(s);
++  at.parent.children.splice(at.parent.children.indexOf(at.node) + (after ? 1 : 0), 0, s.node);
++  change({ ...d, target: { id, after } }, tree);
++}
++
++// On the header: .on_mouse_down("left", (e) => dragPress(ID, "Title", e)).
++export function dragPress(id, title, e) { press = { id, title, x: e.position.x, y: e.position.y }; }
++
++// On the block's root: .on_mouse_move((e) => dragOver(ID, e)). Starts past a few px, then moves the slot.
++export function dragOver(id, e) {
++  const d = shared("drag");
++  // A drag whose slot never came (the app closed mid-drag) is dropped.
++  if (d && !d.busy && Date.now() - d.at > 3000 && !locate(layout(), SLOT)) return setShared("drag", null);
++  if (d) return d.busy || d.id === id ? undefined : move(d, id, e);
++  if (press?.id !== id) return;
++  if (e.pressed_button !== "left") { press = null; return; }
++  if (Math.hypot(e.position.x - press.x, e.position.y - press.y) < THRESHOLD) return;
++  const { title } = press; press = null;
++  start(id, title, e);
++}
++
++// The dragged block takes the slot's place (or the slot just goes, without a drag).
++export function dragDrop() {
++  const d = shared("drag");
++  setShared("drag", null);
++  const tree = clone(layout()), s = locate(tree, SLOT), src = d && locate(tree, d.id);
++  if (!s) return;
++  if (src) { remove(src); delete src.node.hidden; }
++  s.parent.children.splice(s.parent.children.indexOf(s.node), 1, ...(src ? [src.node] : []));
++  apply(tree);
++}
+diff --git a/jsconfig.json b/jsconfig.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..f1319591afd115b82dbbcd1b197286c0ce40655b
+--- /dev/null
++++ b/jsconfig.json
+@@ -0,0 +1,32 @@
++{
++  "// why": [
++    "Written once by gpui-shell, then yours: an existing jsconfig.json or",
++    "tsconfig.json is never replaced, and this file is not rewritten.",
++    "",
++    "`moduleResolution` is how a bare specifier is answered. Left to be",
++    "inferred it can still land on the resolution that never looks in",
++    "node_modules, and a Git dependency the runtime resolves fine is",
++    "underlined as a module the editor cannot find.",
++    "",
++    "`lib` decides which globals exist. The default hands a script the",
++    "browser's — a `console`, a `localStorage`, a `Window` this runtime does",
++    "not have — and their declarations collide with the ones gpui-kit.d.ts makes,",
++    "so the file describing the API is itself reported as the error.",
++    "",
++    "`strictNullChecks` is off, and this one is the runtime's shape rather than",
++    "a preference. A view assigns its state in `init`, which TypeScript cannot",
++    "see as definite assignment the way it sees a constructor, so every field",
++    "would read as possibly-undefined and every use would want a `?.` that",
++    "means nothing at run time. Turning it on would buy noise, not safety."
++  ],
++  "compilerOptions": {
++    "target": "ES2022",
++    "module": "ES2022",
++    "moduleResolution": "bundler",
++    "lib": ["ES2022"],
++    "checkJs": true,
++    "strict": true,
++    "strictNullChecks": false,
++    "noEmit": true
++  }
++}
+diff --git a/main.js b/main.js
+index b70b730cefdf28a3548ab4109be5759bc33df440..d5644167d15ff900faa33c5a43af7cc4e7922e5b 100644
+--- a/main.js
++++ b/main.js
+@@ -1,47 +1,34 @@
+ import { View, div, svg, image } from "gpui-kit";
+ import { h_flex } from "gpui-base";
+-import { spaces, panes, run, openOverlay, theme, window, shared, layout, settings, props } from "herdr";
++import { spaces, panes, run, openOverlay, theme, window, shared, layout, props } from "herdr";
++import { dragPress, dragOver } from "./drag.js";
++
++const STATE_TOKEN = { working: "working", waiting: "blocked", done: "done", idle: "idle", queued: "ansi3", refresh: "dim", refreshing: "working", success: "ansi2", failed: "ansi1", warning: "ansi3", info: "accent", paused: "ansi3", stopped: "dim", offline: "dim", none: "dim" };
++const stateIcon = (t, state, size = 12) => svg(`state-icons/${state}.svg`).size(size).flex_none().text_color(t[STATE_TOKEN[state]]);
++const agentState = (status) => (status === "blocked" ? "waiting" : status);
+ 
+ // The islands' fill at the opacity in islands-workspace-chrome/settings.json (1 when unset).
+-// Over a background picture with see-through terminals, at the terminals' opacity instead.
+ const islandFill = (c) => {
+-  const o = wallpaperOpacity() ?? shared("islands.opacity");
++  const o = shared("islands.opacity");
+   if (typeof o !== "number" || o >= 1 || !/^#[0-9a-f]{6}$/i.test(c)) return c;
+   return c + Math.round(Math.max(0, o) * 255).toString(16).padStart(2, "0");
+ };
+ 
+-// The panes' opacity when the background picker made them see-through on the shown layout: it
+-// records { layout, opacity } in shared state, clears the terminals and gives the pane frame the
+-// theme's background at that opacity. Null otherwise, so other setups look as they always have.
+-// Same as seeThroughOpacity in the mods' kit/theme.js.
+-// The opacity the Wallpaper mod recorded for the shown layout, 1 (solid) included, so its 100%
+-// wins over islands.opacity. Null when it recorded none for this layout.
+-function wallpaperOpacity() {
+-  const s = shared("backgrounds.seeThrough");
+-  if (!s || typeof s !== "object" || s.layout !== shared("layout")) return null;
+-  const o = Number(s.opacity);
+-  return Number.isFinite(o) ? Math.min(1, Math.max(0, o)) : null;
+-}
+-
+-function seeThroughOpacity() {
+-  const s = shared("backgrounds.seeThrough");
+-  if (!s || typeof s !== "object" || s.layout !== shared("layout")) return null;
+-  const root = layout();
+-  if (!root || typeof root.background !== "object" || typeof root.background?.image !== "string") return null;
+-  const o = Number(s.opacity);
+-  return Number.isFinite(o) && o < 1 ? Math.max(0, o) : null;
++// Files dropped on the tab strip open in the file-viewer mod, beside the focused pane;
++// a viewer already open in the tab is replaced by the first file.
++function openDropped(paths) {
++  const all = panes(), cur = all.find((p) => p.focused) ?? all[0];
++  if (!cur) return;
++  const target = cur.mod !== "file-viewer" ? cur : all.find((p) => p.tab === cur.tab && p.mod !== "file-viewer");
++  if (!target) return;
++  for (const v of all.filter((p) => p.mod === "file-viewer" && p.tab === cur.tab)) run("pane.close", { pane: v.pane });
++  for (const file of paths.slice(0, 4)) run("pane.split", { direction: "right", pane: target.pane, mod: "file-viewer", props: { file, on: null } });
+ }
+ 
+ // The borders' color: light or dark when the background picker wrote one of its two into the
+ // layout's main pane frame, else the theme's. Other custom colors there don't change the mods.
+-// None in the Wallpaper mod hides them: it records borders: "none" for the shown layout.
+-const wallpaperBordersHidden = () => {
+-  const s = shared("backgrounds.seeThrough");
+-  return Boolean(s && typeof s === "object" && s.layout === shared("layout") && s.borders === "none");
+-};
+ const PICKER_BORDERS = ["#ffffff26", "#00000059"];
+ const edge = (t) => {
+-  if (wallpaperBordersHidden()) return "#00000000";
+   const c = find(layout(), "main")?.content?.pane?.border?.color;
+   return PICKER_BORDERS.includes(c) ? c : t.border;
+ };
+@@ -69,42 +56,19 @@ function find(node, id) {
+ export default class Tabs extends View {
+   init() {
+     this.pressed = null;
+-    this.panels = JSON.parse(localStorage.getItem("panels") ?? "{}");
+   }
+ 
+-  // The side panel is remembered per space: switching shows that space's choice
+-  // (closed if it never had one), and opening or closing it records it.
+-  syncPanel(space, panel, body, enabled) {
+-    if (!space || !panel) return;
+-    const now = panel.hidden ? null : body?.active ?? null;
+-    if (space.id !== this.space) {
+-      const first = this.space === undefined;
+-      this.space = space.id; this.pending = null;
+-      if (!(first && !(space.id in this.panels))) {
+-        const stored = this.panels[space.id] ?? null, want = enabled.includes(stored) ? stored : null;
+-        if (want !== now) {
+-          this.pending = { want, until: Date.now() + 1000 };
+-          if (want) { run("layout.select", { stack: "panel-body", child: want }); run("layout.show", { id: "panel" }); }
+-          else run("layout.hide", { id: "panel" });
+-          return;
+-        }
+-      }
+-    }
+-    // Until the restore lands (or something else won), the old state isn't a choice.
+-    if (this.pending) {
+-      if (this.pending.want !== now && Date.now() < this.pending.until) return;
+-      this.pending = null;
+-    }
+-    if (this.panels[space.id] === now) return;
+-    this.panels[space.id] = now;
+-    localStorage.setItem("panels", JSON.stringify(this.panels));
++  // The side panel stays open: a hidden one is shown again.
++  syncPanel(panel) {
++    if (panel?.hidden) run("layout.show", { id: "panel" });
+   }
+ 
+   // Which tabs the strip shows. All at full width when they fit. Otherwise the others shrink to
+   // icons, and if even that is too wide, the run around the active tab that fits. The wheel and
+   // clicks on the faded edge tabs reach the rest.
+   fitTabs(tabs, width) {
+-    const room = this.stripWidth, gap = 3;
++    // Bare: the + button (28 px) sits inside the strip, with a 4 px gap between items.
++    const bare = props()?.bare === true, gap = bare ? 4 : 3, room = this.stripWidth && this.stripWidth - (bare ? 28 + gap : 0);
+     const full = tabs.map(c => width(c, false));
+     if (!room || full.reduce((n, w) => n + w + gap, -gap) <= room) return { compact: false, from: 0, to: tabs.length };
+     const w = tabs.map((c, i) => c.active ? full[i] : width(c, true));
+@@ -149,11 +113,28 @@ export default class Tabs extends View {
+     const fit = this.fitTabs(shown, width);
+     // props.joined: all tabs share one pill with a thin divider between them, instead of a pill each.
+     const joined = props()?.joined === true;
++    // props.bare (redesign top bar): no card of its own, the space's name first, tabs as flat pills.
++    const bare = props()?.bare === true;
+     // compact: icon only (first letter without one), name in a tooltip. faded: more tabs are hidden past it.
+     // first, last: this tab sits at that end of the joined pill.
+     const item = (c, i, compact, faded, first = false, last = false) => {
+       const { program, name } = info(c);
+-      return h_flex().id(`tab-${c.id}`).h_full().px(compact ? 10 : 14).gap(7).items_center().flex_none().text_size(12)
++      if (bare) return h_flex().id(`tab-${c.id}`).cursor_pointer().h(30).px(compact ? 9 : 12).gap(7).items_center().flex_none().rounded(8).border_1().text_size(12.5)
++        .when(compact, el => el.tooltip(name)).when(faded, el => el.opacity(0.4))
++        .when(c.active, el => el.bg(t.accent + "26").border_color(t.accent + "66").text_color(t.foreground))
++        .when(!c.active, el => el.border_color("#00000000").text_color(t.muted).hover(s => s.bg(hoverFill(t))))
++        .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.pressed = i; if (e.click_count === 2) run("tab.rename", { id: c.id }); })
++        .on_mouse_up("left", () => {
++          const from = this.pressed; this.pressed = null;
++          if (from !== null && from !== i && shown[from]) run("tab.move", { id: shown[from].id, index: space.tabs.findIndex(x => x.id === c.id) + 1 });
++          else run("tab.select", { id: c.id });
++        })
++        .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "islands-menu", kind: "popup", width: 200, props: { tab: "tab", target: { id: c.id, space: space.id } } }); })
++        .when(["working", "blocked", "done"].includes(c.status), el => el.child(stateIcon(t, agentState(c.status))))
++        .when(Boolean(program?.icon) && compact, el => el.child(program.tint ? svg(program.icon).size(14).text_color(t.muted) : image(program.icon).size(14)))
++        .when(!compact || !program?.icon, el => el.child(div().max_w(200).truncate().child(compact ? name.slice(0, 1) : name)))
++        .when(c.active, el => el.child(div().id(`close-${c.id}`).text_color(t.dim).hover(s => s.text_color(t.foreground)).on_mouse_down("left", stop).on_click((_e, cx) => { cx.stop_propagation(); run("tab.close", { id: c.id }); }).child(svg("mods/pane/close.svg").size(11))));
++      return h_flex().id(`tab-${c.id}`).cursor_pointer().h_full().px(compact ? 10 : 14).gap(7).items_center().flex_none().text_size(12)
+         .when(compact, el => el.tooltip(name)).when(faded, el => el.opacity(0.4))
+         // Every tab is a pill, as tall and round as the Herdr card. When joined, the one shared pill around them draws that instead.
+         .when(!joined, el => el.rounded(14).border(1).border_color(edge(t)).bg(islandFill(t.surface)))
+@@ -165,45 +146,65 @@ export default class Tabs extends View {
+         .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.pressed = i; if (e.click_count === 2) run("tab.rename", { id: c.id }); })
+         .on_mouse_up("left", () => {
+           const from = this.pressed; this.pressed = null;
+-          if (from !== null && from !== i) run("tab.move", { id: shown[from].id, index: space.tabs.findIndex(x => x.id === c.id) + 1 });
++          if (from !== null && from !== i && shown[from]) run("tab.move", { id: shown[from].id, index: space.tabs.findIndex(x => x.id === c.id) + 1 });
+           else run("tab.select", { id: c.id });
+         })
+-        .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "menu", kind: "popup", width: 200, props: { tab: "tab", target: { id: c.id, space: space.id } } }); })
++        .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "islands-menu", kind: "popup", width: 200, props: { tab: "tab", target: { id: c.id, space: space.id } } }); })
+         .when(Boolean(program?.icon), el => el.child(program.tint ? svg(program.icon).size(14).text_color(c.active ? t.ansi3 : t.muted) : image(program.icon).size(14)))
+         .when(!compact || !program?.icon, el => el.child(div().max_w(170).truncate().child(compact ? name.slice(0, 1) : name)))
+-        .when(c.status === "working", el => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
+-        .when(c.status === "blocked" || c.status === "done", el => el.child(div().size(6).rounded(3).bg(t[c.status])))
++        .when(["working", "blocked", "done"].includes(c.status), el => el.child(stateIcon(t, agentState(c.status))))
+         .when(c.active, el => el.child(div().id(`close-${c.id}`).text_color(t.dim).on_mouse_down("left", stop).on_click((_e, cx) => { cx.stop_propagation(); run("tab.close", { id: c.id }); }).child(svg("mods/pane/close.svg").size(12))));
+     };
+     const root = layout(), sidebar = find(root, "sidebar"), w = window();
+     // Old saved rails and a dragged-narrow sidebar can be smaller than the window buttons.
+-    const lightsPadding = w?.platform === "macos" && w.titlebar === "none" && !w.fullscreen && root?.traffic_lights
+-      ? Math.max(10, (root.traffic_lights[0] + 64) / settings().zoom - (sidebar?.hidden ? 0 : sidebar?.size?.px ?? 0))
+-      : 0; // tabs line up with the main panel's left edge
++    const lightsPadding = 0; // the window buttons sit over the brand card, not the tabs: line up with the terminal panes
+     const panel = find(root, "panel"), body = find(root, "panel-body");
+-    const enabled = shared("workspace.panels") ?? ["files", "changes"];
++    const present = (id) => !body?.children || body.children.some((c) => c.id === id);
++    const enabled = [...new Set([...(shared("workspace.panels") ?? ["files", "changes"]), "git"])].filter(present);
+     // props.part: "tabs" draws only the tab strip, "actions" only the button card, unset both.
+     const part = props()?.part;
+-    if (part !== "tabs") this.syncPanel(space, panel, body, enabled);
+-    const panelButton = (id, icon) => {
++    if (part !== "tabs") this.syncPanel(panel);
++    const panelButton = (id, icon, label) => {
+       const on = panel && !panel.hidden && body?.active === id;
+-      return h_flex().id(`panel-${id}`).size(26).flex_none().items_center().justify_center().rounded(6)
+-        .border(1).border_color(on ? t.accent : "#00000000").text_color(on ? t.accent : t.muted)
++      return h_flex().id(`panel-${id}`).cursor_pointer().flex_1().min_w(0).h(28).gap(6).items_center().justify_center().rounded(8)
++        .border(1).border_color(on ? t.accent : "#00000000").text_color(on ? t.accent : t.muted).text_size(12).font_semibold()
+         .hover(s => s.bg(hoverFill(t))).on_mouse_down("left", stop)
+         .on_click(() => {
+-          if (on) run("layout.hide", { id: "panel" });
+-          else { run("layout.select", { stack: "panel-body", child: id }); run("layout.show", { id: "panel" }); }
+-        }).child(svg(icon).size(14));
++          if (!on) { run("layout.select", { stack: "panel-body", child: id }); run("layout.show", { id: "panel" }); }
++        }).child(svg(icon).size(14).flex_none()).child(div().truncate().child(label));
+     };
+     // The buttons on the right share one card, like the sidebar's, flush with the main panel's right edge.
+     const actions = h_flex().id("tab-actions").flex_none().h_full().px(10).gap(2).items_center().rounded(14).bg(islandFill(t.chrome)).border(1).border_color(edge(t))
+-        .child(button("tab-new", "+", () => openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 })))
+-        .when(enabled.includes("files"), el => el.child(panelButton("files", "mods/files/file.svg")))
+-        .when(enabled.includes("changes"), el => el.child(panelButton("changes", "mods/changes/changes.svg")))
+-        .when(w?.buttons, el => el.child(div().w(1).h(16).mx(3).flex_none().bg(edge(t)))
++        .when(w?.buttons, el => el
+           .child(button("minimize", w.platform === "windows" ? svg("mods/islands-tabs/win-min.svg").size(16) : "−", () => run("window.minimize")))
+           .child(button("maximize", w.platform === "windows" ? svg(`mods/islands-tabs/${w.maximized ? "win-restore" : "win-max"}.svg`).size(16) : "□", () => run("window.maximize")))
+           .child(button("close-window", w.platform === "windows" ? svg("mods/islands-tabs/win-close.svg").size(16) : svg("mods/pane/close.svg").size(13), () => run("window.close"))));
++    // Redesign: segmented buttons inside the files island, French labels, the change count as a chip.
++    const segment = (id, label, count) => {
++      const on = panel && !panel.hidden && body?.active === id;
++      return h_flex().id(`panel-${id}`).cursor_pointer().flex_1().min_w(0).h(28).gap(6).items_center().justify_center().rounded(7).text_size(12)
++        .when(on, el => el.bg(t.accent + "26").text_color(t.foreground))
++        .when(!on, el => el.text_color(t.dim).hover(s => s.text_color(t.foreground)))
++        .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); dragPress("files-island", "Fichiers", e); })
++        .on_click(() => { if (!on) { run("layout.select", { stack: "panel-body", child: id }); run("layout.show", { id: "panel" }); } })
++        .child(div().truncate().child(label))
++        .when(Boolean(count), el => el.child(div().px(7).rounded_full().bg(t.foreground + "0d").text_size(11).text_color(t.muted).child(String(count))));
++    };
++    if (part === "panels" && props()?.bare) return h_flex().id("panel-buttons").on_mouse_move((e) => dragOver("files-island", e)).cursor_grab().on_mouse_down("left", (e) => dragPress("files-island", "Fichiers", e)).size_full().px(8).gap(4).items_center()
++      .when(enabled.includes("files"), el => el.child(segment("files", "Fichiers")))
++      .when(enabled.includes("changes"), el => el.child(segment("changes", "Changes", shared("changes.count"))))
++      .when(enabled.includes("git"), el => el.child(segment("git", "Git")));
++    const panels = h_flex().id("panel-buttons").size_full().px(8).gap(4).items_center().rounded(14).overflow_hidden().bg(islandFill(t.chrome)).border(1).border_color(edge(t))
++        .when(enabled.includes("files"), el => el.child(panelButton("files", "mods/files/file.svg", "Files")))
++        .when(enabled.includes("changes"), el => el.child(panelButton("changes", "mods/changes/changes.svg", "Changes")))
++        .when(enabled.includes("git"), el => el.child(panelButton("git", "mods/git-graph/icons/graph.svg", "Git")));
++    if (part === "panels") return panels;
++    const newTab = bare ? div().id("tab-new").cursor_pointer().size(28).flex_none().flex().items_center().justify_center().rounded(7).text_color(t.dim).text_size(16)
++        .hover(s => s.bg(hoverFill(t)).text_color(t.foreground)).tooltip("Nouvel onglet")
++        .on_mouse_down("left", stop).on_click(() => openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 })).child("+")
++      : div().id("tab-new").cursor_pointer().h_full().w(36).flex_none().flex().items_center().justify_center().rounded(14).text_color(t.muted).text_size(16)
++        .border(1).border_color(edge(t)).bg(islandFill(t.surface)).hover(s => s.bg(hoverFill(t)).text_color(t.foreground))
++        .on_mouse_down("left", stop).on_click(() => openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 })).child("+");
+     if (part === "actions") return h_flex().size_full().justify_end().items_center().child(actions);
+     const tabItems = shown.slice(fit.from, fit.to).map((c, k) => {
+       const i = fit.from + k;
+@@ -214,12 +215,21 @@ export default class Tabs extends View {
+       ? [h_flex().id("tab-pill").h_full().flex_none().items_center().rounded(14).overflow_hidden().border(1).border_color(edge(t)).bg(islandFill(t.surface))
+           .children(tabItems.flatMap((el, k) => (k === 0 ? [el] : [div().w(1).h(14).flex_none().bg(edge(t)), el])))]
+       : tabItems;
+-    return h_flex().size_full().min_w(0).pl(lightsPadding).gap(3).items_center() // no fill: the canvas shows through
++    return h_flex().size_full().min_w(0).pl(bare ? 14 : lightsPadding).on_drop((e) => { if (e.paths?.length) openDropped(e.paths); }).gap(3).items_center() // no fill: the canvas shows through
+       .on_mouse_up("left", () => { this.pressed = null; })
+-      .on_scroll_wheel(e => { if (Math.abs(e.delta.y) >= 1) run(e.delta.y > 0 ? "tab.prev" : "tab.next"); })
+-      .child(h_flex().id("tab-scroll").flex_1().min_w(0).h_full().items_center().gap(3).overflow_x_scrollbar()
++      // One tab per gesture: a trackpad swipe sends a burst of events (momentum included), so only the
++      // first event after 250 ms of quiet switches; separate wheel notches each switch.
++      .on_scroll_wheel(e => {
++        if (Math.abs(e.delta.y) < 1) return; // horizontal scroll or a sub-pixel start: not a tab swipe
++        const now = Date.now(), quiet = now - (this.wheelAt ?? 0) > 250;
++        this.wheelAt = now;
++        if (quiet) run(e.delta.y > 0 ? "tab.prev" : "tab.next");
++      })
++      .when(bare, el => el.child(div().flex_none().mr(10).text_size(13).font_semibold().text_color(t.foreground).child(space?.name ?? "")))
++      .child(h_flex().id("tab-scroll").flex_1().when(bare, el => el.gap(4)).min_w(0).h_full().items_center().gap(3).overflow_x_scrollbar()
+         .on_size_change((s, cx) => { const w = Math.floor(s.width); if (w !== this.stripWidth) { this.stripWidth = w; cx.notify(); } })
+-        .children(strip))
++        .children(strip).when(bare, el => el.child(newTab)))
++      .when(!bare, el => el.child(newTab))
+       .when(part !== "tabs", el => el.child(actions));
+   }
+ }

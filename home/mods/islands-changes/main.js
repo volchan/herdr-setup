@@ -1,6 +1,7 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, Scrollbar, v_virtual_list } from "gpui-base";
-import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, shared, setShared, props, layout, window } from "herdr";
+import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, shared, setShared, props, layout, window, checking } from "herdr";
+import { t as tr, loadStrings } from "./i18n.js";
 
 function location() {
   const space = spaces().find((s) => s.active), f = focused();
@@ -43,15 +44,20 @@ function diffRows(lines) {
 export default class Changes extends View {
   init(_props, cx) {
     this.files = []; this.rows = []; this.diffWidth = 0; this.message = ""; this.handle = cx.focus_handle();
-    this.input = InputState.new({ placeholder: "Commit message" });
-    this.input.on("change", (_e, cx) => {
-      const hadMessage = Boolean(this.message.trim());
-      this.message = this.input.value();
-      if (hadMessage !== Boolean(this.message.trim())) cx.notify();
-    });
-    this.input.on("submit", (_e, cx) => this.commit(cx));
-    this.input.on("focus", (_e, cx) => { this.typing = true; cx.notify(); });
-    this.input.on("blur", (_e, cx) => { this.typing = false; cx.notify(); });
+    // The message box is made once the strings are read: its placeholder can't change afterwards.
+    const makeInput = () => {
+      this.input = InputState.new({ placeholder: tr("commit.placeholder") });
+      this.input.on("change", (_e, cx) => {
+        const hadMessage = Boolean(this.message.trim());
+        this.message = this.input.value();
+        if (hadMessage !== Boolean(this.message.trim())) cx.notify();
+      });
+      this.input.on("submit", (_e, cx) => this.commit(cx));
+      this.input.on("focus", (_e, cx) => { this.typing = true; cx.notify(); });
+      this.input.on("blur", (_e, cx) => { this.typing = false; cx.notify(); });
+    };
+    if (checking()) makeInput();
+    else cx.spawn(async (cx) => { await loadStrings(); makeInput(); cx.notify(); });
     this.refresh(cx);
     // Shown: every 10 s; hidden: every 30 s; a watched local repo: a once-a-minute safety net.
     cx.timer.every(5000, (cx) => {
@@ -91,7 +97,7 @@ export default class Changes extends View {
     const { cwd, on } = location(), context = key();
     if (context !== this.context) {
       this.context = context; this.root = null; this.files = []; this.open = null;
-      this.setLines([]); this.message = ""; this.input.set_value(""); this.error = null; this.note = null; this.unwatch(); this.closed = false; this.limited = false; this.confirmAt = null;
+      this.setLines([]); this.message = ""; this.input?.set_value(""); this.error = null; this.note = null; this.unwatch(); this.closed = false; this.limited = false; this.confirmAt = null;
     }
     if (!cwd) return;
     const hidden = this.missed = panelHidden("changes"), known = hidden && this.root;
@@ -100,7 +106,7 @@ export default class Changes extends View {
       try {
         const top = known ? null : await exec("git", ["rev-parse", "--show-toplevel"], { cwd, on });
         if (key() !== context) return;
-        if (top && top.code !== 0) { if (shared("changes.count")) setShared("changes.count", 0); this.root = null; this.files = []; this.setLines([]); this.open = null; this.error = "Not a git repository"; return; }
+        if (top && top.code !== 0) { if (shared("changes.count")) setShared("changes.count", 0); this.root = null; this.files = []; this.setLines([]); this.open = null; this.error = tr("list.notRepo"); return; }
         const root = known ? this.root : top.stdout.trim(), git = (args) => exec("git", [...READ, ...args], { cwd: root, on });
         const status = await git(["status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all"]);
         if (status.code !== 0) throw new Error(status.stderr);
@@ -142,7 +148,7 @@ export default class Changes extends View {
         if (!this.open && !this.closed && files.length) this.open = files[0].path;
         if (this.open) {
           try { await this.load(this.open, context); }
-          catch { if (key() === context) this.setLines(["Cannot preview this diff (too large or unreadable)"]); }
+          catch { if (key() === context) this.setLines([tr("diff.cannotPreview")]); }
         }
       } catch (e) { if (key() === context) this.error = String(e); }
       finally { this.loading = false; if (!hidden) cx.notify(); if (this.again) this.refresh(cx); }
@@ -155,8 +161,8 @@ export default class Changes extends View {
     let lines;
     if (file.fresh || (!this.hasHead && file.status === "A")) {
       const text = await readTextFile(`${root}/${path}`, { on }).catch(() => null);
-      if (text === null) lines = ["Cannot preview this file (binary, too large, or unreadable)"];
-      else if (text.includes("\0")) lines = ["Binary file · no text diff"];
+      if (text === null) lines = [tr("diff.cannotPreviewFile")];
+      else if (text.includes("\0")) lines = [tr("diff.binaryNew")];
       else {
         file.add = countLines(text);
         lines = [`@@ -0,0 +1,${file.add} @@`, ...text.slice(0, 400000).replace(/\n$/, "").split("\n").slice(0, 1500).map(l => `+${l}`)];
@@ -165,9 +171,9 @@ export default class Changes extends View {
       const r = await exec("git", [...READ, "diff", ...(this.hasHead ? ["HEAD"] : []), "--no-ext-diff", "--no-textconv", "--no-color", "--", path], { cwd: root, on });
       if (r.code !== 0) throw new Error(r.stderr);
       const all = r.stdout.replace(/\n$/, "").split("\n"), first = all.findIndex((l) => l.startsWith("@@"));
-      lines = first < 0 ? [file.binary ? "Binary file changed" : "No text diff available"] : all.slice(first);
+      lines = first < 0 ? [file.binary ? tr("diff.binaryChanged") : tr("diff.noText")] : all.slice(first);
     }
-    if (key() === context && this.open === path) this.setLines(lines.slice(0, 1500).map(line => line.length > 4000 ? line.slice(0, 4000) + "… (line truncated)" : line));
+    if (key() === context && this.open === path) this.setLines(lines.slice(0, 1500).map(line => line.length > 4000 ? line.slice(0, 4000) + tr("diff.lineTruncated") : line));
   }
 
   setLines(lines) {
@@ -181,7 +187,7 @@ export default class Changes extends View {
     const context = this.context;
     if (this.open) cx.spawn(async (cx) => {
       try { await this.load(path, context); }
-      catch (e) { if (key() === context && this.open === path) this.note = `Cannot preview this diff (too large or unreadable): ${e}`; }
+      catch (e) { if (key() === context && this.open === path) this.note = tr("diff.cannotPreviewError", { error: e }); }
       cx.notify();
     });
     cx.notify();
@@ -194,7 +200,7 @@ export default class Changes extends View {
     const fresh = this.files.filter((f) => f.fresh).length;
     if ((fresh || this.limited) && !(this.confirmAt && Date.now() - this.confirmAt < 8000)) {
       this.confirmAt = Date.now();
-      this.note = `${this.limited ? "Plus de 1000 fichiers" : `${fresh} fichier${fresh > 1 ? "s" : ""} non suivi${fresh > 1 ? "s" : ""}`} seront ajoutés au commit. Entrée à nouveau pour confirmer.`;
+      this.note = this.limited ? tr("commit.confirmLimited") : tr("commit.confirmUntracked", { n: fresh });
       cx.notify();
       return;
     }
@@ -206,8 +212,8 @@ export default class Changes extends View {
           const r = await exec("git", args, { cwd: root, on });
           if (r.code !== 0) throw new Error((r.stderr || r.stdout).trim());
         }
-        if (key() === context) { this.message = ""; this.input.set_value(""); }
-      } catch (e) { if (key() === context) this.note = `Commit failed: ${e}`; }
+        if (key() === context) { this.message = ""; this.input?.set_value(""); }
+      } catch (e) { if (key() === context) this.note = tr("commit.failed", { error: e }); }
       finally { this.busy = false; this.refresh(cx); cx.notify(); }
     });
     cx.notify();
@@ -229,8 +235,8 @@ export default class Changes extends View {
         if (e.key === "escape" && this.typing) { this.typing = false; this.handle.focus(); cx.stop_propagation(); cx.notify(); }
       })
       .child(h_flex().h(42).flex_none().px(14).gap(8).items_center().border_b(1).border_color(t.border)
-        .child(div().text_size(13).font_bold().text_color(t.foreground).child("Changes"))
-        .child(div().px(5).py(1).rounded(4).border_1().border_color(t.border).text_size(10).text_color(t.muted).child(`${this.files.length} files`))
+        .child(div().text_size(13).font_bold().text_color(t.foreground).child(tr("header.title")))
+        .child(div().px(5).py(1).rounded(4).border_1().border_color(t.border).text_size(10).text_color(t.muted).child(tr("header.files", { n: this.files.length })))
         .child(div().flex_1()).child(div().text_size(11).text_color(t.ansi2).child(`+${add}`)).child(div().text_size(11).text_color(t.ansi1).child(`−${del}`)))
       // overflow_y_scrollbar() wraps the list, so its flex sizing never reached the panel's layout.
       .child(div().flex_1().min_h(44).max_h(this.files.length * 28 + 12).relative().border_b(1).border_color(t.border)
@@ -240,18 +246,18 @@ export default class Changes extends View {
           .child(div().w(14).text_size(11).text_color(f.status === "A" ? t.ansi2 : f.status === "D" ? t.ansi1 : f.status === "U" ? t.ansi1 : t.blocked).child(f.status))
           .child(h_flex().flex_1().min_w(0).child(div().text_color(t.dim).truncate().child(parts.length ? parts.join("/") + "/" : "")).child(div().max_w(260).min_w(0).truncate().child(name)))
           .when(f.add > 0, (e) => e.child(div().text_size(11).text_color(t.ansi2).child(`+${f.add}`))).when(f.del > 0, (e) => e.child(div().text_size(11).text_color(t.ansi1).child(`−${f.del}`)));
-      })).when(!this.files.length, (e) => e.child(div().p(8).text_color(t.dim).child(this.error || (this.loading ? "Loading changes…" : this.root ? "No uncommitted changes" : "No folder")))))
+      })).when(!this.files.length, (e) => e.child(div().p(8).text_color(t.dim).child(this.error || (this.loading ? tr("list.loading") : this.root ? tr("list.clean") : tr("list.noFolder"))))))
         .child(Scrollbar.vertical("changes-list").absolute().inset_0()))
-      .when(this.limited, el => el.child(div().px(12).py(4).text_size(11).text_color(t.dim).child("Showing the first 1,000 changed files")))
+      .when(this.limited, el => el.child(div().px(12).py(4).text_size(11).text_color(t.dim).child(tr("list.limited"))))
       .child(div().flex_1().min_h(0).relative().font_family(settings().font_family ?? "JetBrains Mono").text_size(11)
         .child(div().id("changes-diff-x").size_full().overflow_x_scrollbar()
           .child(div().w_full().min_w(this.diffWidth).h_full().child(v_virtual_list("changes-diff", this.rows.length, 20, (i) => String(i),
             (range) => this.rows.slice(range.start, range.end).map((row) => this.diffRow(row, t))).size_full())))
         .child(Scrollbar.vertical("changes-diff").viewport_from_layout().absolute().inset_0())
-        .when(!this.open && this.files.length > 0, (e) => e.child(div().absolute().top(6).px(12).text_color(t.dim).child("Select a file to view its changes"))))
+        .when(!this.open && this.files.length > 0, (e) => e.child(div().absolute().top(6).px(12).text_color(t.dim).child(tr("diff.pick")))))
       .when(Boolean(this.note), (e) => e.child(div().px(10).pb(8).text_size(11).text_color(t.ansi1).child(this.note)))
       .child(h_flex().flex_none().p(10).gap(8).border_t(1).border_color(t.border)
-        .child(div().id("commit-message").flex_1().min_w(0).h(32).px(10).flex().items_center().rounded(8).border_1().border_color(this.typing ? t.accent : t.border).cursor_text().on_mouse_down("left", (_e, cx) => cx.stop_propagation()).child(Input.new(this.input).h_full().text_size(12).text_color(t.foreground)))
-        .child(div().id("commit").h(32).px(14).flex().items_center().rounded(8).bg(enabled ? t.solid : t.raised).text_color(enabled ? t.solid_foreground : t.dim).text_size(12).when(enabled, (e) => e.cursor_pointer()).on_click((_e, cx) => this.commit(cx)).child(this.busy ? "Committing…" : "Commit")));
+        .child(div().id("commit-message").flex_1().min_w(0).h(32).px(10).flex().items_center().rounded(8).border_1().border_color(this.typing ? t.accent : t.border).cursor_text().on_mouse_down("left", (_e, cx) => cx.stop_propagation()).when(Boolean(this.input), (el) => el.child(Input.new(this.input).h_full().text_size(12).text_color(t.foreground))))
+        .child(div().id("commit").h(32).px(14).flex().items_center().rounded(8).bg(enabled ? t.solid : t.raised).text_color(enabled ? t.solid_foreground : t.dim).text_size(12).when(enabled, (e) => e.cursor_pointer()).on_click((_e, cx) => this.commit(cx)).child(this.busy ? tr("commit.running") : tr("commit.button"))));
   }
 }

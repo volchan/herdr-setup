@@ -1,0 +1,9 @@
+{
+  "rename": "Rename",
+  "tab.new": "New tab",
+  "tab.close": "Close tab",
+  "space.newWorktree": "New worktree",
+  "space.openWorktree": "Open a worktree",
+  "space.removeWorktree": "Remove the worktree",
+  "space.close": "Close space"
+}

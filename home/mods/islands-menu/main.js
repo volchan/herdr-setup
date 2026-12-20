@@ -5,7 +5,8 @@
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { run, props, closeOverlay, openOverlay, theme, keys, window, spaces, panes, exec } from "herdr";
+import { run, props, closeOverlay, openOverlay, theme, keys, window, spaces, panes, exec, checking } from "herdr";
+import { t as tr, loadStrings } from "./i18n.js";
 
 // Where a space is now: its first terminal's live folder, else where it was made.
 function place(s) {
@@ -27,16 +28,16 @@ function items(p, git) {
   switch (p.tab) {
     case "tab":
       return [
-        ["Renommer", "tab.rename", { id: tg.id }],
-        ["Nouvel onglet", "tab.new", { space: tg.space }],
-        ["Fermer l'onglet", "tab.close", { id: tg.id }],
+        [tr("rename"), "tab.rename", { id: tg.id }],
+        [tr("tab.new"), "tab.new", { space: tg.space }],
+        [tr("tab.close"), "tab.close", { id: tg.id }],
       ];
     case "space":
       return [
-        ["Renommer", "space.rename", { id: tg.id }],
-        ...(git ? [["Nouveau worktree", "worktree", { space: tg.id, action: "new" }], ["Ouvrir un worktree", "worktree", { space: tg.id, action: "open" }]] : []),
-        ...(git === "linked" ? [["Retirer le worktree", "worktree", { space: tg.id, action: "remove" }]] : []),
-        ["Fermer le space", "space.close", { id: tg.id }],
+        [tr("rename"), "space.rename", { id: tg.id }],
+        ...(git ? [[tr("space.newWorktree"), "worktree", { space: tg.id, action: "new" }], [tr("space.openWorktree"), "worktree", { space: tg.id, action: "open" }]] : []),
+        ...(git === "linked" ? [[tr("space.removeWorktree"), "worktree", { space: tg.id, action: "remove" }]] : []),
+        [tr("space.close"), "space.close", { id: tg.id }],
       ];
     default:
       return [];
@@ -109,6 +110,7 @@ export default class Menu extends View {
     this.git = null;
     this.handle = cx.focus_handle();
     this.handle.focus();
+    if (!checking()) cx.spawn(async (cx) => { await loadStrings(); cx.notify(); });
     const p = props();
     const space = p?.tab === "space" && spaces().find((s) => s.id === p.target?.id);
     const folder = space && place(space);

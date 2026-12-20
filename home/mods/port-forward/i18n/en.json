@@ -1,0 +1,8 @@
+{
+  "header.title": "Ports",
+  "header.forwarded.one": "{n} forwarded",
+  "header.forwarded.other": "{n} forwarded",
+  "empty.noMachine": "No remote machine",
+  "empty.noPort": "No open port",
+  "machine.tunnelDown": "{name} · tunnel down"
+}

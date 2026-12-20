@@ -1,0 +1,126 @@
+diff --git a/jsconfig.json b/jsconfig.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..f1319591afd115b82dbbcd1b197286c0ce40655b
+--- /dev/null
++++ b/jsconfig.json
+@@ -0,0 +1,32 @@
++{
++  "// why": [
++    "Written once by gpui-shell, then yours: an existing jsconfig.json or",
++    "tsconfig.json is never replaced, and this file is not rewritten.",
++    "",
++    "`moduleResolution` is how a bare specifier is answered. Left to be",
++    "inferred it can still land on the resolution that never looks in",
++    "node_modules, and a Git dependency the runtime resolves fine is",
++    "underlined as a module the editor cannot find.",
++    "",
++    "`lib` decides which globals exist. The default hands a script the",
++    "browser's — a `console`, a `localStorage`, a `Window` this runtime does",
++    "not have — and their declarations collide with the ones gpui-kit.d.ts makes,",
++    "so the file describing the API is itself reported as the error.",
++    "",
++    "`strictNullChecks` is off, and this one is the runtime's shape rather than",
++    "a preference. A view assigns its state in `init`, which TypeScript cannot",
++    "see as definite assignment the way it sees a constructor, so every field",
++    "would read as possibly-undefined and every use would want a `?.` that",
++    "means nothing at run time. Turning it on would buy noise, not safety."
++  ],
++  "compilerOptions": {
++    "target": "ES2022",
++    "module": "ES2022",
++    "moduleResolution": "bundler",
++    "lib": ["ES2022"],
++    "checkJs": true,
++    "strict": true,
++    "strictNullChecks": false,
++    "noEmit": true
++  }
++}
+diff --git a/main.js b/main.js
+index 0749c616ba93b0ede9d3c31b74c578d420ba0a74..67592e77184fc51fde00b395ebb7003c236c1e72 100644
+--- a/main.js
++++ b/main.js
+@@ -6,41 +6,19 @@
+ 
+ import { View, div, svg, image } from "gpui-kit";
+ import { h_flex } from "gpui-base";
+-import { panes, props, run, theme, home, shared, layout } from "herdr";
++import { panes, props, run, theme, home, shared, layout, openOverlay } from "herdr";
+ 
+ // The header at "main_opacity" in islands-workspace-chrome/settings.json (1 when unset), like the pane under it.
+-// Over a background picture with see-through terminals, at the terminals' opacity instead.
+ const mainFill = (c) => {
+-  const see = seeThroughOpacity();
+-  if (see !== null && /^#[0-9a-f]{6}$/i.test(c)) return c + Math.round(see * 255).toString(16).padStart(2, "0");
+   const o = shared("islands.mainOpacity");
+   if (typeof o !== "number" || o >= 1 || !/^#[0-9a-f]{6}$/i.test(c)) return c;
+   return c + Math.round(Math.max(0, o) * 255).toString(16).padStart(2, "0");
+ };
+ 
+-// The panes' opacity when the background picker made them see-through on the shown layout: it
+-// records { layout, opacity } in shared state, clears the terminals and gives the pane frame the
+-// theme's background at that opacity. Null otherwise, so other setups look as they always have.
+-// Same as seeThroughOpacity in the mods' kit/theme.js.
+-function seeThroughOpacity() {
+-  const s = shared("backgrounds.seeThrough");
+-  if (!s || typeof s !== "object" || s.layout !== shared("layout")) return null;
+-  const root = layout();
+-  if (!root || typeof root.background !== "object" || typeof root.background?.image !== "string") return null;
+-  const o = Number(s.opacity);
+-  return Number.isFinite(o) && o < 1 ? Math.max(0, o) : null;
+-}
+-
+ // The borders' color: light or dark when the background picker wrote one of its two into the
+ // layout's main pane frame, else the theme's. Other custom colors there don't change the mods.
+-// None in the Wallpaper mod hides them: it records borders: "none" for the shown layout.
+-const wallpaperBordersHidden = () => {
+-  const s = shared("backgrounds.seeThrough");
+-  return Boolean(s && typeof s === "object" && s.layout === shared("layout") && s.borders === "none");
+-};
+ const PICKER_BORDERS = ["#ffffff26", "#00000059"];
+ const edge = (t) => {
+-  if (wallpaperBordersHidden()) return "#00000000";
+   const c = find(layout(), "main")?.content?.pane?.border?.color;
+   return PICKER_BORDERS.includes(c) ? c : t.border;
+ };
+@@ -59,6 +37,8 @@ function icon(p, size, color) {
+   return p.tint ? svg(p.icon).size(size).flex_none().text_color(color) : image(p.icon).w(size).h(size).flex_none();
+ }
+ 
++const isNvim = (p) => p.program?.key === "nvim";
++
+ function folder(cwd) {
+   if (!cwd) return "";
+   const h = home();
+@@ -92,7 +72,7 @@ export default class Pane extends View {
+     if (!p) return div();
+     // A name the pane was given (pane.rename) wins, so a mod pane can say "Chat" instead of its folder name.
+     const name = p.name || ((p.program?.agent || p.program?.shell) && p.program.name) || p.title || p.program?.name || "shell";
+-    const pic = icon(p.program, 14, t.dim);
++    const pic = icon(p.program, 14, p.program?.agent ? t.accent : t.dim);
+     const st = p.status;
+     const pane = p.pane;
+     return h_flex()
+@@ -108,11 +88,17 @@ export default class Pane extends View {
+       .on_hover((hovered, cx) => { this.hovered = hovered; cx.notify(); })
+       .on_click(() => run("pane.focus", { pane }))
+       .when(Boolean(pic), (el) => el.child(pic))
+-      .child(div().flex_none().truncate().max_w(260).font_medium().text_color(t.foreground).child(name))
+-      .child(div().flex_1().truncate().text_color(t.dim).child(folder(p.cwd)))
+-      .when(st === "working", el => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
+-      .when(st === "blocked", el => el.child(div().flex_none().px(6).h(18).flex().items_center().rounded(5).bg(t.blocked + "26").text_size(10.5).font_semibold().text_color(t.blocked).child("Needs you")))
+-      .when(st === "done", el => el.child(div().size(7).flex_none().rounded(4).bg(t.done)))
++      .child(div().flex_none().truncate().max_w(260).text_color(t.foreground).child(name))
++      .when(Boolean(p.program?.agent && p.title && p.title !== name), el => el.child(div().flex_none().max_w(320).truncate().text_color(t.dim).child(`· ${p.title}`)))
++      .child(div().flex_1().min_w(0).truncate().font_family("JetBrainsMono Nerd Font").text_size(11.5).text_color(t.dim).child(folder(p.cwd)))
++      .when(["working", "blocked", "done"].includes(st), el => el.child(h_flex().flex_none().gap(6).items_center().text_color(st === "blocked" ? t.blocked : t.dim)
++        .child(svg(`state-icons/${st === "blocked" ? "waiting" : st}.svg`).size(12).flex_none().text_color(t[st]))
++        .child(st === "working" ? "en cours" : st === "done" ? "terminé" : "te demande")))
++      .when(isNvim(p), el => el.child(div().id(`ph-k-${pane}`).flex_none().h(20).px(7).gap(5).flex().items_center().rounded(5).cursor_pointer().text_size(11).text_color(t.dim)
++        .hover((s) => s.bg(t.hover).text_color(t.foreground))
++        .tooltip("Neovim keys cheat sheet")
++        .on_click((_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "filetree", kind: "dialog", width: 540, height: 620, props: { nvimKeys: true } }); })
++        .child(svg("mods/filetree/keyboard.svg").size(13).flex_none()).child("nvim keys")))
+       .when(this.hovered, el => el
+         .child(this.button(t, `ph-r-${pane}`, "split-right", "pane.split", { direction: "right", pane }))
+         .child(this.button(t, `ph-d-${pane}`, "split-down", "pane.split", { direction: "down", pane }))

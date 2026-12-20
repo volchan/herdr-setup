@@ -5,6 +5,8 @@
       "id": "filetree",
       "label": "Arborescence de fichiers",
       "desc": "panneau Files : arbre du dossier du terminal actif, git status, recherche",
+      "label_en": "File tree",
+      "desc_en": "Files panel: tree of the active terminal's folder, git status, search",
       "blocks": [
         "files"
       ]
@@ -13,6 +15,8 @@
       "id": "git-graph",
       "label": "Graphe git",
       "desc": "panneau Git : historique en graphe, branches, actions git",
+      "label_en": "Git graph",
+      "desc_en": "Git panel: history as a graph, branches, git actions",
       "blocks": [
         "git"
       ]
@@ -21,6 +25,8 @@
       "id": "stats-panel",
       "label": "Stats machine",
       "desc": "carte Cette machine : CPU, RAM, disque de la machine du space",
+      "label_en": "Machine stats",
+      "desc_en": "This machine card: CPU, RAM, disk of the space's machine",
       "blocks": [
         "stats-row",
         "top-stats"
@@ -30,6 +36,8 @@
       "id": "session-bar",
       "label": "Barre de session Claude Code",
       "desc": "barre sous le terminal : modèle, contexte, branche, quotas",
+      "label_en": "Claude Code session bar",
+      "desc_en": "bar under the terminal: model, context, branch, quotas",
       "blocks": [
         "status"
       ],
@@ -43,6 +51,8 @@
       "id": "pull-requests",
       "label": "Pull requests",
       "desc": "PR GitHub ou Azure DevOps du dépôt actif, CI, votes, merge (gh ou az requis)",
+      "label_en": "Pull requests",
+      "desc_en": "GitHub or Azure DevOps PRs of the active repository, CI, votes, merge (gh or az required)",
       "blocks": [
         "pull-requests"
       ],
@@ -60,6 +70,8 @@
       "id": "gh-project",
       "label": "Projet GitHub",
       "desc": "projet GitHub (Projects) lié au dépôt actif : phase, avancement, bloqués, en cours (gh avec le droit read:project)",
+      "label_en": "GitHub project",
+      "desc_en": "GitHub project (Projects) linked to the active repository: phase, progress, blocked, in progress (gh with the read:project scope)",
       "blocks": [
         "gh-project"
       ],
@@ -76,6 +88,8 @@
       "id": "devpod-controls",
       "label": "Contrôles DevPod",
       "desc": "démarrer, arrêter, reconstruire les workspaces DevPod (DevPod requis)",
+      "label_en": "DevPod controls",
+      "desc_en": "start, stop, rebuild DevPod workspaces (DevPod required)",
       "blocks": [
         "devpod"
       ],
@@ -92,6 +106,8 @@
       "id": "port-forward",
       "label": "Ports redirigés",
       "desc": "redirige les ports ouverts des machines distantes vers ce poste (ssh requis)",
+      "label_en": "Forwarded ports",
+      "desc_en": "forwards the open ports of remote machines to this computer (ssh required)",
       "blocks": [
         "ports"
       ],
@@ -105,6 +121,8 @@
       "id": "calendar-day",
       "label": "Calendrier du jour",
       "desc": "événements du jour : Calendrier macOS, iCal, Outlook",
+      "label_en": "Today's calendar",
+      "desc_en": "today's events: macOS Calendar, iCal, Outlook",
       "blocks": [
         "calendar",
         "top-calendar"
@@ -114,11 +132,13 @@
       ]
     },
     {
-      "id": "temps",
+      "id": "timesheet", "os": [],
       "label": "Saisie des temps Atiméüs",
-      "desc": "feuille de temps Atiméüs, commentaires rédigés par Claude (connecteur Atimeus requis, voir mods/temps/INSTALL.md)",
+      "desc": "feuille de temps Atiméüs, commentaires rédigés par Claude (connecteur Atimeus requis, voir mods/timesheet/INSTALL.md)",
+      "label_en": "Atiméüs timesheet",
+      "desc_en": "Atiméüs timesheet, comments written by Claude (Atimeus connector required, see mods/timesheet/INSTALL.md)",
       "blocks": [
-        "temps"
+        "timesheet"
       ],
       "needs": [
         [
@@ -130,12 +150,16 @@
       "id": "auto-title",
       "label": "Titres automatiques",
       "desc": "nomme les onglets d'après la tâche de l'agent",
+      "label_en": "Automatic titles",
+      "desc_en": "names tabs after the agent's task",
       "blocks": []
     },
     {
       "id": "revive",
       "label": "Revive",
       "desc": "rouvre les sessions d'agents (Claude Code, pi…) après un redémarrage",
+      "label_en": "Revive",
+      "desc_en": "reopens agent sessions (Claude Code, pi…) after a restart",
       "blocks": []
     }
   ]

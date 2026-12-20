@@ -1,15 +1,15 @@
 # Herdr setup: design system
 
 Every mod in this setup follows this file. Read it before touching any UI, and give it to any agent you hand UI work to.
-Values come from the mods as they are (calendar-day, stats-panel, temps, pull-requests, gh-project, mod-updates…): when in doubt, copy the closest existing pattern instead of inventing one.
+Values come from the mods as they are (calendar-day, stats-panel, timesheet, pull-requests, gh-project, mod-updates…): when in doubt, copy the closest existing pattern instead of inventing one.
 
 ## 1. Principles
 
 - **Quiet by default, loud when it matters.** Nothing moves, blinks or shouts when all is well. What needs the person comes first and in colour; the rest is dim.
 - **One obvious action.** A card, a dialog or a step has one primary button. Secondary actions are soft or ghost.
 - **Never lose what was shown.** A failed refresh (network, GitHub rate limit) keeps the last data and says so (amber counter, message). Only a real answer changes what is shown or whether a block is visible. No folding, no flashing empty.
-- **Live, no restart.** Mods hot-reload, bin scripts run fresh: never ask to restart Herdr. Say "Appliqué, déjà actif".
-- **Plain French.** Short, concrete, no jargon (see 9).
+- **Live, no restart.** Mods hot-reload, bin scripts run fresh: never ask to restart Herdr. Say "Appliqué, déjà actif" / "Applied, already active".
+- **Plain words, in French and English.** Short, concrete, no jargon, for anyone who uses the shared setup (see 9).
 
 ## 2. Colour
 
@@ -118,12 +118,15 @@ Line height for wrapped text: `line_height("16px")` at 11.5–12. Truncate singl
 
 Only `.transition` on value changes (widths, colours) and short slides of a block's size. No looping animation. Redraw only when something visible changes (timers check before `cx.notify()`).
 
-## 9. Words (all UI text in French)
+## 9. Words (every UI text in French and English)
 
-- Sentence case, no final period on labels and buttons. Buttons are verbs: "Mettre à jour", "Relire le code", "Installer", "Réessayer".
-- Say what happened and what to do: "GitHub limite les requêtes : nouvel essai dans 2 min", not "Error 403".
-- Times relative in meta ("il y a 3 min"), absolute in tooltips ("Mis à jour à 14:32").
-- No English UI words when a French one exists, no technical IDs in titles (put them in tooltips), no real people's names or personal data in demos.
+- **Both languages, always.** Every text a setup mod shows lives in the mod's `i18n/fr.json` and `i18n/en.json` (same keys, flat and dotted: `header.title`; plurals `key.one` / `key.other` with `{n}`; placeholders `{name}`), shown with `t("key", { n, name })` from the mod's `i18n.js` (the same file in every mod but its mod name). No UI text as a literal in the code, tooltips and notifications included. The language is `setup.json`'s `"lang"`, else the system's; the installer's messages are in `setup/i18n/` of the setup repository.
+- **Nobody is called "tu".** The setup is shared: French uses neutral, impersonal or infinitive forms ("Réessayer dans un moment", "Choisir une image", "Rien ne s'installe sans accord"), English avoids "you" / "your". What the setup changed is "modifications du setup" / "the setup's changes", never "tes modifications".
+- **The name is "Volchan's Herd"**, in both languages, never translated and never doubled with another label. "Setup Herdr" is gone; "le setup" / "the setup" stays a common noun.
+- Sentence case, no final period on labels and buttons. Buttons are verbs: "Mettre à jour" / "Update", "Relire le code" / "Review the code", "Installer" / "Install", "Réessayer" / "Retry".
+- Say what happened and what to do: "GitHub limite les requêtes : nouvel essai dans 2 min" / "GitHub is limiting requests: next try in 2 min", not "Error 403".
+- Times relative in meta ("il y a 3 min" / "3 min ago"), absolute in tooltips ("Mis à jour à 14:32" / "Updated at 14:32").
+- In French, no English UI word when a French one exists; product names (Docker, GitHub, Claude Code) stay as they are. No technical IDs in titles (put them in tooltips), no real people's names or personal data in demos.
 
 ## 10. Technical rules that shape the UI
 

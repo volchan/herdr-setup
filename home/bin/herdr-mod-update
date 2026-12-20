@@ -21,6 +21,21 @@ MARK = ("<<<<<<<", ">>>>>>>")
 DIFF_LINES = 400
 
 
+def notice_lang():
+    """The setup's language for the macOS notification: setup.json "lang", else the system's first language."""
+    try:
+        lang = json.load(open(f"{CFG}/setup.json", encoding="utf-8")).get("lang")
+    except (OSError, ValueError):
+        lang = None
+    if lang in ("fr", "en"):
+        return lang
+    try:
+        first = subprocess.run(["defaults", "read", "-g", "AppleLanguages"], capture_output=True, text=True).stdout.split('"')
+    except OSError:
+        first = []
+    return "en" if len(first) > 1 and not first[1].startswith("fr") else "fr"
+
+
 def git(repo, *args, check=False, text=True):
     r = subprocess.run(["git", "-C", repo, *args], capture_output=True, text=text)
     if check and r.returncode:
@@ -178,7 +193,8 @@ def cmd_status(args):
         fresh = [n for n in news if seen.get(n[0]) != n[2]]
         if fresh:
             names = ", ".join(n[0] for n in fresh)
-            msg = f"Update available: {names}. Open Mod updates in the Herdr sidebar."
+            msg = (f"Mise à jour disponible : {names}. Ouvrir Mises à jour dans la barre latérale de Herdr." if notice_lang() == "fr"
+                   else f"Update available: {names}. Open Updates in the Herdr sidebar.")
             if sys.platform == "darwin":
                 subprocess.run(["osascript", "-e", f'display notification "{msg}" with title "Herdr mods"'])
             for n in fresh:

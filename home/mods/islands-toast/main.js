@@ -4,7 +4,8 @@
 
 import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { props, closeOverlay, run, theme } from "herdr";
+import { props, closeOverlay, run, theme, checking } from "herdr";
+import { t as tr, loadStrings } from "./i18n.js";
 
 const TONE = { error: "blocked", warning: "working", success: "ansi2", info: "accent" };
 const STATE = { error: "failed", warning: "warning", success: "success", info: "info", busy: "working" };
@@ -12,6 +13,7 @@ const STATE = { error: "failed", warning: "warning", success: "success", info: "
 export default class IslandsToast extends View {
   init(_p, cx) {
     this.start = Date.now();
+    if (!checking()) cx.spawn(async (cx) => { await loadStrings(); cx.notify(); });
     const timeout = props()?.timeout;
     // The bar slides natively between once-a-second targets.
     if (timeout) { cx.timer.after(100, (cx) => cx.notify()); cx.timer.every(1000, (cx) => cx.notify()); } // the first: the bar starts sliding at once
@@ -57,16 +59,16 @@ export default class IslandsToast extends View {
       .on_click(go)
       .child(div().size(28).flex_none().rounded(8).bg(tone + (level === "info" ? "26" : "1f")).flex().items_center().justify_center().child(glyph))
       .child(v_flex().flex_1().min_w(0)
-        .child(text(login ? `${login[1]} demande une connexion` : p.title ?? "").line_height("16px").font_semibold().text_size(13).text_color(t.foreground))
+        .child(text(login ? tr("login.title", { machine: login[1] }) : p.title ?? "").line_height("16px").font_semibold().text_size(13).text_color(t.foreground))
         .when(!login && !lines && Boolean(p.body), (el) => el.child(text(p.body).mt(2).line_height("17px").text_size(12).text_color(t.muted)))
         .when(lines, (el) => el.child(div().mt(6).px(8).py(5).rounded(6).bg(t.foreground + "0d").font_family("JetBrainsMono Nerd Font").text_size(11).text_color(t.muted)
           .whitespace_normal().child(p.body.split("\n").slice(-4).join("\n"))))
         .when(Boolean(login), (el) => el.child(h_flex().mt(8).gap(6).items_center()
           .child(div().flex_1().min_w(0).truncate().px(8).py(5).rounded(6).bg(t.foreground + "0d").font_family("JetBrainsMono Nerd Font").text_size(11.5).text_color(t.muted).child(command))
-          .child(button("toast-login-copy", this.copied ? "Copié" : "Copier", false, (cx) => { cx.write_to_clipboard(command); this.copied = true; cx.notify(); }))))
+          .child(button("toast-login-copy", this.copied ? tr("copied") : tr("copy"), false, (cx) => { cx.write_to_clipboard(command); this.copied = true; cx.notify(); }))))
         )
       // Herdr gives toasts a fixed height: the action stays on the title's row.
-      .when(Boolean(p.action?.name) && !login, (el) => el.child(button("toast-open", "Ouvrir", true, go)))
+      .when(Boolean(p.action?.name) && !login, (el) => el.child(button("toast-open", tr("open"), true, go)))
       .child(div().id("toast-close").size(22).flex_none().rounded(8).flex().items_center().justify_center().text_color(t.muted)
         .hover((s) => s.bg(t.hover).text_color(t.foreground))
         .on_click((_e, cx) => { cx.stop_propagation(); closeOverlay(p.overlay); })

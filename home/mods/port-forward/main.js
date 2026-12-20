@@ -1,7 +1,8 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { shared, exec, home, theme, checking, run, window, layout } from "herdr";
+import { shared, exec, home, theme, checking, run, window, layout, knownAgents } from "herdr";
 import { dragPress, dragOver } from "./drag.js";
+import { t, loadStrings } from "./i18n.js";
 
 // The islands' fill at the opacity set in islands-workspace-chrome/settings.json, like the islands mods.
 const islandFill = (c) => {
@@ -18,6 +19,7 @@ const islandFill = (c) => {
 // remote programs queue in ~/.local/state/herdr/open-urls (Claude Code artifacts, see TAKE_URLS).
 const AUTO_OPEN = new Set([19432]);
 const BLOCK = "ports", PAD_Y = 10;
+// Coding agents' own servers (IDE bridges, local MCP) aren't the person's: every agent Herdr knows, by command and process name.
 const IGNORED_PROCESSES = new Set(["claude"]);
 const OPTS = "-o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=15 -o ServerAliveCountMax=3";
 const dir = () => `${home()}/.local/state/herdr-ports`;
@@ -100,6 +102,8 @@ export default class PortForward extends View {
     this.busy = false;
     this.tick = 0;
     if (checking()) return;
+    cx.spawn(async (cx) => { await loadStrings(); cx.notify(); });
+    cx.spawn(async () => { for (const a of await knownAgents().catch(() => [])) for (const n of [a.run?.[0], ...(a.match ?? [])]) if (n) IGNORED_PROCESSES.add(n); });
     this.poll(cx);
     cx.timer.every(URL_MS, (cx) => this.poll(cx));
   }
@@ -168,26 +172,26 @@ export default class PortForward extends View {
   }
 
   render(cx) {
-    const t = theme();
+    const th = theme();
     const rows = [...this.machines.entries()];
     const mono = "JetBrainsMono Nerd Font";
     const chip = (port) =>
-      div().id(`pf-${port}`).px(7).rounded_full().bg(t.ansi10 + "1a").font_family(mono).text_size(11).text_color(t.ansi10)
-        .cursor_pointer().hover((s) => s.bg(t.ansi10 + "33")).tooltip(`http://localhost:${port}`).on_click((_e, cx) => cx.open_url(`http://localhost:${port}`)).child(`:${port}`);
+      div().id(`pf-${port}`).px(7).rounded_full().bg(th.ansi10 + "1a").font_family(mono).text_size(11).text_color(th.ansi10)
+        .cursor_pointer().hover((s) => s.bg(th.ansi10 + "33")).tooltip(`http://localhost:${port}`).on_click((_e, cx) => cx.open_url(`http://localhost:${port}`)).child(`:${port}`);
     const total = rows.reduce((n, [, st]) => n + st.forwarded.size, 0);
     const shown = rows.filter(([, st]) => st.forwarded.size > 0 || !st.up);
     const content = v_flex().id("pf-content").flex_none().gap(7).on_size_change((size, cx) => this.fit(size.height, cx))
-      .child(h_flex().items_center().gap(8).cursor_grab().on_mouse_down("left", (e) => dragPress(BLOCK, "Ports", e))
-        .child(div().flex_1().text_size(13).font_bold().text_color(t.foreground).child("Ports"))
-        .child(div().px(7).rounded_full().bg(t.foreground + "0d").text_size(11).text_color(t.muted).child(`${total} redirigé${total > 1 ? "s" : ""}`)))
+      .child(h_flex().items_center().gap(8).cursor_grab().on_mouse_down("left", (e) => dragPress(BLOCK, t("header.title"), e))
+        .child(div().flex_1().text_size(13).font_bold().text_color(th.foreground).child(t("header.title")))
+        .child(div().px(7).rounded_full().bg(th.foreground + "0d").text_size(11).text_color(th.muted).child(t("header.forwarded", { n: total }))))
       .children(rows.length === 0
-        ? [div().text_size(11.5).text_color(t.dim).child("Aucune machine distante")]
-        : shown.length === 0 ? [div().text_size(11.5).text_color(t.dim).child("Aucun port ouvert")]
+        ? [div().text_size(11.5).text_color(th.dim).child(t("empty.noMachine"))]
+        : shown.length === 0 ? [div().text_size(11.5).text_color(th.dim).child(t("empty.noPort"))]
         : shown.map(([name, st]) =>
             h_flex().gap(6).items_center().flex_wrap()
-              .child(div().w(84).flex_none().truncate().font_family(mono).text_size(11.5).text_color(st.up ? t.dim : t.ansi1).tooltip(st.up ? name : `${name} · tunnel coupé`).child(st.up ? name : `${name} ✕`))
+              .child(div().w(84).flex_none().truncate().font_family(mono).text_size(11.5).text_color(st.up ? th.dim : th.ansi1).tooltip(st.up ? name : t("machine.tunnelDown", { name })).child(st.up ? name : `${name} ✕`))
               .children([...st.forwarded.keys()].sort((a, b) => a - b).map(chip))));
-    return v_flex().size_full().rounded(13).overflow_hidden().bg(islandFill(t.chrome)).px(12).py(PAD_Y).justify_center().text_color(t.foreground).on_mouse_move((e) => dragOver(BLOCK, e))
+    return v_flex().size_full().rounded(13).overflow_hidden().bg(islandFill(th.chrome)).px(12).py(PAD_Y).justify_center().text_color(th.foreground).on_mouse_move((e) => dragOver(BLOCK, e))
       .child(content);
   }
 

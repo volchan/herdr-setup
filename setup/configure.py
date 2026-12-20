@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Copies this Herdr setup into the Herdr home, with the mods you pick.
+"""Copies this Herdr setup into the Herdr home.
 
-configure.py                 asks which optional mods to keep
-configure.py --all           keeps every mod this system can run
-configure.py --mods a,b      keeps only these optional mods (ids from --list)
+configure.py                 installs the base (no optional mod; Herdr offers them, --add installs them);
+                             run again, it reinstalls the same mods
+configure.py --all           also every optional mod this system can run
+configure.py --mods a,b      only these optional mods (ids from --list)
 configure.py --list          lists the optional mods
 configure.py --check         fetches the repository, prints {"current", "latest", "notes", "offer", "available"} as JSON
 configure.py --update [--add a,b] [--never c]
@@ -13,10 +14,20 @@ configure.py --add a,b       installs these mods of the current version afterwar
 configure.py --never a,b     stops offering these mods (--add still installs them)
 configure.py --later a,b     offers these mods again at the next version, no reinstall
 configure.py --doctor        prints as JSON what is installed and what each mod still needs (for agents)
-Also: --home <dir> (default: $HERDR_APP_HOME or ~/.config/herdr-app), --no-font.
+configure.py --agents a,b [--main a]
+                             the coding agents the setup works with (ids of setup/agents.json), the main one first by
+                             default; records them in setup.json and applies what the setup adds for each, no reinstall
+Also: --home <dir> (default: $HERDR_APP_HOME or ~/.config/herdr-app), --no-font, --lang fr|en (messages and mods;
+kept in setup.json; default: the language kept there, else the system's), --no-backup (an install that already has
+setup.json makes no new dated copy: the 2nd and later mods of a batch installed from Herdr).
 
-The current home is copied to <home>.backup-<date> first. Files of yours the setup does not ship
-(mods/*/config.json, data/, state) stay.
+The current home is copied aside first: before the first install to <home>.backup-before-volchan-herd (kept for good),
+then to <home>.backup-<date> (the last 5 kept). Files of yours the setup does not ship (mods/*/config.json, data/,
+state) stay. AGENTS.local.md (the notes every agent reads) is installed only where there is none; CLAUDE.md too,
+unless it is a copy of one the setup shipped (it used to be replaced on every update).
+
+External mods (home/upstream.json) are not shipped as files: each is downloaded from its origin at the recorded
+commit (into the repository cache bin/herdr-mod-update uses), then setup/patches/<name>.patch is applied.
 """
 import io
 import json
@@ -26,6 +37,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.request
 import zipfile
@@ -34,33 +46,148 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 SOURCE = REPO / "home"
 CATALOGUE = json.loads((REPO / "setup" / "mods.json").read_text(encoding="utf-8"))
+AGENTS = json.loads((REPO / "setup" / "agents.json").read_text(encoding="utf-8"))["agents"]
 OS = {"Darwin": "macos", "Windows": "windows"}.get(platform.system(), "linux")
 VERSION = (REPO / "VERSION").read_text().strip() if (REPO / "VERSION").exists() else "0"
 FONT_URL = "https://github.com/ryanoasis/nerd-fonts/releases/latest/download/JetBrainsMono.zip"
+# Shared with bin/herdr-mod-update: same folder, same kind of clone (blob-less, no checkout).
+CACHE = Path.home() / ".cache" / "herdr-upstream"
+PATCHES = REPO / "setup" / "patches"
+EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+# Optional mods whose id changed: an install that has the old one gets the new one, with its files and answers.
+RENAMED = {"temps": "timesheet"}
+
+
+def runs_here(m):
+    """"os" missing or empty: every system. An empty list hides a renamed mod from the 2026.12.20.8 updater, which
+    offered it as new and then refused its unknown id; this code takes it as available everywhere."""
+    return not m.get("os") or OS in m["os"]
+LANG, STR = "fr", {}
+
+
+def system_lang():
+    """fr when the system is in French or can't be told, else en (same rule as the mods' i18n.js)."""
+    try:
+        if OS == "macos":
+            out = subprocess.run(["defaults", "read", "-g", "AppleLanguages"], capture_output=True, text=True, timeout=5).stdout
+        elif OS == "windows":
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Control Panel\International") as key:
+                out = winreg.QueryValueEx(key, "LocaleName")[0]
+        else:
+            out = os.environ.get("LC_ALL") or os.environ.get("LC_MESSAGES") or os.environ.get("LANG") or ""
+    except (OSError, subprocess.SubprocessError):
+        out = ""
+    code = re.search(r'(?:^|[\s"(])([a-z]{2})(?:[-_][A-Za-z]+)?(?=[\s".,]|$)', out, re.M)
+    return "en" if code and code.group(1) != "fr" else "fr"
+
+
+def set_lang(argv, home):
+    """--lang, else setup.json's, else the system's."""
+    global LANG, STR
+    lang = argv[argv.index("--lang") + 1] if "--lang" in argv else None
+    if lang not in ("fr", "en"):
+        try:
+            lang = json.loads((home / "setup.json").read_text(encoding="utf-8")).get("lang")
+        except (OSError, ValueError):
+            lang = None
+    LANG = lang if lang in ("fr", "en") else system_lang()
+    STR = json.loads((REPO / "setup" / "i18n" / f"{LANG}.json").read_text(encoding="utf-8"))
+
+
+def msg(key, **kw):
+    return STR.get(key, key).format(**kw)
+
+
+def label(m, field="label"):
+    return m.get(f"{field}_en", m[field]) if LANG == "en" else m[field]
+
+
+def which(cmd):
+    local = Path.home() / ".local/bin" / cmd
+    return shutil.which(cmd) or (str(local) if local.exists() else None)
+
+
+def agents_found():
+    """The agents of setup/agents.json whose command is on this machine (Herdr's own check, knownAgents, asks the login shell)."""
+    return [a for a, m in AGENTS.items() if any(which(b) for b in m["bin"])]
 
 
 def available():
-    return [m for m in CATALOGUE["optional"] if OS in m.get("os", [OS])]
+    return [m for m in CATALOGUE["optional"] if runs_here(m)]
 
 
-def ask(mods):
-    keep = {m["id"] for m in mods}
-    while True:
-        print("\nMods optionnels (numéro pour cocher ou décocher, Entrée pour valider) :")
-        for i, m in enumerate(mods, 1):
-            print(f"  {i:2}. [{'x' if m['id'] in keep else ' '}] {m['label']}: {m['desc']}")
-        answer = input("> ").strip().lower()
-        if not answer:
-            return keep
-        for token in answer.replace(",", " ").split():
-            if token == "a":
-                keep = {m["id"] for m in mods}
-            elif token == "n":
-                keep = set()
-            elif token.isdigit() and 1 <= int(token) <= len(mods):
-                keep ^= {mods[int(token) - 1]["id"]}
-            else:
-                print(f"  ignoré : {token} (numéro, a = tout, n = rien)")
+def origin(name, m, dest):
+    """Writes m["path"] of m["repo"] at commit m["base"] into dest, byte for byte (no line-ending conversion).
+    A "layout:" entry is one file: it lands in dest under its own name."""
+    repo = CACHE / m["cache"]
+    rel = Path(m["path"]).parent.as_posix() if name.startswith("layout:") else m["path"]
+    run = lambda *a, t=120: subprocess.run(["git", "-c", "core.autocrlf=false", *a], capture_output=True, check=True, env=git_env(), timeout=t)
+    try:
+        if not (repo / ".git").is_dir():
+            CACHE.mkdir(parents=True, exist_ok=True)
+            # Cloned aside, then moved: an interrupted clone never leaves a broken cache.
+            tmp = Path(tempfile.mkdtemp(prefix=f".{m['cache']}.", dir=CACHE))
+            try:
+                run("clone", "-q", "--filter=blob:none", "--no-checkout", m["repo"], str(tmp / "c"), t=300)
+                os.replace(tmp / "c", repo)
+            finally:
+                shutil.rmtree(tmp, ignore_errors=True)
+        if subprocess.run(["git", "-C", str(repo), "cat-file", "-e", m["base"] + "^{commit}"], capture_output=True).returncode:
+            run("-C", str(repo), "fetch", "-q", "origin", m["base"])
+        diff = run("-C", str(repo), "diff", "--binary", "--full-index", "--no-renames", "--no-color", "--no-ext-diff", "--no-textconv",
+                   "--src-prefix=a/", "--dst-prefix=b/", f"--relative={rel}", EMPTY_TREE, m["base"], "--", m["path"], t=300).stdout
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as e:
+        why = msg("py.noAnswer") if isinstance(e, subprocess.TimeoutExpired) else \
+            ((getattr(e, "stderr", None) or b"").decode(errors="replace").strip().splitlines() or [str(e)])[-1]
+        sys.exit(msg("py.downloadFailed", repo=m["repo"], why=why))
+    if not diff:
+        sys.exit(msg("py.pathMissing", path=m["path"], repo=m["repo"], commit=m["base"][:7]))
+    apply(diff, dest)
+
+
+def apply(patch, dest):
+    dest.mkdir(parents=True, exist_ok=True)
+    # Outside any repository (a temp folder inside one would make git apply paths relative to its root).
+    env = {**os.environ, "GIT_CEILING_DIRECTORIES": str(dest.resolve().parent)}
+    subprocess.run(["git", "-c", "core.autocrlf=false", "apply", "--binary", "--whitespace=nowarn"], input=patch, cwd=dest,
+                   env=env, capture_output=True, check=True)
+
+
+def external_root(name):
+    return Path("layouts") if name.startswith("layout:") else Path("mods") / name
+
+
+def build(keep):
+    """home/ as it is installed: the files the setup ships, plus each external mod this install has (the base ones
+    and those kept), from its origin at its base commit with the setup's patch. Raises before anything is written
+    when an origin can't be reached. upstream.json lists only the external mods installed."""
+    src = Path(tempfile.mkdtemp(prefix="herdr-setup-"))
+    try:
+        shutil.copytree(SOURCE, src, dirs_exist_ok=True)
+        doc = json.loads((SOURCE / "upstream.json").read_text(encoding="utf-8"))
+        optional = {m["id"] for m in CATALOGUE["optional"]}
+        doc["mods"] = {n: m for n, m in doc["mods"].items() if n not in optional or n in keep}
+        for name, m in doc["mods"].items():
+            stage = Path(tempfile.mkdtemp(dir=src.parent, prefix="herdr-mod-"))
+            try:
+                origin(name, m, stage)
+                patch = PATCHES / (name.replace(":", "_") + ".patch")
+                if patch.is_file() and patch.stat().st_size:
+                    try:
+                        apply(patch.read_bytes(), stage)
+                    except subprocess.CalledProcessError as e:
+                        sys.exit(msg("py.patchFailed", name=name, error=e.stderr.decode(errors="replace").strip()))
+                if not name.startswith("layout:"):
+                    remove(src / external_root(name))
+                shutil.copytree(stage, src / external_root(name), dirs_exist_ok=True)
+            finally:
+                shutil.rmtree(stage, ignore_errors=True)
+        (src / "upstream.json").write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
+    except BaseException:
+        shutil.rmtree(src, ignore_errors=True)
+        raise
+    return src
 
 
 def prune(node, drop):
@@ -175,11 +302,65 @@ def merge(mine, shipped, keep_mod):
 
 # Files people change on their own machine: shipped on the first install, never overwritten afterwards.
 USER_FILES = ["settings.json", "keys.json", "mods/islands-workspace-chrome/settings.json"]
+# Shipped only where absent, first install included: never overwritten.
+ONCE = ["AGENTS.local.md", "CLAUDE.md"]
 BACKUPS_KEPT = 5
+# The setup's files someone changed: merged into each new version; same-line changes wait here for an agent.
+MERGE = Path(".merge") / "_setup"
+NOT_MERGED = re.compile(r"(^|/)(jsconfig\.json|[^/]*\.d\.ts)$")
+norm = lambda b: b.replace(b"\r\n", b"\n")
 
 
 def ids(argv, flag):
-    return {x.strip() for x in argv[argv.index(flag) + 1].split(",") if x.strip() and x.strip() != "-"} if flag in argv else set()
+    return {RENAMED.get(x.strip(), x.strip()) for x in argv[argv.index(flag) + 1].split(",") if x.strip() and x.strip() != "-"} if flag in argv else set()
+
+
+def renamed_here(home):
+    """The new ids of the renamed mods this install still has under their old folder."""
+    return {new for old, new in RENAMED.items() if (home / "mods" / old).is_dir()}
+
+
+def migrate(home):
+    """Renamed mods take their new id in place: folder (with the person's files: config.json, data), layout blocks
+    (where they were, at their size). Answers in setup.json are mapped by decisions()."""
+    for old, new in RENAMED.items():
+        src, dst = home / "mods" / old, home / "mods" / new
+        if not src.is_dir():
+            continue
+        if dst.exists():
+            shutil.copytree(src, dst, dirs_exist_ok=True)
+            remove(src)
+        else:
+            try:
+                os.replace(src, dst)
+            except OSError:  # Windows: a running Herdr holds the folder; copy, then remove with retries
+                shutil.copytree(src, dst)
+                remove(src)
+        print(msg("py.renamed", old=old, new=new))
+    for f in list((home / "layouts").glob("*.json")) + list((home / "layouts" / ".state").glob("*.json")):
+        text = f.read_text(encoding="utf-8")
+        try:
+            doc = json.loads(text)
+        except ValueError:
+            continue
+        fixed = rename_ids(doc)
+        if fixed != doc:
+            f.write_text(json.dumps(fixed, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def rename_ids(node):
+    """A layout (or Herdr's saved state of one) with the renamed mods' block ids, mod names and node keys."""
+    if isinstance(node, list):
+        return [rename_ids(n) for n in node]
+    if not isinstance(node, dict):
+        return node
+    out = {}
+    for k, v in node.items():
+        if k == "nodes" and isinstance(v, dict):  # Herdr's saved sizes, by node id
+            out[k] = {RENAMED.get(i, i): rename_ids(n) for i, n in v.items()}
+        else:
+            out[k] = RENAMED.get(v, v) if k in ("id", "mod", "active") and isinstance(v, str) else rename_ids(v)
+    return out
 
 
 def decisions(home):
@@ -188,42 +369,213 @@ def decisions(home):
     setup = json.loads((home / "setup.json").read_text(encoding="utf-8")) if (home / "setup.json").exists() else None
     if setup is None:
         return None
-    installed = {m["id"] for m in CATALOGUE["optional"] if (home / "mods" / m["id"]).is_dir()}
-    known = set(setup.get("known") or (set(setup.get("skip", [])) | installed))
-    return {"known": known, "skip": set(setup.get("skip", [])), "never": set(setup.get("never", [])),
-            "later": set(setup.get("later", [])), "installed": installed}
+    new = lambda xs: {RENAMED.get(x, x) for x in xs}
+    installed = {m["id"] for m in CATALOGUE["optional"] if (home / "mods" / m["id"]).is_dir()} | renamed_here(home)
+    known = new(setup["known"]) if "known" in setup else new(setup.get("skip", [])) | installed
+    return {"known": known, "skip": new(setup.get("skip", [])), "never": new(setup.get("never", [])),
+            "later": new(setup.get("later", [])), "installed": installed}
 
 
 def offers(catalogue, d):
     """The mods to offer: new ones nobody decided on, and those put off until later; never the refused ones."""
-    supported = [m for m in catalogue if OS in m.get("os", [OS])]
+    supported = [m for m in catalogue if runs_here(m)]
     return [m for m in supported if m["id"] not in d["installed"] and m["id"] not in d["never"]
             and (m["id"] not in d["known"] or m["id"] in d["later"])]
 
 
-def install(home, keep, known=None, never=(), later=()):
-    mine = {}
-    if home.exists() and any(home.iterdir()):
-        backup = home.with_name(f"{home.name}.backup-{time.strftime('%Y%m%d-%H%M%S')}")
-        while backup.exists():  # two runs in the same second
-            time.sleep(1)
-            backup = home.with_name(f"{home.name}.backup-{time.strftime('%Y%m%d-%H%M%S')}")
-        shutil.copytree(home, backup, symlinks=True)
-        print(f"Sauvegarde : {backup}")
-        ours = re.compile(re.escape(home.name) + r"\.backup-\d{8}-\d{6}$")
-        for old in sorted(p for p in home.parent.iterdir() if ours.match(p.name))[:-BACKUPS_KEPT]:
-            shutil.rmtree(old, ignore_errors=True)
-        # Only an update keeps them: a first install over Herdr's own defaults brings the setup's.
-        if (home / "setup.json").exists():
-            mine = {f: (home / f).read_bytes() for f in USER_FILES if (home / f).is_file()}
+def backup(home):
+    """Copies home aside. The config from before the setup's first install goes to <home>.backup-before-volchan-herd
+    (or was kept under its older name, .backup-avant-setup) and is never deleted; later copies are dated and only the
+    last BACKUPS_KEPT stay (a dated copy without setup.json is from before the setup too: it stays)."""
+    if not home.exists() or not any(home.iterdir()):
+        return
+    first = home.with_name(f"{home.name}.backup-before-volchan-herd")
+    had_first = first.exists() or home.with_name(f"{home.name}.backup-avant-setup").exists()
+    stamp = lambda: home.with_name(f"{home.name}.backup-{time.strftime('%Y%m%d-%H%M%S')}")
+    target = first if not (home / "setup.json").exists() and not had_first else stamp()
+    while target.exists():  # two runs in the same second
+        time.sleep(1)
+        target = stamp()
+    shutil.copytree(home, target, symlinks=True)
+    print(msg("py.firstBackup", path=first) if target == first else msg("py.backup", path=target))
+    ours = re.compile(re.escape(home.name) + r"\.backup-\d{8}-\d{6}$")
+    dated = sorted(p for p in home.parent.iterdir() if ours.match(p.name) and (p / "setup.json").exists())
+    for old in dated[:-BACKUPS_KEPT]:
+        shutil.rmtree(old, ignore_errors=True)
+
+
+def shipped_before(rel, data):
+    """Whether data is home/<rel> as some version of the setup shipped it (line endings aside)."""
+    norm = lambda b: b.replace(b"\r\n", b"\n")
+    try:
+        commits = git("log", "--format=%H", "--", f"home/{rel}").split()
+        return any(norm(subprocess.run(["git", "-C", str(REPO), "show", f"{c}:home/{rel}"], capture_output=True, timeout=30).stdout) == norm(data)
+                   for c in commits)
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError):
+        return False
+
+
+def tree_at(rev):
+    """{path under home: bytes} of the files version rev shipped in home/, read in one git call."""
+    names = [n[len("home/"):] for n in git("ls-tree", "-r", "--name-only", rev, "home/").splitlines()]
+    out = subprocess.run(["git", "-C", str(REPO), "cat-file", "--batch"], input="".join(f"{rev}:home/{n}\n" for n in names).encode(),
+                         capture_output=True, check=True, timeout=120).stdout
+    files, at = {}, 0
+    for n in names:
+        end = out.index(b"\n", at)
+        size = int(out[at:end].split()[2])
+        files[n], at = out[end + 1:end + 1 + size], end + 2 + size
+    return files
+
+
+def shipped_at(rev, work):
+    """Reads a file as version rev installed it: home/ from its tag, an external mod rebuilt in work from its origin
+    with that version's patch (None when that version didn't ship it)."""
+    tree, built = tree_at(rev), {}
+    back = {new: old for old, new in RENAMED.items()}
+
+    def mod(name):
+        if name not in built:
+            built[name] = None
+            doc = json.loads(tree.get("upstream.json") or b"{}").get("mods", {})
+            if name in doc:
+                dest = work / name
+                origin(name, doc[name], dest)
+                patch = subprocess.run(["git", "-C", str(REPO), "show", f"{rev}:setup/patches/{name}.patch"], capture_output=True).stdout
+                try:
+                    if patch:
+                        apply(patch, dest)
+                    built[name] = dest
+                except subprocess.CalledProcessError:
+                    pass
+        return built[name]
+
+    def read(rel):
+        parts = rel.split("/")
+        if parts[0] == "mods" and len(parts) > 2 and parts[1] in back:
+            rel = "/".join(["mods", back[parts[1]], *parts[2:]])
+            parts = rel.split("/")
+        if rel in tree:
+            return tree[rel]
+        root = mod(parts[1]) if parts[0] == "mods" and len(parts) > 2 else None
+        f = root / "/".join(parts[2:]) if root else None
+        return f.read_bytes() if f and f.is_file() else None
+    return read
+
+
+def local_edits(home, version):
+    """For Mises à jour: the setup's files changed here since version (its own files; ponytail: external mods only
+    show at the update, add their rebuild here if they matter), and the ones waiting for an agent in .merge/_setup."""
+    plan = home / MERGE / "merge.json"
+    staged = json.loads(plan.read_text(encoding="utf-8")) if plan.is_file() else {}
+    skip = {*USER_FILES, *ONCE, "upstream.json", "setup.json", "setup-signers"}
+    try:
+        tree = {} if (home / ".publish-repo").exists() else tree_at(f"v{version}")
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError):
+        tree = {}
+    edited = sorted(rel for rel, data in tree.items() if rel not in skip and not rel.startswith("layouts/") and not NOT_MERGED.search(rel)
+                    and (home / rel).is_file() and b"\0" not in data and norm((home / rel).read_bytes()) != norm(data))
+    return {"edited": edited, "conflicts": staged.get("files", []) if staged.get("from") == version else [], "merge_dir": str(home / MERGE)}
+
+
+def merge3(ours, base, new):
+    """git merge-file on the three versions, line endings made LF first: (merged bytes, number of conflicts)."""
+    with tempfile.TemporaryDirectory() as d:
+        paths = [Path(d) / n for n in ("local", "base", "setup")]
+        for p, b in zip(paths, (ours, base, new)):
+            p.write_bytes(norm(b))
+        r = subprocess.run(["git", "merge-file", "-p", "-L", "local", "-L", "base", "-L", "setup", *map(str, paths)], capture_output=True)
+        return r.stdout, max(r.returncode, 0)
+
+
+def edits(src, home):
+    """The setup's files changed in home since the installed version, as they go in: the person's file when the
+    new version left it alone, else both merged. Same-line changes are staged in .merge/_setup with conflict markers,
+    and the update stops there, before anything changes; once an agent resolved them, the next run takes them."""
+    prev = read_setup(home)
+    if not prev or (home / ".publish-repo").exists():
+        return {}
+    rev = f"v{prev['version']}"
+    if subprocess.run(["git", "-C", str(REPO), "rev-parse", "-q", "--verify", f"{rev}^{{commit}}"], capture_output=True).returncode:
+        return {}
+    staged = home / MERGE
+    plan = json.loads((staged / "merge.json").read_text(encoding="utf-8")) if (staged / "merge.json").is_file() else {}
+    resolved = set(plan.get("files", [])) if plan.get("from") == prev["version"] and plan.get("to") == VERSION else set()
+    skip = {*USER_FILES, *ONCE, "upstream.json", "setup.json", "setup-signers"}
+    back = {new: old for old, new in RENAMED.items()}
+    out, conflicts = {}, {}
+    with tempfile.TemporaryDirectory() as work:
+        base = shipped_at(rev, Path(work))
+        for f in sorted(p for p in src.rglob("*") if p.is_file()):
+            rel = f.relative_to(src).as_posix()
+            if rel in skip or rel.startswith("layouts/") or NOT_MERGED.search(rel):
+                continue
+            parts = rel.split("/")
+            mine = home / rel
+            if not mine.is_file() and parts[0] == "mods" and len(parts) > 2 and parts[1] in back:
+                mine = home / "mods" / back[parts[1]] / "/".join(parts[2:])
+            if not mine.is_file():
+                continue
+            ours, new = mine.read_bytes(), f.read_bytes()
+            if norm(ours) == norm(new):
+                continue
+            if rel in resolved and (staged / rel).is_file() and b"<<<<<<< local" not in (staged / rel).read_bytes():
+                out[rel] = (staged / rel).read_bytes()
+                continue
+            old = base(rel)
+            if old is not None and norm(ours) == norm(old):
+                continue
+            if old is not None and norm(new) == norm(old):
+                out[rel] = ours
+                continue
+            # ponytail: a binary both sides changed, or a file this version never shipped, takes the new one (the backup keeps theirs)
+            if old is None or b"\0" in ours + new:
+                continue
+            merged, n = merge3(ours, old, new)
+            if n:
+                conflicts[rel] = merged
+            else:
+                out[rel] = merged
+    if conflicts:
+        remove(staged)
+        for rel, data in conflicts.items():
+            (staged / rel).parent.mkdir(parents=True, exist_ok=True)
+            (staged / rel).write_bytes(data)
+        (staged / "merge.json").write_text(json.dumps({"from": prev["version"], "to": VERSION, "files": sorted(conflicts)}, indent=2) + "\n", encoding="utf-8")
+        sys.exit(msg("py.conflicts", n=len(conflicts), files=", ".join(sorted(conflicts)), path=staged))
+    return out
+
+
+def install(home, keep, known=None, never=(), later=(), no_backup=False):
+    # Downloads first: an origin out of reach stops here, before anything in home changes.
+    src = build(keep)
+    try:
+        install_from(src, home, keep, known, never, later, no_backup)
+    finally:
+        shutil.rmtree(src, ignore_errors=True)
+
+
+def install_from(src, home, keep, known, never, later, no_backup=False):
+    changed = edits(src, home)
+    # The first install always makes its copy: --no-backup only skips a dated one within a batch.
+    if not (no_backup and (home / "setup.json").exists()):
+        backup(home)
+    migrate(home)
+    # Only an update keeps them: a first install over Herdr's own defaults brings the setup's.
+    mine = {f: (home / f).read_bytes() for f in USER_FILES if (home / f).is_file()} if (home / "setup.json").exists() else {}
+    once = {f: (home / f).read_bytes() for f in ONCE if (home / f).is_file()}
+    mine.update({f: data for f, data in once.items() if not (f == "CLAUDE.md" and shipped_before(f, data))})
     layout = home / "layouts" / f"{CATALOGUE['layout']}.json"
     theirs = json.loads(layout.read_text(encoding="utf-8")) if (home / "setup.json").exists() and layout.is_file() else None
     drop = [m for m in CATALOGUE["optional"] if m["id"] not in keep]
     # Left-out mods are never copied: a running Herdr would load them, then Windows can't delete the folder.
-    left_out = {SOURCE / "mods" / m["id"] for m in drop} | {SOURCE / f for m in drop for f in m.get("files", [])}
-    shutil.copytree(SOURCE, home, dirs_exist_ok=True, ignore=lambda d, names: [n for n in names if Path(d) / n in left_out])
-    for f, data in mine.items():
+    left_out = {src / "mods" / m["id"] for m in drop} | {src / f for m in drop for f in m.get("files", [])}
+    shutil.copytree(src, home, dirs_exist_ok=True, ignore=lambda d, names: [n for n in names if Path(d) / n in left_out])
+    for f, data in {**changed, **mine}.items():
         (home / f).write_bytes(data)
+    if changed:
+        print(msg("py.editsKept", n=len(changed)))
+    remove(home / MERGE)
     for m in drop:
         remove(home / "mods" / m["id"])
         for f in m.get("files", []):
@@ -231,7 +583,7 @@ def install(home, keep, known=None, never=(), later=()):
     tree = json.loads(layout.read_text(encoding="utf-8"))
     if theirs:
         # ponytail: a block of a setup mod that the setup dropped goes, even one the person added; keep the last shipped layout if that bites
-        tree = merge(theirs, tree, lambda mod: (home / "mods" / mod).is_dir() and not (SOURCE / "mods" / mod).is_dir())
+        tree = merge(theirs, tree, lambda mod: (home / "mods" / mod).is_dir() and not (src / "mods" / mod).is_dir())
     layout.write_text(json.dumps(prune(tree, {b for m in drop for b in m["blocks"]}), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     for f in (home / "bin").glob("*"):
         f.chmod(0o755)
@@ -239,11 +591,48 @@ def install(home, keep, known=None, never=(), later=()):
         (home / "data/calendar/today").chmod(0o755)
     skip = sorted(m["id"] for m in CATALOGUE["optional"] if m["id"] not in keep)
     known = sorted(known if known is not None else {m["id"] for m in CATALOGUE["optional"]})
-    (home / "setup.json").write_text(json.dumps({"source": str(REPO), "version": VERSION, "skip": skip, "known": known,
-                                                 "never": sorted(set(never) - keep), "later": sorted(set(later) - keep)}, indent=2) + "\n", encoding="utf-8")
+    prev = read_setup(home)
+    # The agents chosen in Herdr stay; a first install asks Herdr to open the Volchan's Herd window (it clears "welcome").
+    kept = {k: prev[k] for k in ("agents", "main_agent", "welcome") if k in prev} if prev is not None else {"welcome": True}
+    write_setup(home, {"source": str(REPO), "version": VERSION, "lang": LANG, "skip": skip, "known": known,
+                       "never": sorted(set(never) - keep), "later": sorted(set(later) - keep), "agents_found": agents_found(), **kept})
     # The publisher's key, kept from the first install on: later versions must be signed with it.
     if not (home / "setup-signers").exists():
         shutil.copyfile(REPO / "setup" / "allowed_signers", home / "setup-signers")
+
+
+def read_setup(home):
+    try:
+        return json.loads((home / "setup.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def write_setup(home, data):
+    (home / "setup.json").write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+def set_agents(home, chosen, main):
+    """Records the agents the person uses and applies what the setup adds for each (Claude Code only, for now)."""
+    setup = read_setup(home)
+    if setup is None:
+        sys.exit(msg("py.notInstalled", home=home))
+    unknown = [a for a in chosen if a not in AGENTS]
+    if unknown or (main and main not in chosen):
+        sys.exit(msg("py.unknownAgents", agents=", ".join(unknown or [main]), known=", ".join(AGENTS)))
+    main = main or (chosen[0] if chosen else None)
+    setup.update(agents=chosen, main_agent=main, agents_found=agents_found())
+    write_setup(home, setup)
+    if uses_claude(setup):
+        claude_open_here(home)
+        if (home / "mods" / "session-bar").is_dir():
+            install_claude_plugin()
+    print(msg("py.agentsSet", agents=", ".join(chosen) or "-", main=main or "-"))
+
+
+def uses_claude(setup):
+    """Before a choice is made in Herdr, Claude Code gets its bits when it is there, as it always did."""
+    return "claude" in setup.get("agents", ["claude"])
 
 
 def font_dir():
@@ -258,11 +647,11 @@ def install_font():
     target = font_dir()
     if list(target.glob("JetBrainsMonoNerdFont-*.ttf")):
         return
-    print("Police JetBrainsMono Nerd Font…")
+    print(msg("py.font"))
     try:
         data = urllib.request.urlopen(FONT_URL, timeout=120).read()
     except OSError as e:
-        print(f"  pas téléchargée ({e}) : installe « JetBrainsMono Nerd Font » à la main")
+        print(msg("py.fontFailed", error=e))
         return
     target.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(io.BytesIO(data)) as z:
@@ -282,7 +671,7 @@ def install_claude_plugin():
     """session-bar's Claude Code half (it writes the meters the bar shows), from this repository's marketplace."""
     claude = shutil.which("claude") or shutil.which(str(Path.home() / ".local/bin/claude"))
     if not claude:
-        print("Claude Code absent : la barre de session restera vide (plugin session-bar@herdr-setup à installer ensuite)")
+        print(msg("py.noClaude"))
         return
     run = lambda *a: subprocess.run([claude, "plugin", *a], capture_output=True, text=True, timeout=300)
     run("marketplace", "add", (REPO / "claude-plugins").as_posix())  # fails harmlessly when already added
@@ -291,7 +680,7 @@ def install_claude_plugin():
     if r.returncode:  # already installed: bring it to this repository's version
         r = run("update", "session-bar@herdr-setup")
     if r.returncode:
-        print(f"Plugin Claude Code session-bar non installé : {(r.stderr or r.stdout).strip().splitlines()[-1:]}")
+        print(msg("py.pluginFailed", error=((r.stderr or r.stdout).strip().splitlines() or [""])[-1]))
 
 
 # Pages opened by Claude Code on this machine (artifacts, Plannotator's review) open where the person looks: on the
@@ -308,7 +697,7 @@ def claude_open_here(home):
     try:
         data = json.loads(settings.read_text(encoding="utf-8")) if settings.exists() else {}
     except ValueError:
-        print(f"{settings} illisible : ouverture des pages sur la machine qui regarde non configurée")
+        print(msg("py.settingsUnreadable", path=settings))
         return
     script = home / "bin" / "herdr-open-url"
     browser = home / "bin" / "herdr-open-url.vbs" if os.name == "nt" else script
@@ -368,10 +757,10 @@ def check(home):
     # New mods come with the next version: offered from its catalogue; installing afterwards uses this one.
     fresh = json.loads(git("show", f"origin/{branch}:setup/mods.json"))["optional"]
     d = decisions(home)
-    card = lambda m: {"id": m["id"], "label": m["label"], "desc": m["desc"], "later": m["id"] in d["later"], "never": m["id"] in d["never"]}
+    card = lambda m: {"id": m["id"], "label": label(m), "desc": label(m, "desc"), "later": m["id"] in d["later"], "never": m["id"] in d["never"]}
     offer = [card(m) for m in offers(fresh, d)]
     rest = [card(m) for m in available() if m["id"] not in d["installed"]]
-    return {"current": installed, "latest": latest, "update": newer(latest, installed), "notes": changes(log, installed),
+    return {**local_edits(home, installed), "current": installed, "latest": latest, "update": newer(latest, installed), "notes": changes(log, installed),
             "offer": offer, "new": sum(1 for m in offer if not m["later"]), "available": rest}
 
 
@@ -382,10 +771,10 @@ def signed_head(home, branch):
     try:
         git("-c", "gpg.format=ssh", "-c", f"gpg.ssh.allowedSignersFile={home / 'setup-signers'}", "verify-tag", tag)
     except subprocess.CalledProcessError:
-        sys.exit(f"{tag} n'est pas signé par la clé de cette installation : mise à jour refusée.")
+        sys.exit(msg("py.tagUnsigned", tag=tag))
     commit = git("rev-parse", f"{tag}^{{commit}}")
     if commit != git("rev-parse", f"origin/{branch}"):
-        sys.exit(f"{tag} ne correspond pas à la branche publiée : mise à jour refusée.")
+        sys.exit(msg("py.tagMismatch", tag=tag))
     return commit
 
 
@@ -409,16 +798,16 @@ def update(home, add, never):
 
 def doctor(home):
     """Prerequisites and their state; "ok" is false when something blocks the setup itself."""
-    which = lambda c: shutil.which(c) or (str(Path.home() / ".local/bin" / c) if (Path.home() / ".local/bin" / c).exists() else None)
     tools = {c: which(c) for c in ("git", "herdr-app", "hc", "gh", "az", "devpod", "ssh", "claude")}
     setup = json.loads((home / "setup.json").read_text(encoding="utf-8")) if (home / "setup.json").exists() else None
     mods = []
     for m in CATALOGUE["optional"]:
         missing = [" or ".join(alts) for alts in m.get("needs", []) if not any(tools.get(a) or shutil.which(a) for a in alts)]
-        mods.append({"id": m["id"], "supported": OS in m.get("os", [OS]), "installed": (home / "mods" / m["id"]).is_dir(), "missing": missing})
+        mods.append({"id": m["id"], "supported": runs_here(m), "installed": (home / "mods" / m["id"]).is_dir(), "missing": missing})
     return {"ok": bool(tools["git"] and tools["herdr-app"]), "os": OS, "python": platform.python_version(), "tools": tools,
             "font": bool(list(font_dir().glob("JetBrainsMonoNerdFont-*.ttf"))), "home": str(home),
-            "installed_version": setup and setup.get("version"), "repo_version": VERSION, "mods": mods}
+            "installed_version": setup and setup.get("version"), "repo_version": VERSION, "mods": mods,
+            "agents": agents_found(), "agents_chosen": setup and setup.get("agents"), "main_agent": setup and setup.get("main_agent")}
 
 
 def main(argv):
@@ -426,24 +815,28 @@ def main(argv):
         print(__doc__)
         return
     mods = available()
-    if "--list" in argv:
-        for m in mods:
-            print(f"{m['id']:16} {m['label']}: {m['desc']}")
-        return
     home = Path(argv[argv.index("--home") + 1]).expanduser() if "--home" in argv else \
         Path(os.environ.get("HERDR_APP_HOME") or Path.home() / ".config" / "herdr-app")
+    set_lang(argv, home)
+    if "--list" in argv:
+        for m in mods:
+            print(f"{m['id']:16} {label(m)}: {label(m, 'desc')}")
+        return
     if "--doctor" in argv:
         print(json.dumps(doctor(home), indent=2))
         return
     if "--check" in argv:
         print(json.dumps(check(home), ensure_ascii=False))
         return
+    if "--agents" in argv:
+        chosen = [a.strip() for a in argv[argv.index("--agents") + 1].split(",") if a.strip() and a.strip() != "-"]
+        return set_agents(home, chosen, argv[argv.index("--main") + 1] if "--main" in argv else None)
     d = decisions(home)
     add, never, later = ids(argv, "--add"), ids(argv, "--never"), ids(argv, "--later")
     standalone_later = later if "--mods" not in argv and "--update" not in argv else set()
     unknown = (add | never | standalone_later | ids(argv, "--mods")) - {m["id"] for m in CATALOGUE["optional"]}
     if unknown:
-        sys.exit(f"Mods inconnus : {', '.join(sorted(unknown))} (voir --list)")
+        sys.exit(msg("py.unknownMods", mods=", ".join(sorted(unknown))))
     if "--update" in argv:
         return update(home, add, never)
     known = None
@@ -451,7 +844,8 @@ def main(argv):
         # Only answers to record: no reinstall.
         path = home / "setup.json"
         setup = json.loads(path.read_text(encoding="utf-8"))
-        setup.update(known=sorted(d["known"] | never | later), never=sorted((d["never"] | never) - later), later=sorted((d["later"] | later) - never))
+        setup.update(known=sorted(d["known"] | never | later), never=sorted((d["never"] | never) - later), later=sorted((d["later"] | later) - never),
+                     skip=sorted(d["skip"]))
         path.write_text(json.dumps(setup, indent=2) + "\n", encoding="utf-8")
         return
     if d and "--mods" not in argv and add:
@@ -466,26 +860,45 @@ def main(argv):
             if "--later" not in argv:
                 keep &= d["known"] | d["installed"]
                 never, later = d["never"], d["later"]
+            # An older updater offers a renamed mod as new: the answer given under its old id stands.
+            later = set(later) - (set(RENAMED.values()) & (d["known"] - d["later"]))
             known = d["known"] | d["installed"] | keep | never | later
-    elif "--all" in argv or not sys.stdin.isatty():
+    elif "--all" in argv:
         keep = {m["id"] for m in mods}
+    elif d:
+        # Run again: the same mods, the same answers.
+        keep, known, never, later = d["installed"], d["known"], d["never"], d["later"]
     else:
-        keep = ask(mods)
+        # The terminal installs the base: optional mods are left undecided, for Herdr to offer (then --add).
+        keep, known = set(add), add | never | later
+    # A renamed mod installed under its old id stays installed (an older updater doesn't know the new id).
+    moved = renamed_here(home)
+    keep, never, later = keep | moved, set(never) - moved, set(later) - moved
     keep &= {m["id"] for m in mods}
-    install(home, keep, known, never, later)
+    install(home, keep, known, never, later, "--no-backup" in argv)
     if "--no-font" not in argv:
         install_font()
-    if "session-bar" in keep:
+    setup = read_setup(home)
+    if "session-bar" in keep and uses_claude(setup):
         install_claude_plugin()
-    claude_open_here(home)
-    print(f"Setup installé dans {home} avec : {', '.join(sorted(keep)) or 'aucun mod optionnel'}")
+    if uses_claude(setup):
+        claude_open_here(home)
+    print(msg("py.installed", home=home, mods=", ".join(sorted(keep)) or msg("py.baseOnly")))
+    if "agents" not in setup:
+        found = [AGENTS[a]["name"] for a in setup["agents_found"]]
+        print(msg("py.agentsFound", agents=", ".join(found)) if found else msg("py.agentsNone"))
 
 
 def demo():
+    set_lang(["--lang", "fr"], Path(os.devnull))
+    assert msg("py.backup", path="x") == "Sauvegarde : x"
     tree = {"id": "root", "type": "row", "children": [
         {"id": "a", "type": "block"},
         {"id": "s", "type": "stack", "active": "x", "children": [{"id": "x", "type": "block"}, {"id": "y", "type": "block"}]},
         {"id": "c", "type": "column", "children": [{"id": "z", "type": "block"}]}]}
+    base = b"a\nb\nc\nd\ne\n"
+    assert merge3(b"A\nb\nc\nd\ne\n", base, b"a\nb\nc\nd\nE\n") == (b"A\nb\nc\nd\nE\n", 0)
+    assert merge3(b"a\r\nX\r\nc\r\nd\r\ne\r\n", base, b"a\nY\nc\nd\ne\n")[1] == 1
     assert newer("2026.12.11.2", "2026.12.11.1") and not newer("2026.12.9.1", "2026.12.11.1")
     blk = lambda i, **kw: {"id": i, "type": "block", "content": {"mod": i}, **kw}
     mine = {"id": "root", "type": "row", "gap": 4, "children": [
@@ -519,6 +932,79 @@ def demo():
     assert [m["id"] for m in offers(cat, d)] == ["b", "d"]  # b put off, d new; a installed, c refused
     out = prune(tree, {"x", "z"})
     assert [k["id"] for k in out["children"]] == ["a", "s"] and out["children"][1]["active"] == "y"
+    global CACHE
+    with tempfile.TemporaryDirectory() as t:
+        t = Path(t)
+        # Backups: the config from before the setup stays whatever the number of runs; dated ones rotate.
+        home = t / "herdr-app"
+        home.mkdir()
+        (home / "settings.json").write_text("{}")
+        for i in range(BACKUPS_KEPT + 2):
+            backup(home)
+            (home / "setup.json").write_text("{}")
+        names = sorted(p.name for p in t.iterdir() if ".backup-" in p.name)
+        assert "herdr-app.backup-before-volchan-herd" in names and len(names) == BACKUPS_KEPT + 1, names
+        assert not (t / "herdr-app.backup-before-volchan-herd" / "setup.json").exists()
+        # A first backup kept under its older name stays the first one: no second "before" copy.
+        os.rename(t / "herdr-app.backup-before-volchan-herd", t / "herdr-app.backup-avant-setup")
+        (home / "setup.json").unlink()
+        backup(home)
+        assert not (t / "herdr-app.backup-before-volchan-herd").exists()
+        # temps -> timesheet: folder with its config, layout block and saved size, answers.
+        (home / "mods/temps").mkdir(parents=True)
+        (home / "mods/temps/config.json").write_text("{}")
+        (home / "layouts/.state").mkdir(parents=True)
+        lay = {"id": "root", "type": "row", "children": [{"id": "s", "type": "stack", "active": "temps", "children": [
+            {"id": "temps", "type": "block", "content": {"mod": "temps"}, "size": {"px": 88}}]}]}
+        (home / "layouts/islands.json").write_text(json.dumps(lay))
+        (home / "layouts/.state/islands.json").write_text(json.dumps({"nodes": {"temps": {"size": {"px": 213}}}, "file": lay}))
+        (home / "setup.json").write_text(json.dumps({"known": ["temps", "git-graph"], "skip": [], "never": [], "later": []}))
+        assert decisions(home)["installed"] >= {"timesheet"} and "timesheet" in decisions(home)["known"]
+        migrate(home)
+        assert (home / "mods/timesheet/config.json").exists() and not (home / "mods/temps").exists()
+        got = json.loads((home / "layouts/islands.json").read_text())["children"][0]
+        assert got["active"] == "timesheet" and got["children"][0]["id"] == "timesheet" and got["children"][0]["content"]["mod"] == "timesheet", got
+        assert json.loads((home / "layouts/.state/islands.json").read_text())["nodes"] == {"timesheet": {"size": {"px": 213}}}
+        assert ids(["--mods", "temps,x"], "--mods") == {"timesheet", "x"}
+        # An origin comes back byte for byte (CRLF, binary), a file entry under its own name.
+        up = t / "up"
+        files = {"m/x/a.txt": b"one\r\ntwo\n", "m/x/d/b.png": bytes(range(256)), "lay/islands.json": b"{}\n"}
+        for f, data in files.items():
+            (up / f).parent.mkdir(parents=True, exist_ok=True)
+            (up / f).write_bytes(data)
+        g = lambda *a: subprocess.run(["git", "-C", str(up), "-c", "user.name=t", "-c", "user.email=t", "-c", "commit.gpgsign=false", *a],
+                                      capture_output=True, check=True, text=True).stdout.strip()
+        g("init", "-q")
+        g("-c", "core.autocrlf=false", "add", "-A")
+        g("commit", "-q", "-m", "x")
+        base, CACHE = g("rev-parse", "HEAD"), t / "cache"
+        origin("x", {"repo": str(up), "cache": "up", "path": "m/x", "base": base}, t / "o")
+        origin("layout:islands", {"repo": str(up), "cache": "up", "path": "lay/islands.json", "base": base}, t / "o")
+        got = {p.relative_to(t / "o").as_posix(): p.read_bytes() for p in (t / "o").rglob("*") if p.is_file()}
+        assert got == {"a.txt": files["m/x/a.txt"], "d/b.png": files["m/x/d/b.png"], "islands.json": b"{}\n"}, got
+        # Agents: found on the PATH, chosen ones recorded with the main one; Claude Code's bits only when it is chosen.
+        bins = t / "bins"
+        bins.mkdir()
+        for b in ("codex", "cursor-agent"):
+            (bins / b).write_text("#!/bin/sh\n")
+            (bins / b).chmod(0o755)
+        saved = {k: os.environ[k] for k in ("PATH", "HOME")}
+        os.environ.update(PATH=str(bins), HOME=str(t))
+        try:
+            assert agents_found() == ["codex", "cursor"], agents_found()
+            write_setup(home, {"version": "1", "lang": "fr"})
+            set_agents(home, ["codex", "cursor"], "cursor")
+            got = read_setup(home)
+            assert got["agents"] == ["codex", "cursor"] and got["main_agent"] == "cursor" and got["agents_found"] == ["codex", "cursor"], got
+            set_agents(home, ["codex"], None)
+            assert read_setup(home)["main_agent"] == "codex" and not uses_claude(read_setup(home)) and uses_claude({})
+            try:
+                set_agents(home, ["codex"], "claude")
+                raise AssertionError("a main agent outside the chosen ones must be refused")
+            except SystemExit:
+                pass
+        finally:
+            os.environ.update(saved)
 
 
 if __name__ == "__main__":

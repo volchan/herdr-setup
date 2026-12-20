@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026.12.20.9
+- Volchan's Herd : nouveau nom du setup, fenêtre de configuration (agents, mods optionnels, réglages) ouverte depuis la barre latérale ou Mises à jour
+- Installation : la base seule, la suite dans Herdr ; sauvegarde de la config d'avant gardée pour de bon ; langue français ou anglais
+- Agents : le setup détecte les agents de code installés, choix des agents utilisés et du principal ; « Résoudre avec » propose l'agent choisi
+- Mods externes : téléchargés depuis leur origine, avec les modifications du setup appliquées par-dessus
+- Mises à jour : les fichiers du setup modifiés ici sont gardés et fusionnés ; en cas de conflit, rien n'est modifié et un agent fusionne
+- Saisie des temps : le mod temps devient timesheet, données et réglages gardés
+- Textes en français et en anglais dans tous les mods du setup
+
 ## 2026.12.20.8
 - Fichiers : après une mise à jour du setup, l'onglet Fichiers est de nouveau celui ouvert par défaut (plus Git)
 

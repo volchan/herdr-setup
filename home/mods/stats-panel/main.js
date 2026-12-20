@@ -3,9 +3,10 @@ import { v_flex, h_flex, HoverCard, Switch, ScrollHandle, InputState, Input } fr
 import { shared, setShared, theme, run, exec, checking, window, layout, props, nextCommand, openOverlay, closeOverlay, appHome } from "herdr";
 import { activeMachine, readStats, readPublicIp, METRICS } from "./stats.js";
 import { dragPress, dragOver } from "./drag.js";
+import { t, loadStrings, lang } from "./i18n.js";
 
 const STATE_TOKEN = { working: "working", waiting: "blocked", done: "done", idle: "idle", queued: "ansi3", refresh: "dim", refreshing: "working", success: "ansi2", failed: "ansi1", warning: "ansi3", info: "accent", paused: "ansi3", stopped: "dim", offline: "dim", none: "dim" };
-const stateIcon = (t, state, size = 12) => svg(`state-icons/${state}.svg`).size(size).flex_none().text_color(t[STATE_TOKEN[state]]);
+const stateIcon = (th, state, size = 12) => svg(`state-icons/${state}.svg`).size(size).flex_none().text_color(th[STATE_TOKEN[state]]);
 
 // The islands' fill at the opacity set in islands-workspace-chrome/settings.json, like the islands mods.
 const islandFill = (c) => {
@@ -32,15 +33,16 @@ const thin = (list) => {
 };
 const DEFAULTS = Object.fromEntries(METRICS.map((k) => [k, k !== "pubip"]));
 
-const fr = (v, d = 1) => v.toFixed(d).replace(".", ",");
-const whole = (v) => fr(v).replace(",0", "");
+const fr = (v, d = 1) => v.toFixed(d).replace(".", lang() === "fr" ? "," : ".");
+const whole = (v) => fr(v).replace(/[.,]0$/, "");
 const two = (v) => String(v).padStart(2, "0");
-const thousands = (v) => String(Math.round(v)).replace(/\B(?=(\d{3})+$)/g, " ");
-const rate = (b) => (b >= 1e6 ? `${fr(b / 1e6)} Mo/s` : `${Math.round(b / 1000)} ko/s`);
+const thousands = (v) => String(Math.round(v)).replace(/\B(?=(\d{3})+$)/g, lang() === "fr" ? " " : ",");
+const rate = (b) => (b >= 1e6 ? `${fr(b / 1e6)} ${t("unit.mbs")}` : `${Math.round(b / 1000)} ${t("unit.kbs")}`);
+const gb = (v) => `${v} ${t("unit.gb")}`;
 const hm = (min) => `${Math.floor(min / 60)} h ${two(Math.round(min) % 60)}`;
 const uptime = (sec) => {
   const d = Math.floor(sec / 86400), h = Math.floor((sec % 86400) / 3600), m = Math.floor((sec % 3600) / 60);
-  if (d) return h ? `${d} j ${h} h` : `${d} j`;
+  if (d) return h ? `${d} ${t("unit.day")} ${h} h` : `${d} ${t("unit.day")}`;
   return h ? `${h} h ${two(m)}` : `${m} min`;
 };
 const ago = (ms) => (ms < 60000 ? `${Math.max(1, Math.round(ms / 1000))} s` : ms < 3600000 ? `${Math.round(ms / 60000)} min` : `${Math.round(ms / 3600000)} h`);
@@ -55,65 +57,65 @@ const rateOf = (key) => { const r = shared("stats.metrics")?.[key]?.rate ?? 2000
 // What the card says, as text: `o` is one machine's reading with its curves, `n` the short forms under 280 px.
 function model(o, cfg, n, now = Date.now()) {
   const s = o.stats, remote = Boolean(o.machine);
-  const c = { remote, name: remote ? o.machine : "Cette machine", os: "", up: "" };
-  if (!s) return { ...c, mute: o.okAt ? `Dernier relevé il y a ${ago(now - o.okAt)}. Nouvel essai toutes les 4 s.` : "Aucun relevé pour l'instant. Nouvel essai toutes les 4 s." };
+  const c = { remote, name: remote ? o.machine : t("card.thisMachine"), os: "", up: "" };
+  if (!s) return { ...c, mute: o.okAt ? t("card.lastReading", { ago: ago(now - o.okAt) }) : t("card.noReading") };
   if (!n) c.os = remote ? s.osv : `${o.label} · ${s.osv}`;
-  if (s.up !== null) c.up = (n ? "" : "actif ") + uptime(s.up);
+  if (s.up !== null) c.up = n ? uptime(s.up) : t("card.up", { time: uptime(s.up) });
   if (cfg.cpu) {
     const temp = cfg.temp && s.temp !== null ? s.temp : null, fan = cfg.fans && s.fan !== null ? s.fan : null;
-    const load = s.load === null ? null : (temp === null && fan === null ? "charge " : "") + fr(s.load, 2);
-    c.cpu = { p: s.cpu, d: n ? "" : [s.cores ? `${s.cores} cœurs` : null, load].filter(Boolean).join(" · "), temp, fan: fan === null ? "" : thousands(fan), pts: o.cpu.map(([x, v]) => [x, v / 100]) };
+    const load = s.load === null ? null : temp === null && fan === null ? t("card.load", { load: fr(s.load, 2) }) : fr(s.load, 2);
+    c.cpu = { p: s.cpu, d: n ? "" : [s.cores ? t("card.cores", { n: s.cores }) : null, load].filter(Boolean).join(" · "), temp, fan: fan === null ? "" : thousands(fan), pts: o.cpu.map(([x, v]) => [x, v / 100]) };
   }
   if (cfg.gpu && s.gpu) {
     const g = s.gpu, apple = /^Apple /.test(g.name);
-    const d = [g.name, apple ? "mémoire unifiée" : null, g.mem ? `${fr(g.mem[0] / 1024)} / ${whole(g.mem[1] / 1024)} Go` : null, g.temp === null ? null : `${Math.round(g.temp)} °C`];
+    const d = [g.name, apple ? t("card.unifiedMemory") : null, g.mem ? `${fr(g.mem[0] / 1024)} / ${gb(whole(g.mem[1] / 1024))}` : null, g.temp === null ? null : `${Math.round(g.temp)} °C`];
     c.gpu = { p: g.pct, d: n ? g.name.replace(/^Apple /, "") : d.filter(Boolean).join(" · ") };
   }
   if (cfg.mem && s.memTotal) {
     const used = s.memUsed / GIB, total = s.memTotal / GIB, of = total >= 2 ? String(Math.round(total)) : fr(total);
     let swap = "";
     if (cfg.swap && s.swapUsed !== null) {
-      if (s.os !== "linux") swap = `swap ${fr(s.swapUsed / 1024)} Go`;
-      else if (s.swapTotal) swap = `swap ${fr(s.swapUsed / 1024)} / ${whole(s.swapTotal / 1024)} Go`;
+      if (s.os !== "linux") swap = `swap ${gb(fr(s.swapUsed / 1024))}`;
+      else if (s.swapTotal) swap = `swap ${fr(s.swapUsed / 1024)} / ${gb(whole(s.swapTotal / 1024))}`;
     }
-    c.mem = { p: s.mem, d: n ? `sur ${of} Go` : swap, v: n ? `${fr(used)} Go` : `${fr(used)} / ${of} Go` };
+    c.mem = { p: s.mem, d: n ? t("card.memOf", { total: gb(of) }) : swap, v: n ? gb(fr(used)) : `${fr(used)} / ${gb(of)}` };
   }
   if (cfg.disk && s.diskTotal) {
     // macOS counts a disk in billions of bytes, the others in GiB.
     const unit = s.os === "macos" ? 1e9 / 1024 : GIB, total = s.diskTotal / unit, free = s.diskFree / unit, used = Math.round(total - free);
-    c.disk = { p: s.disk, d: `${Math.round(free)} Go libres`, v: n ? `${used} Go` : `${used} / ${Math.round(total)} Go` };
+    c.disk = { p: s.disk, d: t("card.diskFree", { size: gb(Math.round(free)) }), v: n ? gb(used) : `${used} / ${gb(Math.round(total))}` };
   }
   if (cfg.net && s.net) {
     const top = Math.max(1, ...o.down.map((p) => p[1]), ...o.up.map((p) => p[1])), scale = (list) => list.map(([x, v]) => [x, v / top]);
     const last = (list) => (list.length ? rate(list[list.length - 1][1]) : "–");
     const ping = cfg.ping && s.ping !== null ? `${n ? "" : "ping "}${s.ping < 1 ? "<1" : Math.round(s.ping)} ms` : "";
-    c.net = { d: s.net.type, ip: s.net.ip ?? "", down: last(o.down), up: last(o.up), pub: cfg.pubip && o.pub ? (n ? o.pub : `IP publique ${o.pub}`) : "", ping, dl: scale(o.down), ul: scale(o.up) };
+    c.net = { d: s.net.type, ip: s.net.ip ?? "", down: last(o.down), up: last(o.up), pub: cfg.pubip && o.pub ? (n ? o.pub : t("card.publicIp", { ip: o.pub })) : "", ping, dl: scale(o.down), ul: scale(o.up) };
   }
   if (cfg.batt && s.batt) {
     const b = s.batt, time = b.min ? hm(b.min) : null, cycles = b.cycles === null ? null : `${b.cycles} cycles`;
-    const word = { discharging: "sur batterie", charging: "en charge", full: "sur secteur" }[b.state];
-    c.batt = { d: n ? (b.state === "discharging" && time ? `reste ${time}` : word) : [word, time, cycles].filter(Boolean).join(" · "), v: `${b.pct} %` };
+    const word = { discharging: t("batt.discharging"), charging: t("batt.charging"), full: t("batt.full") }[b.state];
+    c.batt = { d: n ? (b.state === "discharging" && time ? t("batt.left", { time }) : word) : [word, time, cycles].filter(Boolean).join(" · "), v: `${b.pct} %` };
   }
-  if (cfg.procs && s.procs.length) c.procs = s.procs.map((p) => ({ n: p.name, c: `${fr(p.cpu)} %`, m: p.rss >= GIB ? `${fr(p.rss / GIB)} Go` : `${Math.round(p.rss / 1024)} Mo` }));
+  if (cfg.procs && s.procs.length) c.procs = s.procs.map((p) => ({ n: p.name, c: `${fr(p.cpu)} %`, m: p.rss >= GIB ? gb(fr(p.rss / GIB)) : `${Math.round(p.rss / 1024)} ${t("unit.mb")}` }));
   return c;
 }
 
 // Which metrics a machine can show: { sub } when it can, { need } when a tool is missing, { na } without the hardware.
 function available(info, id) {
   if (!info) return {};
-  if (id === "gpu" && !info.hw.gpu) return { na: "aucun GPU détecté" };
-  if (id === "batt" && !info.hw.batt) return { na: "aucune batterie" };
+  if (id === "gpu" && !info.hw.gpu) return { na: t("avail.noGpu") };
+  if (id === "batt" && !info.hw.batt) return { na: t("avail.noBattery") };
   if (id !== "temp" && id !== "fans") return {};
   const has = (tool) => info.tools.includes(tool);
   let [tool, name] = { macos: id === "temp" ? ["macmon", "macmon"] : ["ismc", "iSMC"], linux: ["sensors", "lm-sensors"] }[info.os] ?? ["lhm", "LibreHardwareMonitor"];
   if (info.hw[id]) {
-    if (!has(tool)) name = info.os === "macos" ? "macmon" : "le système";
-    return { sub: `${id === "temp" ? "lue" : "lus"} par ${name}` };
+    if (!has(tool)) name = info.os === "macos" ? "macmon" : t("avail.theSystem");
+    return { sub: id === "temp" ? t("avail.tempReadBy", { name }) : t("avail.fansReadBy", { name }) };
   }
   if (!has(tool)) return { need: name };
-  if (info.os === "windows") return { na: "LibreHardwareMonitor ne tourne pas" };
-  if (id === "fans" && info.fanUnread) return { na: "vitesse non mesurée par la carte" };
-  return { na: id === "temp" ? "aucun capteur" : "aucun ventilateur lisible" };
+  if (info.os === "windows") return { na: t("avail.lhmNotRunning") };
+  if (id === "fans" && info.fanUnread) return { na: t("avail.fanUnread") };
+  return { na: id === "temp" ? t("avail.noSensor") : t("avail.noFan") };
 }
 
 // The tools of the machine's system, each with its state: ok, miss, wait (nothing to run yet), req, drv, run, fail.
@@ -121,10 +123,10 @@ function sensorRows(info, inst) {
   const has = (tool) => info.tools.includes(tool), rows = [];
   const live = (id, base) => (has(id) ? "ok" : inst?.status?.[id] ?? base);
   if (info.os === "macos") {
-    const brew = has("brew"), base = brew ? "miss" : "wait", sudo = brew ? " Sans sudo." : "";
+    const brew = has("brew"), base = brew ? "miss" : "wait", sudo = brew ? ` ${t("sensors.noSudo")}` : "";
     if (!brew && !(has("macmon") && has("ismc"))) rows.push({ id: "brew", name: "Homebrew", state: "req" });
-    rows.push({ id: "macmon", name: "macmon", brings: `Température CPU et GPU, usage GPU, puissance.${sudo}`, cmd: brew ? "brew install macmon" : null, state: live("macmon", base) });
-    rows.push({ id: "ismc", name: "iSMC", brings: `Ventilateurs, températures, détails de la batterie.${sudo}`, cmd: brew ? "brew tap dkorunic/tap && brew trust --formula dkorunic/tap/ismc && brew install --formula dkorunic/tap/ismc" : null, state: live("ismc", base) });
+    rows.push({ id: "macmon", name: "macmon", brings: `${t("sensors.macmonBrings")}${sudo}`, cmd: brew ? "brew install macmon" : null, state: live("macmon", base) });
+    rows.push({ id: "ismc", name: "iSMC", brings: `${t("sensors.ismcBrings")}${sudo}`, cmd: brew ? "brew tap dkorunic/tap && brew trust --formula dkorunic/tap/ismc && brew install --formula dkorunic/tap/ismc" : null, state: live("ismc", base) });
   } else if (info.os === "linux") {
     // sensors-detect finds the fan controller's chip; in automatic mode it leaves its drivers out of the
     // modules loaded at boot, so they're taken from its summary, loaded now and kept for the next boots.
@@ -133,27 +135,27 @@ function sensorRows(info, inst) {
     const detect = "t=$(mktemp) && trap 'rm -f \"$t\"' EXIT && sudo sensors-detect --auto | tee \"$t\"; m=$(sed -n '/#----cut here----/,/#----cut here----/p' \"$t\" | grep -v '^#'); [ -z \"$m\" ] || { printf '%s\\n' $m | sudo tee /etc/modules-load.d/herdr-sensors.conf >/dev/null && sudo modprobe -a $m && echo \"Pilotes chargés, et à chaque démarrage : \"$m; }";
     const cmd = pkg ? `${pkg} && { ${detect}; }` : null;
     rows.push({ id: "sensors", name: "lm-sensors", flag: "sudo", cmd, state: live("sensors", "miss"),
-      brings: `Température CPU et ventilateurs. ${cmd ? `${info.pm} détecté sur cette machine.` : "Aucun gestionnaire reconnu : à installer à la main."}` });
+      brings: `${t("sensors.lmBrings")} ${cmd ? t("sensors.pmFound", { pm: info.pm }) : t("sensors.noPm")}` });
   } else {
     const cmd = has("winget") ? "winget install --accept-package-agreements --accept-source-agreements --disable-interactivity LibreHardwareMonitor.LibreHardwareMonitor" : null;
     rows.push({ id: "lhm", name: "LibreHardwareMonitor", flag: "admin", cmd, state: live("lhm", "miss"),
-      brings: `Températures et ventilateurs. À lancer en administrateur pour exposer ses capteurs.${cmd ? "" : " winget est absent : à installer à la main."}` });
+      brings: `${t("sensors.lhmBrings")}${cmd ? "" : ` ${t("sensors.noWinget")}`}` });
   }
-  if (info.os !== "macos" && has("nvidia-smi")) rows.push({ id: "nvidia-smi", name: "nvidia-smi", state: "drv", brings: `${info.gpu || "Carte NVIDIA"} détectée : usage, VRAM et température du GPU. Rien à installer.` });
+  if (info.os !== "macos" && has("nvidia-smi")) rows.push({ id: "nvidia-smi", name: "nvidia-smi", state: "drv", brings: t("sensors.nvidia", { gpu: info.gpu || t("sensors.nvidiaCard") }) });
   return rows;
 }
 
 const SENSOR_NOTES = {
-  macos: () => "Les commandes tournent en arrière-plan, leur sortie s'affiche ici. Sans ces outils, la carte marche quand même, sans température ni ventilateurs.",
-  linux: (info) => `Le terminal s'ouvre sur ${info.label} ; sudo y demandera le mot de passe. Sur un serveur virtuel, les capteurs manquent souvent même après installation : les valeurs restent alors masquées.`,
-  windows: () => "Après l'installation, lance LibreHardwareMonitor en administrateur et laisse-le tourner : sans lui, température et ventilateurs restent masqués.",
+  macos: () => t("note.macos"),
+  linux: (info) => t("note.linux", { machine: info.label }),
+  windows: () => t("note.windows"),
 };
 function sensorNote(info, rows) {
-  if (rows.some((r) => r.state === "run" || r.state === "fail")) return "La sortie de l'installation s'affiche ci-dessous. Une ligne en échec ne bloque pas les autres.";
-  if (rows.some((r) => r.state === "req")) return "Herdr n'installe pas Homebrew à ta place. La fenêtre revient à la prochaine ouverture tant qu'un outil manque.";
+  if (rows.some((r) => r.state === "run" || r.state === "fail")) return t("note.running");
+  if (rows.some((r) => r.state === "req")) return t("note.brewRequired");
   return (SENSOR_NOTES[info.os] ?? SENSOR_NOTES.windows)(info);
 }
-const BREW_NOTE = ["Nécessaire pour installer macmon et iSMC. Installe-le depuis ", "brew.sh", ", puis reviens ici."];
+const BREW_NOTE = () => [t("brew.before"), "brew.sh", t("brew.after")];
 // The install's colored output: copied by tee, read back by the dialog.
 // The console's unfolding: its time and full height (margin, tab bar, log, borders).
 const SUDO_PROMPT = "[sudo] mot de passe :";
@@ -191,15 +193,15 @@ function ansi(raw) {
   return runs;
 }
 
-const failText = (code) => (code === null || code === undefined ? "Le terminal s'est fermé avant la fin de l'installation." : `L'installation a échoué (code ${code}). Le détail est dans la sortie ci-dessous.`);
+const failText = (code) => (code === null || code === undefined ? t("fail.closed") : t("fail.code", { code }));
 
-const SETTINGS_ROWS = [
-  ["cpu", "CPU", "%, cœurs, charge, courbe"], ["net", "Réseau", "débit, interface, IP locale"],
-  ["temp", "Température CPU", ""], ["pubip", "IP publique", "appelle api.ipify.org"],
-  ["fans", "Ventilateurs", ""], ["ping", "Latence", "ping vers 1.1.1.1"],
-  ["mem", "Mémoire", "utilisée / totale"], ["gpu", "GPU", "usage, nom"],
-  ["swap", "Swap", "à côté de la mémoire"], ["batt", "Batterie", "niveau, reste, cycles"],
-  ["disk", "Disque", "utilisé / total, libre"], ["procs", "Processus", "les 3 premiers par CPU"]];
+const settingsRows = () => [
+  ["cpu", t("metric.cpu"), t("metric.cpuSub")], ["net", t("metric.net"), t("metric.netSub")],
+  ["temp", t("metric.temp"), ""], ["pubip", t("metric.pubip"), t("metric.pubipSub")],
+  ["fans", t("metric.fans"), ""], ["ping", t("metric.ping"), t("metric.pingSub")],
+  ["mem", t("metric.mem"), t("metric.memSub")], ["gpu", t("metric.gpu"), t("metric.gpuSub")],
+  ["swap", t("metric.swap"), t("metric.swapSub")], ["batt", t("metric.batt"), t("metric.battSub")],
+  ["disk", t("metric.disk"), t("metric.diskSub")], ["procs", t("metric.procs"), t("metric.procsSub")]];
 
 // Sample machines for the demo commands (no real data): the ones the design board shows.
 const even = (vals, k = 1) => vals.map((v, i) => [i / (vals.length - 1), v * k]);
@@ -290,12 +292,17 @@ export default class StatsPanel extends View {
     this.m = new Map(); this.machine = undefined; this.asked = new Set();
     const p = props() ?? {};
     this.demoCfg = {}; this.logScroll = ScrollHandle.new();
-    if (p.settings || p.sensors) {
-      this.keys = cx.focus_handle(); this.keys.focus();
-      this.pw = InputState.new({ placeholder: "Mot de passe" }); this.pw.set_masked(true);
-      this.pw.on("change", (_e, cx) => cx.notify());
-      this.pw.on("submit", (_e, cx) => this.sendPassword(cx));
-    }
+    if (p.settings || p.sensors) { this.keys = cx.focus_handle(); this.keys.focus(); }
+    // The password field's placeholder needs the strings: it is made once they are read.
+    if (!checking() && !p.backdrop) cx.spawn(async (cx) => {
+      await loadStrings();
+      if (p.settings || p.sensors) {
+        this.pw = InputState.new({ placeholder: t("console.password") }); this.pw.set_masked(true);
+        this.pw.on("change", (_e, cx) => cx.notify());
+        this.pw.on("submit", (_e, cx) => this.sendPassword(cx));
+      }
+      cx.notify();
+    });
     if (p.settings && !p.demo && !checking()) cx.timer.every(1000, (cx) => this.pollInstall(cx));
     if (checking() || p.cards || p.settings) return;
     if (p.sensors) { if (!p.demo) cx.timer.every(1000, (cx) => this.pollInstall(cx)); return; }
@@ -416,36 +423,36 @@ export default class StatsPanel extends View {
   }
 
   render(cx) {
-    const t = theme(), p = props() ?? {};
+    const th = theme(), p = props() ?? {};
     if (p.backdrop) return div().id("stats-backdrop").size_full().bg("#00000059").on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); closeModal(); });
     try { viewport = globalThis.window.viewport_size(); } catch {}
-    if (p.cards) return this.renderCards(t);
-    if (p.settings) return this.modal(this.renderSettings(t));
-    if (p.sensors) return this.modal(this.renderSensors(t));
+    if (p.cards) return this.renderCards(th);
+    if (p.settings) return this.modal(this.renderSettings(th));
+    if (p.sensors) return this.modal(this.renderSensors(th));
     const machine = activeMachine();
     if (machine !== this.machine) { this.machine = machine; this.state(machine ?? "local").stats = null; this.reading = false; this.refreshStats(cx, true); }
     else if ((this.paused && window()?.visible !== false) || rateOf(machine ?? "local") !== this.armed) this.refreshStats(cx);
     if (p.bar) {
-      const bar = this.bar(t, machine);
+      const bar = this.bar(th, machine);
       // The waiting meters' light sweeps by re-rendering: only while a first reading is awaited.
       if (this.sweeping !== Boolean(this.sweepTask)) { this.sweepTask?.cancel(); this.sweepTask = this.sweeping ? cx.timer.every(40, (cx) => cx.notify()) : null; }
       return bar;
     }
     const s = this.state(machine ?? "local").stats;
-    const level = (v, base) => (v >= 95 ? t.ansi9 : v >= 80 ? t.ansi3 : base);
+    const level = (v, base) => (v >= 95 ? th.ansi9 : v >= 80 ? th.ansi3 : base);
     const stat = (label, v, base) => v_flex().flex_1().min_w(0)
-      .child(div().font_family(MONO).text_size(15).font_bold().text_color(t.foreground).child(`${v}%`))
-      .child(div().text_size(11).text_color(t.dim).child(label))
-      .child(div().mt(5).w_full().h(3).rounded(2).bg(t.foreground + "14")
+      .child(div().font_family(MONO).text_size(15).font_bold().text_color(th.foreground).child(`${v}%`))
+      .child(div().text_size(11).text_color(th.dim).child(label))
+      .child(div().mt(5).w_full().h(3).rounded(2).bg(th.foreground + "14")
         .child(div().h(3).rounded(2).bg(level(v, base)).w(`${Math.max(2, Math.min(v, 100))}%`)));
     const fit = (h, cx) => { const px = Math.ceil(h) + 2; if (checking() || px === this.fittedPx) return; this.fittedPx = px; slideBlock(this, cx, BLOCK, px); };
-    return v_flex().id("stats-panel").on_mouse_move((e) => dragOver(BLOCK, e)).size_full().rounded(14).border_1().border_color(t.border).bg(islandFill(t.chrome)).text_color(t.foreground)
+    return v_flex().id("stats-panel").on_mouse_move((e) => dragOver(BLOCK, e)).size_full().rounded(14).border_1().border_color(th.border).bg(islandFill(th.chrome)).text_color(th.foreground)
       .child(v_flex().id("stats-content").flex_none().p(12).gap(9).on_size_change((size, cx) => fit(size.height, cx))
-        .child(h_flex().items_center().gap(8).cursor_grab().on_mouse_down("left", (e) => dragPress(BLOCK, "Machine", e))
-          .child(div().flex_1().text_size(13).font_bold().text_color(t.foreground).child(machine ? "Machine distante" : "Cette machine"))
-          .child(div().px(7).py(2).rounded_full().bg(t.foreground + "0d").text_size(11).text_color(t.muted).child(machine ?? localLabel())))
-        .child(s ? h_flex().gap(8).child(stat("CPU", s.cpu, t.ansi10)).child(stat("RAM", s.mem, t.accent)).child(stat("Disque", s.disk, t.done))
-          : div().text_size(11.5).text_color(t.dim).child("Lecture…")));
+        .child(h_flex().items_center().gap(8).cursor_grab().on_mouse_down("left", (e) => dragPress(BLOCK, t("island.drag"), e))
+          .child(div().flex_1().text_size(13).font_bold().text_color(th.foreground).child(machine ? t("island.remote") : t("card.thisMachine")))
+          .child(div().px(7).py(2).rounded_full().bg(th.foreground + "0d").text_size(11).text_color(th.muted).child(machine ?? localLabel())))
+        .child(s ? h_flex().gap(8).child(stat("CPU", s.cpu, th.ansi10)).child(stat("RAM", s.mem, th.accent)).child(stat(t("metric.disk"), s.disk, th.done))
+          : div().text_size(11.5).text_color(th.dim).child(t("island.reading"))));
   }
 
   icon(name, color, size = 13) {
@@ -453,31 +460,31 @@ export default class StatsPanel extends View {
   }
 
   // One row of mini gauges: the island beside the top bar. A remote machine gets a server icon.
-  island(t, o, cfg) {
-    const s = o.stats, tone = (v, base) => (v >= 95 ? t.ansi9 : v >= 80 ? t.ansi3 : base);
+  island(th, o, cfg) {
+    const s = o.stats, tone = (v, base) => (v >= 95 ? th.ansi9 : v >= 80 ? th.ansi3 : base);
     const meter = (icon, v, base) => h_flex().flex_1().min_w(0).gap(5).items_center()
-      .child(this.icon(icon, t.dim, 12))
-      .child(div().flex_1().min_w(10).h(4).rounded(2).bg(t.foreground + "14").child(div().h(4).rounded(2).bg(tone(v, base)).w(`${Math.max(4, Math.min(v, 100))}%`)))
-      .child(div().flex_none().font_family(MONO).text_size(11).text_color(v >= 95 ? t.ansi9 : t.foreground).child(`${v}%`));
+      .child(this.icon(icon, th.dim, 12))
+      .child(div().flex_1().min_w(10).h(4).rounded(2).bg(th.foreground + "14").child(div().h(4).rounded(2).bg(tone(v, base)).w(`${Math.max(4, Math.min(v, 100))}%`)))
+      .child(div().flex_none().font_family(MONO).text_size(11).text_color(v >= 95 ? th.ansi9 : th.foreground).child(`${v}%`));
     // Before the first reading: the same meters, a light sweeping across their tracks, no values yet.
     const phase = (Date.now() % SWEEP_MS) / SWEEP_MS;
     const waiting = (icon, i) => h_flex().flex_1().min_w(0).gap(5).items_center()
-      .child(this.icon(icon, t.dim, 12).opacity(0.6))
-      .child(div().relative().flex_1().min_w(10).h(4).rounded(2).bg(t.foreground + "0f").overflow_hidden()
-        .child(div().absolute().top(0).h(4).w("40%").rounded(2).bg(t.foreground + "2e").left(`${Math.round((((phase + i * 0.12) % 1) * 140) - 40)}%`)))
-      .child(div().flex_none().w(24).h(8).rounded(3).bg(t.foreground + "0f"));
+      .child(this.icon(icon, th.dim, 12).opacity(0.6))
+      .child(div().relative().flex_1().min_w(10).h(4).rounded(2).bg(th.foreground + "0f").overflow_hidden()
+        .child(div().absolute().top(0).h(4).w("40%").rounded(2).bg(th.foreground + "2e").left(`${Math.round((((phase + i * 0.12) % 1) * 140) - 40)}%`)))
+      .child(div().flex_none().w(24).h(8).rounded(3).bg(th.foreground + "0f"));
     this.sweeping = !s && !o.silent;
     const icons = [cfg.cpu ? "cpu" : null, cfg.mem ? "memory-stick" : null, cfg.disk ? "hard-drive" : null].filter(Boolean);
-    const meters = s ? [cfg.cpu ? meter("cpu", s.cpu, t.ansi10) : null, cfg.mem ? meter("memory-stick", s.mem, t.accent) : null, cfg.disk ? meter("hard-drive", s.disk, t.done) : null].filter(Boolean) : icons.map(waiting);
-    return h_flex().w_full().h(this.bh ?? 44).px(12).gap(10).items_center().rounded(14).border_1().border_color(t.border).bg(islandFill(t.chrome))
-      .when(Boolean(o.machine), (el) => el.child(this.icon("server", t.accent)))
+    const meters = s ? [cfg.cpu ? meter("cpu", s.cpu, th.ansi10) : null, cfg.mem ? meter("memory-stick", s.mem, th.accent) : null, cfg.disk ? meter("hard-drive", s.disk, th.done) : null].filter(Boolean) : icons.map(waiting);
+    return h_flex().w_full().h(this.bh ?? 44).px(12).gap(10).items_center().rounded(14).border_1().border_color(th.border).bg(islandFill(th.chrome))
+      .when(Boolean(o.machine), (el) => el.child(this.icon("server", th.accent)))
       .children(meters);
   }
 
   // props.bar: the island, and on hover the card under it. No card while a block is dragged.
-  bar(t, machine) {
+  bar(th, machine) {
     const o = this.view(this.demo ? SAMPLES[this.demo - 1].machine : machine), key = o.machine ?? "local", cfg = this.demo ? DEMO_CFG : metricsOf(key);
-    const ready = Boolean(o.stats) || this.demo || o.silent, island = this.island(t, o, cfg).id("stats-bar");
+    const ready = Boolean(o.stats) || this.demo || o.silent, island = this.island(th, o, cfg).id("stats-bar");
     if (!ready || shared("drag")) return island.size_full();
     const w = this.bw ?? 336;
     // The card is only built while the pointer is on the island or the card, and a little after it leaves
@@ -488,10 +495,10 @@ export default class StatsPanel extends View {
       if (on && !this.hot) { this.hot = true; cx.notify(); }
       if (!this.over.island && !this.over.card) this.coolTask = cx.timer.after(400, (cx) => { this.coolTask = null; this.hot = false; cx.notify(); });
     };
-    const card = this.hot ? this.card(t, model(o, cfg, w < 280), w, this.demo ? null : () => this.openSettings(key)).id("stats-card-root").on_hover(hover("card")) : div();
+    const card = this.hot ? this.card(th, model(o, cfg, w < 280), w, this.demo ? null : () => this.openSettings(key)).id("stats-card-root").on_hover(hover("card")) : div();
     return div().size_full().on_size_change((size, cx) => { const h = Math.round(size.height), bw = Math.round(size.width); if (h !== this.bh || bw !== this.bw) { this.bh = h; this.bw = bw; cx.notify(); } })
       .child(HoverCard.new("stats-card").w_full().anchor("top_left").open_delay(150).close_delay(250)
-        .trigger(island.hover((s) => s.border_color(t.accent + "8c")).on_hover(hover("island")))
+        .trigger(island.hover((s) => s.border_color(th.accent + "8c")).on_hover(hover("island")))
         .content(card.mt(6)));
   }
 
@@ -507,94 +514,94 @@ export default class StatsPanel extends View {
     return globalThis.window.paint_path(path, color).absolute().top(0).left(0).size_full();
   }
 
-  card(t, c, w, onSettings) {
-    const n = w < 280, tone = (v, base) => (v >= 95 ? t.ansi9 : v >= 80 ? t.ansi3 : base), ink = (v) => (v >= 95 ? t.ansi9 : t.foreground);
-    const mono = (text, color = t.foreground) => div().flex_none().font_family(MONO).text_size(12).text_color(color).child(text);
+  card(th, c, w, onSettings) {
+    const n = w < 280, tone = (v, base) => (v >= 95 ? th.ansi9 : v >= 80 ? th.ansi3 : base), ink = (v) => (v >= 95 ? th.ansi9 : th.foreground);
+    const mono = (text, color = th.foreground) => div().flex_none().font_family(MONO).text_size(12).text_color(color).child(text);
     const line = (icon, label, detail, value, color, extras = []) => h_flex().h(20).flex_none().gap(6).items_center()
-      .child(this.icon(icon, t.dim)).child(div().flex_none().font_semibold().child(label))
-      .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(t.muted).child(detail))
+      .child(this.icon(icon, th.dim)).child(div().flex_none().font_semibold().child(label))
+      .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(th.muted).child(detail))
       .children(extras).child(mono(value, color));
-    const track = (v, color) => div().mt(4).w_full().h(4).flex_none().rounded(2).bg(t.foreground + "14").child(div().h(4).rounded(2).bg(color).w(`${Math.max(0, Math.min(v, 100))}%`));
+    const track = (v, color) => div().mt(4).w_full().h(4).flex_none().rounded(2).bg(th.foreground + "14").child(div().h(4).rounded(2).bg(color).w(`${Math.max(0, Math.min(v, 100))}%`));
     const section = (...children) => v_flex().flex_none().px(8).py(4).children(children);
     const head = h_flex().h(30).flex_none().px(8).gap(8).items_center()
-      .when(c.remote, (el) => el.child(this.icon("server", t.accent)))
+      .when(c.remote, (el) => el.child(this.icon("server", th.accent)))
       .child(div().flex_none().max_w(w - 110).truncate().font_semibold().child(c.name))
-      .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(t.muted).child(c.os))
-      .child(div().flex_none().text_size(12).text_color(c.mute ? t.ansi3 : t.muted).child(c.mute ? "sans réponse" : c.up))
-      .child(div().id("stats-gear").size(22).mr(-4).flex_none().rounded(6).flex().items_center().justify_center().cursor_pointer().hover((s) => s.bg(t.foreground + "14"))
-        .on_click(() => onSettings?.()).child(this.icon("settings", t.dim)));
-    const root = v_flex().w(w).max_h(420).p(8).rounded(14).border_1().border_color(t.border).bg(t.popover).shadow_lg().text_size(13).text_color(t.foreground).child(head);
+      .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(th.muted).child(c.os))
+      .child(div().flex_none().text_size(12).text_color(c.mute ? th.ansi3 : th.muted).child(c.mute ? t("card.noAnswer") : c.up))
+      .child(div().id("stats-gear").size(22).mr(-4).flex_none().rounded(6).flex().items_center().justify_center().cursor_pointer().hover((s) => s.bg(th.foreground + "14"))
+        .on_click(() => onSettings?.()).child(this.icon("settings", th.dim)));
+    const root = v_flex().w(w).max_h(420).p(8).rounded(14).border_1().border_color(th.border).bg(th.popover).shadow_lg().text_size(13).text_color(th.foreground).child(head);
     if (c.mute) return root.child(v_flex().flex_none().px(8).pt(22).pb(20).gap(6).items_center()
-      .child(this.icon("server", t.dim, 24))
-      .child(div().line_height("18px").font_semibold().child("La machine ne répond pas"))
-      .child(div().w_full().text_center().whitespace_normal().text_size(12).line_height("18px").text_color(t.muted).child(c.mute)));
+      .child(this.icon("server", th.dim, 24))
+      .child(div().line_height("18px").font_semibold().child(t("card.notResponding")))
+      .child(div().w_full().text_center().whitespace_normal().text_size(12).line_height("18px").text_color(th.muted).child(c.mute)));
     const body = [];
     if (c.cpu) {
-      const color = tone(c.cpu.p, t.ansi10), pts = c.cpu.pts, last = pts[pts.length - 1];
+      const color = tone(c.cpu.p, th.ansi10), pts = c.cpu.pts, last = pts[pts.length - 1];
       const extras = [];
-      if (c.cpu.temp !== null) extras.push(mono(`${Math.round(c.cpu.temp)} °C`, c.cpu.temp >= 95 ? t.ansi9 : c.cpu.temp >= 80 ? t.ansi3 : t.muted).mr(4));
-      if (c.cpu.fan) extras.push(h_flex().flex_none().mr(4).gap(4).items_center().child(this.icon("fan", t.dim)).child(mono(c.cpu.fan, t.muted)));
+      if (c.cpu.temp !== null) extras.push(mono(`${Math.round(c.cpu.temp)} °C`, c.cpu.temp >= 95 ? th.ansi9 : c.cpu.temp >= 80 ? th.ansi3 : th.muted).mr(4));
+      if (c.cpu.fan) extras.push(h_flex().flex_none().mr(4).gap(4).items_center().child(this.icon("fan", th.dim)).child(mono(c.cpu.fan, th.muted)));
       body.push(section(line("cpu", "CPU", c.cpu.d, `${c.cpu.p} %`, ink(c.cpu.p), extras),
         div().relative().mt(4).w_full().h(26).flex_none()
-          .child(div().absolute().left(0).right(0).top(13).h(0).border_t(1).border_dashed().border_color(t.foreground + "1f"))
+          .child(div().absolute().left(0).right(0).top(13).h(0).border_t(1).border_dashed().border_color(th.foreground + "1f"))
           .children(pts.length > 1 ? [this.paint(this.curve(pts, PathBuilder.fill(), true), color + "26"), this.paint(this.curve(pts, PathBuilder.stroke(1.5)), color)] : [])
           .when(Boolean(last), (el) => el.child(div().absolute().right(-3).top(Math.round((1 - Math.min(1, last[1])) * 26 - 3)).size(6).rounded_full().bg(color)))
-          .child(div().absolute().left(0).top(0).text_size(12).line_height("14px").text_color(t.dim).child("5 min"))));
+          .child(div().absolute().left(0).top(0).text_size(12).line_height("14px").text_color(th.dim).child("5 min"))));
     }
-    if (c.gpu) body.push(section(line("gpu", "GPU", c.gpu.d, `${c.gpu.p} %`), track(c.gpu.p, t.foreground + "8c")));
-    if (c.mem) body.push(section(line("memory-stick", "Mémoire", c.mem.d, c.mem.v, ink(c.mem.p)), track(c.mem.p, tone(c.mem.p, t.accent))));
-    if (c.disk) body.push(section(line("hard-drive", "Disque", c.disk.d, c.disk.v, ink(c.disk.p)), track(c.disk.p, tone(c.disk.p, t.done))));
+    if (c.gpu) body.push(section(line("gpu", "GPU", c.gpu.d, `${c.gpu.p} %`), track(c.gpu.p, th.foreground + "8c")));
+    if (c.mem) body.push(section(line("memory-stick", t("metric.mem"), c.mem.d, c.mem.v, ink(c.mem.p)), track(c.mem.p, tone(c.mem.p, th.accent))));
+    if (c.disk) body.push(section(line("hard-drive", t("metric.disk"), c.disk.d, c.disk.v, ink(c.disk.p)), track(c.disk.p, tone(c.disk.p, th.done))));
     if (c.net) {
       const { dl, ul } = c.net;
-      body.push(section(line("network", "Réseau", c.net.d, c.net.ip),
+      body.push(section(line("network", t("metric.net"), c.net.d, c.net.ip),
         h_flex().h(20).mt(4).flex_none().gap(5).items_center()
-          .child(this.icon("arrow-down", t.dim)).child(mono(c.net.down))
+          .child(this.icon("arrow-down", th.dim)).child(mono(c.net.down))
           .child(div().relative().flex_1().min_w(20).mx(4).h(20)
-            .children(dl.length > 1 ? [this.paint(this.curve(dl, PathBuilder.fill(), true), t.foreground + "1f"), this.paint(this.curve(dl, PathBuilder.stroke(1.5)), t.foreground + "bf"), this.paint(this.curve(ul, PathBuilder.stroke(1)), t.dim)] : []))
-          .child(this.icon("arrow-up", t.dim)).child(mono(c.net.up)),
-        ...(c.net.pub || c.net.ping ? [h_flex().h(16).flex_none().gap(8).justify_between().items_center().child(mono(c.net.pub, t.dim).flex_shrink(1).min_w(0).truncate()).child(mono(c.net.ping, t.dim))] : [])));
+            .children(dl.length > 1 ? [this.paint(this.curve(dl, PathBuilder.fill(), true), th.foreground + "1f"), this.paint(this.curve(dl, PathBuilder.stroke(1.5)), th.foreground + "bf"), this.paint(this.curve(ul, PathBuilder.stroke(1)), th.dim)] : []))
+          .child(this.icon("arrow-up", th.dim)).child(mono(c.net.up)),
+        ...(c.net.pub || c.net.ping ? [h_flex().h(16).flex_none().gap(8).justify_between().items_center().child(mono(c.net.pub, th.dim).flex_shrink(1).min_w(0).truncate()).child(mono(c.net.ping, th.dim))] : [])));
     }
-    if (c.batt) body.push(section(line("battery-medium", "Batterie", c.batt.d, c.batt.v)));
+    if (c.batt) body.push(section(line("battery-medium", t("metric.batt"), c.batt.d, c.batt.v)));
     if (c.procs) {
       const col = (text, width, color) => div().w(width).flex_none().text_right().font_family(MONO).text_size(12).text_color(color).child(text);
-      body.push(div().h(1).flex_none().mx(8).my(4).bg(t.foreground + "14"));
-      body.push(h_flex().h(22).flex_none().px(8).gap(8).items_center().text_size(12).text_color(t.dim).child(div().flex_1().child("Processus")).child(col("CPU", 48, t.dim)).child(col("Mém.", 52, t.dim)));
+      body.push(div().h(1).flex_none().mx(8).my(4).bg(th.foreground + "14"));
+      body.push(h_flex().h(22).flex_none().px(8).gap(8).items_center().text_size(12).text_color(th.dim).child(div().flex_1().child(t("metric.procs"))).child(col("CPU", 48, th.dim)).child(col(t("card.memShort"), 52, th.dim)));
       c.procs.forEach((p) => body.push(h_flex().h(24).flex_none().px(8).gap(8).items_center().rounded(8)
-        .child(div().flex_1().min_w(0).truncate().child(p.n)).child(col(p.c, 48, t.foreground)).child(col(p.m, 52, t.muted))));
+        .child(div().flex_1().min_w(0).truncate().child(p.n)).child(col(p.c, 48, th.foreground)).child(col(p.m, 52, th.muted))));
     }
     return root.child(v_flex().id("stats-card-body").flex_1().min_h(0).overflow_y_scrollbar().children(body));
   }
 
-  button(t, id, label, kind, onClick, sm = false) {
+  button(th, id, label, kind, onClick, sm = false) {
     const text = kind === "text";
     return div().id(id).flex_none().h(sm ? 28 : 34).px(text ? 4 : sm ? 10 : 14).flex().items_center().rounded(sm ? 7 : 9).cursor_pointer().text_size(sm ? 12 : 13)
-      .when(text, (el) => el.font_medium().text_color(t.muted).hover((s) => s.text_color(t.foreground)))
-      .when(!text, (el) => el.font_semibold().bg(kind === "primary" ? t.accent : t.foreground + "12").text_color(kind === "primary" ? t.accent_foreground ?? t.background : t.foreground).hover((s) => s.opacity(0.88)))
+      .when(text, (el) => el.font_medium().text_color(th.muted).hover((s) => s.text_color(th.foreground)))
+      .when(!text, (el) => el.font_semibold().bg(kind === "primary" ? th.accent : th.foreground + "12").text_color(kind === "primary" ? th.accent_foreground ?? th.background : th.foreground).hover((s) => s.opacity(0.88)))
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => { cx.stop_propagation(); onClick(cx); })
       .child(label);
   }
 
   // The handle the window is moved by, an open hand over it: it reaches over the dialog's padding (pad)
   // to the top, left and right edges.
-  dialogHead(t, title, sub, close, pad) {
+  dialogHead(th, title, sub, close, pad) {
     return h_flex().id("stats-head").h(48 + pad).flex_none().mt(-pad).mx(-pad).pt(pad).px(pad).gap(8).items_start().cursor_grab()
       .on_mouse_down("left", () => { this.headPress = true; })
       .child(v_flex().flex_1().min_w(0)
         .child(div().text_size(18).line_height("24px").font_bold().child(title))
-        .child(div().truncate().text_size(12).line_height("18px").text_color(t.muted).child(sub)))
-      .child(div().id("stats-x").size(28).flex_none().rounded(8).flex().items_center().justify_center().text_color(t.muted).cursor_pointer()
-        .hover((s) => s.bg(t.hover).text_color(t.foreground)).on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(() => close()).child(svg(`mods/${MOD}/x.svg`).size(15)));
+        .child(div().truncate().text_size(12).line_height("18px").text_color(th.muted).child(sub)))
+      .child(div().id("stats-x").size(28).flex_none().rounded(8).flex().items_center().justify_center().text_color(th.muted).cursor_pointer()
+        .hover((s) => s.bg(th.hover).text_color(th.foreground)).on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(() => close()).child(svg(`mods/${MOD}/x.svg`).size(15)));
   }
 
   // Cards side by side in a dialog, as they open under the island: props.cards is a list of [machine view, width].
-  renderCards(t) {
+  renderCards(th) {
     const cfg = props().cfg, now = Date.now(), at = (o) => (o.okAt < 0 ? { ...o, okAt: now + o.okAt } : o);
-    return h_flex().id("stats-cards").size_full().p(16).gap(16).items_start().bg(t.background).text_color(t.foreground)
-      .children(props().cards.map(([o, w]) => v_flex().w(w).flex_none().child(this.island(t, o, cfg).border_color(t.accent + "8c")).child(this.card(t, model(at(o), cfg, w < 280, now), w).mt(6))));
+    return h_flex().id("stats-cards").size_full().p(16).gap(16).items_start().bg(th.background).text_color(th.foreground)
+      .children(props().cards.map(([o, w]) => v_flex().w(w).flex_none().child(this.island(th, o, cfg).border_color(th.accent + "8c")).child(this.card(th, model(at(o), cfg, w < 280, now), w).mt(6))));
   }
 
   // Which metrics show, machine by machine: what the card's gear opens.
-  renderSettings(t) {
+  renderSettings(th) {
     const demo = props().demo, close = () => closeModal();
     const infos = demo ? DEMO_INFOS : shared("stats.info") ?? {};
     // Only the machine of the space it was opened from.
@@ -609,29 +616,29 @@ export default class StatsPanel extends View {
     const active = METRICS.filter((id) => cfg[id] && usable(id)).length;
     const row = ([id, name, sub]) => {
       const a = state(id), ok = !a.need && !a.na, on = ok && cfg[id];
-      return h_flex().h(44).flex_none().px(8).gap(10).items_center().rounded(10).bg(t.foreground + "0a")
+      return h_flex().h(44).flex_none().px(8).gap(10).items_center().rounded(10).bg(th.foreground + "0a")
         .child(Switch.new(`sw-${id}`).on_mouse_down("left", (_e, cx) => cx.stop_propagation()).checked(on).disabled(!ok).on_change((v, cx) => set({ [id]: v }, cx))
-          .w(30).h(18).p(2).flex().flex_none().rounded_full().bg(on ? t.accent : t.foreground + "24").when(on, (el) => el.justify_end()).when(ok, (el) => el.cursor_pointer()).when(!ok, (el) => el.opacity(0.45))
-          .child(div().size(14).rounded_full().bg(on ? t.accent_foreground ?? t.background : t.muted)))
+          .w(30).h(18).p(2).flex().flex_none().rounded_full().bg(on ? th.accent : th.foreground + "24").when(on, (el) => el.justify_end()).when(ok, (el) => el.cursor_pointer()).when(!ok, (el) => el.opacity(0.45))
+          .child(div().size(14).rounded_full().bg(on ? th.accent_foreground ?? th.background : th.muted)))
         .child(v_flex().flex_1().min_w(0)
-          .child(div().truncate().text_size(13).line_height("17px").font_semibold().text_color(ok ? t.foreground : t.muted).child(name))
-          .child(div().truncate().text_size(12).line_height("15px").text_color(a.need ? t.ansi3 : t.muted).child(a.need ? `nécessite ${a.need}` : a.na ?? a.sub ?? sub)))
-        .when(!demo && Boolean(a.na) && info?.os === "linux" && (id === "temp" || (id === "fans" && !info.fanUnread)) && this.install()?.status?.sensors !== "ok", (el) => el.child(this.detectButton(t, id, info)))
-        .when(Boolean(a.need), (el) => el.child(this.toolButton(t, id, info, demo, () => { close(); this.openSensors(key, demo ? { info } : null); })));
+          .child(div().truncate().text_size(13).line_height("17px").font_semibold().text_color(ok ? th.foreground : th.muted).child(name))
+          .child(div().truncate().text_size(12).line_height("15px").text_color(a.need ? th.ansi3 : th.muted).child(a.need ? t("settings.needs", { tool: a.need }) : a.na ?? a.sub ?? sub)))
+        .when(!demo && Boolean(a.na) && info?.os === "linux" && (id === "temp" || (id === "fans" && !info.fanUnread)) && this.install()?.status?.sensors !== "ok", (el) => el.child(this.detectButton(th, id, info)))
+        .when(Boolean(a.need), (el) => el.child(this.toolButton(th, id, info, demo, () => { close(); this.openSensors(key, demo ? { info } : null); })));
     };
     const column = (rows) => v_flex().flex_1().min_w(0).gap(4).children(rows.map(row));
-    return v_flex().id("stats-settings").w(760).p(20).bg(t.popover).text_color(t.foreground)
-      .child(this.dialogHead(t, "Métriques affichées", [label, info?.osv, `${active} métrique${active > 1 ? "s" : ""} active${active > 1 ? "s" : ""} sur ${METRICS.length}`].filter(Boolean).join(" · "), close, 20))
+    return v_flex().id("stats-settings").w(760).p(20).bg(th.popover).text_color(th.foreground)
+      .child(this.dialogHead(th, t("settings.title"), [label, info?.osv, t("settings.active", { n: active, total: METRICS.length })].filter(Boolean).join(" · "), close, 20))
       .child(h_flex().flex_none().mt(16).gap(16).items_start()
-        .child(column(SETTINGS_ROWS.filter((_r, i) => i % 2 === 0))).child(column(SETTINGS_ROWS.filter((_r, i) => i % 2 === 1))))
-      .child(this.rateRow(t, key, demo, set))
-      .when(!demo, (el) => el.child(this.console(t, info, this.install())))
+        .child(column(settingsRows().filter((_r, i) => i % 2 === 0))).child(column(settingsRows().filter((_r, i) => i % 2 === 1))))
+      .child(this.rateRow(th, key, demo, set))
+      .when(!demo, (el) => el.child(this.console(th, info, this.install())))
       .child(h_flex().h(34).flex_none().mt(16).gap(8).items_center()
-        .child(h_flex().flex_1().gap(5).items_center().text_size(12).text_color(t.muted)
-          .child(div().px(6).py(1).rounded(5).bg(t.foreground + "12").font_family(MONO).child("Échap")).child("pour fermer"))
+        .child(h_flex().flex_1().gap(5).items_center().text_size(12).text_color(th.muted)
+          .child(div().px(6).py(1).rounded(5).bg(th.foreground + "12").font_family(MONO).child(t("footer.esc"))).child(t("footer.toClose")))
         // Everything but the public address, which calls an outside service: that one is switched on by hand.
-        .child(this.button(t, "st-all", "Tout réactiver", "secondary", (cx) => set(Object.fromEntries(METRICS.filter((id) => id !== "pubip").map((id) => [id, true])), cx)))
-        .child(this.button(t, "st-close", "Fermer", "primary", close)));
+        .child(this.button(th, "st-all", t("settings.enableAll"), "secondary", (cx) => set(Object.fromEntries(METRICS.filter((id) => id !== "pubip").map((id) => [id, true])), cx)))
+        .child(this.button(th, "st-close", t("common.close"), "primary", close)));
   }
 
   // The machine the dialog (sensors or settings) is about.
@@ -699,41 +706,41 @@ export default class StatsPanel extends View {
 
   // A settings row's install button for the tool its metric needs: installs that tool alone, here, next to
   // any other install. Without a command (no Homebrew), the sensors dialog explains.
-  toolButton(t, id, info, demo, fallback) {
+  toolButton(th, id, info, demo, fallback) {
     const name = available(info, id).need, r = sensorRows(info, this.install()).find((x) => x.name === name);
-    const busy = (label, spin) => h_flex().id(`in-${id}`).flex_none().h(28).px(10).gap(6).items_center().rounded(7).text_size(12).font_semibold().bg(t.foreground + "12").text_color(t.muted)
-      .child(stateIcon(t, spin ? "working" : "success")).child(label);
-    if (!r?.cmd || demo) return this.button(t, `in-${id}`, "Installer", "secondary", fallback, true);
-    if (r.state === "run") return busy("Installation…", true);
-    if (r.state === "ok") return busy("Installé", false).text_color(t.ansi2);
-    return this.button(t, `in-${id}`, r.state === "fail" ? "Réessayer" : "Installer", "secondary", (cx) => this.startInstall(info, [r], cx), true);
+    const busy = (label, spin) => h_flex().id(`in-${id}`).flex_none().h(28).px(10).gap(6).items_center().rounded(7).text_size(12).font_semibold().bg(th.foreground + "12").text_color(th.muted)
+      .child(stateIcon(th, spin ? "working" : "success")).child(label);
+    if (!r?.cmd || demo) return this.button(th, `in-${id}`, t("common.install"), "secondary", fallback, true);
+    if (r.state === "run") return busy(t("common.installing"), true);
+    if (r.state === "ok") return busy(t("common.installed"), false).text_color(th.ansi2);
+    return this.button(th, `in-${id}`, r.state === "fail" ? t("common.retry") : t("common.install"), "secondary", (cx) => this.startInstall(info, [r], cx), true);
   }
 
   // How often the machine is read: a segmented choice, with how long one reading takes there.
-  rateRow(t, key, demo, set) {
+  rateRow(th, key, demo, set) {
     const rate = demo ? this.demoCfg[key]?.rate ?? 2000 : rateOf(key), took = TOOK[key];
-    const label = (ms) => `${String(ms / 1000).replace(".", ",")} s`;
-    return h_flex().flex_none().mt(12).h(52).px(12).gap(12).items_center().rounded(10).bg(t.foreground + "0a")
-      .child(this.icon("refresh", t.dim, 15))
+    const label = (ms) => `${fr(ms / 1000).replace(/[.,]0$/, "")} s`;
+    return h_flex().flex_none().mt(12).h(52).px(12).gap(12).items_center().rounded(10).bg(th.foreground + "0a")
+      .child(this.icon("refresh", th.dim, 15))
       .child(v_flex().flex_1().min_w(0)
-        .child(div().text_size(13).line_height("17px").font_semibold().child("Fréquence de lecture"))
-        .child(div().truncate().text_size(12).line_height("15px").text_color(t.muted)
-          .child(took ? `une lecture prend ${(took / 1000).toFixed(1).replace(".", ",")} s sur cette machine` : "plus court : courbes plus fines, machine plus sollicitée")))
-      .child(h_flex().flex_none().p(2).gap(2).rounded(8).bg(t.foreground + "0d").on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+        .child(div().text_size(13).line_height("17px").font_semibold().child(t("rate.title")))
+        .child(div().truncate().text_size(12).line_height("15px").text_color(th.muted)
+          .child(took ? t("rate.took", { s: fr(took / 1000) }) : t("rate.hint"))))
+      .child(h_flex().flex_none().p(2).gap(2).rounded(8).bg(th.foreground + "0d").on_mouse_down("left", (_e, cx) => cx.stop_propagation())
         .children(RATES.map((ms) => div().id(`rate-${ms}`).h(26).px(10).flex().items_center().rounded(6).cursor_pointer().text_size(12).font_semibold()
-          .bg(ms === rate ? t.accent : t.foreground + "00").text_color(ms === rate ? t.accent_foreground ?? t.background : t.muted)
-          .when(ms !== rate, (el) => el.hover((st) => st.bg(t.foreground + "12").text_color(t.foreground)))
+          .bg(ms === rate ? th.accent : th.foreground + "00").text_color(ms === rate ? th.accent_foreground ?? th.background : th.muted)
+          .when(ms !== rate, (el) => el.hover((st) => st.bg(th.foreground + "12").text_color(th.foreground)))
           .on_click((_e, cx) => set({ rate: ms }, cx)).child(label(ms)))));
   }
 
   // lm-sensors is there but finds no sensor: sensors-detect again (the install's command), with its console.
   // Once it has run here, the button goes: what it didn't find, the board doesn't expose.
-  detectButton(t, id, info) {
+  detectButton(th, id, info) {
     const r = sensorRows(info, null).find((x) => x.id === "sensors"), st = this.install()?.status?.sensors;
     if (!r?.cmd) return div();
-    if (st === "run") return h_flex().id(`dt-${id}`).flex_none().h(28).px(10).gap(6).items_center().rounded(7).text_size(12).font_semibold().bg(t.foreground + "12").text_color(t.muted)
-      .child(stateIcon(t, "refreshing")).child("Détection…");
-    return this.button(t, `dt-${id}`, "Détecter", "secondary", (cx) => this.startInstall(info, [r], cx), true);
+    if (st === "run") return h_flex().id(`dt-${id}`).flex_none().h(28).px(10).gap(6).items_center().rounded(7).text_size(12).font_semibold().bg(th.foreground + "12").text_color(th.muted)
+      .child(stateIcon(th, "refreshing")).child(t("detect.running"));
+    return this.button(th, `dt-${id}`, t("detect.button"), "secondary", (cx) => this.startInstall(info, [r], cx), true);
   }
 
   // The password the log asks for goes to the install's terminal, as if typed; nothing keeps it. Only to
@@ -821,66 +828,66 @@ export default class StatsPanel extends View {
 
   // The installs' output, read-only: one tab per tool with its state, then its colored lines, ending on a
   // result line ("== name : code n ==").
-  console(t, info, inst) {
+  console(th, info, inst) {
     const tabs = sensorRows(info, null).filter((r) => this.logs?.[r.id] && inst?.status?.[r.id]);
     if (!tabs.length) { this.consoleAt = null; return div(); }
     const cur = tabs.find((r) => r.id === this.tab) ?? tabs[0], lines = this.logs[cur.id].lines;
-    const look = (id) => ({ run: [t.accent, "En cours"], fail: [t.ansi1, "Échec"], ok: [t.ansi2, "Terminé"] })[inst.status[id]] ?? [t.muted, ""];
-    const mark = (id, size) => stateIcon(t, { run: "working", fail: "failed", ok: "success" }[inst.status[id]] ?? "none", size);
+    const look = (id) => ({ run: [th.accent, t("state.run")], fail: [th.ansi1, t("state.fail")], ok: [th.ansi2, t("state.ok")] })[inst.status[id]] ?? [th.muted, ""];
+    const mark = (id, size) => stateIcon(th, { run: "working", fail: "failed", ok: "success" }[inst.status[id]] ?? "none", size);
     const line = (runs, i) => {
       const text = runs.map((r) => r.text).join("").trim(), result = /^== (.+) : code (-?\d+) ==$/.exec(text);
       if (/^== (.+) ==$/.test(text) && !result) return div().id(`lg-${i}`).h(0);
       if (result) {
-        const ok = result[2] === "0", tone = ok ? t.ansi2 : t.ansi1;
+        const ok = result[2] === "0", tone = ok ? th.ansi2 : th.ansi1;
         return h_flex().id(`lg-${i}`).mt(4).mb(2).gap(6).items_center().text_color(tone).font_semibold()
-          .child(stateIcon(t, ok ? "success" : "failed")).child(ok ? `${result[1]} installé` : `${result[1]} en échec (code ${result[2]})`);
+          .child(stateIcon(th, ok ? "success" : "failed")).child(ok ? t("console.installed", { name: result[1] }) : t("console.failed", { name: result[1], code: result[2] }));
       }
       // A question sensors-detect answers itself (automatic mode: the capitalised default).
-      const auto = /\((YES|yes|NO|no)\/(YES|yes|NO|no)(\/selectively)?\):?\s*$/.exec(text), answer = auto && (/YES/.test(auto[0]) ? "oui" : "non");
-      return h_flex().id(`lg-${i}`).w_full().min_w(0).flex_wrap().children(runs.map((r) => div().max_w_full().whitespace_normal().text_color(r.fg === null ? t.foreground + "b3" : t[`ansi${r.fg}`] ?? t.foreground)
+      const auto = /\((YES|yes|NO|no)\/(YES|yes|NO|no)(\/selectively)?\):?\s*$/.exec(text), answer = auto && (/YES/.test(auto[0]) ? t("console.yes") : t("console.no"));
+      return h_flex().id(`lg-${i}`).w_full().min_w(0).flex_wrap().children(runs.map((r) => div().max_w_full().whitespace_normal().text_color(r.fg === null ? th.foreground + "b3" : th[`ansi${r.fg}`] ?? th.foreground)
         .when(r.bold, (el) => el.font_semibold()).when(r.dim, (el) => el.opacity(0.6)).child(r.text)))
-        .when(Boolean(answer), (el) => el.child(div().ml(6).text_color(t.accent).child(`→ ${answer}, automatique`)));
+        .when(Boolean(answer), (el) => el.child(div().ml(6).text_color(th.accent).child(t("console.auto", { answer }))));
     };
     const tab = (r) => {
       const on = r.id === cur.id;
-      return h_flex().id(`sn-tab-${r.id}`).h_full().px(4).gap(7).items_center().cursor_pointer().border_b_2().border_color(on ? t.accent : t.foreground + "00")
-        .text_size(12).font_semibold().text_color(on ? t.foreground : t.muted).hover((st) => st.text_color(t.foreground))
+      return h_flex().id(`sn-tab-${r.id}`).h_full().px(4).gap(7).items_center().cursor_pointer().border_b_2().border_color(on ? th.accent : th.foreground + "00")
+        .text_size(12).font_semibold().text_color(on ? th.foreground : th.muted).hover((st) => st.text_color(th.foreground))
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
         .on_click((_e, cx) => { this.tab = r.id; this.follow = true; this.logY = 0; this.logScroll.scroll_to_item(Math.max(0, (this.logs[r.id]?.lines.length ?? 1) - 1)); cx.notify(); })
         .child(mark(r.id, 11)).child(r.name);
     };
     const state = look(cur.id), uac = inst.status[cur.id] === "run" && lines.some((l) => /Expect a prompt|run as administrator/i.test(l.map((g) => g.text).join("")));
-    const box = v_flex().id("sn-console").flex_none().mt(12).rounded(10).border_1().border_color(t.foreground + "14").bg(t.background).overflow_hidden()
-      .child(h_flex().h(38).flex_none().px(14).gap(14).items_center().border_b(1).border_color(t.foreground + "0f")
-        .child(svg("mods/stats-panel/square-terminal.svg").size(13).flex_none().text_color(t.muted))
+    const box = v_flex().id("sn-console").flex_none().mt(12).rounded(10).border_1().border_color(th.foreground + "14").bg(th.background).overflow_hidden()
+      .child(h_flex().h(38).flex_none().px(14).gap(14).items_center().border_b(1).border_color(th.foreground + "0f")
+        .child(svg("mods/stats-panel/square-terminal.svg").size(13).flex_none().text_color(th.muted))
         .children(tabs.map(tab))
         .child(div().flex_1())
-        .child(div().font_family(MONO).text_size(11).text_color(t.muted).child(`${lines.length} lignes`))
+        .child(div().font_family(MONO).text_size(11).text_color(th.muted).child(t("console.lines", { n: lines.length })))
         // The output as plain text, to paste elsewhere.
         .child(h_flex().id("sn-copy").flex_none().h(24).px(7).gap(5).items_center().rounded(6).cursor_pointer().text_size(11.5).font_semibold()
-          .text_color(this.copied === cur.id ? t.ansi2 : t.muted).hover((st) => st.bg(t.foreground + "12").text_color(t.foreground))
+          .text_color(this.copied === cur.id ? th.ansi2 : th.muted).hover((st) => st.bg(th.foreground + "12").text_color(th.foreground))
           .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
           .on_click((_e, cx) => {
             cx.write_to_clipboard(lines.map((l) => l.map((g) => g.text).join("")).join("\n"));
             this.copied = cur.id; cx.notify();
             cx.timer.after(1500, (cx) => { this.copied = null; cx.notify(); });
           })
-          .child(this.icon(this.copied === cur.id ? "check" : "copy", this.copied === cur.id ? t.ansi2 : t.dim, 12)).child(this.copied === cur.id ? "Copié" : "Copier"))
+          .child(this.icon(this.copied === cur.id ? "check" : "copy", this.copied === cur.id ? th.ansi2 : th.dim, 12)).child(this.copied === cur.id ? t("console.copied") : t("console.copy")))
         .child(h_flex().gap(5).items_center().px(8).py(1).rounded_full().bg(state[0] + "1f").text_size(11).font_semibold().text_color(state[0])
           .child(mark(cur.id, 11)).child(state[1])))
-      .when(uac, (el) => el.child(h_flex().flex_none().px(16).py(8).gap(8).items_center().bg(t.ansi3 + "14").border_b(1).border_color(t.foreground + "0f")
-        .text_size(12).line_height("16px").text_color(t.ansi3).child(div().size(6).flex_none().rounded_full().bg(t.ansi3))
-        .child(div().flex_1().whitespace_normal().child(`Windows attend ton accord : accepte la demande administrateur sur l'écran de ${info.label ?? "la machine"}.`))))
+      .when(uac, (el) => el.child(h_flex().flex_none().px(16).py(8).gap(8).items_center().bg(th.ansi3 + "14").border_b(1).border_color(th.foreground + "0f")
+        .text_size(12).line_height("16px").text_color(th.ansi3).child(div().size(6).flex_none().rounded_full().bg(th.ansi3))
+        .child(div().flex_1().whitespace_normal().child(t("console.uac", { machine: info.label ?? t("console.theMachine") })))))
       .when(Boolean(this.pw) && this.askPassword(cur.id, inst), (el) => {
         const retry = lines.slice(-3).some((l) => /try again|réessayez|incorrect/i.test(l.map((g) => g.text).join("")));
-        return el.child(h_flex().flex_none().px(16).py(10).gap(10).items_center().bg(t.accent + "12").border_b(1).border_color(t.foreground + "0f")
+        return el.child(h_flex().flex_none().px(16).py(10).gap(10).items_center().bg(th.accent + "12").border_b(1).border_color(th.foreground + "0f")
           .child(v_flex().flex_1().min_w(0).text_size(12).line_height("16px")
-            .child(div().font_semibold().text_color(retry ? t.ansi1 : t.foreground).child(retry ? "Mot de passe refusé, réessaie" : `sudo demande le mot de passe de ${info.label ?? "la machine"}`))
-            .child(div().text_color(t.muted).child("Envoyé au terminal de l'installation, sans être affiché ni gardé.")))
-          .child(div().w(200).h(30).flex_none().px(10).flex().items_center().rounded(7).bg(t.foreground + "0d").border_1().border_color(t.foreground + "24")
+            .child(div().font_semibold().text_color(retry ? th.ansi1 : th.foreground).child(retry ? t("console.pwRefused") : t("console.sudoAsks", { machine: info.label ?? t("console.theMachine") })))
+            .child(div().text_color(th.muted).child(t("console.pwNote"))))
+          .child(div().w(200).h(30).flex_none().px(10).flex().items_center().rounded(7).bg(th.foreground + "0d").border_1().border_color(th.foreground + "24")
             .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-            .child(Input.new(this.pw).flex_1().text_size(12.5).text_color(t.foreground)))
-          .child(this.button(t, "sn-pw", "Envoyer", "primary", (cx) => this.sendPassword(cx), true)));
+            .child(Input.new(this.pw).flex_1().text_size(12.5).text_color(th.foreground)))
+          .child(this.button(th, "sn-pw", t("console.send"), "primary", (cx) => this.sendPassword(cx), true)));
       })
       .child(div().flex_none().py(14).child(v_flex().id("sn-log").h(320).px(18).on_mouse_down("left", (_e, cx) => cx.stop_propagation()).overflow_y_scrollbar().track_scroll(this.logScroll)
         .font_family(MONO).text_size(11.5).line_height("18px").children(lines.map(line))));
@@ -891,52 +898,51 @@ export default class StatsPanel extends View {
   }
 
   // The tools the machine's system can install, and their state: opened once a day, or from the settings.
-  renderSensors(t) {
+  renderSensors(th) {
     const key = props().sensors, demo = props().demo, close = () => closeModal();
     const info = demo ? demo.info : shared("stats.info")?.[key], inst = this.install();
-    if (!info) return div().w(720).h(120).bg(t.popover);
+    if (!info) return div().w(720).h(120).bg(th.popover);
     const rows = sensorRows(info, inst), count = (state) => rows.filter((r) => r.state === state).length;
     const todo = rows.filter((r) => r.state === "miss" && r.cmd), busy = count("run") + count("fail") > 0, brewless = count("req") > 0;
-    const plural = (n, one, many) => `${n} ${n > 1 ? many : one}`;
-    let status = "tout est installé";
-    if (count("run")) status = "installation en cours";
-    else if (brewless) status = "Homebrew requis";
-    else if (count("miss")) status = plural(count("miss"), "outil manquant", "outils manquants");
-    else if (count("fail")) status = `${count("fail")} en échec`;
-    const CHIPS = { ok: [t.ansi2, "1f", "Installé"], miss: [t.ansi3, "1f", "Manquant"], run: [t.accent, "26", "En cours"], fail: [t.ansi1, "1f", "Échec"], req: [t.ansi3, "1f", "Requis"], drv: [t.ansi2, "1f", "Fourni par le pilote"] };
-    const chip = (text, color, alpha) => div().flex_none().px(9).py(2).rounded_full().bg(color ? color + alpha : t.foreground + "12").text_size(12).line_height("16px").font_semibold().text_color(color ?? t.muted).child(text);
+    let status = t("sensors.allInstalled");
+    if (count("run")) status = t("sensors.installing");
+    else if (brewless) status = t("sensors.brewRequired");
+    else if (count("miss")) status = t("sensors.missing", { n: count("miss") });
+    else if (count("fail")) status = t("sensors.failedCount", { n: count("fail") });
+    const CHIPS = { ok: [th.ansi2, "1f", t("chip.ok")], miss: [th.ansi3, "1f", t("chip.miss")], run: [th.accent, "26", t("chip.run")], fail: [th.ansi1, "1f", t("chip.fail")], req: [th.ansi3, "1f", t("chip.req")], drv: [th.ansi2, "1f", t("chip.drv")] };
+    const chip = (text, color, alpha) => div().flex_none().px(9).py(2).rounded_full().bg(color ? color + alpha : th.foreground + "12").text_size(12).line_height("16px").font_semibold().text_color(color ?? th.muted).child(text);
     const act = (fn) => (cx) => { if (!demo) fn(cx); };
     const never = act(() => { setShared("stats.sensors", { ...(shared("stats.sensors") ?? {}), [key]: "never" }); close(); });
     const tool = (r) => {
-      const [color, alpha, word] = CHIPS[r.state] ?? [null, "", "En attente"];
+      const [color, alpha, word] = CHIPS[r.state] ?? [null, "", t("chip.waiting")];
       const brings = r.state === "req"
-        ? h_flex().flex_wrap().text_size(12).line_height("18px").text_color(t.muted).child(BREW_NOTE[0])
-          .child(div().id("brew-link").cursor_pointer().underline().text_color(t.accent).on_click((_e, cx) => cx.open_url("https://brew.sh")).child(BREW_NOTE[1])).child(BREW_NOTE[2])
-        : div().whitespace_normal().text_size(12).line_height("18px").text_color(t.muted).child(r.brings);
-      return v_flex().flex_none().p(12).rounded(10).bg(t.foreground + "0a").border_1().border_color(r.state === "fail" ? t.ansi1 + "66" : t.foreground + "00")
+        ? h_flex().flex_wrap().text_size(12).line_height("18px").text_color(th.muted).child(BREW_NOTE()[0])
+          .child(div().id("brew-link").cursor_pointer().underline().text_color(th.accent).on_click((_e, cx) => cx.open_url("https://brew.sh")).child(BREW_NOTE()[1])).child(BREW_NOTE()[2])
+        : div().whitespace_normal().text_size(12).line_height("18px").text_color(th.muted).child(r.brings);
+      return v_flex().flex_none().p(12).rounded(10).bg(th.foreground + "0a").border_1().border_color(r.state === "fail" ? th.ansi1 + "66" : th.foreground + "00")
         .child(h_flex().gap(8).items_center()
           .child(div().flex_1().min_w(0).truncate().text_size(14).line_height("20px").font_bold().child(r.name))
           .when(Boolean(r.flag), (el) => el.child(chip(r.flag)))
           .child(chip(word, color, alpha)))
         .child(brings)
-        .when(Boolean(r.cmd), (el) => el.child(div().mt(8).px(8).py(6).rounded(6).bg(t.background).whitespace_normal().font_family(MONO).text_size(12).line_height("18px").child(r.cmd)))
+        .when(Boolean(r.cmd), (el) => el.child(div().mt(8).px(8).py(6).rounded(6).bg(th.background).whitespace_normal().font_family(MONO).text_size(12).line_height("18px").child(r.cmd)))
         .when(r.state === "fail", (el) => el.child(h_flex().mt(8).gap(8).items_center()
-          .child(div().flex_1().min_w(0).whitespace_normal().text_size(12).line_height("18px").text_color(t.ansi1).child(failText(inst?.code?.[r.id])))
-          .when(Boolean(r.cmd), (el) => el.child(this.button(t, `retry-${r.id}`, "Réessayer", "secondary", act((cx) => this.startInstall(info, [r], cx)), true)))));
+          .child(div().flex_1().min_w(0).whitespace_normal().text_size(12).line_height("18px").text_color(th.ansi1).child(failText(inst?.code?.[r.id])))
+          .when(Boolean(r.cmd), (el) => el.child(this.button(th, `retry-${r.id}`, t("common.retry"), "secondary", act((cx) => this.startInstall(info, [r], cx)), true)))));
     };
-    const ask = (last) => [this.button(t, "sn-never", "Ne plus demander", "text", never), div().flex_1(), this.button(t, "sn-later", "Plus tard", "secondary", close), last];
-    let foot = [div().flex_1(), this.button(t, "sn-close", "Fermer", "primary", close)];
-    const loading = h_flex().id("sn-install").flex_none().h(34).px(14).gap(8).items_center().rounded(9).text_size(13).font_semibold().bg(t.accent).opacity(0.7).text_color(t.accent_foreground ?? t.background)
-      .child(svg("state-icons/working.svg").size(14).flex_none()).child("Installation…");
-    if (count("run")) foot = [div().flex_1(), this.button(t, "sn-close", "Fermer", "secondary", close), loading];
-    else if (busy) foot = [div().flex_1().text_size(12).text_color(t.muted).child(`${count("fail")} en échec`), this.button(t, "sn-close", "Fermer", "primary", close)];
-    else if (brewless) foot = ask(this.button(t, "sn-brew", "Ouvrir brew.sh", "primary", (cx) => cx.open_url("https://brew.sh")));
-    else if (todo.length) foot = ask(this.button(t, "sn-install", "Installer", "primary", act((cx) => this.startInstall(info, todo, cx))));
-    return v_flex().id("stats-sensors").w(720).p(24).bg(t.popover).text_color(t.foreground)
-      .child(this.dialogHead(t, "Installer les capteurs", [info.label, info.osv, status].filter(Boolean).join(" · "), close, 24))
+    const ask = (last) => [this.button(th, "sn-never", t("sensors.never"), "text", never), div().flex_1(), this.button(th, "sn-later", t("sensors.later"), "secondary", close), last];
+    let foot = [div().flex_1(), this.button(th, "sn-close", t("common.close"), "primary", close)];
+    const loading = h_flex().id("sn-install").flex_none().h(34).px(14).gap(8).items_center().rounded(9).text_size(13).font_semibold().bg(th.accent).opacity(0.7).text_color(th.accent_foreground ?? th.background)
+      .child(svg("state-icons/working.svg").size(14).flex_none()).child(t("common.installing"));
+    if (count("run")) foot = [div().flex_1(), this.button(th, "sn-close", t("common.close"), "secondary", close), loading];
+    else if (busy) foot = [div().flex_1().text_size(12).text_color(th.muted).child(t("sensors.failedCount", { n: count("fail") })), this.button(th, "sn-close", t("common.close"), "primary", close)];
+    else if (brewless) foot = ask(this.button(th, "sn-brew", t("sensors.openBrew"), "primary", (cx) => cx.open_url("https://brew.sh")));
+    else if (todo.length) foot = ask(this.button(th, "sn-install", t("common.install"), "primary", act((cx) => this.startInstall(info, todo, cx))));
+    return v_flex().id("stats-sensors").w(720).p(24).bg(th.popover).text_color(th.foreground)
+      .child(this.dialogHead(th, t("sensors.title"), [info.label, info.osv, status].filter(Boolean).join(" · "), close, 24))
       .child(v_flex().flex_none().mt(12).gap(8).children(rows.map(tool)))
-      .child(div().flex_none().mt(12).whitespace_normal().text_size(12).line_height("18px").text_color(t.muted).child(sensorNote(info, rows)))
-      .when(!demo, (el) => el.child(this.console(t, info, inst)))
+      .child(div().flex_none().mt(12).whitespace_normal().text_size(12).line_height("18px").text_color(th.muted).child(sensorNote(info, rows)))
+      .when(!demo, (el) => el.child(this.console(th, info, inst)))
       .child(h_flex().h(34).flex_none().mt(16).gap(8).items_center().children(foot));
   }
 }

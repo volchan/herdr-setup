@@ -1,0 +1,2 @@
+# Patches are applied byte for byte: never converted to CRLF on Windows checkouts.
+*.patch -text

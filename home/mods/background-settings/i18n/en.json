@@ -1,0 +1,15 @@
+{
+  "title": "Wallpaper",
+  "close": "Close",
+  "themeColor": "Theme colour",
+  "fit": "Fit",
+  "fit.cover": "Fill",
+  "fit.contain": "Fit",
+  "copying": "Copying…",
+  "choose": "Choose an image…",
+  "plain": "Plain theme colour",
+  "remove": "Remove",
+  "done": "Done",
+  "error.notImage": "Choose a png, jpg, webp, gif, bmp or avif image",
+  "error.copyFailed": "The copy failed"
+}

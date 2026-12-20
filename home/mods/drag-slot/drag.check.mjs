@@ -19,7 +19,7 @@ const b = (id) => ({ id, type: "block", content: { mod: id }, size: { px: 100 } 
 H.init({ id: "root", type: "row", children: [
   { id: "right", type: "column", children: [b("stats"), b("ports")] },
   { id: "work", type: "column", children: [b("main")] },
-  { id: "infos", type: "column", children: [b("calendar"), b("temps"), { ...b("project"), hidden: true }] },
+  { id: "infos", type: "column", children: [b("calendar"), b("timesheet"), { ...b("project"), hidden: true }] },
 ] });
 const ids = (col) => H.layout().children.find((c) => c.id === col).children.map((c) => c.id + (c.hidden ? "(h)" : ""));
 const tick = () => new Promise((r) => setTimeout(r, 5));
@@ -30,17 +30,17 @@ dragOver("ports", ev(152, 100, 100)); await tick();
 assert.equal(H.shared("drag"), undefined, "no drag under the threshold");
 dragOver("ports", ev(160, 100, 100)); await tick();
 assert.deepEqual(ids("right"), ["stats", "drag-slot", "ports(h)"]);
-assert.deepEqual(ids("infos"), ["calendar", "temps", "project(h)"], "runtime hide kept");
-dragOver("temps", ev(120, 100, 100)); await tick();
-assert.deepEqual(ids("infos"), ["calendar", "drag-slot", "temps", "project(h)"], "upper half: before");
+assert.deepEqual(ids("infos"), ["calendar", "timesheet", "project(h)"], "runtime hide kept");
+dragOver("timesheet", ev(120, 100, 100)); await tick();
+assert.deepEqual(ids("infos"), ["calendar", "drag-slot", "timesheet", "project(h)"], "upper half: before");
 dragOver("main", ev(150, 0, 900)); await tick();
-assert.deepEqual(ids("infos"), ["calendar", "drag-slot", "temps", "project(h)"], "not a side column");
+assert.deepEqual(ids("infos"), ["calendar", "drag-slot", "timesheet", "project(h)"], "not a side column");
 H.setShared("drag", { ...H.shared("drag"), vh: 1000 });
-dragOver("temps", ev(960, 900, 400)); await tick();
-assert.deepEqual(ids("infos"), ["calendar", "temps", "drag-slot", "project(h)"], "visible lower half: after");
+dragOver("timesheet", ev(960, 900, 400)); await tick();
+assert.deepEqual(ids("infos"), ["calendar", "timesheet", "drag-slot", "project(h)"], "visible lower half: after");
 dragDrop(); await tick();
 assert.deepEqual(ids("right"), ["stats"]);
-assert.deepEqual(ids("infos"), ["calendar", "temps", "ports", "project(h)"]);
+assert.deepEqual(ids("infos"), ["calendar", "timesheet", "ports", "project(h)"]);
 assert.equal(H.shared("drag"), null);
 fs.rmSync(dir, { recursive: true });
 console.log("drag.js ok");

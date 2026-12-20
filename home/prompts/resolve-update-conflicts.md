@@ -1,4 +1,4 @@
-Tu résous les conflits de mise à jour de mods Herdr dans ~/.config/herdr-app. Lis d'abord CLAUDE.md de ce dossier : n'écrase jamais un mod ou un layout par la version de GitHub, nos correctifs doivent survivre.
+Tu résous les conflits de mise à jour de mods Herdr dans ~/.config/herdr-app. Lis d'abord AGENTS.local.md de ce dossier (les règles de cette config) : n'écrase jamais un mod ou un layout par la version de GitHub, nos correctifs doivent survivre.
 
 La liste des mods en conflit est à la fin de ce message. Traite-les un par un, dans l'ordre, et ne passe au suivant qu'une fois le précédent appliqué et vérifié. Pose une question à l'utilisateur seulement si deux intentions sont incompatibles et que tu ne peux pas trancher (une question à la fois, avec ta recommandation).
 

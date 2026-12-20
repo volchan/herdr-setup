@@ -2,6 +2,7 @@ import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, Popup } from "gpui-base";
 import { exec, theme, spaces, panes, focused, shared, appHome, checking, readTextFile, writeTextFile, window, run, layout } from "herdr";
 import { dragPress, dragOver } from "./drag.js";
+import { t as tr, loadStrings, lang } from "./i18n.js";
 
 const islandFill = (c) => {
   const o = shared("islands.opacity");
@@ -47,7 +48,7 @@ const DONE_RE = /^(done|fait|terminée?|closed|completed?|shipped|merged|livrée
 const BLOCKED_RE = /block|bloqu/i;
 const PROGRESS_RE = /progress|cours|doing|review|wip/i;
 const READY_RE = /ready|prêt|pret|todo|à faire/i;
-const GROUPS = [["blocked", "Bloqués"], ["progress", "En cours"], ["ready", "Prêts"]];
+const GROUPS = ["blocked", "progress", "ready"];
 
 // gh can't read projects: the token lacks read:project ("scope") or gh isn't logged in ("auth"). Both show the block.
 const BLOCKED = ["scope", "auth"];
@@ -58,10 +59,10 @@ const groupTone = (t, g) => ({ blocked: t.ansi1, progress: t.ansi3, ready: t.ans
 
 function ago(ms) {
   const min = Math.floor((Date.now() - ms) / 60000);
-  if (min < 1) return "à l'instant";
-  if (min < 60) return `${min} min`;
-  if (min < 48 * 60) return `${Math.floor(min / 60)} h`;
-  return `${Math.floor(min / 1440)} j`;
+  if (min < 1) return tr("time.now");
+  if (min < 60) return tr("time.min", { n: min });
+  if (min < 48 * 60) return tr("time.h", { n: Math.floor(min / 60) });
+  return tr("time.d", { n: Math.floor(min / 1440) });
 }
 
 // Each Status option as blocked | done | progress | ready | backlog, read from its color, name and place:
@@ -93,14 +94,14 @@ function phaseOf(p, kinds, items) {
     if (!cur) return null;
     const of = items.filter((it) => it.phaseId === cur.id);
     const end = Date.parse(cur.startDate) + cur.duration * day;
-    const fmt = (ms) => new Date(ms).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
+    const fmt = (ms) => new Date(ms).toLocaleDateString(lang() === "fr" ? "fr-FR" : "en-GB", { day: "numeric", month: "short" });
     return { title: cur.title, sub: `${fmt(Date.parse(cur.startDate))} → ${fmt(end - day)}`, left: Math.ceil((end - now) / day),
       done: of.filter((it) => isDone(kinds, it)).length, total: of.length };
   }
   const i = ph.options.findIndex((o) => items.some((it) => it.phase === o && !isDone(kinds, it)));
   if (i < 0) return null;
   const of = items.filter((it) => it.phase === ph.options[i]);
-  return { title: `${ph.field} ${ph.options[i]}`, sub: `${i + 1} sur ${ph.options.length}`, done: of.filter((it) => isDone(kinds, it)).length, total: of.length };
+  return { title: `${ph.field} ${ph.options[i]}`, sub: tr("phase.of", { n: i + 1, total: ph.options.length }), done: of.filter((it) => isDone(kinds, it)).length, total: of.length };
 }
 
 export default class GhProject extends View {
@@ -110,6 +111,7 @@ export default class GhProject extends View {
     this.config = { project: {}, scope: {}, known: {} };
     this.shownState = undefined;
     if (checking()) return;
+    cx.spawn(async (cx) => { await loadStrings(); cx.notify(); });
     cx.spawn(async (cx) => {
       try { this.config = { project: {}, scope: {}, known: {}, ...JSON.parse(await readTextFile(CONFIG_PATH())) }; cx.notify(); } catch {}
     });
@@ -233,12 +235,12 @@ export default class GhProject extends View {
     return v_flex().w(300).p(12).gap(4).rounded(14).bg(t.popover ?? t.chrome).border_1().border_color(t.border).shadow_lg().text_color(t.foreground)
       .child(h_flex().gap(6).items_center().text_size(11).text_color(t.dim)
         .child(icon(kind, t.dim))
-        .child(div().font_family(MONO).child(it.n ? `#${it.n}` : "brouillon"))
+        .child(div().font_family(MONO).child(it.n ? `#${it.n}` : tr("card.draft")))
         .when(Boolean(it.repo && it.repo !== this.data?.repo), (el) => el.child(div().truncate().child(it.repo)))
         .child(div().flex_1())
-        .when(Boolean(it.updated), (el) => el.child(div().flex_none().child(`mis à jour il y a ${ago(Date.parse(it.updated))}`))))
+        .when(Boolean(it.updated), (el) => el.child(div().flex_none().child((Date.now() - Date.parse(it.updated) < 60000 ? tr("card.updatedNow") : tr("card.updated", { ago: ago(Date.parse(it.updated)) }))))))
       .child(div().text_size(13).font_semibold().mt(2).mb(6).child(it.title))
-      .children((it.fields.length ? it.fields : [["Status", it.status ?? "sans statut", statusColor]]).map((f) => h_flex().gap(8).items_start().min_h(18)
+      .children((it.fields.length ? it.fields : [["Status", it.status ?? tr("card.noStatus"), statusColor]]).map((f) => h_flex().gap(8).items_start().min_h(18)
         .child(div().w(92).flex_none().text_size(11.5).text_color(t.dim).child(f[0]))
         .child(h_flex().flex_1().min_w(0).child(value(f)))));
   }
@@ -268,19 +270,19 @@ export default class GhProject extends View {
     const out = [];
     const pick = (field, value, cx) => { this.config[field] = { ...this.config[field], [repo]: value }; this.save(); cx.notify(); };
     if (projects.length > 1) out.push(this.seg(t, "proj", projects.map((x) => [x.number, x.title]), p.number, (v, cx) => pick("project", v, cx)));
-    if (repos.size > 1) out.push(this.seg(t, "scope", [["repo", "Ce dépôt", p.items.filter((it) => !it.repo || it.repo === repo).length], ["all", "Tout le projet", p.items.length]],
+    if (repos.size > 1) out.push(this.seg(t, "scope", [["repo", tr("scope.repo"), p.items.filter((it) => !it.repo || it.repo === repo).length], ["all", tr("scope.all"), p.items.length]],
       all ? "all" : "repo", (v, cx) => pick("scope", v, cx)));
     if (phase) out.push(v_flex().mx(6).mt(2).px(9).py(8).rounded(9).bg(t.foreground + "08").gap(7)
       .child(h_flex().gap(6).items_center().text_size(11.5)
         .child(icon("flag", t.accent, 13))
         .child(div().flex_none().font_semibold().child(phase.title))
         .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(phase.sub))
-        .child(phase.left != null ? div().flex_none().text_size(11).text_color(phase.left <= 2 ? t.ansi1 : t.ansi3).child(`${phase.left} j restant${phase.left > 1 ? "s" : ""}`)
+        .child(phase.left != null ? div().flex_none().text_size(11).text_color(phase.left <= 2 ? t.ansi1 : t.ansi3).child(tr("phase.left", { n: phase.left }))
           : div().flex_none().font_family(MONO).text_size(10.5).child(`${phase.done} / ${phase.total}`)))
       .child(div().h(4).rounded(2).bg(t.foreground + "0d").child(div().h(4).rounded(2).bg(t.accent).w(`${Math.max(2, Math.round(100 * phase.done / Math.max(1, phase.total)))}%`))));
     out.push(v_flex().px(6).pt(8).gap(6)
-      .child(h_flex().justify_between().text_size(11).text_color(t.dim).child("Avancement")
-        .child(div().font_family(MONO).text_size(10.5).text_color(t.foreground).child(`${done} / ${items.length} faits`)))
+      .child(h_flex().justify_between().text_size(11).text_color(t.dim).child(tr("progress.title"))
+        .child(div().font_family(MONO).text_size(10.5).text_color(t.foreground).child(tr("progress.done", { done, total: items.length }))))
       .child(h_flex().h(6).gap(2).rounded(3).overflow_hidden().bg(t.foreground + "0d")
         .children(counts.map((s) => div().h(6).flex_grow(s.n).flex_basis(0).bg(tone(t, s.color)))))
       .child(h_flex().flex_wrap()
@@ -292,7 +294,8 @@ export default class GhProject extends View {
     const order = Object.fromEntries(p.statuses.map((s, i) => [s.name, i]));
     const list = [];
     let listed = 0;
-    for (const [g, label] of GROUPS) {
+    for (const g of GROUPS) {
+      const label = tr(`group.${g}`);
       const group = items.filter((it) => kinds[it.status] === g && !isDone(kinds, it)).sort((a, b) => (order[b.status] ?? 0) - (order[a.status] ?? 0));
       if (!group.length) continue;
       listed += group.length;
@@ -303,11 +306,11 @@ export default class GhProject extends View {
     }
     const rest = p.statuses.filter((s) => kinds[s.name] === "backlog").map((s) => [s.name, items.filter((it) => it.status === s.name && !isDone(kinds, it)).length]).filter(([, n]) => n);
     const none = items.filter((it) => !it.status && !isDone(kinds, it)).length;
-    const parts = [...rest.map(([s, n]) => `${n} en ${s}`), ...(none ? [`${none} sans statut`] : [])];
+    const parts = [...rest.map(([s, n]) => tr("rest.inStatus", { n, status: s })), ...(none ? [tr("rest.noStatus", { n: none })] : [])];
     let foot = null;
-    if (!listed && !parts.length) list.push(div().h(24).px(6).flex().items_center().text_size(11.5).text_color(t.dim).child("Tout est fait"));
+    if (!listed && !parts.length) list.push(div().h(24).px(6).flex().items_center().text_size(11.5).text_color(t.dim).child(tr("list.allDone")));
     if (parts.length) foot = div().id("ghp-rest").h(24).px(6).flex().items_center().text_size(11).text_color(t.dim).cursor_pointer()
-      .hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => cx.open_url(p.url)).child(`${parts.join(", ")}, sur GitHub`);
+      .hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => cx.open_url(p.url)).child(tr("rest.onGithub", { parts: parts.join(", ") }));
     return { p, kinds, items, out, list, foot };
   }
 
@@ -325,14 +328,14 @@ export default class GhProject extends View {
     this.agoShown = this.loadedAt && ago(this.loadedAt);
     const scope = d?.error === "scope", auth = d?.error === "auth";
     const has = Boolean(d?.projects?.length);
-    const header = (title) => h_flex().px(4).h(20).items_center().gap(8).cursor_grab().on_mouse_down("left", (e) => dragPress(BLOCK, "Projet", e))
-      .child(div().flex_none().text_size(13).font_bold().child("Projet"))
+    const header = (title) => h_flex().px(4).h(20).items_center().gap(8).cursor_grab().on_mouse_down("left", (e) => dragPress(BLOCK, tr("header.title"), e))
+      .child(div().flex_none().text_size(13).font_bold().child(tr("header.title")))
       .child(div().flex_1().min_w(0).truncate().font_family(MONO).text_size(10.5).text_color(t.dim).child(title ?? ""))
       .when(Boolean(this.loadedAt), (el) => el.child(div().id("ghp-updated").flex_none().w(COUNTER_W).flex().justify_end().font_family(MONO).text_size(10.5).text_color(d?.stale ? t.ansi3 : t.dim)
-        .tooltip(d?.stale ? `Données du ${hhmm(this.loadedAt)} · échec à ${hhmm(d.failedAt)} : ${d.stale}` : `Mis à jour à ${hhmm(this.loadedAt)}`).child(ago(this.loadedAt))))
-      .when(Boolean(view?.p?.url), (el) => el.child(div().id("ghp-open").px(2).cursor_pointer().tooltip("Ouvrir le projet sur GitHub")
+        .tooltip(d?.stale ? tr("header.staleTip", { time: hhmm(this.loadedAt), failed: hhmm(d.failedAt), error: d.stale }) : tr("header.updatedAt", { time: hhmm(this.loadedAt) })).child(ago(this.loadedAt))))
+      .when(Boolean(view?.p?.url), (el) => el.child(div().id("ghp-open").px(2).cursor_pointer().tooltip(tr("header.open"))
         .on_click((_e, cx) => cx.open_url(view.p.url)).child(icon("external-link", t.dim, 13))))
-      .child(div().id("ghp-refresh").px(2).cursor_pointer().tooltip("Rafraîchir").on_click((_e, cx) => { this.load(cx, true); cx.notify(); })
+      .child(div().id("ghp-refresh").px(2).cursor_pointer().tooltip(tr("header.refresh")).on_click((_e, cx) => { this.load(cx, true); cx.notify(); })
         .child(svg(`state-icons/${this.loading ? "refreshing" : "refresh"}.svg`).size(12).flex_none().text_color(this.loading ? t.working : t.dim)));
     let view = null, content, list = null, foot = null;
     if (has) {
@@ -343,25 +346,25 @@ export default class GhProject extends View {
     } else if (scope) {
       const cmd = "gh auth refresh -h github.com -s read:project";
       content = [header(""), v_flex().px(6).py(4).gap(8)
-        .child(h_flex().gap(7).items_center().text_size(12).font_semibold().text_color(t.ansi3).child(icon("triangle-alert", t.ansi3, 14)).child("Accès aux projets GitHub requis"))
+        .child(h_flex().gap(7).items_center().text_size(12).font_semibold().text_color(t.ansi3).child(icon("triangle-alert", t.ansi3, 14)).child(tr("auth.scopeTitle")))
         .child(div().px(8).py(6).rounded(7).bg(t.foreground + "0d").font_family(MONO).text_size(10.5).child(cmd))
         .child(h_flex().id("ghp-copy").gap(6).items_center().self_start().h(26).px(10).rounded(7).bg(t.accent + "33").text_size(11.5).font_semibold().cursor_pointer()
-          .on_click((_e, cx) => cx.write_to_clipboard(cmd)).child(icon("copy", t.foreground)).child("Copier la commande"))];
+          .on_click((_e, cx) => cx.write_to_clipboard(cmd)).child(icon("copy", t.foreground)).child(tr("auth.copy")))];
     } else if (auth) {
       // ponytail: the terminal opens in the current space, which may be another machine than the one gh runs on
       content = [header(""), v_flex().px(6).py(4).gap(8)
-        .child(h_flex().gap(7).items_center().text_size(12).font_semibold().text_color(t.ansi3).child(icon("triangle-alert", t.ansi3, 14)).child("GitHub déconnecté"))
-        .child(div().text_size(11.5).line_height("16px").whitespace_normal().text_color(t.muted).child("gh n'est plus connecté à GitHub sur cette machine : reconnecte-le, puis rafraîchis."))
+        .child(h_flex().gap(7).items_center().text_size(12).font_semibold().text_color(t.ansi3).child(icon("triangle-alert", t.ansi3, 14)).child(tr("auth.title")))
+        .child(div().text_size(11.5).line_height("16px").whitespace_normal().text_color(t.muted).child(tr("auth.text")))
         .child(h_flex().id("ghp-login").gap(6).items_center().self_start().h(26).px(10).rounded(7).bg(t.accent + "33").text_size(11.5).font_semibold().cursor_pointer()
-          .on_click(() => run("terminal.open", { argv: LOGIN, place: "down", name: "Connexion GitHub" })).child(icon("log-in", t.foreground)).child("Se reconnecter"))];
+          .on_click(() => run("terminal.open", { argv: LOGIN, place: "down", name: tr("auth.terminal") })).child(icon("log-in", t.foreground)).child(tr("auth.login")))];
     } else if (d?.failed) {
       const limited = /rate limit/i.test(d.failed);
       content = [header(d.repo ?? ""), v_flex().px(6).py(4).gap(6)
         .child(h_flex().gap(7).items_center().text_size(12).font_semibold().text_color(t.ansi3).child(icon("triangle-alert", t.ansi3, 14))
-          .child(limited ? "GitHub limite les requêtes" : "Lecture du projet impossible"))
+          .child(limited ? tr("error.limited") : tr("error.readFailed")))
         .child(div().text_size(11.5).line_height("16px").whitespace_normal().text_color(t.muted).tooltip(d.failed)
-          .child(limited ? "Nouvel essai automatique toutes les 2 minutes, ou avec le bouton rafraîchir." : d.failed))];
-    } else content = [header(""), div().px(6).h(22).flex().items_center().text_size(11.5).text_color(t.dim).child("Chargement…")];
+          .child(limited ? tr("error.limitText") : d.failed))];
+    } else content = [header(""), div().px(6).h(22).flex().items_center().text_size(11.5).text_color(t.dim).child(tr("loading"))];
     let card = null;
     if (view && this.hoverId) {
       const it = view.items.find((x) => `${view.p.number}-${x.n ?? x.title}` === this.hoverId);

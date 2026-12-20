@@ -1,10 +1,14 @@
-# Installer ce setup (procédure pour un agent)
+# Installer Volchan's Herd (procédure pour un agent)
 
-Tu installes le setup Herdr de ce dépôt sur la machine de la personne. Tout se lance sans question interactive ;
+Tu installes Volchan's Herd, le setup Herdr de ce dépôt, sur la machine de la personne. Tout se lance sans question interactive ;
 quand il faut la personne (mot de passe, fenêtre système), le script s'arrête avec le code 2 et une dernière ligne
 `ACTION: …` : dis-lui exactement cette action, attends qu'elle l'ait faite, puis relance la même commande.
 
 `<install>` = `./install.sh` (macOS, Linux) ou `powershell -ExecutionPolicy Bypass -File .\install.ps1` (Windows).
+
+Langue : français ou anglais (messages de l'installeur et mods du setup). Passe toujours `--lang fr` ou `--lang en`,
+la langue dans laquelle la personne te parle : sans l'option, une installation lancée depuis un terminal interactif pose la
+question « Langue / Language » et attend une réponse.
 
 ## 1. Le dépôt
 
@@ -19,34 +23,42 @@ Travaille ensuite depuis la racine du clone, et garde-le : les mises à jour pas
 police, version déjà installée (`installed_version`), et pour chaque mod optionnel `supported` et `missing`.
 S'il manque Python, la commande s'arrête sur une `ACTION:` (voir plus haut).
 
-## 3. Choisir les mods
+## 3. Installer la base
 
-Montre à la personne la liste (`<install> --list`) avec ce que `--doctor` dit manquer pour chacun
-(ex. pull-requests sans `gh` ni `az`). Demande lesquels garder. Sans réponse, propose ceux dont rien ne manque.
-
-## 4. Installer
-
-`<install> --mods <ids séparés par des virgules>` (ou `--all`).
+`<install>` : installe la base du setup (layout islands, réglages, thème, mods toujours installés), sans mod optionnel.
 Le script installe ce qui manque (Git, Python, Herdr et herdr-core via les scripts officiels de herdr.dev),
-sauvegarde le dossier Herdr existant dans `~/.config/herdr-app.backup-<date>`, copie le setup, retire du layout
-les panneaux des mods écartés, installe la police JetBrainsMono Nerd Font.
+sauvegarde le dossier Herdr existant, copie le setup, installe la police JetBrainsMono Nerd Font.
+La config d'avant la première installation va dans `~/.config/herdr-app.backup-before-volchan-herd` et n'est jamais supprimée
+(`.backup-avant-setup` pour les installations plus anciennes) ;
+les suivantes dans `~/.config/herdr-app.backup-<date>` (les 5 dernières gardées). Dis à la personne où est la première.
+
+Les mods externes (projets d'autres auteurs) ne sont pas dans ce dépôt : l'installeur les télécharge depuis leur dépôt
+GitHub d'origine, au commit indiqué dans `home/upstream.json`, puis applique les modifications du setup
+(`setup/patches/`). Il faut donc le réseau ; hors ligne, il s'arrête sans rien modifier.
 
 - Code 0 : continue.
 - Code 2 : transmets la ligne `ACTION:`, puis relance.
 - Code 1 : lis l'erreur, corrige si c'est de ton ressort (réseau, droits sur un dossier), sinon rapporte-la telle quelle.
 
+## 4. Les mods optionnels
+
+Ils se choisissent dans Herdr, qui les propose après l'installation. Ne les installe pas d'office.
+Si la personne en demande explicitement : `<install> --list` pour les ids, `--doctor` pour ce qui manque à chacun
+(ex. pull-requests sans `gh` ni `az`), puis `python3 setup/configure.py --add <ids séparés par des virgules>`
+(sur Windows : `python`). `<install> --mods <ids>` ou `--all` à la première installation fonctionnent aussi.
+
 ## 5. Vérifier
 
-1. `<install> --doctor` : `ok` vrai, `installed_version` = `repo_version`, les mods choisis `installed`.
+1. `<install> --doctor` : `ok` vrai, `installed_version` = `repo_version`, les mods ajoutés `installed`.
 2. Pour chaque mod installé : `herdr-app check ~/.config/herdr-app/mods/<id>` → `check passed`
    (sur Linux sans bureau, `herdr-app` ne démarre pas : saute cette étape et dis-le).
 3. Si Herdr est ouvert : `herdr-app do layout.switch '{"name":"islands"}'`, puis `herdr-app status` → `"layout": "islands"`, `"errors": []`.
    Sinon, dis à la personne d'ouvrir Herdr (le layout islands est déjà installé).
 
-## 6. Ce qui reste à la personne, selon les mods choisis
+## 6. Ce qui reste à la personne, selon les mods ajoutés
 
 - pull-requests : `gh auth login` (GitHub) ou `az login` (Azure DevOps).
-- temps : suivre `home/mods/temps/INSTALL.md` (connecteur Atimeus dans Claude).
+- timesheet : suivre `home/mods/timesheet/INSTALL.md` (connecteur Atimeus dans Claude).
 - calendar-day : autoriser l'accès au Calendrier quand macOS le demande.
 - session-bar : l'installeur ajoute le plugin Claude Code `session-bar@herdr-setup` ; relancer les sessions Claude Code ouvertes.
   S'il a signalé un échec : `claude plugin marketplace add <clone>/claude-plugins` (sur Windows avec des `/` : `C:/Users/<nom>/herdr-setup/claude-plugins`)
@@ -56,6 +68,18 @@ les panneaux des mods écartés, installe la police JetBrainsMono Nerd Font.
 
 ## Mises à jour
 
-Elles arrivent seules : Herdr vérifie le dépôt toutes les heures et propose la mise à jour dans Mod updates.
-À la main : `<install> --update` (garde les mods écartés, ajoute les nouveaux).
+Elles arrivent seules : Herdr vérifie le dépôt toutes les 10 minutes et propose la mise à jour dans Mises à jour
+(ligne « Volchan's Herd »),
+sans redémarrage. À la main : `python3 setup/configure.py --update` (garde les mods installés et les réponses données ;
+les mods externes sont retéléchargés à leur nouveau commit d'origine si besoin ; le mod `temps` d'une ancienne installation
+devient `timesheet`, avec ses réglages et sa place dans le layout).
 Ne modifie pas le clone à la main.
+
+## In English (short)
+
+Same procedure, for an agent installing Volchan's Herd: run `<install> --lang en` (or `--lang fr`, the language the
+person uses: without it an interactive terminal asks « Langue / Language »). Exit code 2 ends with an `ACTION:` line for
+the person, then run the same command again; code 1 is a failure to report. `<install> --doctor` shows what is there,
+`--list` the optional mods, `python3 setup/configure.py --add <ids>` installs the ones the person asks for (they are
+otherwise offered in Herdr). Check with `--doctor` and `herdr-app check ~/.config/herdr-app/mods/<id>`. The first backup
+is `~/.config/herdr-app.backup-before-volchan-herd`; tell the person where it is.

@@ -1,0 +1,15 @@
+{
+  "title": "Fond d'écran",
+  "close": "Fermer",
+  "themeColor": "Couleur du thème",
+  "fit": "Ajustement",
+  "fit.cover": "Remplir",
+  "fit.contain": "Ajuster",
+  "copying": "Copie…",
+  "choose": "Choisir une image…",
+  "plain": "Couleur unie du thème",
+  "remove": "Retirer",
+  "done": "Terminé",
+  "error.notImage": "Choisir une image png, jpg, webp, gif, bmp ou avif",
+  "error.copyFailed": "La copie a échoué"
+}

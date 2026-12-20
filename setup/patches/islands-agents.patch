@@ -1,0 +1,241 @@
+diff --git a/drag.js b/drag.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..552005e588fa0b7f4320b4a954512330927d2ea3
+--- /dev/null
++++ b/drag.js
+@@ -0,0 +1,81 @@
++// Moves a side-column block by dragging its header, into either side column. The same file sits in
++// every movable mod (mods can't import each other): edit mods/drag-slot/drag.js, then copy it over.
++// The dragged block hides; a drag-slot block (a skeleton) stands where it will land and moves as the
++// pointer crosses the other blocks, which reflow around it. The drag-slot mod ends the drag.
++import { shared, setShared, layout, run, exec } from "herdr";
++
++const COLUMNS = ["right", "infos"];
++const SLOT = "drag-slot";
++const THRESHOLD = 5;
++let press = null;
++
++const clone = (n) => JSON.parse(JSON.stringify(n));
++function walk(n, f, parent = null) { f(n, parent); for (const c of n.children ?? []) walk(c, f, n); }
++function locate(root, id) { let at = null; walk(root, (n, parent) => { if (n.id === id) at = { node: n, parent }; }); return at; }
++const inColumn = (at) => Boolean(at?.parent && COLUMNS.includes(at.parent.id));
++const remove = (at) => at.parent.children.splice(at.parent.children.indexOf(at.node), 1);
++
++// layout.set saves to the layout file: runtime hides (a block hiding itself) are put back after, not saved.
++// The tree is deeper than a mod's host call takes (16 levels), so it goes through the herdr-app CLI.
++async function apply(tree, keepHidden = []) {
++  const hidden = [];
++  walk(tree, (n) => { if (n.hidden && !keepHidden.includes(n.id)) { hidden.push(n.id); delete n.hidden; } });
++  await exec("herdr-app", ["do", "layout.set", JSON.stringify({ layout: tree })]).catch(() => {});
++  for (const id of hidden) run("layout.hide", { id });
++}
++
++// One layout change at a time: moves wait while one is applied.
++function change(d, tree) {
++  setShared("drag", { ...d, busy: true });
++  apply(tree, [d.id]).finally(() => { const cur = shared("drag"); if (cur) setShared("drag", { ...cur, busy: false }); });
++}
++
++// The block hides and a slot of its size takes its place.
++function start(id, title, e) {
++  const tree = clone(layout()), at = locate(tree, id);
++  if (!inColumn(at)) return;
++  const h = Math.round(e.bounds.height), w = Math.round(e.bounds.width);
++  at.parent.children.splice(at.parent.children.indexOf(at.node), 0, { id: SLOT, type: "block", content: { mod: SLOT }, size: at.node.size?.weight ? at.node.size : { px: h }, min: 0 }); // a weighted block keeps its share
++  at.node.hidden = true;
++  change({ id, title, h, w, target: null, at: Date.now() }, tree);
++}
++
++// The slot goes before or after the hovered block: the half of its visible part the pointer is in
++// (a block running past the window's bottom keeps a reachable lower half).
++function move(d, id, e) {
++  const bottom = Math.min(e.bounds.y + e.bounds.height, d.vh ?? Infinity);
++  const after = e.position.y > (e.bounds.y + bottom) / 2;
++  if (d.target?.id === id && d.target.after === after) return;
++  const tree = clone(layout()), s = locate(tree, SLOT), at = locate(tree, id);
++  if (!s || !inColumn(at)) return;
++  remove(s);
++  at.parent.children.splice(at.parent.children.indexOf(at.node) + (after ? 1 : 0), 0, s.node);
++  change({ ...d, target: { id, after } }, tree);
++}
++
++// On the header: .on_mouse_down("left", (e) => dragPress(ID, "Title", e)).
++export function dragPress(id, title, e) { press = { id, title, x: e.position.x, y: e.position.y }; }
++
++// On the block's root: .on_mouse_move((e) => dragOver(ID, e)). Starts past a few px, then moves the slot.
++export function dragOver(id, e) {
++  const d = shared("drag");
++  // A drag whose slot never came (the app closed mid-drag) is dropped.
++  if (d && !d.busy && Date.now() - d.at > 3000 && !locate(layout(), SLOT)) return setShared("drag", null);
++  if (d) return d.busy || d.id === id ? undefined : move(d, id, e);
++  if (press?.id !== id) return;
++  if (e.pressed_button !== "left") { press = null; return; }
++  if (Math.hypot(e.position.x - press.x, e.position.y - press.y) < THRESHOLD) return;
++  const { title } = press; press = null;
++  start(id, title, e);
++}
++
++// The dragged block takes the slot's place (or the slot just goes, without a drag).
++export function dragDrop() {
++  const d = shared("drag");
++  setShared("drag", null);
++  const tree = clone(layout()), s = locate(tree, SLOT), src = d && locate(tree, d.id);
++  if (!s) return;
++  if (src) { remove(src); delete src.node.hidden; }
++  s.parent.children.splice(s.parent.children.indexOf(s.node), 1, ...(src ? [src.node] : []));
++  apply(tree);
++}
+diff --git a/jsconfig.json b/jsconfig.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..f1319591afd115b82dbbcd1b197286c0ce40655b
+--- /dev/null
++++ b/jsconfig.json
+@@ -0,0 +1,32 @@
++{
++  "// why": [
++    "Written once by gpui-shell, then yours: an existing jsconfig.json or",
++    "tsconfig.json is never replaced, and this file is not rewritten.",
++    "",
++    "`moduleResolution` is how a bare specifier is answered. Left to be",
++    "inferred it can still land on the resolution that never looks in",
++    "node_modules, and a Git dependency the runtime resolves fine is",
++    "underlined as a module the editor cannot find.",
++    "",
++    "`lib` decides which globals exist. The default hands a script the",
++    "browser's — a `console`, a `localStorage`, a `Window` this runtime does",
++    "not have — and their declarations collide with the ones gpui-kit.d.ts makes,",
++    "so the file describing the API is itself reported as the error.",
++    "",
++    "`strictNullChecks` is off, and this one is the runtime's shape rather than",
++    "a preference. A view assigns its state in `init`, which TypeScript cannot",
++    "see as definite assignment the way it sees a constructor, so every field",
++    "would read as possibly-undefined and every use would want a `?.` that",
++    "means nothing at run time. Turning it on would buy noise, not safety."
++  ],
++  "compilerOptions": {
++    "target": "ES2022",
++    "module": "ES2022",
++    "moduleResolution": "bundler",
++    "lib": ["ES2022"],
++    "checkJs": true,
++    "strict": true,
++    "strictNullChecks": false,
++    "noEmit": true
++  }
++}
+diff --git a/main.js b/main.js
+index 42856748a18e03603478271b76d59770368c1f57..247a8f84fa963f9953773967a1e85483e190f913 100644
+--- a/main.js
++++ b/main.js
+@@ -4,37 +4,15 @@
+ import { View, div, image, svg } from "gpui-kit";
+ import { v_flex, h_flex } from "gpui-base";
+ import { agents, terminals, panes, focused, spaces, run, theme, shared, setShared, setAgentOrder, openOverlay, closeOverlay, props, window, layout } from "herdr";
++import { dragPress, dragOver } from "./drag.js";
+ 
+ // The islands' fill at the opacity in islands-workspace-chrome/settings.json (1 when unset).
+-// Over a background picture with see-through terminals, at the terminals' opacity instead.
+ const islandFill = (c) => {
+-  const o = wallpaperOpacity() ?? shared("islands.opacity");
++  const o = shared("islands.opacity");
+   if (typeof o !== "number" || o >= 1 || !/^#[0-9a-f]{6}$/i.test(c)) return c;
+   return c + Math.round(Math.max(0, o) * 255).toString(16).padStart(2, "0");
+ };
+ 
+-// The panes' opacity when the background picker made them see-through on the shown layout: it
+-// records { layout, opacity } in shared state, clears the terminals and gives the pane frame the
+-// theme's background at that opacity. Null otherwise, so other setups look as they always have.
+-// Same as seeThroughOpacity in the mods' kit/theme.js.
+-// The opacity the Wallpaper mod recorded for the shown layout, 1 (solid) included, so its 100%
+-// wins over islands.opacity. Null when it recorded none for this layout.
+-function wallpaperOpacity() {
+-  const s = shared("backgrounds.seeThrough");
+-  if (!s || typeof s !== "object" || s.layout !== shared("layout")) return null;
+-  const o = Number(s.opacity);
+-  return Number.isFinite(o) ? Math.min(1, Math.max(0, o)) : null;
+-}
+-
+-function seeThroughOpacity() {
+-  const s = shared("backgrounds.seeThrough");
+-  if (!s || typeof s !== "object" || s.layout !== shared("layout")) return null;
+-  const root = layout();
+-  if (!root || typeof root.background !== "object" || typeof root.background?.image !== "string") return null;
+-  const o = Number(s.opacity);
+-  return Number.isFinite(o) && o < 1 ? Math.max(0, o) : null;
+-}
+-
+ function find(node, id) {
+   if (node?.id === id) return node;
+   for (const child of node?.children ?? []) {
+@@ -47,13 +25,11 @@ function find(node, id) {
+ // The sidebar's rail goes by its width, not a flag: dragging its edge narrows it too.
+ const narrow = () => (find(layout(), "sidebar")?.size?.px ?? Infinity) < 100;
+ 
+-// To the rail (on macOS wide enough for the traffic lights), or back to the width it had.
++// To the rail (wide enough for the traffic lights: macOS, or the ones drawn on Windows and Linux), or back to the width it had.
+ function toggleSidebar() {
+   const width = find(layout(), "sidebar")?.size?.px;
+   if (!narrow()) setShared("sidebar.width", width);
+-  // Mods edited before the rail went by width still read the flag.
+-  setShared("sidebar.collapsed", !narrow());
+-  run("layout.resize", { id: "sidebar", px: narrow() ? (shared("sidebar.width") ?? 268) : window()?.platform === "macos" ? 78 : 44 });
++  run("layout.resize", { id: "sidebar", px: narrow() ? (shared("sidebar.width") ?? 268) : window()?.platform === "macos" || window()?.buttons ? 78 : 64 });
+ }
+ 
+ const clean = (s) => (s ?? "").replace(/^[^\p{L}\p{N}]+/u, "").trim();
+@@ -87,7 +63,7 @@ const SORTS = [
+   { id: "grouped", label: "Grouped by space", icon: "layers" },
+ ];
+ const sortOf = () => SORTS.find((s) => s.id === shared("agents.sort")) ?? SORTS[0];
+-const SECTION = { 4: "Needs you", 3: "Done", 2: "Working", 1: "Idle" };
++const SECTION = { 4: "Te demandent", 3: "Terminés", 2: "En cours", 1: "Inactifs" };
+ const SECTION_STATUS = { 4: "blocked", 3: "done", 2: "working" };
+ 
+ function duration(ms) {
+@@ -244,7 +220,7 @@ export default class Agents extends View {
+     const color = t[a.status] ?? t.dim;
+     if (a.status === "working") return svg("mods/workspace-chrome/spinner.svg").size(12).mx(1).flex_none().text_color(t.working).spin(900);
+     if (a.status === "blocked" && compact) return div().size(14).flex_none().rounded(4).bg(t.blocked + "26").text_size(10.5).font_bold().text_color(t.blocked).flex().items_center().justify_center().child("!");
+-    if (a.status === "blocked") return div().flex_none().px(6).h(18).rounded(5).bg(t.blocked + "26").text_size(10.5).font_semibold().text_color(t.blocked).flex().items_center().child("Needs you");
++    if (a.status === "blocked") return div().flex_none().px(6).h(18).rounded(5).bg(t.blocked + "26").text_size(10.5).font_semibold().text_color(t.blocked).flex().items_center().child("Te demande");
+     // Idle: a ring; done: a dot.
+     if (a.status === "idle") return div().size(7).mx(3).flex_none().rounded(4).border(1.5).border_color(t.idle ?? t.dim);
+     return div().size(7).mx(3).flex_none().rounded(4).bg(a.status === "done" ? color : t.dim + "00");
+@@ -253,7 +229,7 @@ export default class Agents extends View {
+   render(cx) {
+     const t = theme();
+     if (props()?.sortMenu) return this.sortMenu(t);
+-    const collapsed = narrow();
++    const collapsed = props()?.wide ? false : narrow();
+     const sort = sortOf();
+     let list = agents();
+     this.listed = new Map(list.map((a) => [a.address, a.status]));
+@@ -427,8 +403,8 @@ export default class Agents extends View {
+           open ? this.folded.add(g.id) : this.folded.delete(g.id);
+           cx.notify();
+         })
+-        .child(div().min_w(0).truncate().text_color(t[g.status] ?? t.dim).child(g.label))
+-        .when(byPriority || !open, (el) => el.child(div().text_color(t.dim).child(String(g.members.length))))
++        .child(div().min_w(0).truncate().text_size(10.5).text_color(g.status === "blocked" ? t.blocked : t.dim)
++          .child(byPriority || !open ? `${g.label} · ${g.members.length}` : g.label))
+         .child(div().flex_1())
+         .when(!open, (el) => el
+           .when(!byPriority && top && top !== "idle", (el) => el.child(this.status(t, { status: top }, true)))
+@@ -439,6 +415,7 @@ export default class Agents extends View {
+       : groups.flatMap((g) => [header(g), ...(this.folded.has(g.id) ? [] : g.members.flatMap(withKids))]);
+ 
+     return v_flex()
++      .on_mouse_move((e) => dragOver("agents", e))
+       .size_full()
+       .min_h(0)
+       .rounded(13) // its own card now, so no top divider
+@@ -456,7 +433,8 @@ export default class Agents extends View {
+             .flex_none()
+             .items_center()
+             .justify_between()
+-            .child(div().text_size(11.5).font_medium().text_color(t.dim).child("Agents"))
++            .cursor_grab().on_mouse_down("left", (e) => dragPress("agents", "Agents", e))
++            .child(div().text_size(13).font_bold().text_color(t.foreground).child("Agents"))
+             .child(
+               div()
+                 .id("ag-sort")

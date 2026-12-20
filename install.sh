@@ -1,9 +1,11 @@
 #!/bin/sh
 # Installs Herdr (if missing) and this setup, on macOS or Linux. Run from the cloned repository:
-#   ./install.sh                 asks which optional mods to keep (in a terminal)
-#   ./install.sh --all           every mod
-#   ./install.sh --mods a,b      only these (./install.sh --list for the ids)
-# Never waits for an answer when not in a terminal (an agent): it installs every mod unless --mods is given.
+#   ./install.sh                 the base of the setup, no optional mod (Herdr offers them; setup/configure.py --add a,b)
+#   ./install.sh --all           also every optional mod
+#   ./install.sh --mods a,b      also these (./install.sh --list for the ids)
+#   --lang fr|en                 the language (messages, mods); without it a first install in a terminal asks it,
+#                                with the system's preselected; otherwise the installed one, else the system's.
+# Asks nothing else, and nothing when not run from a terminal.
 # Exit codes: 0 done; 2 a person must do something first, said on a last line starting with "ACTION:"; 1 failure.
 set -eu
 cd "$(dirname "$0")"
@@ -13,12 +15,43 @@ export PATH="$HOME/.local/bin:$PATH"
 
 need() { command -v "$1" >/dev/null 2>&1; }
 action() { echo "ACTION: $*"; exit 2; }
+# A message of setup/i18n/<lang>.json (one line each, read without jq), {cmd} filled in.
+msg() {
+  m=$(sed -n "s/^  \"$1\": \"\(.*\)\",\{0,1\}\$/\1/p" "setup/i18n/$lang.json" | sed 's/\\"/"/g; s/\\\\/\\/g')
+  case "$m" in *"{cmd}"*) m="${m%%\{cmd\}*}${2:-}${m#*\{cmd\}}" ;; esac
+  printf '%s\n' "$m"
+}
 sudo_ok() { [ "$(id -u)" = 0 ] || sudo -n true 2>/dev/null || [ -t 0 ]; }
 as_root() { if [ "$(id -u)" = 0 ]; then "$@"; else sudo "$@"; fi; }
 
+# Language: --lang, else the installed one, else the system's (asked on a first install from a terminal).
+lang=
+prev=
+for a in "$@"; do [ "$prev" = --lang ] && lang=$a; prev=$a; done
+setup_json="${HERDR_APP_HOME:-$HOME/.config/herdr-app}/setup.json"
+installed=
+[ -f "$setup_json" ] && installed=$(sed -n 's/.*"lang": *"\([a-z]*\)".*/\1/p' "$setup_json" | head -n 1)
+if [ "$os" = Darwin ]; then sys=$(defaults read -g AppleLanguages 2>/dev/null | sed -n 's/^[ (]*"\{0,1\}\([a-z][a-z]\).*/\1/p' | head -n 1)
+else sys=${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}; fi
+case "$sys" in fr*|"") sys=fr ;; C*|POSIX*) sys=fr ;; *) sys=en ;; esac
+ask=
+case "$lang" in fr|en) ;; *) lang=${installed:-}; case "$lang" in fr|en) ;; *) lang=$sys; ask=1 ;; esac ;; esac
+case "${1:-}" in --list|--doctor|-h|--help) ask= ;; esac
+if [ -n "$ask" ] && [ -t 0 ] && [ -t 1 ]; then
+  if [ "$lang" = fr ]; then m1="› 1  Français   $(msg lang.system)"; m2="  2  English"
+  else m1="  1  Français"; m2="› 2  English    $(msg lang.system)"; fi
+  printf '%s\n  %s\n  %s\n\n%s > ' "$(msg lang.title)" "$m1" "$m2" "$(msg lang.enterKeeps)"
+  read -r answer || answer=
+  case "$answer" in 1) lang=fr ;; 2) lang=en ;; esac
+  echo
+elif [ -n "$ask" ]; then
+  msg lang.auto
+fi
+set -- "$@" --lang "$lang"
+
 case "${1:-}" in --list|--doctor|-h|--help)
   # Only looks: without Python there is nothing to run, so it says what to do instead of failing.
-  need python3 && python3 -c 'import sys' >/dev/null 2>&1 || action "installer python3 (relancer ./install.sh sans option s'en charge), puis relancer"
+  need python3 && python3 -c 'import sys' >/dev/null 2>&1 || action "$(msg sh.action.python)"
   exec python3 setup/configure.py "$@" ;;
 esac
 
@@ -26,33 +59,33 @@ esac
 if ! need python3 || ! python3 -c 'import sys' >/dev/null 2>&1 || ! need git; then
   if [ "$os" = Darwin ]; then
     xcode-select --install >/dev/null 2>&1 || true
-    action "accepter l'installation des Command Line Tools d'Apple (fenêtre ouverte), puis relancer ./install.sh"
+    action "$(msg sh.action.clt)"
   fi
   pkgs="python3 git curl fontconfig"
   if need apt-get; then cmd="apt-get update && apt-get install -y $pkgs"
   elif need dnf; then cmd="dnf install -y $pkgs"
   elif need pacman; then pkgs="python git curl fontconfig"; cmd="pacman -Sy --noconfirm $pkgs"
   elif need zypper; then cmd="zypper install -y $pkgs"
-  else action "installer python3 et git avec le gestionnaire de paquets, puis relancer ./install.sh"
+  else action "$(msg sh.action.pkgs)"
   fi
-  sudo_ok || action "lancer : sudo sh -c '$cmd' (mot de passe requis), puis relancer ./install.sh"
+  sudo_ok || action "$(msg sh.action.sudo "$cmd")"
   as_root sh -c "$cmd"
 fi
 
 if ! need herdr-app; then
-  echo "Installation de Herdr…"
-  need curl || action "installer curl, puis relancer ./install.sh"
+  msg sh.installingHerdr
+  need curl || action "$(msg sh.action.curl)"
   # Downloaded whole first: a cut connection must not run half a script.
   if t=$(mktemp) && curl -fsSL https://releases.herdr.dev/app/install.sh -o "$t" && sh "$t"; then r=0; else r=1; fi
   rm -f "$t"
-  [ $r = 0 ] || { echo "L'installation de Herdr a échoué" >&2; exit 1; }
+  [ $r = 0 ] || { msg sh.herdrFailed >&2; exit 1; }
 fi
 
 python3 setup/configure.py "$@"
 
 case ":$orig_path:" in
   *":$HOME/.local/bin:"*) ;;
-  *) echo "Ajoute ~/.local/bin à ton PATH (herdr-app, hc) : export PATH=\"\$HOME/.local/bin:\$PATH\"" ;;
+  *) msg sh.addPath ;;
 esac
-herdr-app do layout.switch '{"name":"islands"}' >/dev/null 2>&1 || echo "Ouvre Herdr, puis choisis le layout « islands » (ctrl-shift-l)."
-echo "Terminé."
+herdr-app do layout.switch '{"name":"islands"}' >/dev/null 2>&1 || msg sh.openLayout
+msg sh.done

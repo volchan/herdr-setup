@@ -1,6 +1,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
 import { exec, theme, props, openOverlay, closeOverlay, checking, run, spaces, window, shared, setShared, home } from "herdr";
+import { t as tr, loadStrings, lang } from "./i18n.js";
 
 // Docker for the active space's machine: every command runs there through exec({ on }), so a remote
 // space shows its own engine. Terminals and long-running logs open as Herdr panes in that space.
@@ -8,7 +9,7 @@ const I = (n) => `mods/docker/${n}.svg`;
 const STATE_TOKEN = { working: "working", waiting: "blocked", done: "done", idle: "idle", queued: "ansi3", refresh: "dim", refreshing: "working", success: "ansi2", failed: "ansi1", warning: "ansi3", info: "accent", paused: "ansi3", stopped: "dim", offline: "dim", none: "dim" };
 const stateIcon = (t, state, size = 12) => svg(`state-icons/${state}.svg`).size(size).flex_none().text_color(t[STATE_TOKEN[state]]);
 const MONO = "JetBrainsMono Nerd Font";
-const NAV = [["containers", "Conteneurs", "box"], ["images", "Images", "layers"], ["volumes", "Volumes", "hard-drive"], ["networks", "Réseaux", "network"], ["system", "Système", "gauge"]];
+const NAV = [["containers", "box"], ["images", "layers"], ["volumes", "hard-drive"], ["networks", "network"], ["system", "gauge"]];
 // How Docker is reached on a machine: plainly, through a rootless daemon's socket (often not in
 // DOCKER_HOST for a non-login shell), or with passwordless sudo. A devcontainer is flagged so the
 // window can fall back to the host's Docker instead of offering an install inside the container.
@@ -30,7 +31,7 @@ const hostPorts = (ports) => [...new Set((ports ?? "").split(", ").filter((p) =>
 const PS = '{"ID":{{json .ID}},"Names":{{json .Names}},"Image":{{json .Image}},"State":{{json .State}},"Status":{{json .Status}},"Ports":{{json .Ports}},"Labels":{{json .Labels}},"Mounts":{{json .Mounts}}}';
 // Last listing per machine, so reopening the window shows it at once while it refreshes.
 const CACHE = {};
-const plural = (n, one, many) => `${n} ${n > 1 ? many : one}`;
+const dec = (x) => (lang() === "fr" ? x.replace(".", ",") : x);
 
 export async function probe(machine) {
   if (!machine && window()?.platform === "windows") {
@@ -81,22 +82,28 @@ export default class Docker extends View {
     const cached = CACHE[this.machine ?? ""];
     this.engine = cached?.engine ?? null; this.data = cached?.data ?? {}; this.stats = cached?.stats ?? {}; this.bg = new Set(); this.logs = []; this.inspect = null; this.top = null; this.flash = null; this.confirm = null;
     this.logScroll = VirtualListScrollHandle.new();
+    if (checking()) return this.inputs();
+    cx.spawn(async (cx) => { await loadStrings(); this.inputs(); cx.notify(); });
+    this.refresh(cx);
+    cx.timer.every(4000, (cx) => this.tick(cx));
+    cx.timer.every(1000, (cx) => { if (this.detail && this.dtab === "logs" && this.follow) cx.spawn((cx) => this.loadLogs(cx)); });
+  }
+
+  t(key, vars) { return tr(key, vars); }
+
+  inputs() {
     const input = (placeholder, submit) => {
       const s = InputState.new({ placeholder });
       s.on("change", (_e, cx) => cx.notify());
       if (submit) s.on("submit", (_e, cx) => submit(cx));
       return s;
     };
-    this.filter = input("Filtrer");
-    this.logFilter = input("Filtrer les logs");
-    this.pull = input("image:tag à télécharger", (cx) => { const v = this.pull.value().trim(); if (v) { this.act(cx, `pull`, ["pull", v]); this.pull.set_value(""); } });
-    this.hub = input("Rechercher sur Docker Hub", (cx) => this.searchHub(cx));
-    this.newVolume = input("nom du volume", (cx) => { const v = this.newVolume.value().trim(); if (v) { this.act(cx, "vol-new", ["volume", "create", v]); this.newVolume.set_value(""); } });
-    this.newNetwork = input("nom du réseau", (cx) => { const v = this.newNetwork.value().trim(); if (v) { this.act(cx, "net-new", ["network", "create", v]); this.newNetwork.set_value(""); } });
-    if (checking()) return;
-    this.refresh(cx);
-    cx.timer.every(4000, (cx) => this.tick(cx));
-    cx.timer.every(1000, (cx) => { if (this.detail && this.dtab === "logs" && this.follow) cx.spawn((cx) => this.loadLogs(cx)); });
+    this.filter = input(this.t("input.filter"));
+    this.logFilter = input(this.t("input.logFilter"));
+    this.pull = input(this.t("input.pull"), (cx) => { const v = this.pull.value().trim(); if (v) { this.act(cx, `pull`, ["pull", v]); this.pull.set_value(""); } });
+    this.hub = input(this.t("input.hub"), (cx) => this.searchHub(cx));
+    this.newVolume = input(this.t("input.volume"), (cx) => { const v = this.newVolume.value().trim(); if (v) { this.act(cx, "vol-new", ["volume", "create", v]); this.newVolume.set_value(""); } });
+    this.newNetwork = input(this.t("input.network"), (cx) => { const v = this.newNetwork.value().trim(); if (v) { this.act(cx, "net-new", ["network", "create", v]); this.newNetwork.set_value(""); } });
   }
 
   d(args, timeout = 30000) {
@@ -210,7 +217,7 @@ export default class Docker extends View {
           const m = await this.d(["model", "ls", "--json"]).catch(() => null);
           const list = m?.code === 0 ? json(m.stdout) : null;
           this.data.models = Array.isArray(list) ? list : null;
-          this.data.modelsNote = m && m.code !== 0 ? lastLine(m) : m ? null : "docker model n'est pas installé";
+          this.data.modelsNote = m && m.code !== 0 ? lastLine(m) : m ? null : this.t("system.modelAbsent");
         });
       }
   }
@@ -264,14 +271,14 @@ export default class Docker extends View {
   exportVolume(cx, key, name) {
     cx.spawn(async (cx) => {
       const dir = this.local() ? home() : (await exec("sh", ["-c", 'printf %s "$HOME"'], { on: this.machine }).catch(() => ({ stdout: "" }))).stdout.trim();
-      if (!dir.startsWith("/") && !/^[A-Za-z]:/.test(dir)) return this.say("Dossier personnel introuvable sur la machine", true);
+      if (!dir.startsWith("/") && !/^[A-Za-z]:/.test(dir)) return this.say(this.t("flash.noHome"), true);
       // Only ~/docker-exports is mounted, a dated name never overwrites, and the archive is given back to the user.
       const ids = this.local() && window()?.platform === "windows" ? ""
         : (await exec("sh", ["-c", 'printf %s:%s "$(id -u)" "$(id -g)"'], { on: this.machine }).catch(() => ({ stdout: "" }))).stdout.trim();
       const out = `${dir}/docker-exports`, file = `${name}-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.tar.gz`;
       this.act(cx, key, ["run", "--rm", "-v", `${name}:/data:ro`, "-v", `${out}:/out`, "alpine", "sh", "-c",
         'tar czf "/out/$1" -C /data . && { [ -z "$2" ] || chown "$2" /out "/out/$1"; }', "sh", file, ids],
-        () => this.say(`Exporté : ${out}/${file}`));
+        () => this.say(this.t("flash.exported", { path: `${out}/${file}` })));
     });
   }
 
@@ -282,7 +289,7 @@ export default class Docker extends View {
     cx.spawn(async (cx) => {
       const r = await this.d(args, 600000).catch((e) => ({ code: 1, stderr: String(e?.message ?? e) }));
       this.busy.delete(key);
-      if (r.code) this.say(lastLine(r) || `docker ${args[0]} a échoué`, true);
+      if (r.code) this.say(lastLine(r) || this.t("flash.failed", { cmd: args[0] }), true);
       else after?.(r, cx);
       await this.load(cx);
     });
@@ -292,7 +299,7 @@ export default class Docker extends View {
   ask(title, body, action, run, tone = "danger", icon = "trash-2") { this.confirm = { title, body, action, run, tone, icon }; }
 
   term(argv) {
-    if (this.viaHost) { this.say("Indisponible : ce space est un devcontainer sans Docker, son terminal ne peut pas joindre l'hôte.", true); return; }
+    if (this.viaHost) { this.say(this.t("flash.devcontainer"), true); return; }
     if (argv[0] === "docker") argv = [...this.dockerArgv(), ...argv.slice(1)];
     run("terminal.open", { argv, place: "down" });
     closeModal();
@@ -337,16 +344,16 @@ export default class Docker extends View {
     const running = c.State === "running", paused = c.State === "paused", k = (a) => `${a}-${c.Names}`;
     return [
       running || paused
-        ? u.ib(k("stop"), "square", "Arrêter", (_e, cx) => this.act(cx, k("stop"), ["stop", c.Names]), null, this.busy.has(k("stop")))
-        : u.ib(k("start"), "play", "Démarrer", (_e, cx) => this.act(cx, k("start"), ["start", c.Names]), t.ansi2, this.busy.has(k("start"))),
+        ? u.ib(k("stop"), "square", this.t("action.stop"), (_e, cx) => this.act(cx, k("stop"), ["stop", c.Names]), null, this.busy.has(k("stop")))
+        : u.ib(k("start"), "play", this.t("action.start"), (_e, cx) => this.act(cx, k("start"), ["start", c.Names]), t.ansi2, this.busy.has(k("start"))),
       paused
-        ? u.ib(k("unpause"), "play", "Reprendre", (_e, cx) => this.act(cx, k("unpause"), ["unpause", c.Names]), t.ansi3)
-        : u.ib(k("restart"), "rotate-ccw", "Redémarrer", (_e, cx) => this.act(cx, k("restart"), ["restart", c.Names]), null, this.busy.has(k("restart"))),
-      u.ib(k("term"), "terminal", running ? "Terminal dans un pane Herdr" : "Démarrer le conteneur pour ouvrir un terminal", () => { if (running) this.term(["docker", "exec", "-it", c.Names, "sh", "-c", "command -v bash >/dev/null && exec bash || exec sh"]); }, running ? null : t.dim + "66"),
-      u.ib(k("logs"), "scroll-text", "Logs et détails", (_e, cx) => this.openDetail(c.Names, cx)),
-      u.ib(k("rm"), "trash-2", "Supprimer", () => this.ask(`Supprimer le conteneur ${c.Names} ?`,
-        running ? "Il est en cours : il sera arrêté puis supprimé. Son image et ses volumes nommés restent." : "Son image et ses volumes nommés restent.",
-        "Supprimer", (cx) => this.act(cx, k("rm"), ["rm", "-f", c.Names], () => { if (this.detail === c.Names) this.detail = null; }))),
+        ? u.ib(k("unpause"), "play", this.t("action.unpause"), (_e, cx) => this.act(cx, k("unpause"), ["unpause", c.Names]), t.ansi3)
+        : u.ib(k("restart"), "rotate-ccw", this.t("action.restart"), (_e, cx) => this.act(cx, k("restart"), ["restart", c.Names]), null, this.busy.has(k("restart"))),
+      u.ib(k("term"), "terminal", running ? this.t("action.terminal") : this.t("action.terminalStopped"), () => { if (running) this.term(["docker", "exec", "-it", c.Names, "sh", "-c", "command -v bash >/dev/null && exec bash || exec sh"]); }, running ? null : t.dim + "66"),
+      u.ib(k("logs"), "scroll-text", this.t("action.logs"), (_e, cx) => this.openDetail(c.Names, cx)),
+      u.ib(k("rm"), "trash-2", this.t("action.delete"), () => this.ask(this.t("confirm.rmContainer.title", { name: c.Names }),
+        running ? this.t("confirm.rmContainer.running") : this.t("confirm.rmContainer.body"),
+        this.t("action.delete"), (cx) => this.act(cx, k("rm"), ["rm", "-f", c.Names], () => { if (this.detail === c.Names) this.detail = null; }))),
     ];
   }
 
@@ -375,7 +382,7 @@ export default class Docker extends View {
             .child(div().truncate().text_size(11).text_color(t.dim).child(c.Status))))
         .child(div().w(160).flex_none().truncate().font_family(MONO).text_size(11.5).child(c.Image))
         .child(h_flex().w(130).flex_none().gap(4).overflow_hidden().children(ports.slice(0, 2).map((p) => h_flex().id(`p-${c.Names}-${p}`).h(20).px(6).gap(3).items_center().flex_none().rounded(5)
-          .bg(t.accent + "1a").text_color(t.accent).font_family(MONO).text_size(11).cursor_pointer().hover((s) => s.bg(t.accent + "33")).tooltip(`Ouvrir localhost:${p}`)
+          .bg(t.accent + "1a").text_color(t.accent).font_family(MONO).text_size(11).cursor_pointer().hover((s) => s.bg(t.accent + "33")).tooltip(this.t("containers.openPort", { port: p }))
           .on_click(() => this.openPort(p)).child(p))))
         .child(div().w(56).flex_none().font_family(MONO).text_size(11.5).child(c.stats?.CPUPerc ?? "–"))
         .child(div().w(76).flex_none().font_family(MONO).text_size(11.5).child(c.stats ? c.stats.MemUsage.split(" / ")[0] : "–"))
@@ -389,36 +396,36 @@ export default class Docker extends View {
           .on_click((_e, cx) => { if (open) this.closed.add(g); else this.closed.delete(g); cx.notify(); })
           .child(u.icon(open ? "chevron-down" : "chevron-right", 13))
           .child(u.icon(g ? "layers" : "box", 14, g ? t.accent : t.dim))
-          .child(div().font_semibold().child(g || "Sans projet"))
-          .child(u.sub(`${g ? "Compose · " : ""}${plural(list.length, "conteneur", "conteneurs")} · ${on} en cours`))
+          .child(div().font_semibold().child(g || this.t("containers.noProject")))
+          .child(u.sub(`${g ? "Compose · " : ""}${this.t("containers.count", { n: list.length })} · ${this.t("containers.running", { count: on })}`))
           .child(div().flex_1())
           .when(Boolean(g), (el) => el.child(h_flex().gap(2)
-            .child(u.ib(`gl-${g}`, "scroll-text", "Logs du projet dans un pane", () => this.term(["docker", ...proj(["logs", "-f", "--tail", "200"])])))
-            .child(u.ib(`gr-${g}`, "rotate-ccw", "Redémarrer le projet", (_e, cx) => this.act(cx, `gr-${g}`, proj(["restart"])), null, this.busy.has(`gr-${g}`)))
-            .child(on ? u.ib(`gs-${g}`, "square", "Arrêter le projet", (_e, cx) => this.act(cx, `gs-${g}`, proj(["stop"])), null, this.busy.has(`gs-${g}`))
-              : u.ib(`gs-${g}`, "play", "Démarrer le projet", (_e, cx) => this.act(cx, `gs-${g}`, proj(["start"])), t.ansi2, this.busy.has(`gs-${g}`)))
-            .child(u.ib(`gd-${g}`, "trash-2", "Down : supprimer les conteneurs du projet", () => this.ask(`Down sur ${g} ?`, "Ses conteneurs et réseaux sont supprimés. Les volumes et images restent.", "Down", (cx) => this.act(cx, `gd-${g}`, proj(["down"]))))))))
+            .child(u.ib(`gl-${g}`, "scroll-text", this.t("group.logs"), () => this.term(["docker", ...proj(["logs", "-f", "--tail", "200"])])))
+            .child(u.ib(`gr-${g}`, "rotate-ccw", this.t("group.restart"), (_e, cx) => this.act(cx, `gr-${g}`, proj(["restart"])), null, this.busy.has(`gr-${g}`)))
+            .child(on ? u.ib(`gs-${g}`, "square", this.t("group.stop"), (_e, cx) => this.act(cx, `gs-${g}`, proj(["stop"])), null, this.busy.has(`gs-${g}`))
+              : u.ib(`gs-${g}`, "play", this.t("group.start"), (_e, cx) => this.act(cx, `gs-${g}`, proj(["start"])), t.ansi2, this.busy.has(`gs-${g}`)))
+            .child(u.ib(`gd-${g}`, "trash-2", this.t("group.down"), () => this.ask(this.t("confirm.down.title", { name: g }), this.t("confirm.down.body"), "Down", (cx) => this.act(cx, `gd-${g}`, proj(["down"]))))))))
         .children(open ? list.map(row) : []);
     };
     const stopped = all.filter((c) => c.State === "exited" || c.State === "created" || c.State === "dead").length;
     return v_flex().size_full().min_h(0)
       .child(h_flex().h(52).flex_none().px(16).gap(10).items_center()
-        .child(div().text_size(14).font_semibold().child("Conteneurs"))
-        .child(h_flex().p(2).rounded(8).bg(t.foreground + "0d").child(seg("all", `Tous ${all.length}`)).child(seg("running", `En cours ${running}`)).child(seg("stopped", `Arrêtés ${all.length - running}`)))
+        .child(div().text_size(14).font_semibold().child(this.t("nav.containers")))
+        .child(h_flex().p(2).rounded(8).bg(t.foreground + "0d").child(seg("all", this.t("containers.all", { count: all.length }))).child(seg("running", this.t("containers.runningSeg", { count: running }))).child(seg("stopped", this.t("containers.stoppedSeg", { count: all.length - running }))))
         .child(u.field("c-filter", this.filter, 200))
         .child(div().flex_1())
-        .when(stopped > 0, (el) => el.child(u.btn("prune-c", "Nettoyer les arrêtés", () => this.ask("Supprimer les conteneurs arrêtés ?", `${plural(stopped, "conteneur arrêté sera supprimé", "conteneurs arrêtés seront supprimés")}.`, "Supprimer", (cx) => this.act(cx, "prune-c", ["container", "prune", "-f"])), null, this.busy.has("prune-c")))))
+        .when(stopped > 0, (el) => el.child(u.btn("prune-c", this.t("containers.prune"), () => this.ask(this.t("confirm.pruneC.title"), this.t("confirm.pruneC.body", { n: stopped }), this.t("action.delete"), (cx) => this.act(cx, "prune-c", ["container", "prune", "-f"])), null, this.busy.has("prune-c")))))
       .child(COLS(h_flex().h(30).flex_none().px(16).items_center().text_size(11).font_semibold().text_color(t.dim).border_b(1).border_color(t.foreground + "14"))
-        .child(div().flex_1().child("Nom")).child(div().w(160).child("Image")).child(div().w(130).child("Ports")).child(div().w(56).child("CPU")).child(div().w(76).child("Mémoire")).child(div().w(140).flex().justify_end().child("Actions")))
+        .child(div().flex_1().child(this.t("col.name"))).child(div().w(160).child("Image")).child(div().w(130).child("Ports")).child(div().w(56).child("CPU")).child(div().w(76).child(this.t("col.memory"))).child(div().w(140).flex().justify_end().child("Actions")))
       .child(v_flex().id("c-list").flex_1().min_h(0).overflow_y_scrollbar()
-        .when(!this.data.containers, (el) => el.child(div().p(16).child(u.sub("Lecture des conteneurs…"))))
-        .when(Boolean(this.data.containers) && !shown.length, (el) => el.child(div().p(16).child(u.sub(all.length ? "Aucun conteneur ne correspond." : "Aucun conteneur sur cette machine."))))
+        .when(!this.data.containers, (el) => el.child(div().p(16).child(u.sub(this.t("containers.loading")))))
+        .when(Boolean(this.data.containers) && !shown.length, (el) => el.child(div().p(16).child(u.sub(all.length ? this.t("containers.noMatch") : this.t("containers.none")))))
         .children(keys.map(group)));
   }
 
   detailView(t, u) {
     const c = (this.data.containers ?? []).find((x) => x.Names === this.detail);
-    if (!c) return v_flex().p(16).child(u.sub("Lecture du conteneur…"));
+    if (!c) return v_flex().p(16).child(u.sub(this.t("detail.loading")));
     const ports = hostPorts(c.Ports);
     const tab = (id, text) => div().id(`dt-${id}`).h(32).px(12).flex().items_center().text_size(12.5).cursor_pointer().border_b(2)
       .border_color(this.dtab === id ? t.accent : "#00000000").text_color(this.dtab === id ? t.foreground : t.dim).when(this.dtab === id, (el) => el.font_semibold())
@@ -434,16 +441,16 @@ export default class Docker extends View {
       if (this.dtab === "logs") return v_flex().flex_1().min_h(0).rounded(10).bg(t.background).border_1().border_color(t.foreground + "14").overflow_hidden()
         .child(h_flex().h(40).flex_none().px(10).gap(8).items_center().border_b(1).border_color(t.foreground + "14")
           .child(u.field("l-filter", this.logFilter, 200))
-          .when(Boolean(q), (el) => el.child(u.sub(plural(logs.length, "ligne", "lignes"))))
+          .when(Boolean(q), (el) => el.child(u.sub(this.t("logs.lines", { n: logs.length }))))
           .child(div().flex_1())
-          .child(toggle("lt-stamps", "Horodatage", this.stamps, () => { this.stamps = !this.stamps; }))
-          .child(toggle("lt-follow", "Suivre", this.follow, () => { this.follow = !this.follow; this.stick = this.follow; }))
-          .child(u.btn("l-pane", "Ouvrir dans un pane", () => this.term(["docker", "logs", "-f", "--tail", "200", c.Names])))
-          .child(u.ib("l-copy", "copy", "Copier les logs", (_e, cx) => { cx.write_to_clipboard(logs.map((l) => l.text).join("\n")); this.say("Logs copiés"); cx.notify(); })))
+          .child(toggle("lt-stamps", this.t("logs.stamps"), this.stamps, () => { this.stamps = !this.stamps; }))
+          .child(toggle("lt-follow", this.t("logs.follow"), this.follow, () => { this.follow = !this.follow; this.stick = this.follow; }))
+          .child(u.btn("l-pane", this.t("logs.openPane"), () => this.term(["docker", "logs", "-f", "--tail", "200", c.Names])))
+          .child(u.ib("l-copy", "copy", this.t("logs.copy"), (_e, cx) => { cx.write_to_clipboard(logs.map((l) => l.text).join("\n")); this.say(this.t("flash.logsCopied")); cx.notify(); })))
         .child(logs.length ? v_virtual_list("logs", logs.length, 20, (i) => String(i), (range) => logs.slice(range.start, range.end).map((l, i) => h_flex().id(`log-${range.start + i}`).h(20).px(12).gap(12).items_center().font_family(MONO).text_size(11.5)
           .when(this.stamps, (el) => el.child(div().flex_none().text_color(t.dim).child(l.time)))
           .child(div().flex_1().min_w(0).truncate().text_color(level(l.text) ?? t.foreground).child(l.text)))).track_scroll(this.logScroll).flex_1()
-          : div().p(12).child(u.sub(this.logs.length ? "Aucune ligne ne correspond." : "Pas encore de logs.")));
+          : div().p(12).child(u.sub(this.logs.length ? this.t("logs.noMatch") : this.t("logs.none"))));
       if (this.dtab === "inspect") return v_flex().id("inspect").flex_1().min_h(0).p(12).rounded(10).bg(t.background).overflow_y_scrollbar().font_family(MONO).text_size(11.5)
         .children(JSON.stringify(this.inspect ?? {}, null, 2).split("\n").map((l, i) => div().id(`in-${i}`).whitespace_nowrap().child(l || " ")));
       if (this.dtab === "env") return v_flex().id("env").flex_1().min_h(0).p(12).gap(4).rounded(10).bg(t.background).overflow_y_scrollbar()
@@ -452,7 +459,7 @@ export default class Docker extends View {
       return v_flex().id("top").flex_1().min_h(0).p(12).gap(4).rounded(10).bg(t.background).overflow_y_scrollbar()
         .children(this.top ? this.top.map((r, i) => h_flex().id(`top-${i}`).gap(12).font_family(MONO).text_size(11.5).text_color(i ? t.foreground : t.dim)
           .child(div().w(70).flex_none().child(r[0])).child(div().w(60).flex_none().child(r[1])).child(div().flex_1().min_w(0).truncate().child(r.slice(7).join(" ") || r.slice(-1)[0])))
-          : [u.sub(c.State === "running" ? "Lecture des processus…" : "Le conteneur ne tourne pas.")]);
+          : [u.sub(c.State === "running" ? this.t("detail.readingProcs") : this.t("detail.notRunning"))]);
     };
     const side = (title, rows) => v_flex().gap(6).px(12).py(10).rounded(10).bg(t.foreground + "08").child(u.head(title)).children(rows);
     const kv = (k, v, color) => h_flex().gap(10).text_size(12).child(div().text_color(t.dim).child(k)).child(div().flex_1().min_w(0).truncate().flex().justify_end().text_color(color ?? t.foreground).child(v));
@@ -462,7 +469,7 @@ export default class Docker extends View {
     return v_flex().size_full().min_h(0).px(16).pt(12).pb(14).gap(10)
       .child(h_flex().gap(6).text_size(12).text_color(t.dim)
         .child(h_flex().id("back").gap(5).items_center().cursor_pointer().hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { this.detail = null; cx.spawn((cx) => this.load(cx)); cx.notify(); })
-          .child(u.icon("arrow-left", 13)).child("Conteneurs"))
+          .child(u.icon("arrow-left", 13)).child(this.t("nav.containers")))
         .when(Boolean(c.project), (el) => el.child("/").child(c.project)).child("/").child(div().text_color(t.foreground).child(c.service ?? c.Names)))
       .child(h_flex().gap(12).items_center()
         .child(stateIcon(t, this.containerState(c)))
@@ -472,17 +479,17 @@ export default class Docker extends View {
         .child(div().flex_1())
         .when(ports.length > 0, (el) => el.child(u.btn("d-open", `localhost:${ports[0]}`, () => this.openPort(ports[0]))))
         .child(h_flex().gap(2).p(2).rounded(8).bg(t.foreground + "0d").children(this.containerActions(t, u, c))))
-      .child(h_flex().border_b(1).border_color(t.foreground + "14").child(tab("logs", "Logs")).child(tab("inspect", "Inspecter")).child(tab("env", "Variables")).child(tab("top", "Processus")))
+      .child(h_flex().border_b(1).border_color(t.foreground + "14").child(tab("logs", "Logs")).child(tab("inspect", this.t("detail.inspect"))).child(tab("env", this.t("detail.env"))).child(tab("top", this.t("detail.processes"))))
       .child(h_flex().flex_1().min_h(0).gap(12).items_start()
         .child(v_flex().flex_1().min_w(0).h_full().child(body()))
         .child(v_flex().id("d-side").w(250).flex_none().h_full().gap(10).overflow_y_scrollbar()
-          .child(side("Ressources", [kv("CPU", c.stats?.CPUPerc ?? "–"), kv("Mémoire", c.stats?.MemUsage ?? "–"), kv("Réseau", c.stats?.NetIO ?? "–"), kv("Processus", c.stats?.PIDs ?? "–")]))
-          .when(ports.length > 0, (el) => el.child(side("Ports", hostPorts(c.Ports).map((p) => h_flex().id(`dp-${p}`).cursor_pointer().on_click(() => this.openPort(p)).child(kv(`localhost:${p}`, "ouvrir", t.accent))))))
-          .when(mounts.length > 0, (el) => el.child(side("Montages", mounts.map((m) => v_flex()
+          .child(side(this.t("detail.resources"), [kv("CPU", c.stats?.CPUPerc ?? "–"), kv(this.t("col.memory"), c.stats?.MemUsage ?? "–"), kv(this.t("col.network"), c.stats?.NetIO ?? "–"), kv(this.t("detail.processes"), c.stats?.PIDs ?? "–")]))
+          .when(ports.length > 0, (el) => el.child(side("Ports", hostPorts(c.Ports).map((p) => h_flex().id(`dp-${p}`).cursor_pointer().on_click(() => this.openPort(p)).child(kv(`localhost:${p}`, this.t("detail.open"), t.accent))))))
+          .when(mounts.length > 0, (el) => el.child(side(this.t("detail.mounts"), mounts.map((m) => v_flex()
             .child(div().truncate().font_family(MONO).text_size(11.5).child(`${m.Type === "volume" ? m.Name : m.Source} → ${m.Destination}`))
-            .child(u.sub(`${m.Type === "volume" ? "Volume" : "Dossier lié"} · ${m.RW ? "lecture-écriture" : "lecture seule"}`))))))
-          .child(side("Configuration", [kv("Réseau", net?.[0] ?? "–"), kv("IP", net?.[1]?.IPAddress || "–"), kv("Redémarrage", this.inspect?.HostConfig?.RestartPolicy?.Name || "no"),
-            ...(health ? [kv("Santé", health, health === "healthy" ? t.ansi2 : t.ansi3)] : [])]))));
+            .child(u.sub(`${m.Type === "volume" ? "Volume" : this.t("detail.bind")} · ${m.RW ? this.t("detail.rw") : this.t("detail.ro")}`))))))
+          .child(side(this.t("detail.config"), [kv(this.t("col.network"), net?.[0] ?? "–"), kv("IP", net?.[1]?.IPAddress || "–"), kv(this.t("detail.restartPolicy"), this.inspect?.HostConfig?.RestartPolicy?.Name || "no"),
+            ...(health ? [kv(this.t("detail.health"), health, health === "healthy" ? t.ansi2 : t.ansi3)] : [])]))));
   }
 
   imagesView(t, u) {
@@ -494,31 +501,31 @@ export default class Docker extends View {
     return v_flex().size_full().min_h(0)
       .child(h_flex().h(52).flex_none().px(16).gap(10).items_center()
         .child(div().text_size(14).font_semibold().child("Images"))
-        .child(u.sub(imgs ? `${plural(imgs.length, "image", "images")} · ${unused} inutilisée${unused > 1 ? "s" : ""}` : ""))
+        .child(u.sub(imgs ? `${this.t("images.count", { n: imgs.length })} · ${this.t("images.unused", { n: unused })}` : ""))
         .child(u.field("i-filter", this.filter, 180))
         .child(div().flex_1())
         .child(h_flex().h(28).w(220).pl(9).pr(3).gap(6).items_center().rounded(7).bg(t.background).border_1().border_color(t.accent + "66").on_mouse_down("left", (_e, cx) => cx.stop_propagation())
           .child(Input.new(this.pull).flex_1().h_full().text_size(12).font_family(MONO).text_color(t.foreground))
           .child(u.btn("pull-go", "Pull", (_e, cx) => { const v = this.pull.value().trim(); if (v) { this.act(cx, "pull", ["pull", v]); this.pull.set_value(""); } }, "primary", this.busy.has("pull")).h(22)))
-        .when(unused > 0, (el) => el.child(u.btn("prune-i", "Supprimer les inutilisées", () => this.ask("Supprimer les images inutilisées ?", `${plural(unused, "image sans conteneur sera supprimée", "images sans conteneur seront supprimées")}. Elles se retéléchargent au besoin.`, "Supprimer", (cx) => this.act(cx, "prune-i", ["image", "prune", "-af"])), null, this.busy.has("prune-i")))))
+        .when(unused > 0, (el) => el.child(u.btn("prune-i", this.t("images.prune"), () => this.ask(this.t("confirm.pruneI.title"), this.t("confirm.pruneI.body", { n: unused }), this.t("action.delete"), (cx) => this.act(cx, "prune-i", ["image", "prune", "-af"])), null, this.busy.has("prune-i")))))
       .child(h_flex().h(30).flex_none().px(16).gap(12).items_center().text_size(11).font_semibold().text_color(t.dim).border_b(1).border_color(t.foreground + "14")
-        .child(div().flex_1().child("Image")).child(div().w(120).child("Tag")).child(div().w(80).child("Taille")).child(div().w(110).child("Créée")).child(div().w(120).flex().justify_end().child("Actions")))
+        .child(div().flex_1().child("Image")).child(div().w(120).child("Tag")).child(div().w(80).child(this.t("col.size"))).child(div().w(110).child(this.t("col.created"))).child(div().w(120).flex().justify_end().child("Actions")))
       .child(v_flex().id("i-list").flex_1().min_h(0).overflow_y_scrollbar()
-        .when(!imgs, (el) => el.child(div().p(16).child(u.sub("Lecture des images…"))))
+        .when(!imgs, (el) => el.child(div().p(16).child(u.sub(this.t("images.loading")))))
         .children(shown.map((i) => {
           const used = i.Containers !== "0", r = ref(i), k = (a) => `${a}-${i.ID}`;
           return h_flex().id(`img-${i.ID}`).h(40).px(16).gap(12).items_center().border_b(1).border_color(t.foreground + "0d").hover((s) => s.bg(t.foreground + "08"))
             .child(h_flex().flex_1().min_w(0).gap(9).items_center()
-              .child(div().w(62).flex_none().flex().justify_center().child(u.chip(used ? `${i.Containers} conteneur${i.Containers === "1" ? "" : "s"}` : "libre", used ? t.ansi2 : null)))
+              .child(div().w(62).flex_none().flex().justify_center().child(u.chip(used ? this.t("images.used", { n: Number(i.Containers) }) : this.t("images.free"), used ? t.ansi2 : null)))
               .child(div().truncate().font_family(MONO).child(i.Repository)))
             .child(div().w(120).flex_none().truncate().font_family(MONO).text_size(11.5).child(i.Tag))
             .child(div().w(80).flex_none().font_family(MONO).text_size(11.5).child(i.Size))
             .child(div().w(110).flex_none().text_size(12).text_color(t.dim).child(i.CreatedSince))
             .child(h_flex().w(120).flex_none().justify_end().gap(2)
-              .child(u.ib(k("run"), "play", "Lancer dans un pane (docker run --rm -it)", () => this.term(["docker", "run", "--rm", "-it", r]), t.ansi2))
-              .when(i.Repository !== "<none>", (el) => el.child(u.ib(k("pull"), "download", "Mettre à jour (pull)", (_e, cx) => this.act(cx, k("pull"), ["pull", r]), null, this.busy.has(k("pull")))))
-              .child(u.ib(k("hist"), "layers", "Couches dans un pane", () => this.term(["sh", "-c", `${this.dockerSh()} history --no-trunc --format 'table {{.Size}}\\t{{.CreatedBy}}' ${r} | less -S`])))
-              .child(u.ib(k("rm"), "trash-2", "Supprimer", () => this.ask(`Supprimer ${r} ?`, used ? "Des conteneurs l'utilisent : supprime-les d'abord." : "Elle se retélécharge au besoin.", "Supprimer", (cx) => this.act(cx, k("rm"), ["rmi", r])))));
+              .child(u.ib(k("run"), "play", this.t("images.run"), () => this.term(["docker", "run", "--rm", "-it", r]), t.ansi2))
+              .when(i.Repository !== "<none>", (el) => el.child(u.ib(k("pull"), "download", this.t("images.pull"), (_e, cx) => this.act(cx, k("pull"), ["pull", r]), null, this.busy.has(k("pull")))))
+              .child(u.ib(k("hist"), "layers", this.t("images.layers"), () => this.term(["sh", "-c", `${this.dockerSh()} history --no-trunc --format 'table {{.Size}}\\t{{.CreatedBy}}' ${r} | less -S`])))
+              .child(u.ib(k("rm"), "trash-2", this.t("action.delete"), () => this.ask(this.t("confirm.rmImage.title", { name: r }), used ? this.t("confirm.rmImage.used") : this.t("confirm.rmImage.body"), this.t("action.delete"), (cx) => this.act(cx, k("rm"), ["rmi", r])))));
         })));
   }
 
@@ -529,26 +536,26 @@ export default class Docker extends View {
     return v_flex().size_full().min_h(0)
       .child(h_flex().h(52).flex_none().px(16).gap(10).items_center()
         .child(div().text_size(14).font_semibold().child("Volumes"))
-        .child(u.sub(vols ? `${plural(vols.length, "volume", "volumes")} · ${unused} inutilisé${unused > 1 ? "s" : ""}` : ""))
+        .child(u.sub(vols ? `${this.t("volumes.count", { n: vols.length })} · ${this.t("volumes.unused", { n: unused })}` : ""))
         .child(div().flex_1())
         .child(h_flex().h(28).w(200).px(9).items_center().rounded(7).bg(t.background).border_1().border_color(t.foreground + "1a").on_mouse_down("left", (_e, cx) => cx.stop_propagation())
           .child(Input.new(this.newVolume).flex_1().h_full().text_size(12).text_color(t.foreground)))
-        .child(u.btn("vol-new", "Créer", (_e, cx) => { const v = this.newVolume.value().trim(); if (v) { this.act(cx, "vol-new", ["volume", "create", v]); this.newVolume.set_value(""); } }, "primary", this.busy.has("vol-new")))
-        .when(unused > 0, (el) => el.child(u.btn("prune-v", "Supprimer les inutilisés", () => this.ask("Supprimer les volumes inutilisés ?", `${plural(unused, "volume sans conteneur sera supprimé", "volumes sans conteneur seront supprimés")}, avec leurs données. Irréversible.`, "Supprimer", (cx) => this.act(cx, "prune-v", ["volume", "prune", "-af"])), null, this.busy.has("prune-v")))))
+        .child(u.btn("vol-new", this.t("action.create"), (_e, cx) => { const v = this.newVolume.value().trim(); if (v) { this.act(cx, "vol-new", ["volume", "create", v]); this.newVolume.set_value(""); } }, "primary", this.busy.has("vol-new")))
+        .when(unused > 0, (el) => el.child(u.btn("prune-v", this.t("action.pruneUnused"), () => this.ask(this.t("confirm.pruneV.title"), this.t("confirm.pruneV.body", { n: unused }), this.t("action.delete"), (cx) => this.act(cx, "prune-v", ["volume", "prune", "-af"])), null, this.busy.has("prune-v")))))
       .child(h_flex().h(30).flex_none().px(16).gap(12).items_center().text_size(11).font_semibold().text_color(t.dim).border_b(1).border_color(t.foreground + "14")
-        .child(div().flex_1().child("Volume")).child(div().w(80).child("Taille")).child(div().w(240).child("Utilisé par")).child(div().w(170).flex().justify_end().child("Actions")))
+        .child(div().flex_1().child("Volume")).child(div().w(80).child(this.t("col.size"))).child(div().w(240).child(this.t("col.usedBy"))).child(div().w(170).flex().justify_end().child("Actions")))
       .child(v_flex().id("v-list").flex_1().min_h(0).overflow_y_scrollbar()
-        .when(!vols, (el) => el.child(div().p(16).child(u.sub("Lecture des volumes…"))))
+        .when(!vols, (el) => el.child(div().p(16).child(u.sub(this.t("volumes.loading")))))
         .children((vols ?? []).map((v) => {
           const by = users(v.Name), k = (a) => `${a}-${v.Name}`;
           return h_flex().id(`vol-${v.Name}`).h(40).px(16).gap(12).items_center().border_b(1).border_color(t.foreground + "0d").hover((s) => s.bg(t.foreground + "08"))
             .child(div().flex_1().min_w(0).truncate().font_family(MONO).child(v.Name))
             .child(div().w(80).flex_none().font_family(MONO).text_size(11.5).child(v.Size))
-            .child(div().w(240).flex_none().truncate().text_size(12).text_color(by.length ? t.foreground : t.ansi3).child(by.length ? by.join(", ") : "Inutilisé"))
+            .child(div().w(240).flex_none().truncate().text_size(12).text_color(by.length ? t.foreground : t.ansi3).child(by.length ? by.join(", ") : this.t("volumes.unusedOne")))
             .child(h_flex().w(170).flex_none().justify_end().gap(2)
-              .child(u.ib(k("browse"), "folder-open", "Parcourir dans un pane", () => this.term(["docker", "run", "--rm", "-it", "-v", `${v.Name}:/data`, "-w", "/data", "alpine", "sh"])))
-              .child(u.ib(k("export"), "download", "Exporter en .tar.gz dans le dossier personnel", (_e, cx) => this.exportVolume(cx, k("export"), v.Name), null, this.busy.has(k("export"))))
-              .child(u.ib(k("rm"), "trash-2", "Supprimer", () => this.ask(`Supprimer le volume ${v.Name} ?`, by.length ? `Utilisé par ${by.join(", ")} : supprime ces conteneurs d'abord.` : "Ses données sont perdues. Irréversible.", "Supprimer", (cx) => this.act(cx, k("rm"), ["volume", "rm", v.Name])))));
+              .child(u.ib(k("browse"), "folder-open", this.t("volumes.browse"), () => this.term(["docker", "run", "--rm", "-it", "-v", `${v.Name}:/data`, "-w", "/data", "alpine", "sh"])))
+              .child(u.ib(k("export"), "download", this.t("volumes.export"), (_e, cx) => this.exportVolume(cx, k("export"), v.Name), null, this.busy.has(k("export"))))
+              .child(u.ib(k("rm"), "trash-2", this.t("action.delete"), () => this.ask(this.t("confirm.rmVolume.title", { name: v.Name }), by.length ? this.t("confirm.rmVolume.used", { names: by.join(", ") }) : this.t("confirm.rmVolume.body"), this.t("action.delete"), (cx) => this.act(cx, k("rm"), ["volume", "rm", v.Name])))));
         })));
   }
 
@@ -556,26 +563,26 @@ export default class Docker extends View {
     const nets = this.data.networks ?? null;
     return v_flex().size_full().min_h(0)
       .child(h_flex().h(52).flex_none().px(16).gap(10).items_center()
-        .child(div().text_size(14).font_semibold().child("Réseaux"))
-        .child(u.sub(nets ? plural(nets.length, "réseau", "réseaux") : ""))
+        .child(div().text_size(14).font_semibold().child(this.t("nav.networks")))
+        .child(u.sub(nets ? this.t("networks.count", { n: nets.length }) : ""))
         .child(div().flex_1())
         .child(h_flex().h(28).w(200).px(9).items_center().rounded(7).bg(t.background).border_1().border_color(t.foreground + "1a").on_mouse_down("left", (_e, cx) => cx.stop_propagation())
           .child(Input.new(this.newNetwork).flex_1().h_full().text_size(12).text_color(t.foreground)))
-        .child(u.btn("net-new", "Créer", (_e, cx) => { const v = this.newNetwork.value().trim(); if (v) { this.act(cx, "net-new", ["network", "create", v]); this.newNetwork.set_value(""); } }, "primary", this.busy.has("net-new")))
-        .child(u.btn("prune-n", "Supprimer les inutilisés", () => this.ask("Supprimer les réseaux inutilisés ?", "Les réseaux sans conteneur sont supprimés (sauf bridge, host et none).", "Supprimer", (cx) => this.act(cx, "prune-n", ["network", "prune", "-f"])), null, this.busy.has("prune-n"))))
+        .child(u.btn("net-new", this.t("action.create"), (_e, cx) => { const v = this.newNetwork.value().trim(); if (v) { this.act(cx, "net-new", ["network", "create", v]); this.newNetwork.set_value(""); } }, "primary", this.busy.has("net-new")))
+        .child(u.btn("prune-n", this.t("action.pruneUnused"), () => this.ask(this.t("confirm.pruneN.title"), this.t("confirm.pruneN.body"), this.t("action.delete"), (cx) => this.act(cx, "prune-n", ["network", "prune", "-f"])), null, this.busy.has("prune-n"))))
       .child(h_flex().h(30).flex_none().px(16).gap(12).items_center().text_size(11).font_semibold().text_color(t.dim).border_b(1).border_color(t.foreground + "14")
-        .child(div().flex_1().child("Réseau")).child(div().w(80).child("Pilote")).child(div().w(130).child("Sous-réseau")).child(div().w(260).child("Conteneurs")).child(div().w(60).flex().justify_end().child("Actions")))
+        .child(div().flex_1().child(this.t("col.network"))).child(div().w(80).child(this.t("col.driver"))).child(div().w(130).child(this.t("col.subnet"))).child(div().w(260).child(this.t("nav.containers"))).child(div().w(60).flex().justify_end().child("Actions")))
       .child(v_flex().id("n-list").flex_1().min_h(0).overflow_y_scrollbar()
-        .when(!nets, (el) => el.child(div().p(16).child(u.sub("Lecture des réseaux…"))))
+        .when(!nets, (el) => el.child(div().p(16).child(u.sub(this.t("networks.loading")))))
         .children((nets ?? []).map((n) => {
           const builtin = ["bridge", "host", "none"].includes(n.Name), k = `nrm-${n.Name}`;
           return h_flex().id(`net-${n.ID}`).h(38).px(16).gap(12).items_center().border_b(1).border_color(t.foreground + "0d")
             .child(div().flex_1().min_w(0).truncate().font_family(MONO).child(n.Name))
             .child(div().w(80).flex_none().font_family(MONO).text_size(11.5).child(n.Driver))
             .child(div().w(130).flex_none().font_family(MONO).text_size(11.5).child(n.subnet))
-            .child(div().w(260).flex_none().truncate().text_size(12).text_color(n.members.length ? t.foreground : t.dim).child(n.members.join(", ") || "Aucun"))
+            .child(div().w(260).flex_none().truncate().text_size(12).text_color(n.members.length ? t.foreground : t.dim).child(n.members.join(", ") || this.t("networks.none")))
             .child(h_flex().w(60).flex_none().justify_end()
-              .when(!builtin, (el) => el.child(u.ib(k, "trash-2", "Supprimer", () => this.ask(`Supprimer le réseau ${n.Name} ?`, n.members.length ? "Des conteneurs y sont connectés : déconnecte-les d'abord." : "Aucun conteneur n'y est connecté.", "Supprimer", (cx) => this.act(cx, k, ["network", "rm", n.Name]))))));
+              .when(!builtin, (el) => el.child(u.ib(k, "trash-2", this.t("action.delete"), () => this.ask(this.t("confirm.rmNetwork.title", { name: n.Name }), n.members.length ? this.t("confirm.rmNetwork.used") : this.t("confirm.rmNetwork.body"), this.t("action.delete"), (cx) => this.act(cx, k, ["network", "rm", n.Name]))))));
         })));
   }
 
@@ -583,69 +590,69 @@ export default class Docker extends View {
     const info = this.data.info ?? {}, desktop = this.local() && /Docker Desktop/.test(info.OperatingSystem ?? "");
     const card = (title, extra, rows) => v_flex().flex_1().min_w(0).min_h(0).gap(8).px(14).py(12).rounded(10).bg(t.foreground + "08").border_1().border_color(t.foreground + "14")
       .child(h_flex().gap(8).items_center().child(div().text_size(13).font_bold().child(title)).child(div().flex_1()).children(extra)).children(rows);
-    const NAMES = { Images: "Images", Containers: "Conteneurs", "Local Volumes": "Volumes", "Build Cache": "Cache de build" };
+    const NAMES = { Images: "Images", Containers: this.t("nav.containers"), "Local Volumes": "Volumes", "Build Cache": this.t("system.buildCache") };
     const PRUNE = { Images: ["image", "prune", "-af"], Containers: ["container", "prune", "-f"], "Local Volumes": ["volume", "prune", "-af"], "Build Cache": ["builder", "prune", "-af"] };
     const disk = (this.data.disk ?? []).map((d) => h_flex().gap(10).items_center().text_size(12)
       .child(div().w(110).flex_none().child(NAMES[d.Type] ?? d.Type))
       .child(div().flex_1().font_family(MONO).text_size(11.5).child(d.Size))
-      .child(div().w(140).flex_none().truncate().text_size(11.5).text_color(t.dim).child(`${d.Reclaimable.split(" ")[0]} récupérables`))
-      .child(u.btn(`prune-${d.Type}`, "Nettoyer", () => this.ask(`Nettoyer : ${NAMES[d.Type]} ?`, d.Type === "Local Volumes" ? "Les volumes sans conteneur sont supprimés avec leurs données. Irréversible." : "Ce qui n'est utilisé par aucun conteneur est supprimé.", "Nettoyer", (cx) => this.act(cx, `prune-${d.Type}`, PRUNE[d.Type])), null, this.busy.has(`prune-${d.Type}`)).h(24)));
+      .child(div().w(140).flex_none().truncate().text_size(11.5).text_color(t.dim).child(this.t("system.reclaimable", { size: d.Reclaimable.split(" ")[0] })))
+      .child(u.btn(`prune-${d.Type}`, this.t("action.clean"), () => this.ask(this.t("confirm.clean.title", { name: NAMES[d.Type] }), d.Type === "Local Volumes" ? this.t("confirm.clean.volumes") : this.t("confirm.clean.body"), this.t("action.clean"), (cx) => this.act(cx, `prune-${d.Type}`, PRUNE[d.Type])), null, this.busy.has(`prune-${d.Type}`)).h(24)));
     const engine = [
       h_flex().gap(6).flex_wrap().children((this.data.contexts ?? []).map((c) => div().id(`ctx-${c.Name}`).h(26).px(9).flex().items_center().rounded(6).cursor_pointer().font_family(MONO).text_size(11.5)
         .bg(c.Current ? t.accent + "26" : t.foreground + "0d").text_color(c.Current ? t.foreground : t.muted).tooltip(c.DockerEndpoint)
         .on_click((_e, cx) => { if (!c.Current) this.act(cx, `ctx-${c.Name}`, ["context", "use", c.Name], (_r, cx) => this.refresh(cx)); }).child(c.Name))),
-      u.sub(`${info.OperatingSystem ?? ""} · ${info.NCPU ?? "?"} CPU · ${info.MemTotal ? (info.MemTotal / 1073741824).toFixed(1).replace(".", ",") + " Go" : "?"} · ${info.Name ?? ""}`),
-      div().mt(4).child(u.head("Disque")), ...disk,
+      u.sub(`${info.OperatingSystem ?? ""} · ${info.NCPU ?? "?"} CPU · ${info.MemTotal ? this.t("system.gb", { size: dec((info.MemTotal / 1073741824).toFixed(1)) }) : "?"} · ${info.Name ?? ""}`),
+      div().mt(4).child(u.head(this.t("system.disk"))), ...disk,
     ];
     const engineActions = desktop
-      ? [u.btn("eng-restart", "Redémarrer", (_e, cx) => this.act(cx, "eng-restart", ["desktop", "restart"], (_r, cx) => this.refresh(cx)), null, this.busy.has("eng-restart")),
-        u.btn("eng-stop", "Arrêter", () => this.ask("Arrêter Docker Desktop ?", "Tous les conteneurs s'arrêtent.", "Arrêter", (cx) => this.act(cx, "eng-stop", ["desktop", "stop"], (_r, cx) => this.refresh(cx)), "danger", "square"))]
-      : [u.btn("eng-restart", "Redémarrer", () => this.term(["sudo", "systemctl", "restart", "docker"]))];
+      ? [u.btn("eng-restart", this.t("action.restart"), (_e, cx) => this.act(cx, "eng-restart", ["desktop", "restart"], (_r, cx) => this.refresh(cx)), null, this.busy.has("eng-restart")),
+        u.btn("eng-stop", this.t("action.stop"), () => this.ask(this.t("confirm.desktopStop.title"), this.t("confirm.desktopStop.body"), this.t("action.stop"), (cx) => this.act(cx, "eng-stop", ["desktop", "stop"], (_r, cx) => this.refresh(cx)), "danger", "square"))]
+      : [u.btn("eng-restart", this.t("action.restart"), () => this.term(["sudo", "systemctl", "restart", "docker"]))];
     const builds = this.data.builds;
     const models = this.data.models;
     const hub = this.data.hub;
     return v_flex().size_full().min_h(0).px(16).pb(14).gap(12)
-      .child(h_flex().h(52).flex_none().gap(10).items_center().child(div().text_size(14).font_semibold().child("Système")).child(u.sub(`Docker ${info.ServerVersion ?? ""}`)).child(div().flex_1())
-        .child(u.btn("prune-all", "Tout nettoyer", () => this.ask("Tout nettoyer ?", "Conteneurs arrêtés, images inutilisées, réseaux inutilisés et cache de build sont supprimés. Les volumes restent.", "Nettoyer", (cx) => this.act(cx, "prune-all", ["system", "prune", "-af"])), null, this.busy.has("prune-all"))))
+      .child(h_flex().h(52).flex_none().gap(10).items_center().child(div().text_size(14).font_semibold().child(this.t("nav.system"))).child(u.sub(`Docker ${info.ServerVersion ?? ""}`)).child(div().flex_1())
+        .child(u.btn("prune-all", this.t("system.pruneAll"), () => this.ask(this.t("confirm.pruneAll.title"), this.t("confirm.pruneAll.body"), this.t("action.clean"), (cx) => this.act(cx, "prune-all", ["system", "prune", "-af"])), null, this.busy.has("prune-all"))))
       .child(h_flex().flex_1().min_h(0).gap(12).items_start()
-        .child(card("Moteur", engineActions, engine))
-        .child(card("Builds", [], builds === null ? [u.sub("buildx history n'est pas disponible ici.")] : (builds ?? []).map((b) => h_flex().gap(10).items_center().h(28).text_size(12)
+        .child(card(this.t("system.engine"), engineActions, engine))
+        .child(card("Builds", [], builds === null ? [u.sub(this.t("system.buildx"))] : (builds ?? []).map((b) => h_flex().gap(10).items_center().h(28).text_size(12)
           .child(stateIcon(t, b.status === "Completed" ? "success" : b.status === "Error" ? "failed" : b.status === "Running" ? "working" : "stopped"))
           .child(div().flex_1().min_w(0).truncate().font_family(MONO).child(b.name || b.ref?.split("/").pop()))
-          .child(div().text_color(t.dim).child(b.status === "Completed" ? "terminé" : b.status === "Error" ? "échec" : (b.status ?? "").toLowerCase()))
-          .child(u.ib(`b-${b.ref}`, "scroll-text", "Logs du build dans un pane", () => this.term(["sh", "-c", `${this.dockerSh()} buildx history logs ${b.ref?.split("/").pop()} | less -R`])))))))
+          .child(div().text_color(t.dim).child(b.status === "Completed" ? this.t("system.buildDone") : b.status === "Error" ? this.t("system.buildFailed") : (b.status ?? "").toLowerCase()))
+          .child(u.ib(`b-${b.ref}`, "scroll-text", this.t("system.buildLogs"), () => this.term(["sh", "-c", `${this.dockerSh()} buildx history logs ${b.ref?.split("/").pop()} | less -R`])))))))
       .child(h_flex().flex_1().min_h(0).gap(12).items_start()
-        .child(card("Modèles", desktop && this.data.modelsNote && /not running/i.test(this.data.modelsNote) ? [u.btn("models-on", "Activer", (_e, cx) => this.act(cx, "models-on", ["desktop", "enable", "model-runner"]), "primary", this.busy.has("models-on"))] : [],
+        .child(card(this.t("system.models"), desktop && this.data.modelsNote && /not running/i.test(this.data.modelsNote) ? [u.btn("models-on", this.t("system.enable"), (_e, cx) => this.act(cx, "models-on", ["desktop", "enable", "model-runner"]), "primary", this.busy.has("models-on"))] : [],
           models ? (models.length ? models.map((m) => { const name = m.tags?.[0] ?? m.name ?? m.id; return h_flex().gap(10).items_center().h(30).text_size(12)
             .child(div().flex_1().min_w(0).truncate().font_family(MONO).child(name)).child(div().text_color(t.dim).child(m.config?.parameters ?? m.config?.size ?? ""))
-            .child(u.btn(`m-${name}`, "Discuter", () => this.term(["docker", "model", "run", name])).h(24)); }) : [u.sub("Aucun modèle. docker model pull ai/llama3.2 pour en ajouter un.")])
-            : [u.sub(/not running/i.test(this.data.modelsNote ?? "") ? "Model Runner est arrêté." : this.data.modelsNote ?? "Lecture…")]))
+            .child(u.btn(`m-${name}`, this.t("system.chat"), () => this.term(["docker", "model", "run", name])).h(24)); }) : [u.sub(this.t("system.noModels"))])
+            : [u.sub(/not running/i.test(this.data.modelsNote ?? "") ? this.t("system.runnerStopped") : this.data.modelsNote ?? this.t("system.reading"))]))
         .child(card("Docker Hub", [], [
           h_flex().h(28).px(9).gap(7).items_center().rounded(7).bg(t.background).border_1().border_color(t.foreground + "1a").on_mouse_down("left", (_e, cx) => cx.stop_propagation())
             .child(u.icon("search", 12)).child(Input.new(this.hub).flex_1().h_full().text_size(12).text_color(t.foreground)),
           ...(hub ?? []).slice(0, 6).map((h) => h_flex().gap(8).items_center().h(28).text_size(12)
-            .child(div().truncate().font_family(MONO).child(h.Name)).when(h.IsOfficial === "true", (el) => el.child(u.chip("Officielle", t.ansi4 ?? t.accent)))
+            .child(div().truncate().font_family(MONO).child(h.Name)).when(h.IsOfficial === "true", (el) => el.child(u.chip(this.t("system.official"), t.ansi4 ?? t.accent)))
             .child(div().flex_1()).child(div().text_color(t.dim).child(`★ ${h.StarCount}`))
-            .child(u.btn(`hub-${h.Name}`, "Pull", (_e, cx) => this.act(cx, `hub-${h.Name}`, ["pull", h.Name], () => this.say(`${h.Name} téléchargée`)), null, this.busy.has(`hub-${h.Name}`)).h(24))),
-          ...(hub && !hub.length ? [u.sub("Aucun résultat.")] : []),
+            .child(u.btn(`hub-${h.Name}`, "Pull", (_e, cx) => this.act(cx, `hub-${h.Name}`, ["pull", h.Name], () => this.say(this.t("flash.pulled", { name: h.Name }))), null, this.busy.has(`hub-${h.Name}`)).h(24))),
+          ...(hub && !hub.length ? [u.sub(this.t("system.noResults"))] : []),
         ])));
   }
 
   stateView(t, u) {
-    const s = this.engine?.state, where = this.machine ? `la machine ${this.machine}` : "cette machine";
+    const s = this.engine?.state, where = this.machine ? this.t("state.where.machine", { name: this.machine }) : this.t("state.where.here");
     const mac = this.local() && window()?.platform === "macos";
     const STATES = {
-      absent: ["Docker n'est pas installé", this.engine?.container ? `Ce space est un devcontainer sans Docker, et cette machine n'a pas de moteur Docker actif.` : `Docker est absent de ${where}. L'installation se fait dans un pane Herdr sur la machine : le mot de passe sudo y est demandé, jamais stocké.`,
-        this.local() || this.engine?.container ? null : ["Installer Docker", () => this.term(["sh", "-c", "curl -fsSL https://get.docker.com | sh && sudo usermod -aG docker \"$USER\" && echo 'Docker installé. Reconnecte-toi à la machine pour utiliser le groupe docker.'"])]],
-      denied: ["Accès refusé au moteur", `Docker tourne sur ${where}, mais ton utilisateur n'a pas accès à son socket. Soit tu rejoins le groupe docker, soit le mod passe par sudo : il faut alors que sudo docker ne demande pas de mot de passe.`,
-        ["Rejoindre le groupe docker", () => this.term(["sh", "-c", "sudo usermod -aG docker \"$USER\" && echo 'Fait. Reconnecte-toi à la machine pour que le groupe prenne effet.'"])],
-        ["Autoriser sudo docker sans mot de passe", () => this.ask("Autoriser sudo docker sans mot de passe ?", "Équivaut à un accès root sans mot de passe pour ton utilisateur sur cette machine : un conteneur peut monter / et tout modifier. Le groupe docker donne le même pouvoir ; le mode rootless est le seul vraiment isolé.", "Autoriser", () => this.term(["sh", "-c", "d=$(command -v docker); case \"$d\" in /usr/bin/docker|/usr/local/bin/docker|/bin/docker) ;; *) echo \"Refusé : docker est à $d, hors de /usr/bin ou /usr/local/bin.\" >&2; exit 1;; esac; r=$(readlink -f \"$d\") && [ -z \"$(find \"$r\" \"$(dirname \"$r\")\" -maxdepth 0 \\( ! -user 0 -o -perm -020 -o -perm -002 \\))\" ] || { echo \"Refusé : $d (ou son dossier) n'appartient pas à root ou est modifiable par d'autres.\" >&2; exit 1; }; t=$(mktemp) && echo \"$USER ALL=(root) NOPASSWD: $d\" > \"$t\" && sudo visudo -cf \"$t\" && sudo install -m 440 -o root \"$t\" /etc/sudoers.d/herdr-docker; r=$?; rm -f \"$t\"; [ $r = 0 ] && echo 'Fait. Rouvre la fenêtre Docker.'"]))]],
-      down: ["Le moteur Docker est arrêté", `Docker est installé sur ${where} mais ne répond pas.`,
-        mac ? ["Démarrer Docker Desktop", (_e, cx) => { exec("open", ["-a", "Docker"]).catch(() => {}); this.say("Docker Desktop démarre…"); cx.timer.after(8000, (cx) => this.refresh(cx)); }]
-          : this.local() ? null : ["Démarrer Docker", () => this.term(["sudo", "systemctl", "enable", "--now", "docker"])]],
-      unreachable: ["Machine injoignable", `${where} ne répond pas.`, null],
+      absent: [this.t("state.absent.title"), this.engine?.container ? this.t("state.absent.devcontainer") : this.t("state.absent.body", { where }),
+        this.local() || this.engine?.container ? null : [this.t("state.absent.install"), () => this.term(["sh", "-c", "curl -fsSL https://get.docker.com | sh && sudo usermod -aG docker \"$USER\" && echo \"$1\"", "sh", this.t("state.absent.done")])]],
+      denied: [this.t("state.denied.title"), this.t("state.denied.body", { where }),
+        [this.t("state.denied.join"), () => this.term(["sh", "-c", "sudo usermod -aG docker \"$USER\" && echo \"$1\"", "sh", this.t("state.denied.joined")])],
+        [this.t("state.denied.sudo"), () => this.ask(this.t("confirm.sudo.title"), this.t("confirm.sudo.body"), this.t("confirm.sudo.allow"), () => this.term(["sh", "-c", "d=$(command -v docker); case \"$d\" in /usr/bin/docker|/usr/local/bin/docker|/bin/docker) ;; *) printf \"$1\\n\" \"$d\" >&2; exit 1;; esac; r=$(readlink -f \"$d\") && [ -z \"$(find \"$r\" \"$(dirname \"$r\")\" -maxdepth 0 \\( ! -user 0 -o -perm -020 -o -perm -002 \\))\" ] || { printf \"$2\\n\" \"$d\" >&2; exit 1; }; t=$(mktemp) && echo \"$USER ALL=(root) NOPASSWD: $d\" > \"$t\" && sudo visudo -cf \"$t\" && sudo install -m 440 -o root \"$t\" /etc/sudoers.d/herdr-docker; r=$?; rm -f \"$t\"; [ $r = 0 ] && echo \"$3\"", "sh", this.t("sudo.badPath"), this.t("sudo.badOwner"), this.t("sudo.done")]))]],
+      down: [this.t("state.down.title"), this.t("state.down.body", { where }),
+        mac ? [this.t("state.down.desktop"), (_e, cx) => { exec("open", ["-a", "Docker"]).catch(() => {}); this.say(this.t("flash.desktopStarting")); cx.timer.after(8000, (cx) => this.refresh(cx)); }]
+          : this.local() ? null : [this.t("state.down.start"), () => this.term(["sudo", "systemctl", "enable", "--now", "docker"])]],
+      unreachable: [this.t("state.unreachable.title"), this.t("state.unreachable.body", { where }), null],
     };
-    const [title, body, action, alt] = STATES[s] ?? ["Recherche de Docker…", "", null];
+    const [title, body, action, alt] = STATES[s] ?? [this.t("state.searching"), "", null];
     return v_flex().size_full().items_center().justify_center().gap(10).px(40)
       .child(div().size(44).rounded(11).bg(t.accent + "1f").flex().items_center().justify_center().child(svg(s === "unreachable" ? "state-icons/offline.svg" : I("docker")).size(24).text_color(t.accent)))
       .child(div().text_size(15).font_bold().child(title))
@@ -653,7 +660,7 @@ export default class Docker extends View {
       .child(h_flex().gap(8).mt(4)
         .when(Boolean(action), (el) => el.child(u.btn("state-act", action[0], action[1], "primary")))
         .when(Boolean(alt), (el) => el.child(u.btn("state-alt", alt[0], alt[1])))
-        .when(Boolean(s), (el) => el.child(u.btn("state-retry", "Vérifier à nouveau", (_e, cx) => { this.engine = null; this.refresh(cx); cx.notify(); }))));
+        .when(Boolean(s), (el) => el.child(u.btn("state-retry", this.t("action.checkAgain"), (_e, cx) => { this.engine = null; this.refresh(cx); cx.notify(); }))));
   }
 
   // The update the rail found for this window's machine (Docker Desktop here, or a Linux engine).
@@ -664,18 +671,18 @@ export default class Docker extends View {
     const PKGS = "docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin docker-ce-rootless-extras";
     const start = (cx) => {
       if (up.kind === "desktop") {
-        this.ask(`Mettre à jour Docker Desktop vers ${version} ?`, "Docker Desktop télécharge la mise à jour puis redémarre : les conteneurs en cours s'arrêtent et redémarrent selon leur politique.", "Mettre à jour",
-          (cx) => this.act(cx, "update", ["desktop", "update", "--quiet"], () => { setShared("docker.update", { ...shared("docker.update"), [this.machine ?? ""]: undefined }); setShared("docker.recheck", true); this.say("Docker Desktop est à jour, il redémarre"); }), "accent", "download");
+        this.ask(this.t("update.confirm.title", { version }), this.t("update.confirm.body"), this.t("action.update"),
+          (cx) => this.act(cx, "update", ["desktop", "update", "--quiet"], () => { setShared("docker.update", { ...shared("docker.update"), [this.machine ?? ""]: undefined }); setShared("docker.recheck", true); this.say(this.t("flash.desktopUpdated")); }), "accent", "download");
         return;
       }
       const cmd = up.pm === "dnf" ? `sudo dnf upgrade -y ${PKGS}` : `sudo apt-get update && sudo apt-get install -y --only-upgrade ${PKGS}`;
       setShared("docker.recheck", Date.now() + 180000); // looked at again once the upgrade has had time to run
-      this.term(["sh", "-c", `${cmd} && echo 'Docker est à jour.'`]);
+      this.term(["sh", "-c", `${cmd} && echo "$1"`, "sh", this.t("update.done")]);
     };
     return h_flex().h(40).flex_none().px(16).gap(10).items_center().bg(t.accent + "14").border_b(1).border_color(t.accent + "33")
       .child(stateIcon(t, "info"))
-      .child(div().flex_1().min_w(0).truncate().text_size(12.5).child(up.kind === "desktop" ? `Docker Desktop ${version} est disponible.` : `Docker ${version} est disponible (${up.pm}).`))
-      .child(u.btn("update", this.busy.has("update") ? "Mise à jour…" : "Mettre à jour", (_e, cx) => start(cx), "primary", this.busy.has("update")));
+      .child(div().flex_1().min_w(0).truncate().text_size(12.5).child(up.kind === "desktop" ? this.t("update.desktopAvailable", { version }) : this.t("update.available", { version, pm: up.pm })))
+      .child(u.btn("update", this.busy.has("update") ? this.t("update.running") : this.t("action.update"), (_e, cx) => start(cx), "primary", this.busy.has("update")));
   }
 
   render() {
@@ -687,10 +694,11 @@ export default class Docker extends View {
       return div();
     }
     const t = theme(), u = this.ui(t), close = () => closeModal();
+    if (!this.filter) return div().size_full().bg(t.popover ?? t.surface);
     const up = this.engine?.state === "up";
     const cs = this.data.containers ?? [];
     const counts = { containers: `${cs.filter((c) => c.State === "running").length}/${cs.length}`, images: this.data.df?.Images?.length, volumes: this.data.df?.Volumes?.length, networks: this.data.networks?.length };
-    const pill = up ? ["Moteur actif", t.ansi2, "success"] : this.engine ? [{ absent: "Absent", down: "Arrêté", denied: "Accès refusé", unreachable: "Injoignable" }[this.engine.state], this.engine.state === "absent" ? t.dim : t.ansi3, { absent: "none", down: "stopped", denied: "failed", unreachable: "offline" }[this.engine.state]] : ["Recherche…", t.dim, "refreshing"];
+    const pill = up ? [this.t("pill.up"), t.ansi2, "success"] : this.engine ? [this.t(`pill.${this.engine.state}`), this.engine.state === "absent" ? t.dim : t.ansi3, { absent: "none", down: "stopped", denied: "failed", unreachable: "offline" }[this.engine.state]] : [this.t("pill.searching"), t.dim, "refreshing"];
     if (this.flash && Date.now() - this.flash.at > 6000) this.flash = null;
     const main = !up ? this.stateView(t, u) : this.detail ? this.detailView(t, u)
       : { containers: () => this.containersView(t, u), images: () => this.imagesView(t, u), volumes: () => this.volumesView(t, u), networks: () => this.networksView(t, u), system: () => this.systemView(t, u) }[this.tab]();
@@ -708,33 +716,33 @@ export default class Docker extends View {
       .child(h_flex().id("docker-head").h(52).flex_none().pl(16).pr(14).gap(12).items_center().border_b(1).border_color(t.foreground + "14").cursor_grab().on_mouse_down("left", () => { this.headPress = true; })
         .child(div().size(30).flex_none().rounded(8).bg(t.accent + "26").flex().items_center().justify_center().child(svg(I("docker")).size(17).text_color(t.accent)))
         .child(div().text_size(16).font_semibold().child("Docker"))
-        .child(h_flex().h(24).px(8).gap(6).items_center().rounded(12).bg(t.foreground + "0d").text_size(12).child(this.machine ?? (window()?.platform === "macos" ? "mac" : "cette machine"))
-          .child(div().text_color(t.dim).child(this.viaHost ? `hôte du devcontainer ${this.viaHost}` : this.machine ? "distante" : "locale")))
+        .child(h_flex().h(24).px(8).gap(6).items_center().rounded(12).bg(t.foreground + "0d").text_size(12).child(this.machine ?? (window()?.platform === "macos" ? "mac" : this.t("state.where.here")))
+          .child(div().text_color(t.dim).child(this.viaHost ? this.t("head.viaHost", { name: this.viaHost }) : this.machine ? this.t("head.remote") : this.t("head.local"))))
         .when(up && this.engine.mode !== "plain", (el) => el.child(u.chip(this.engine.mode === "sudo" ? "via sudo" : "rootless", t.ansi3)))
         .child(h_flex().h(22).px(8).gap(6).items_center().rounded(11).bg(pill[1] + "1f").text_color(pill[1]).text_size(11.5).font_semibold().child(svg(`state-icons/${pill[2] ?? "none"}.svg`).size(12).flex_none()).child(pill[0]))
         .when(up, (el) => el.child(u.sub(`v${this.engine.version ?? ""}`)))
         .child(div().flex_1())
-        .child(u.ib("refresh", "refresh", "Actualiser", (_e, cx) => this.refresh(cx), null, this.loading).on_mouse_down("left", (_e, cx) => cx.stop_propagation()))
+        .child(u.ib("refresh", "refresh", this.t("head.refresh"), (_e, cx) => this.refresh(cx), null, this.loading).on_mouse_down("left", (_e, cx) => cx.stop_propagation()))
         .child(div().id("x-close").flex_none().px(5).rounded(5).border_1().border_color(t.foreground + "24").cursor_pointer().font_family(MONO).text_size(10.5).text_color(t.dim)
-          .hover((s) => s.text_color(t.foreground)).tooltip("Fermer").on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(() => close()).child("Esc")))
+          .hover((s) => s.text_color(t.foreground)).tooltip(this.t("head.close")).on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(() => close()).child("Esc")))
       .when(Boolean(this.update()), (el) => el.child(this.updateBar(t, u)))
       .child(h_flex().flex_1().min_h(0)
         .child(v_flex().w(190).flex_none().h_full().px(8).py(12).gap(2).border_r(1).border_color(t.foreground + "14")
-          .children(NAV.map(([id, text, icon]) => {
+          .children(NAV.map(([id, icon]) => {
             const on = this.tab === id && up;
             return h_flex().id(`nav-${id}`).h(34).px(10).gap(10).items_center().rounded(8).cursor_pointer()
               .bg(on ? t.accent + "1f" : "#00000000").text_color(on ? t.foreground : up ? t.muted : t.dim).when(on, (el) => el.font_semibold())
               .hover((s) => s.bg(on ? t.accent + "1f" : t.foreground + "0a")).on_click((_e, cx) => { if (up) this.go(id, cx); })
-              .child(u.icon(icon, 16, on ? t.accent : null)).child(div().flex_1().child(text))
+              .child(u.icon(icon, 16, on ? t.accent : null)).child(div().flex_1().child(this.t(`nav.${id}`)))
               .when(up && counts[id] !== undefined, (el) => el.child(div().font_family(MONO).text_size(11).text_color(t.dim).child(String(counts[id]))));
           })))
         .child(div().flex_1().min_w(0).h_full().child(main)))
       .child(h_flex().h(34).flex_none().px(16).gap(16).items_center().border_t(1).border_color(t.foreground + "14").text_size(11.5).text_color(t.dim)
-        .when(up && cs.length > 0, (el) => el.child(h_flex().gap(6).items_center().child(stateIcon(t, "success", 10)).child("En direct"))
-          .child(`${plural(cs.length, "conteneur", "conteneurs")} · ${running.length} en cours`).child(div().font_family(MONO).child(`CPU ${cpu.toFixed(1).replace(".", ",")} %`)))
+        .when(up && cs.length > 0, (el) => el.child(h_flex().gap(6).items_center().child(stateIcon(t, "success", 10)).child(this.t("footer.live")))
+          .child(`${this.t("containers.count", { n: cs.length })} · ${this.t("containers.running", { count: running.length })}`).child(div().font_family(MONO).child(`CPU ${dec(cpu.toFixed(1))} %`)))
         .child(div().flex_1())
         .when(Boolean(this.flash), (el) => el.child(div().truncate().text_color(this.flash.error ? t.ansi1 : t.ansi2).child(this.flash.text)))
-        .when(!this.flash, (el) => el.child("Terminal et logs : nouveau pane Herdr sur la machine du space")))
+        .when(!this.flash, (el) => el.child(this.t("footer.hint"))))
       .when(Boolean(this.confirm), (el) => el.child(div().id("confirm-veil").absolute().top(0).left(0).size_full().bg("#00000080").flex().items_center().justify_center()
         .on_click((_e, cx) => { this.confirm = null; cx.notify(); })
         .child(v_flex().id("confirm").w(400).gap(10).p(16).rounded(12).bg(t.popover ?? t.surface).border_1().border_color(t.border).shadow_lg()
@@ -744,7 +752,7 @@ export default class Docker extends View {
             .child(div().flex_1().text_size(14).font_bold().child(this.confirm.title)))
           .child(div().text_size(12.5).text_color(t.dim).child(this.confirm.body))
           .child(h_flex().gap(8).justify_end().mt(4)
-            .child(u.btn("confirm-no", "Annuler", (_e, cx) => { this.confirm = null; cx.notify(); }))
+            .child(u.btn("confirm-no", this.t("action.cancel"), (_e, cx) => { this.confirm = null; cx.notify(); }))
             .child(u.btn("confirm-yes", this.confirm.action, (_e, cx) => { const c = this.confirm; this.confirm = null; c.run(cx); }, this.confirm.tone === "danger" ? "danger" : "primary"))))));
   }
 }

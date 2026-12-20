@@ -1,0 +1,1056 @@
+diff --git a/book-open.svg b/book-open.svg
+new file mode 100644
+index 0000000000000000000000000000000000000000..db4f30160e906d541b957201f2394a77dd3007bb
+--- /dev/null
++++ b/book-open.svg
+@@ -0,0 +1 @@
++<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></svg>
+diff --git a/config.json b/config.json
+deleted file mode 100644
+index 55c98b64398a9d4f7dd473f12be0016d0b6ab83f..0000000000000000000000000000000000000000
+--- a/config.json
++++ /dev/null
+@@ -1,6 +0,0 @@
+-{
+-  "activity": "reads and writes",
+-  "follow": true,
+-  "column": "date",
+-  "open": "preview"
+-}
+diff --git a/copy.svg b/copy.svg
+new file mode 100644
+index 0000000000000000000000000000000000000000..4fb0db9f4cd408ff053ea29873f80fd8f94f248c
+--- /dev/null
++++ b/copy.svg
+@@ -0,0 +1 @@
++<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+diff --git a/external-link.svg b/external-link.svg
+new file mode 100644
+index 0000000000000000000000000000000000000000..df4d3fce42a91f4bc31f6544b47f2294dbcf6802
+--- /dev/null
++++ b/external-link.svg
+@@ -0,0 +1 @@
++<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>
+diff --git a/eye.svg b/eye.svg
+new file mode 100644
+index 0000000000000000000000000000000000000000..a47011b07b7b6042bc0e6e317134f5858f0c0728
+--- /dev/null
++++ b/eye.svg
+@@ -0,0 +1 @@
++<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.06 12.35a1 1 0 0 1 0-.7 10.75 10.75 0 0 1 19.88 0 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-19.88 0"/><circle cx="12" cy="12" r="3"/></svg>
+diff --git a/file-plus.svg b/file-plus.svg
+new file mode 100644
+index 0000000000000000000000000000000000000000..4dcee8aaee763415ee21a76cf008332a6e1db8a4
+--- /dev/null
++++ b/file-plus.svg
+@@ -0,0 +1 @@
++<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M9 15h6"/><path d="M12 18v-6"/></svg>
+diff --git a/folder-open.svg b/folder-open.svg
+new file mode 100644
+index 0000000000000000000000000000000000000000..98e734a8d5d6778cf4ab733723dbdfef29b5ab56
+--- /dev/null
++++ b/folder-open.svg
+@@ -0,0 +1 @@
++<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/></svg>
+diff --git a/folder-plus.svg b/folder-plus.svg
+new file mode 100644
+index 0000000000000000000000000000000000000000..48e037bae2d0212844e3e5ac2d6b340254d1436c
+--- /dev/null
++++ b/folder-plus.svg
+@@ -0,0 +1 @@
++<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 10v6"/><path d="M9 13h6"/><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>
+diff --git a/jsconfig.json b/jsconfig.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..f1319591afd115b82dbbcd1b197286c0ce40655b
+--- /dev/null
++++ b/jsconfig.json
+@@ -0,0 +1,32 @@
++{
++  "// why": [
++    "Written once by gpui-shell, then yours: an existing jsconfig.json or",
++    "tsconfig.json is never replaced, and this file is not rewritten.",
++    "",
++    "`moduleResolution` is how a bare specifier is answered. Left to be",
++    "inferred it can still land on the resolution that never looks in",
++    "node_modules, and a Git dependency the runtime resolves fine is",
++    "underlined as a module the editor cannot find.",
++    "",
++    "`lib` decides which globals exist. The default hands a script the",
++    "browser's — a `console`, a `localStorage`, a `Window` this runtime does",
++    "not have — and their declarations collide with the ones gpui-kit.d.ts makes,",
++    "so the file describing the API is itself reported as the error.",
++    "",
++    "`strictNullChecks` is off, and this one is the runtime's shape rather than",
++    "a preference. A view assigns its state in `init`, which TypeScript cannot",
++    "see as definite assignment the way it sees a constructor, so every field",
++    "would read as possibly-undefined and every use would want a `?.` that",
++    "means nothing at run time. Turning it on would buy noise, not safety."
++  ],
++  "compilerOptions": {
++    "target": "ES2022",
++    "module": "ES2022",
++    "moduleResolution": "bundler",
++    "lib": ["ES2022"],
++    "checkJs": true,
++    "strict": true,
++    "strictNullChecks": false,
++    "noEmit": true
++  }
++}
+diff --git a/keyboard.svg b/keyboard.svg
+new file mode 100644
+index 0000000000000000000000000000000000000000..ad470a1ca030d57731f59bbb6d27f901ce362cde
+--- /dev/null
++++ b/keyboard.svg
+@@ -0,0 +1,22 @@
++<svg
++  class="lucide lucide-keyboard"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="currentColor"
++  stroke-width="2"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <rect width="20" height="16" x="2" y="4" rx="2" />
++  <path d="M6 8h.001" />
++  <path d="M10 8h.001" />
++  <path d="M14 8h.001" />
++  <path d="M18 8h.001" />
++  <path d="M8 12h.001" />
++  <path d="M12 12h.001" />
++  <path d="M16 12h.001" />
++  <path d="M7 16h10" />
++</svg>
+diff --git a/main.js b/main.js
+index 9c2901685c6dc5e37b4b60456f4db76a745af802..afb91c68bc8496eb051897628dfe1ac5f3a157ea 100644
+--- a/main.js
++++ b/main.js
+@@ -11,6 +11,7 @@ import { spaces, panes, agents, focused, exec, readTextFile, watchFolder, theme,
+ 
+ const NAME = "filetree";
+ const ICON = (name) => `mods/${NAME}/${name}.svg`;
++const ACTION_STATE = { running: "working", done: "success", failed: "failed" };
+ const ROW = 26;
+ const PER_FOLDER = 2000;
+ const FIND_LIMIT = 200;
+@@ -18,7 +19,7 @@ const FLASH_MS = 2700, TINT_MS = 45000, RUNNING_MS = 600000, CHIP_MS = 45000;
+ const READ_REVEAL = 12, SEARCH_REVEAL = 60;
+ const PRUNE = [".git", "node_modules", "target", ".venv", "__pycache__", "dist", ".next"];
+ const HOME_PRUNE = ["Library", "AppData", ".Trash"];
+-const DEFAULTS = { activity: "reads and writes", follow: true, column: "date", open: "preview" };
++const DEFAULTS = { activity: "reads and writes", follow: true, column: "date", open: "pane" };
+ // Reads write nothing under .git (no index refresh or lock, no fsmonitor cookie): the folder
+ // watch would see it, and every refresh would start the next one.
+ const READ = ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "diff.autoRefreshIndex=false"];
+@@ -145,10 +146,11 @@ function location() {
+   let pane = f?.pane ? panes().find((p) => p.pane === f.pane) : null;
+   if (pane && !pane.terminal) pane = panes().find((p) => p.tab === pane.tab && p.terminal && p.cwd) ?? null;
+   const on = f?.pane === null ? (f.terminal?.includes("/") ? f.terminal.split("/")[0] : null) : space?.machine ?? null;
+-  return { cwd: pane?.cwd || f?.cwd || space?.folder || null, on };
++  return { cwd: pane?.cwd || f?.cwd || space?.folder || null, on, space: space?.id ?? null };
+ }
+ const windows = (on) => !on && window()?.platform === "windows";
+-const psQuote = (s) => "'" + s.replaceAll("'", "''") + "'";
++// PowerShell also ends a quoted string at the typographic quotes U+2018-U+201B.
++const psQuote = (s) => "'" + s.replace(/['\u2018\u2019\u201A\u201B]/g, "$&$&") + "'";
+ 
+ async function listDir(path, on) {
+   if (windows(on)) {
+@@ -157,12 +159,15 @@ async function listDir(path, on) {
+     const raw = JSON.parse(r.stdout || "[]"), list = Array.isArray(raw) ? raw : [raw];
+     return { entries: sortEntries(list.slice(0, PER_FOLDER)), more: list.length > PER_FOLDER };
+   }
+-  // One stat call for the folder: GNU's -c, else BSD's -f. "/" can't be in a name, so it splits.
+-  const script = `cd "$1" 2>/dev/null || exit 3; set --; for p in * .[!.]* ..?*; do [ -e "$p" ] || [ -L "$p" ] || continue; [ "$p" = .git ] && continue; set -- "$@" "$p"; [ $# -gt ${PER_FOLDER} ] && break; done; [ $# -eq 0 ] && exit 0; if stat -c %s . >/dev/null 2>&1; then stat -c '%F/%s/%Y/%n' -- "$@"; else stat -f '%HT/%z/%m/%N' -- "$@"; fi; exit 0`;
+-  const r = await exec("sh", ["-c", script, NAME, path], { on });
++  const r = await exec("sh", ["-c", LIST_SH, NAME, path], { on });
+   if (r.code === 3) throw new Error("Cannot open this folder");
++  return parseList(r.stdout);
++}
++// One stat call for the folder: GNU's -c, else BSD's -f. "/" can't be in a name, so it splits.
++const LIST_SH = `cd "$1" 2>/dev/null || exit 3; set --; for p in * .[!.]* ..?*; do [ -e "$p" ] || [ -L "$p" ] || continue; [ "$p" = .git ] && continue; set -- "$@" "$p"; [ $# -gt ${PER_FOLDER} ] && break; done; [ $# -eq 0 ] && exit 0; if stat -c %s . >/dev/null 2>&1; then stat -c '%F/%s/%Y/%n' -- "$@"; else stat -f '%HT/%z/%m/%N' -- "$@"; fi; exit 0`;
++function parseList(stdout) {
+   const list = [];
+-  for (const line of r.stdout.split("\n")) {
++  for (const line of stdout.split("\n")) {
+     const m = /^([^/]*)\/(\d+)\/(\d+)\/(.+)$/.exec(line);
+     if (!m) continue;
+     const kind = m[1].toLowerCase();
+@@ -210,6 +215,11 @@ function parseBranch(record) {
+   };
+ }
+ 
++function setTop(git, stdout) {
++  const [dir, prefix = ""] = stdout.split("\n");
++  git.top = dir.trim(); git.prefix = prefix.trim();
++}
++
+ function parseStatus(stdout, git) {
+   const map = (p) => (p.startsWith(git.prefix) ? p.slice(git.prefix.length).replace(/\/$/, "") : null);
+   const up = (rel, fn) => { for (const d of [...ancestors(rel), ""]) fn(d); };
+@@ -239,6 +249,14 @@ function parseNumstat(stdout, git) {
+   }
+ }
+ 
++// A remote refresh in one exec: the listing of every open folder, then the git reads, each
++// part closed by NUL, US and its exit code (stat lines hold no NUL, a -z record never starts with US).
++const REMOTE_SH = `e() { printf '\\0\\037%s\\n' "$1"; }; g() { git ${READ.map((a) => `'${a}'`).join(" ")} "$@"; }; `
++  + `for d; do (set -- "$d"; ${LIST_SH}); e $?; done; `
++  + `cd "$1" 2>/dev/null && g rev-parse --show-toplevel --show-prefix; t=$?; e $t; [ $t -eq 0 ] || exit 0; `
++  + `g status --porcelain=v1 -z -b --no-renames --untracked-files=normal -- .; e $?; `
++  + `g rev-parse --verify -q HEAD >/dev/null && g diff HEAD --numstat -z --no-renames -- .; e $?`;
++
+ // ── opening files ──────────────────────────────────────────────────────────────────────
+ async function openExternal(abs) {
+   const platform = window()?.platform;
+@@ -274,9 +292,177 @@ function sendToAgent(cx, abs) {
+   cx.timer.after(600, (cx) => { if (before !== undefined) cx.write_to_clipboard(before); });
+ }
+ 
++// ssh target of a machine, for scp.
++const sshTargets = new Map();
++async function sshTarget(name) {
++  if (!sshTargets.has(name)) {
++    const r = await exec("hc", ["machine", "ls", "--json"]);
++    for (const m of JSON.parse(r.stdout).machines ?? []) sshTargets.set(m.name, m.target);
++  }
++  return sshTargets.get(name) ?? null;
++}
++
++// Copies files dropped from the Finder into a folder, never over an existing name.
++// Another machine gets them over scp, through the ssh master the Ports card keeps when it is up.
++async function copyInto({ root, on }, rel, paths) {
++  const dest = join(root, rel);
++  let copied = 0; const skipped = [], failed = [];
++  try {
++    const target = on ? await sshTarget(on) : null;
++    if (on && !target) throw new Error(`no ssh target for ${on}`);
++    for (const src of paths) {
++      const name = src.replace(/[\\/]+$/, "").split(/[\\/]/).pop();
++      const exists = await fsRun(on, "test", ["-e", `${dest}/${name}`]);
++      if (exists.code === 0) { skipped.push(name); continue; }
++      const r = on
++        ? await fsRun(null, "scp", ["-r", "-q", "-o", "BatchMode=yes", "-o", `ControlPath=${home()}/.local/state/herdr-ports/${on}.sock`, "-o", "ControlMaster=no", src, `${target}:${dest}/`])
++        : await fsRun(null, "cp", ["-R", "-n", src, `${dest}/`]);
++      if (r.code === 0) copied++; else failed.push(`${name}: ${r.stderr.trim().split("\n").pop()}`);
++    }
++  } catch (e) { failed.push(String(e?.message ?? e)); }
++  const parts = [];
++  if (copied) parts.push(`${copied} copied to ${rel || "the root folder"}`);
++  if (skipped.length) parts.push(`${skipped.length} already there: ${skipped.slice(0, 3).join(", ")}`);
++  if (failed.length) parts.push(`failed: ${failed.slice(0, 2).join("; ")}`);
++  notify({ title: failed.length ? "Drop incomplete" : "Dropped", body: parts.join(" · "), level: failed.length ? "error" : skipped.length ? "warning" : "info", timeout: failed.length ? 6000 : 3500 });
++}
++
++// ── create and delete ─────────────────────────────────────────────────────────────────
++const validName = (n) => Boolean(n) && n !== "." && n !== ".." && !/[\\/\0]/.test(n);
++// On this computer the commands go through herdr-core: macOS keeps Downloads, Documents and the Trash closed to the window app.
++const fsRun = (on, cmd, args) => (on ? exec(cmd, args, { on }) : exec("hc", ["exec", cmd, ...args]));
++const last = (r) => r.stderr.trim().split("\n").pop() || `exit ${r.code}`;
++
++async function createEntry({ root, on }, dirRel, name, kind) {
++  if (!validName(name)) throw new Error("Invalid name");
++  const path = `${join(root, dirRel)}/${name}`;
++  if ((await fsRun(on, "test", ["-e", path])).code === 0) throw new Error(`${name} already exists`);
++  const r = await fsRun(on, kind === "dir" ? "mkdir" : "touch", [path]);
++  if (r.code !== 0) throw new Error(last(r));
++}
++
++// Local: moved to the Trash (macOS), the Recycle Bin (Windows) or the desktop's trash (Linux, gio), so it can be
++// put back. Another machine has no Trash: removed for good.
++async function removeEntry({ root, on }, rel) {
++  if (!rel) throw new Error("Refusing to delete the root folder");
++  const path = join(root, rel), name = rel.split("/").pop(), platform = window()?.platform;
++  const recycle = "& { param($p) Add-Type -AssemblyName Microsoft.VisualBasic; $f = [Microsoft.VisualBasic.FileIO.FileSystem]; "
++    + "if (Test-Path -LiteralPath $p -PathType Container) { $f::DeleteDirectory($p, 'OnlyErrorDialogs', 'SendToRecycleBin') } "
++    + "else { $f::DeleteFile($p, 'OnlyErrorDialogs', 'SendToRecycleBin') } }";
++  const r = on ? await fsRun(on, "rm", ["-rf", path])
++    : platform === "windows" ? await exec("powershell", ["-NoProfile", "-Command", `${recycle} ${psQuote(path.replace(/\//g, "\\"))}`])
++    : platform === "linux" ? await exec("gio", ["trash", "--", path])
++    : await fsRun(null, "mv", [path, `${home()}/.Trash/${name} ${new Date().toISOString().replace(/[:.]/g, "-")}`]);
++  if (r.code !== 0) throw new Error(last(r));
++}
++
++const asksRefresh = () => setShared(`${NAME}.refresh`, { n: Date.now() });
++
++const MD_RE = /\.(md|markdown|mdx)$/i;
++const IMG_RE = /\.(png|jpe?g|gif|webp|bmp|ico|svg|avif)$/i;
++// Windows (Git Bash's sh): the official zip in the user's programs folder, no admin rights needed.
++const INSTALL_NVIM = 'if uname -s | grep -qiE "mingw|msys|cygwin"; then d="$(cygpath "$LOCALAPPDATA")/Programs"; mkdir -p "$d" '
++  + '&& curl -fL -o "$d/nvim-win64.zip" https://github.com/neovim/neovim/releases/latest/download/nvim-win64.zip '
++  + '&& unzip -oq "$d/nvim-win64.zip" -d "$d" && rm -f "$d/nvim-win64.zip" && echo "Neovim installed in $d/nvim-win64"; '
++  + 'elif command -v brew >/dev/null 2>&1; then brew install neovim; '
++  + 'elif command -v apt-get >/dev/null 2>&1; then sudo apt-get update && sudo apt-get install -y neovim; '
++  + 'elif command -v dnf >/dev/null 2>&1; then sudo dnf install -y neovim; '
++  + 'elif command -v apk >/dev/null 2>&1; then sudo apk add neovim; '
++  + 'else echo "No supported package manager: install neovim by hand."; fi; echo; echo "Finished. Press Enter to close."; read _';
++// Windows paths for Windows: an MSYS /c/... path doesn't start a program there.
++const FIND_NVIM = 'p=$(command -v nvim || for p in /opt/homebrew/bin/nvim /usr/local/bin/nvim /usr/bin/nvim "$HOME/.local/bin/nvim" "$LOCALAPPDATA/Programs/nvim-win64/bin/nvim.exe"; do [ -x "$p" ] && { echo "$p"; break; }; done); '
++  + '[ -n "$p" ] || exit 1; if command -v cygpath >/dev/null; then cygpath -w "$p"; else echo "$p"; fi';
++
++// The file-viewer mod in a pane beside the focused one; a viewer already open in this tab is replaced.
++function openViewer(abs, on) {
++  const all = panes(), cur = all.find((p) => p.focused) ?? all[0];
++  if (!cur) return;
++  const viewers = all.filter((p) => p.mod === "file-viewer" && p.tab === cur.tab);
++  const target = cur.mod !== "file-viewer" ? cur : all.find((p) => p.tab === cur.tab && p.mod !== "file-viewer");
++  if (!target) return;
++  for (const v of viewers) run("pane.close", { pane: v.pane });
++  run("pane.split", { direction: "right", pane: target.pane, mod: "file-viewer", props: { file: abs, on: on ?? null } });
++}
++
++// Neovim in a new pane beside the focused one, on the file's machine; without nvim a dialog offers to install it.
++const NVIM_CLEAR = "autocmd ColorScheme * for g in ['Normal','NormalNC','EndOfBuffer','SignColumn','LineNr','FoldColumn'] | exe 'hi '.g.' guibg=NONE ctermbg=NONE' | endfor";
++
++// The dialogs are windows, so they can be moved; without a key they open centered every time. Under
++// them, a frameless window over the whole app dims it as a dialog's backdrop does (black at 35%)
++// and closes them when pressed. Module state: every view shares it.
++let modalId = null, backdropId = null, viewport = { width: 1440, height: 900 };
++
++const MODAL_KEY = `${NAME}.modal`;
++
++function openModal(width, height, p) {
++  closeModal();
++  backdropId = openOverlay({ mod: NAME, kind: "window", frame: "none", width: viewport.width, height: viewport.height, at: { x: 0, y: 0 }, props: { backdrop: true } });
++  modalId = openOverlay({ mod: NAME, kind: "window", width, height, props: { ...p, backdropId } });
++  // Also kept where every view (and a reloaded mod) finds them: a backdrop must never outlive its dialog.
++  setShared(MODAL_KEY, { modal: modalId, backdrop: backdropId });
++}
++
++function closeModal() {
++  const kept = shared(MODAL_KEY) ?? {};
++  for (const id of new Set([modalId, backdropId, kept.modal, kept.backdrop, props()?.overlay, props()?.backdropId])) if (id) closeOverlay(id);
++  modalId = backdropId = null;
++  if (kept.modal || kept.backdrop) setShared(MODAL_KEY, null);
++}
++
++async function openNvim(abs, on) {
++  let nvim = "";
++  try { const r = await exec("sh", ["-c", FIND_NVIM], { on }); if (r.code === 0) nvim = r.stdout.trim().split("\n")[0]; } catch {}
++  if (!nvim) { openModal(430, 160, { install: { on: on ?? null } }); return; }
++  const all = panes(), cur = all.find((p) => p.focused) ?? all[0];
++  if (cur) run("pane.split", { direction: "right", pane: cur.pane, argv: [nvim, "--cmd", NVIM_CLEAR, "-c", "doautocmd ColorScheme", abs] });
++}
++
++const NVIM_KEYS = [
++  ["Modes", [["i", "insert before the cursor"], ["a", "insert after the cursor"], ["o / O", "new line below / above"], ["Esc", "back to normal mode"], ["v / V / Ctrl-v", "select characters / lines / a block"]]],
++  ["Save and quit", [[":w", "save"], [":q", "quit"], [":wq  or  ZZ", "save and quit"], [":q!", "quit without saving"], [":e path", "open another file"]]],
++  ["Move", [["h j k l", "left, down, up, right"], ["w / b", "next / previous word"], ["0 / $", "start / end of the line"], ["gg / G", "top / bottom of the file"], ["Ctrl-d / Ctrl-u", "half a page down / up"], ["{ / }", "previous / next paragraph"], ["%", "matching bracket"], [":42", "go to line 42"]]],
++  ["Edit", [["x", "delete the character"], ["dd", "delete the line"], ["yy", "copy the line"], ["p / P", "paste after / before"], ["u / Ctrl-r", "undo / redo"], ["ciw", "change the word under the cursor"], [".", "repeat the last change"], [">> / <<", "indent / unindent the line"], ["J", "join with the next line"]]],
++  ["Search", [["/text", "search forward"], ["?text", "search backward"], ["n / N", "next / previous match"], ["*", "search the word under the cursor"], [":%s/old/new/g", "replace everywhere"]]],
++  ["Windows and tabs", [["Ctrl-w v / s", "split vertically / horizontally"], ["Ctrl-w h j k l", "move between splits"], [":tabnew", "new tab"], ["gt / gT", "next / previous tab"]]],
++  ["Help", [[":help topic", "open the manual"], [":set number", "show line numbers"], [":Ex", "browse files"]]],
++];
++const openNvimKeys = () => openModal(540, 620, { nvimKeys: true, modal: true });
++
++function openCreateDialog(ctx, dir, kind) {
++  openModal(430, 190, { create: { root: ctx.root, on: ctx.on ?? null, dir, kind } });
++}
++function openRemoveDialog(ctx, rel, isDir) {
++  openModal(430, 176, { remove: { root: ctx.root, on: ctx.on ?? null, rel, isDir } });
++}
++
+ export default class FileTree extends View {
+   init(_props, cx) {
++    // A backdrop closes itself once it isn't the open dialog's any more (closed some other way, mod reloaded).
++    if (props()?.backdrop) cx.timer.every(1000, () => { if (shared(MODAL_KEY)?.backdrop !== props().overlay) closeOverlay(props().overlay); });
+     this.menu = props()?.menu ?? null;
++    this.picker = props()?.picker ?? null;
++    this.create = props()?.create ?? null;
++    this.remove = props()?.remove ?? null;
++    this.install = props()?.install ?? null;
++    this.nvimKeys = props()?.nvimKeys ?? false;
++    this.busy = false; this.problem = null;
++    if (props()?.backdrop) return;
++    if (this.create) {
++      this.handle = cx.focus_handle();
++      this.input = InputState.new({ placeholder: this.create.kind === "dir" ? "Folder name" : "File name" });
++      this.input.on("submit", (_e, cx) => this.submitCreate(cx));
++      this.input.focus();
++      return;
++    }
++    if (this.remove || this.install || this.nvimKeys) { this.handle = cx.focus_handle(); this.handle.focus(); return; }
++    if (this.picker) {
++      this.handle = cx.focus_handle(); this.handle.focus();
++      this.sel = this.picker.current ?? ""; this.kids = new Map(); this.openDirs = new Set([""]);
++      const parts = this.sel ? this.sel.split("/") : [];
++      for (let i = 1; i <= parts.length; i++) this.openDirs.add(parts.slice(0, i).join("/"));
++      for (const rel of this.openDirs) this.loadKids(rel, cx);
++      return;
++    }
+     if (this.menu) return;
+     this.handle = cx.focus_handle();
+     this.scroll = VirtualListScrollHandle.new();
+@@ -292,8 +478,8 @@ export default class FileTree extends View {
+     this.saved = new Map(); this.flashes = new Map(); this.bashStarts = new Map(); this.recent = [];
+     this.sizes = new Map(); this.sizing = new Set(); this.visible = [];
+     this.chip = null; this.branchFlash = null; this.width = 320; this.query = ""; this.hits = null; this.searchSeq = 0;
+-    this.seenAt = Date.now() - 2000; this.seenPreview = shared(`${NAME}.preview`)?.n ?? 0; this.seenView = shared(`${NAME}.view`)?.n ?? 0;
+-    this.input = InputState.new({ placeholder: "Filter files" });
++    this.seenAt = Date.now() - 2000; this.seenPreview = shared(`${NAME}.preview`)?.n ?? 0; this.seenView = shared(`${NAME}.view`)?.n ?? 0; this.seenSend = shared(`${NAME}.send`)?.n ?? 0;
++    this.input = InputState.new({ placeholder: props()?.bare ? "Filtrer" : "Filter files" });
+     this.input.on("change", (_e, cx) => this.search(this.input.value(), cx));
+     this.input.on("submit", (_e, cx) => this.jump(cx));
+     this.input.on("focus", (_e, cx) => { this.typing = true; cx.notify(); });
+@@ -308,7 +494,16 @@ export default class FileTree extends View {
+       cx.notify();
+     });
+     this.watchActivity(cx);
+-    cx.timer.every(10000, (cx) => this.refresh(cx));
++    // A watched local folder refreshes on its own changes: the timer is then a once-a-minute safety net.
++    // Remote folders have no watch: every 20 s, and their search index is rebuilt on the next search.
++    cx.timer.every(10000, (cx) => {
++      if (window()?.visible === false) return;
++      const wait = this.on ? 20000 : this.watched === this.root ? 60000 : 0;
++      if (Date.now() - (this.polledAt ?? 0) < wait - 1000) return; // ticks land a few ms early or late
++      this.polledAt = Date.now();
++      if (this.on && !this.query) this.index = null;
++      this.refresh(cx);
++    });
+     cx.timer.every(1000, (cx) => this.tick(cx));
+   }
+ 
+@@ -329,6 +524,7 @@ export default class FileTree extends View {
+   // ── the folder shown ─────────────────────────────────────────────────────────────────
+   wanted() {
+     const loc = location();
++    if (!this.follow && this.pinned && this.pinnedSpace !== loc.space) { this.follow = true; this.pinned = null; }
+     if (!this.follow && this.pinned) return { root: this.pinned, on: this.pinnedOn };
+     return { root: loc.cwd, on: loc.on };
+   }
+@@ -340,7 +536,7 @@ export default class FileTree extends View {
+     this.entries = new Map(); this.folders = new Set(s?.folders); this.pending = new Set();
+     this.cursor = s?.cursor ?? ""; this.git = emptyGit(); this.index = null; this.hits = null;
+     this.sizes = new Map(); this.sizing = new Set(); this.error = null; this.limited = false;
+-    this.loading = false; this.again = false; this.watched = null; this.scrollTo = this.cursor || null;
++    this.loading = false; this.again = false; this.watched = null; this.watchHandle?.cancel(); this.watchHandle = null; this.scrollTo = this.cursor || null;
+     if (this.query) { this.query = ""; this.input?.set_value(""); }
+     this.closePreview();
+   }
+@@ -354,27 +550,33 @@ export default class FileTree extends View {
+     this.refresh(cx);
+   }
+ 
+-  refresh(cx) {
++  // gitOnly: only .git changed, the folders shown are the same.
++  refresh(cx, gitOnly = false) {
+     if (!this.root) return;
+-    if (this.loading) { this.again = true; return; }
++    if (this.loading) { this.again = gitOnly && this.again !== true ? "git" : true; return; }
+     const ctx = this.ctx;
+-    this.loading = true; this.limited = false;
++    this.loading = true;
++    if (!gitOnly) this.limited = false;
+     cx.spawn(async (cx) => {
+       try {
+-        for (const path of ["", ...this.folders]) {
+-          if (!this.current(ctx)) return;
+-          try { await this.loadFolder(path, ctx); }
+-          catch (e) { if (!path) throw e; this.folders.delete(path); this.entries.delete(path); }
++        if (gitOnly) await this.readGit(ctx);
++        else if (ctx.on) await this.loadRemote(ctx);
++        else {
++          for (const path of ["", ...this.folders]) {
++            if (!this.current(ctx)) return;
++            try { await this.loadFolder(path, ctx); }
++            catch (e) { if (!path) throw e; this.folders.delete(path); this.entries.delete(path); }
++          }
++          await this.readGit(ctx);
+         }
+-        await this.readGit(ctx);
+         if (!this.current(ctx)) return;
+-        this.error = null;
++        if (!gitOnly) this.error = null;
+         this.watch(cx);
+       } catch (e) { if (this.current(ctx)) this.error = String(e?.message ?? e); }
+       finally {
+         if (this.current(ctx)) {
+           this.loading = false;
+-          if (this.again) { this.again = false; this.refresh(cx); }
++          if (this.again) { const again = this.again; this.again = false; this.refresh(cx, again === "git"); }
+         }
+         cx.notify();
+       }
+@@ -388,14 +590,36 @@ export default class FileTree extends View {
+     if (more) this.limited = true;
+   }
+ 
++  async loadRemote(ctx) {
++    const paths = ["", ...this.folders];
++    const r = await exec("sh", ["-c", REMOTE_SH, NAME, ...paths.map((p) => join(ctx.root, p))], { on: ctx.on });
++    if (!this.current(ctx)) return;
++    const parts = r.stdout.split(/\0\x1f(\d+)\n/); // [output, code, output, code, ...]
++    if (parts.length < 2) throw new Error(r.stderr.trim() || "Cannot list this folder");
++    paths.forEach((path, i) => {
++      const out = parts[2 * i], code = parts[2 * i + 1];
++      if (code === "3") { if (!path) throw new Error("Cannot open this folder"); this.folders.delete(path); this.entries.delete(path); return; }
++      if (code === undefined || (path && !this.folders.has(path))) return;
++      const { entries, more } = parseList(out ?? "");
++      this.entries.set(path, entries);
++      if (more) this.limited = true;
++    });
++    const git = emptyGit(), at = 2 * paths.length, ok = (k) => parts[at + 2 * k + 1] === "0";
++    if (ok(0)) {
++      setTop(git, parts[at]);
++      if (ok(1)) parseStatus(parts[at + 2], git);
++      if (ok(2)) parseNumstat(parts[at + 4], git);
++    }
++    this.git = git;
++  }
++
+   async readGit(ctx) {
+     const g = (args) => exec("git", [...READ, ...args], { cwd: ctx.root, on: ctx.on });
+     const git = emptyGit();
+     const top = await g(["rev-parse", "--show-toplevel", "--show-prefix"]).catch(() => null);
+     if (top?.code === 0) {
+-      const [dir, prefix = ""] = top.stdout.split("\n");
+-      git.top = dir.trim(); git.prefix = prefix.trim();
+-      const status = await g(["status", "--porcelain=v1", "-z", "-b", "--no-renames", "--untracked-files=normal", "--ignored=traditional", "--", "."]);
++      setTop(git, top.stdout);
++      const status = await g(["status", "--porcelain=v1", "-z", "-b", "--no-renames", "--untracked-files=normal", ...(ctx.on ? [] : ["--ignored=traditional"]), "--", "."]); // ignored files are skipped on remote machines: scanning them exceeds the 30s exec limit on big repos
+       if (status.code === 0) parseStatus(status.stdout, git);
+       const head = await g(["rev-parse", "--verify", "-q", "HEAD"]);
+       if (head.code === 0) {
+@@ -413,7 +637,8 @@ export default class FileTree extends View {
+     cx.spawn(async (cx) => {
+       try {
+         while (this.current(ctx)) {
+-          const paths = await watchFolder(root);
++          this.watchHandle = watchFolder(root);
++          const paths = await this.watchHandle;
+           if (!this.current(ctx)) return;
+           this.changed(paths, cx);
+         }
+@@ -425,15 +650,16 @@ export default class FileTree extends View {
+     const now = Date.now();
+     this.recent = this.recent.filter((r) => now - r.at < 15000);
+     this.recent.push({ at: now, paths });
+-    let structural = false;
++    let structural = false, gitOnly = paths.length > 0;
+     for (const abs of paths) {
+-      const rel = relTo(this.root, abs);
+-      if (rel === null || rel === ".git" || rel.startsWith(".git/")) continue;
++      const rel = relTo(this.root, abs), inGit = rel === ".git" || rel?.startsWith(".git/");
++      if (!inGit) gitOnly = false;
++      if (rel === null || inGit) continue;
+       structural = true;
+       for (const d of [...ancestors(rel), ""]) this.sizes.delete(d);
+     }
+-    if (structural && !this.query) this.index = null;
+-    this.refresh(cx);
++    if (structural && !this.query) { this.index = null; this.indexing = null; } // a scan already running misses these
++    this.refresh(cx, gitOnly);
+   }
+ 
+   toggle(path, cx) {
+@@ -474,7 +700,9 @@ export default class FileTree extends View {
+     cx.spawn(async (cx) => {
+       try {
+         if (!this.index) {
+-          const index = await buildIndex(ctx.root, ctx.on);
++          // One scan at a time: keystrokes typed while it runs wait for the same one.
++          if (this.indexing?.ctx !== ctx) this.indexing = { ctx, scan: buildIndex(ctx.root, ctx.on).finally(() => { if (this.indexing?.ctx === ctx) this.indexing = null; }) };
++          const index = await this.indexing.scan;
+           if (!this.current(ctx)) return;
+           this.index = index;
+         }
+@@ -566,12 +794,13 @@ export default class FileTree extends View {
+     const dir = `${home()}/.local/state/herdr-filetree`;
+     cx.spawn(async (cx) => {
+       try { await exec("mkdir", ["-p", dir]); } catch {}
+-      try {
+-        for (;;) {
++      // A failed watch or read is retried after a pause instead of ending the loop.
++      for (;;) {
++        try {
+           await watchFolder(dir);
+           await this.readActivity(`${dir}/activity.jsonl`, cx);
+-        }
+-      } catch {}
++        } catch { await new Promise((r) => cx.timer.after(5000, () => r())); }
++      }
+     });
+   }
+ 
+@@ -667,6 +896,8 @@ export default class FileTree extends View {
+   tick(cx) {
+     const now = Date.now();
+     let dirty = false;
++    const asked = shared(`${NAME}.refresh`)?.n ?? 0;
++    if (asked > (this.seenRefresh ?? 0)) { this.seenRefresh = asked; this.refresh(cx); }
+     for (const [p, v] of this.flashes) {
+       const age = now - v.at;
+       if (age >= TINT_MS) { this.flashes.delete(p); dirty = true; }
+@@ -707,6 +938,7 @@ export default class FileTree extends View {
+ 
+   // inRender: called while drawing (a request from another mod), where notify is refused.
+   show(rel, cx, inRender = false) {
++    if (/\.(png|jpe?g|gif|webp|bmp|ico|svg|avif)$/i.test(rel) && !inRender) { this.openInPane(rel); return; }
+     this.closePreview();
+     this.file = rel;
+     const ctx = this.ctx;
+@@ -729,10 +961,15 @@ export default class FileTree extends View {
+     if (!inRender) cx.notify();
+   }
+ 
++  // The file-viewer mod in a pane beside the focused one; a viewer already open in this tab is replaced.
++  openInPane(rel) { openViewer(join(this.root, rel), this.on); }
++
+   // Double-click and Enter: config.json's "open". "preview" shows it here; "" the default
+   // app; anything else is a command with {path} and {dir}, run without a shell.
+   openFile(rel, cx) {
+-    const how = String(this.config.open ?? "preview").trim(), abs = join(this.root, rel);
++    const how = String(this.config.open ?? "pane").trim(), abs = join(this.root, rel);
++    if (how === "nvim") { if (IMG_RE.test(rel)) this.openInPane(rel); else openNvim(abs, this.on); return; }
++    if (how === "pane") { this.openInPane(rel); return; }
+     if (how === "preview" || this.on) { this.show(rel, cx); return; }
+     cx.spawn(async (cx) => {
+       try {
+@@ -750,7 +987,213 @@ export default class FileTree extends View {
+ 
+   openMenu(rel, dir) {
+     const abs = join(this.root, rel);
+-    openOverlay({ mod: NAME, kind: "popup", width: 210, height: dir ? 5 * 28 + 10 : 7 * 28 + 10, props: { menu: { root: this.root, rel, abs, dir, local: !this.on } } });
++    openOverlay({ mod: NAME, kind: "popup", width: 210, height: ((dir ? 7 : 9) + (!dir && MD_RE.test(rel) ? 1 : 0)) * 28 + 10 + 18, props: { menu: { root: this.root, on: this.on ?? null, rel, abs, dir, local: !this.on } } });
++  }
++
++  // Where a drop lands: the selected folder, the folder of the selected file, else the root.
++  // (The drop event carries no pointer position, so the selection stands in for it.)
++  dropTarget() {
++    if (this.view !== "tree" || !this.cursor) return "";
++    const r = this.rows().find((x) => x.rel === this.cursor);
++    return r?.e?.dir ? r.rel : dirOf(this.cursor);
++  }
++
++  // New file / folder: in the selected folder (or beside the selected file), by n and N or the menu.
++  newEntry(kind) {
++    if (!this.root) return;
++    openCreateDialog(this.ctx, this.dropTarget(), kind);
++  }
++  removeSelected() {
++    const cur = this.rows().find((r) => r.rel === this.cursor);
++    if (cur) openRemoveDialog(this.ctx, cur.rel, Boolean(cur.e.dir));
++  }
++
++  submitCreate(cx) {
++    const c = this.create, name = this.input.value().trim();
++    if (!validName(name)) { this.problem = "A name can't be empty or contain /"; cx.notify(); return; }
++    this.busy = true; cx.notify();
++    cx.spawn(async (cx) => {
++      try {
++        await createEntry(c, c.dir, name, c.kind);
++        asksRefresh();
++        closeModal();
++      } catch (e) { this.problem = String(e?.message ?? e); this.busy = false; cx.notify(); }
++    });
++  }
++
++  // The redesign's dialog: tinted icon tile, title, Esc key, body, then buttons over a bordered footer.
++  dialog(id, { icon, tone, title, body, buttons }) {
++    const t = theme(), close = () => closeModal();
++    return v_flex().id(id).size_full().min_h(0).bg(t.popover ?? t.surface).text_color(t.foreground)
++      .track_focus(this.handle).on_key_down((e, cx) => { if (e.key === "escape") { close(); cx.stop_propagation(); } })
++      .child(h_flex().id(`${id}-head`).flex_none().px(16).pt(14).pb(10).items_center().gap(10).cursor_grab().on_mouse_down("left", () => { this.headPress = true; })
++        .when(Boolean(icon), (el) => el.child(div().size(28).flex_none().rounded(8).bg(tone + "26").flex().items_center().justify_center().child(svg(icon).size(15).text_color(tone))))
++        .child(div().flex_1().min_w(0).truncate().text_size(14.5).font_semibold().child(title))
++        .child(div().id("x-close").flex_none().px(5).rounded(5).border_1().border_color(t.foreground + "24").cursor_pointer().font_family("JetBrainsMono Nerd Font").text_size(10.5).text_color(t.dim)
++          .hover((s) => s.text_color(t.foreground)).tooltip("Fermer").on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(() => close()).child("Esc")))
++      .child(v_flex().flex_1().min_h(0).px(16).pb(10).gap(6).text_size(12.5).line_height(1.5).text_color(t.muted).children(body))
++      .child(h_flex().px(16).py(12).gap(8).justify_end().border_t(1).border_color(t.foreground + "14").children(buttons));
++  }
++
++  dialogButton(id, label, kind, onClick) {
++    const t = theme();
++    const bg = kind === "primary" ? t.accent : kind === "danger" ? t.ansi1 : t.foreground + "12";
++    const fg = kind === "primary" ? t.accent_foreground ?? t.background : kind === "danger" ? t.background : t.foreground;
++    return div().id(id).h(30).px(14).flex().items_center().rounded(8).cursor_pointer().bg(bg).text_color(fg).text_size(12.5).font_semibold()
++      .hover((s) => s.opacity(0.88)).on_click(onClick);
++  }
++
++  renderCreate() {
++    const t = theme(), c = this.create, close = () => closeModal();
++    const where = c.dir || baseOf(c.root);
++    return this.dialog("ft-create", {
++      icon: "mods/filetree/file-plus.svg", tone: t.accent, title: c.kind === "dir" ? "Nouveau dossier" : "Nouveau fichier",
++      body: [
++        div().text_size(11.5).text_color(t.dim).truncate().child(`Dans ${where}`),
++        div().h(32).px(10).flex().items_center().rounded(8).bg(t.foreground + "0a").border_1().border_color(this.problem ? t.ansi1 : t.foreground + "1f")
++          .child(Input.new(this.input).flex_1().h_full().font_family("JetBrainsMono Nerd Font").text_size(12.5).text_color(t.foreground)),
++        div().text_size(11.5).text_color(t.ansi1).child(this.problem ?? ""),
++      ],
++      buttons: [
++        this.dialogButton("ft-create-cancel", "Annuler", "ghost", () => close()).child("Annuler"),
++        this.dialogButton("ft-create-go", "Créer", "primary", (_e, cx) => this.submitCreate(cx)).child(this.busy ? "Création…" : "Créer"),
++      ],
++    });
++  }
++
++  submitRemove(cx) {
++    const r = this.remove;
++    this.busy = true; cx.notify();
++    cx.spawn(async (cx) => {
++      try {
++        await removeEntry(r, r.rel);
++        asksRefresh();
++        notify({ title: r.on ? "Deleted" : "Moved to the Trash", body: r.rel, level: "info", timeout: 2500 });
++        closeModal();
++      } catch (e) { this.problem = String(e?.message ?? e); this.busy = false; cx.notify(); }
++    });
++  }
++
++  renderRemove() {
++    const t = theme(), r = this.remove, close = () => closeModal();
++    const name = r.rel.split("/").pop();
++    return this.dialog("ft-remove", {
++      icon: "mods/filetree/trash.svg", tone: t.ansi1, title: `Supprimer ${r.isDir ? "le dossier" : "le fichier"} ${name} ?`,
++      body: [
++        div().text_color(r.on ? t.ansi1 : t.muted).child(r.on ? "Sur une machine distante il n'y a pas de corbeille : c'est définitif." : "Il part à la corbeille."),
++        div().text_size(11.5).text_color(t.ansi1).child(this.problem ?? (r.isDir ? "Tout son contenu part avec lui." : "")),
++      ],
++      buttons: [
++        this.dialogButton("ft-remove-cancel", "Annuler", "ghost", () => close()).child("Annuler"),
++        this.dialogButton("ft-remove-go", "Supprimer", "danger", (_e, cx) => this.submitRemove(cx)).child(this.busy ? "Suppression…" : "Supprimer"),
++      ],
++    });
++  }
++
++  // The install runs in a visible pane, so its output and any sudo prompt are seen.
++  submitInstall() {
++    const all = panes(), cur = all.find((p) => p.focused) ?? all[0];
++    run("pane.split", { direction: "right", ...(cur ? { pane: cur.pane } : {}), argv: ["sh", "-lc", INSTALL_NVIM] });
++    closeModal();
++  }
++
++  renderNvimKeys() {
++    const t = theme(), close = () => closeModal();
++    const section = ([title, rows]) => v_flex().gap(2).pb(10)
++      .child(div().pt(4).pb(4).text_size(11).font_bold().text_color(t.dim).child(title.toUpperCase()))
++      .children(rows.map(([key, what]) => h_flex().gap(10).h(24).items_center()
++        .child(div().w(150).flex_none().truncate().text_size(12.5).font_semibold().text_color(t.accent).child(key))
++        .child(div().flex_1().min_w(0).truncate().text_size(12.5).text_color(t.muted).child(what))));
++    return v_flex().id("ft-nvimkeys").size_full().min_h(0).p(16).gap(8).bg(t.popover ?? t.surface).text_color(t.foreground)
++      .track_focus(this.handle).on_key_down((e, cx) => { if (e.key === "escape") { close(); cx.stop_propagation(); } })
++      .child(h_flex().id("ft-nvimkeys-head").flex_none().mt(-16).mx(-16).pt(16).px(16).items_center().gap(10).cursor_grab().on_mouse_down("left", () => { this.headPress = true; })
++        .child(div().flex_1().text_size(14).font_semibold().child("Neovim keys"))
++        .child(div().id("x-close").size(24).flex_none().flex().items_center().justify_center().rounded(6).cursor_pointer().text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground)).on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(() => close()).child(svg("mods/pane/close.svg").size(13))))
++      .child(div().text_size(11.5).text_color(t.dim).child("In normal mode. Press Esc first if a key types text."))
++      .child(v_flex().id("ft-nvimkeys-list").flex_1().min_h(0).justify_start().overflow_y_scrollbar().children(NVIM_KEYS.map(section)));
++  }
++
++  renderInstall() {
++    const t = theme(), i = this.install, close = () => closeModal();
++    return this.dialog("ft-install", {
++      icon: "mods/filetree/keyboard.svg", tone: t.accent, title: "Neovim n'est pas installé",
++      body: [div().child(`L'installer${i.on ? ` sur ${i.on}` : ""} maintenant ? Ça se passe dans un nouveau pane.`)],
++      buttons: [
++        this.dialogButton("ft-install-cancel", "Annuler", "ghost", () => close()).child("Annuler"),
++        this.dialogButton("ft-install-go", "Installer", "primary", () => this.submitInstall()).child("Installer"),
++      ],
++    });
++  }
++
++  drop(paths, cx) {
++    if (!paths?.length || !this.root) return;
++    const at = Date.now();
++    if (this.lastDrop && at - this.lastDrop < 500) return; // the same drop, seen by two levels
++    this.lastDrop = at;
++    openModal(460, 540, { picker: { root: this.root, on: this.on ?? null, paths, current: this.dropTarget() } });
++  }
++
++  // The dialog's folders, listed one level at a time as they are opened.
++  loadKids(rel, cx) {
++    const p = this.picker;
++    cx.spawn(async (cx) => {
++      try {
++        const { entries } = await listDir(join(p.root, rel), p.on);
++        this.kids.set(rel, entries.filter((e) => e.dir).map((e) => e.name).sort((a, b) => a.localeCompare(b)));
++      } catch { this.kids.set(rel, []); }
++      cx.notify();
++    });
++  }
++
++  dropGo(cx) {
++    if (this.busy) return;
++    this.busy = true; cx.notify();
++    const p = this.picker, sel = this.sel;
++    cx.spawn(async () => {
++      await copyInto(p, sel, p.paths);
++      asksRefresh();
++      closeModal();
++    });
++  }
++
++  renderPicker() {
++    const t = theme(), p = this.picker, close = () => closeModal();
++    const base = (x) => x.replace(/[\\/]+$/, "").split(/[\\/]/).pop();
++    const names = p.paths.slice(0, 3).map(base).join(", ") + (p.paths.length > 3 ? ` +${p.paths.length - 3}` : "");
++    const rows = [];
++    const walk = (rel, depth) => {
++      const isOpen = this.openDirs.has(rel), kids = this.kids.get(rel);
++      const label = rel ? rel.split("/").pop() : `${base(p.root)} (racine)`;
++      rows.push(h_flex().id(`pick-${rel || "root"}`).h(28).flex_none().pl(4 + depth * 14).pr(10).gap(2).items_center().rounded(6)
++        .when(rel === this.sel, (el) => el.bg(t.selected))
++        .child(div().id(`pick-chev-${rel || "root"}`).size(20).flex_none().flex().items_center().justify_center().cursor_pointer().rounded(4)
++          .hover((st) => st.bg(t.hover))
++          .on_click((_e, cx) => {
++            if (isOpen) this.openDirs.delete(rel); else { this.openDirs.add(rel); if (!this.kids.has(rel)) this.loadKids(rel, cx); }
++            cx.notify();
++          })
++          .child(svg(ICON(`chevron-${isOpen ? "down" : "right"}`)).size(12).text_color(t.dim)))
++        .child(h_flex().id(`pick-name-${rel || "root"}`).flex_1().min_w(0).h_full().gap(8).items_center().cursor_pointer()
++          .on_click((_e, cx) => { this.sel = rel; cx.notify(); })
++          .child(image(fileIcon(rel || "folder", true, isOpen, settings().dark !== false)).size(16).flex_none())
++          .child(div().flex_1().min_w(0).truncate().text_size(12.5).child(label))));
++      if (isOpen) for (const k of kids ?? []) walk(rel ? `${rel}/${k}` : k, depth + 1);
++    };
++    walk("", 0);
++    const target = this.sel ? this.sel : `${base(p.root)} (racine)`;
++    return v_flex().id("ft-picker").size_full().min_h(0).p(16).gap(10).bg(t.popover ?? t.surface).text_color(t.foreground)
++      .track_focus(this.handle).on_key_down((e, cx) => { if (e.key === "escape") { close(); cx.stop_propagation(); } })
++      .child(h_flex().id("ft-picker-head").flex_none().mt(-16).mx(-16).pt(16).px(16).items_start().gap(10).cursor_grab().on_mouse_down("left", () => { this.headPress = true; })
++        .child(v_flex().flex_1().min_w(0).gap(2)
++          .child(div().text_size(14).font_semibold().child("Déposer dans…"))
++          .child(div().text_size(11.5).text_color(t.dim).truncate().child(names)))
++        .child(div().id("x-close").size(24).flex_none().flex().items_center().justify_center().rounded(6).cursor_pointer().text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground)).on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(() => close()).child(svg("mods/pane/close.svg").size(13))))
++      .child(v_flex().id("ft-picker-list").flex_1().min_h(0).overflow_y_scrollbar().gap(1).children(rows))
++      .child(h_flex().items_center().gap(10)
++        .child(div().flex_1().min_w(0).truncate().text_size(11.5).text_color(t.dim).child(`→ ${target}`))
++        .child(div().id("ft-picker-go").h(32).px(14).flex().items_center().rounded(8).cursor_pointer().bg(t.accent).text_color(t.accent_foreground ?? t.background)
++          .text_size(12.5).font_medium().hover((st) => st.opacity(0.88))
++          .on_click((_e, cx) => this.dropGo(cx)).child(this.busy ? "Copie…" : "Déposer ici")));
+   }
+ 
+   // A virtual list's rows can't hold handlers, so the list reports the row and
+@@ -806,6 +1249,8 @@ export default class FileTree extends View {
+     else if (k === "home") this.move(rows, -rows.length);
+     else if (k === "end") this.move(rows, rows.length);
+     else if (k === "/") { this.input.focus(); }
++    else if (k === "n") this.newEntry(shift ? "dir" : "file");
++    else if ((k === "delete" || k === "backspace") && cur) this.removeSelected();
+     else if (k === ".") { this.showHidden = !this.showHidden; this.savePrefs(); }
+     else if (k === "escape") { if (this.query) this.clearSearch(cx); else this.cursor = ""; }
+     else if (/^[1-9]$/.test(k) && VIEWS[Number(k) - 1]) this.setView(VIEWS[Number(k) - 1][0], cx);
+@@ -841,13 +1286,12 @@ export default class FileTree extends View {
+   flatRow(r, t, R, now) {
+     const { rel, e } = r, tone = tones(t), selected = rel === this.cursor;
+     const fl = this.flashOf(rel, true, now), lit = fl ? tone[fl.tone] : null;
+-    const pulse = (el) => el.loop("opacity", { from: 0.35, to: 1, period: 900 });
+     const h = r.recent, color = h.kind === "read" ? tone.purple : h.kind === "commit" ? tone.green : tone.orange;
+     return h_flex().id(`ft-${rel}`).h(ROW).flex_none().pl(8).pr(10).gap(7).items_center().rounded(R).cursor_pointer()
+       .when(selected, (el) => el.bg(t.selected)).when(!selected, (el) => el.hover((s) => s.bg(t.hover)))
+       .when(Boolean(fl?.bright), (el) => el.bg(alpha(lit, 0.13)))
+       .child(this.pill(h.kind === "read" ? "R" : h.kind === "commit" ? "C" : "W", color, R))
+-      .child(div().flex_none().max_w(Math.max(80, this.width * 0.5)).truncate().text_color(lit ?? t.foreground).when(Boolean(fl?.bright), pulse).child(e.name))
++      .child(div().flex_none().max_w(Math.max(80, this.width * 0.5)).truncate().text_color(lit ?? t.foreground).child(e.name))
+       .child(div().flex_1().min_w(0).truncate().text_size(11).text_color(t.dim).child(dirOf(rel)))
+       .child(div().flex_none().text_size(11).text_color(color).child(h.kind === "read" ? "read" : h.kind === "commit" ? "committed" : "wrote"))
+       .child(div().flex_none().w(26).text_size(11).text_color(t.dim).text_right().child(ago(h.at)));
+@@ -866,14 +1310,14 @@ export default class FileTree extends View {
+       ? (e.dir ? (this.sizes.has(rel) ? formatSize(this.sizes.get(rel)) : "…") : formatSize(e.size))
+       : (!e.dir && !loc && this.width > 250 ? stamp(e.mtime) : "");
+     const selected = rel === this.cursor;
+-    const pulse = (el) => el.loop("opacity", { from: 0.35, to: 1, period: 900 });
+     return h_flex().id(`ft-${rel}`).h(ROW).flex_none().pl(6 + depth * 14).pr(10).gap(6).items_center().rounded(R).cursor_pointer()
++      .drag_paths([join(this.root, rel)], { on: this.on ?? null })
+       .when(selected, (el) => el.bg(t.selected)).when(!selected, (el) => el.hover((s) => s.bg(t.hover)))
+       .when(Boolean(fl?.bright), (el) => el.bg(alpha(lit, 0.13)))
+       .child(e.dir ? svg(ICON(`chevron-${open ? "down" : "right"}`)).size(12).flex_none().text_color(t.dim) : div().w(12).flex_none())
+-      .child(image(fileIcon(rel, e.dir, open, settings().dark !== false)).size(16).flex_none().when(Boolean(fl?.bright), pulse))
++      .child(image(fileIcon(rel, e.dir, open, settings().dark !== false)).size(16).flex_none())
+       .child(div().flex_1().min_w(0).truncate().text_color(nameColor).when(selected, (el) => el.font_medium())
+-        .when(status === "D" && !e.dir, (el) => el.line_through()).when(Boolean(fl?.bright), pulse).child(e.name + (e.link ? " ↪" : "")))
++        .when(status === "D" && !e.dir, (el) => el.line_through()).child(e.name + (e.link ? " ↪" : "")))
+       .when(Boolean(meta), (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child(meta)))
+       .when(Boolean(loc?.[0]), (el) => el.child(div().flex_none().text_size(11).text_color(t.ansi2).child(`+${loc[0]}`)))
+       .when(Boolean(loc?.[1]), (el) => el.child(div().flex_none().text_size(11).text_color(t.ansi1).child(`−${loc[1]}`)))
+@@ -892,6 +1336,7 @@ export default class FileTree extends View {
+ 
+   // Branch, totals, a bar of modified / new / deleted, and its legend.
+   summary(t) {
++    if (props()?.bare) return this.branchLine(t);
+     const g = this.git, b = g.branch, tone = tones(t);
+     if (!g.top) return h_flex().h(28).flex_none().px(10).gap(6).items_center().text_size(11.5).text_color(t.dim).border_b(1).border_color(t.border)
+       .child(div().truncate().child(this.root ? "± no git repo · git status starts after git init" : ""));
+@@ -902,7 +1347,7 @@ export default class FileTree extends View {
+     return v_flex().flex_none().px(10).pt(9).pb(8).gap(6).border_b(1).border_color(t.border)
+       .child(h_flex().gap(6).items_center().text_size(12)
+         .child(svg(ICON("git-branch")).size(12).flex_none().text_color(lit ?? t.foreground))
+-        .child(div().min_w(0).truncate().font_medium().text_color(lit ?? t.foreground).when(Boolean(lit), (el) => el.loop("opacity", { from: 0.4, to: 1, period: 900 })).child(b?.head ?? "…"))
++        .child(div().min_w(0).truncate().font_medium().text_color(lit ?? t.foreground).child(b?.head ?? "…"))
+         .when(Boolean(b?.ahead), (el) => el.child(div().flex_none().text_color(tone.teal).child(`↑${b.ahead}`)))
+         .when(Boolean(b?.behind), (el) => el.child(div().flex_none().text_color(tone.blue).child(`↓${b.behind}`)))
+         .child(div().flex_1())
+@@ -917,6 +1362,23 @@ export default class FileTree extends View {
+         .child(div().flex_1().min_w(0).truncate().text_right().child(b?.upstream ?? "")));
+   }
+ 
++  // Redesign: the branch, ahead/behind, change counts and line totals on one mono line.
++  branchLine(t) {
++    const g = this.git, b = g.branch;
++    const line = h_flex().h(24).flex_none().px(12).gap(6).items_center().border_t(1).border_b(1).border_color(t.border)
++      .font_family("JetBrainsMono Nerd Font").text_size(11).text_color(t.dim);
++    if (!g.top) return line.child(div().truncate().child(this.root ? "pas de dépôt git" : ""));
++    const c = g.counts.get("") ?? [0, 0, 0], totals = g.diff.get("") ?? [0, 0];
++    const parts = [[c[1], "modifié"], [c[0], "nouveau"], [c[2], "supprimé"]].filter(([n]) => n > 0)
++      .map(([n, w]) => `${n} ${w}${n > 1 ? (w === "nouveau" ? "x" : "s") : ""}`);
++    return line.tooltip(b?.upstream ?? "")
++      .child(div().flex_none().text_color(t.accent).child(b?.head ?? "…"))
++      .when(Boolean(b?.ahead), (el) => el.child(div().flex_none().child(`↑${b.ahead}`)))
++      .when(Boolean(b?.behind), (el) => el.child(div().flex_none().child(`↓${b.behind}`)))
++      .child(div().min_w(0).truncate().child(parts.length ? `· ${parts.join(" · ")}` : "· propre"))
++      .when(Boolean(totals[0] || totals[1]), (el) => el.child(div().flex_none().child(`· +${totals[0]} −${totals[1]}`)));
++  }
++
+   footer(t) {
+     const c = this.chip, tone = tones(t);
+     if (!this.cursor && !c) return null;
+@@ -925,28 +1387,61 @@ export default class FileTree extends View {
+     return h_flex().h(24).flex_none().px(10).gap(8).items_center().text_size(11).border_t(1).border_color(t.border)
+       .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(this.cursor ? this.cursor : ""))
+       .when(Boolean(c), (el) => el.child(h_flex().flex_none().gap(4).items_center().text_color(color)
+-        .child(div().when(c.state === "running", (d) => d.font_semibold().loop("opacity", { from: 0.4, to: 1, period: 1000 })).child(c.state === "running" ? `${c.label}…` : c.state === "done" ? `✓ ${c.label}` : c.label))
++        .when(Boolean(ACTION_STATE[c.state]), (d) => d.child(svg(`state-icons/${ACTION_STATE[c.state]}.svg`).size(11).flex_none()))
++        .child(div().when(c.state === "running", (d) => d.font_semibold()).child(c.state === "running" ? `${c.label}…` : c.label))
+         .when(Boolean(hash), (d) => d.child(div().text_color(t.dim).child(hash)))));
+   }
+ 
+   renderMenu(cx) {
+     const t = theme(), m = this.menu, R = frameLook().radius;
+     const close = () => closeOverlay(props().overlay);
+-    const item = (id, label, act) => div().id(id).h(28).px(10).flex().items_center().rounded(R).cursor_pointer().text_size(12.5)
+-      .hover((s) => s.bg(t.hover)).on_click((_e, cx) => { close(); act(cx); }).child(label);
++    const item = (id, label, act, icon, danger) => h_flex().id(id).h(28).px(10).gap(9).items_center().rounded(7).cursor_pointer().text_size(12.5)
++      .text_color(danger ? t.ansi1 : t.foreground).hover((s) => s.bg(danger ? t.ansi1 + "1a" : t.accent + "26"))
++      .on_click((_e, cx) => { close(); act(cx); })
++      .child(svg(ICON(icon)).size(14).flex_none().text_color(danger ? t.ansi1 : t.muted)).child(label);
++    const sep = () => div().h(1).mx(6).my(4).bg(t.foreground + "14");
+     const items = [];
+-    if (!m.dir) items.push(item("m-preview", "Preview", () => setShared(`${NAME}.preview`, { root: m.root, rel: m.rel, n: Date.now() })));
+-    if (!m.dir && m.local) items.push(item("m-open", "Open in default app", () => openExternal(m.abs).catch((e) => notify({ title: "Could not open the file", body: String(e?.message ?? e), level: "error" }))));
+-    if (m.local) items.push(item("m-reveal", window()?.platform === "macos" ? "Reveal in Finder" : "Show in folder", () => revealExternal(m.abs).catch(() => {})));
+-    items.push(item("m-rel", "Copy relative path", (cx) => copy(cx, m.rel)));
+-    items.push(item("m-abs", "Copy absolute path", (cx) => copy(cx, m.abs)));
+-    items.push(item("m-send", "Send to agent", (cx) => sendToAgent(cx, m.abs)));
++    if (!m.dir && MD_RE.test(m.rel)) items.push(item("m-md", "Aperçu formaté", () => openViewer(m.abs, m.on), "book-open"));
++    if (!m.dir) items.push(item("m-preview", "Aperçu", () => setShared(`${NAME}.preview`, { root: m.root, rel: m.rel, n: Date.now() }), "eye"));
++    if (!m.dir && m.local) items.push(item("m-open", "Ouvrir avec l'app par défaut", () => openExternal(m.abs).catch((e) => notify({ title: "Impossible d'ouvrir le fichier", body: String(e?.message ?? e), level: "error" })), "external-link"));
++    if (m.local) items.push(item("m-reveal", window()?.platform === "macos" ? "Afficher dans le Finder" : "Afficher dans le dossier", () => revealExternal(m.abs).catch(() => {}), "folder-open"));
++    items.push(item("m-rel", "Copier le chemin relatif", (cx) => copy(cx, m.rel), "copy"));
++    items.push(item("m-abs", "Copier le chemin absolu", (cx) => copy(cx, m.abs), "copy"));
++    // The panel sends it: the menu's timers end with the menu, so it couldn't put the clipboard back.
++    items.push(item("m-send", "Envoyer à l'agent", () => setShared(`${NAME}.send`, { abs: m.abs, n: Date.now() }), "send"));
++    const into = m.dir ? m.rel : dirOf(m.rel);
++    items.push(sep());
++    items.push(item("m-newfile", "Nouveau fichier…", () => openCreateDialog(m, into, "file"), "file-plus"));
++    items.push(item("m-newdir", "Nouveau dossier…", () => openCreateDialog(m, into, "dir"), "folder-plus"));
++    items.push(sep());
++    items.push(item("m-delete", "Supprimer…", () => openRemoveDialog(m, m.rel, m.dir), "trash", true));
+     return v_flex().id("ft-menu").size_full().p(5).gap(0).bg(t.popover ?? t.surface).text_color(t.foreground).children(items);
+   }
+ 
++  // Only a press on the header moves the window: the header marks its presses (children see them
++  // first), the root stops every other one.
++  modal(el) {
++    return el.on_mouse_down("left", (_e, cx) => { if (!this.headPress) cx.stop_propagation(); this.headPress = false; });
++  }
++
+   render(cx) {
++    if (props()?.backdrop) return div().id("ft-backdrop").size_full().bg("#00000059").on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); closeModal(); });
++    // The keys opened as a dialog by another mod (the pane header's button): reopened here as a window.
++    if (this.nvimKeys && !props().modal) {
++      try { viewport = globalThis.window.viewport_size(); } catch {}
++      if (!this.reopened) { this.reopened = true; openNvimKeys(); }
++      return div();
++    }
++    if (this.create) return this.modal(this.renderCreate(cx));
++    if (this.remove) return this.modal(this.renderRemove(cx));
++    if (this.install) return this.modal(this.renderInstall(cx));
++    if (this.nvimKeys) return this.modal(this.renderNvimKeys(cx));
++    if (this.picker) return this.modal(this.renderPicker(cx));
+     if (this.menu) return this.renderMenu(cx);
++    try { viewport = globalThis.window.viewport_size(); } catch {}
+     this.sync(cx);
++    const send = shared(`${NAME}.send`);
++    if (send && send.n !== this.seenSend) { this.seenSend = send.n; sendToAgent(cx, send.abs); }
+     const req = shared(`${NAME}.preview`);
+     if (req && req.n !== this.seenPreview) { this.seenPreview = req.n; if (req.root === this.root) this.show(req.rel, cx, true); }
+     // Another mod (session-bar's changed chip) asks for a view.
+@@ -983,7 +1478,7 @@ export default class FileTree extends View {
+ 
+     // Tools sit beside the filter box and change with the view.
+     const tools = this.view === "tree" ? [
+-      btn("ft-up", "↑", "Up a folder", false, () => { if (!this.root) return; this.follow = false; this.pinned = this.root.replace(/[\\/][^\\/]+[\\/]?$/, "") || "/"; this.pinnedOn = this.on; }),
++      btn("ft-up", "↑", "Up a folder", false, () => { if (!this.root) return; this.follow = false; this.pinned = this.root.replace(/[\\/][^\\/]+[\\/]?$/, "") || "/"; this.pinnedOn = this.on; this.pinnedSpace = location().space; }),
+       btn("ft-home", "⌂", this.follow ? "Following the focused pane" : "Back to the focused pane's folder", this.follow, () => { this.follow = true; this.pinned = null; }),
+       btn("ft-hidden", this.showHidden ? "◉" : "○", this.showHidden ? "Hide dotfiles (.)" : "Show dotfiles (.)", this.showHidden, () => { this.showHidden = !this.showHidden; this.savePrefs(); }),
+       btn("ft-size", "Σ", this.showSize ? "Show dates" : "Show sizes", Boolean(this.showSize), () => { this.showSize = !this.showSize; this.savePrefs(); }),
+@@ -992,10 +1487,18 @@ export default class FileTree extends View {
+       btn("ft-forget", "⊘", "Clear the list", false, () => { this.history = []; try { localStorage.setItem("history", "[]"); } catch {} }),
+     ];
+ 
+-    const root = v_flex().id(NAME).size_full().min_h(0).overflow_hidden().bg(t.background).text_color(t.foreground).text_size(13)
++    const bare = props()?.bare === true;
++    const viewChips = h_flex().flex_none().gap(4).items_center().children(VIEWS.map(([id, label]) => {
++      const on = this.view === id;
++      return div().id(`ft-chip-${id}`).px(7).rounded_full().text_size(11).cursor_pointer()
++        .bg(on ? t.accent + "26" : t.foreground + "0d").text_color(on ? t.foreground : t.muted)
++        .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => this.setView(id, cx))
++        .child(id === "tree" ? "Tree" : "Récents");
++    }));
++    const root = v_flex().id(NAME).size_full().min_h(0).rounded(14).overflow_hidden().on_drop((e, cx) => this.drop(e.paths, cx)).when(!props()?.bare, (el) => el.bg(t.background).border_1().border_color(t.border)).text_color(t.foreground).text_size(13)
+       .track_focus(this.handle).on_key_down((e, cx) => this.key(e, cx))
+       .on_size_change((size, cx) => { if (Math.abs(size.width - this.width) > 4) { this.width = size.width; cx.notify(); } })
+-      .child(header);
++      .when(!bare || Boolean(this.file), (el) => el.child(header));
+ 
+     if (this.file) {
+       return root.child(this.code ? Editor.new(this.code).flex_1().min_h(0)
+@@ -1007,21 +1510,24 @@ export default class FileTree extends View {
+     const note = this.error || (!this.root ? "No folder"
+       : this.view === "recent" ? (rows.length ? null : q ? "No matches" : "Files Claude reads and writes here show up in this list")
+       : this.searching && !rows.length ? "Searching…" : this.hits ? (rows.length ? null : "No matches") : this.loading && !rows.length ? "Loading files…" : !rows.length ? "Empty folder" : null);
+-    return root
+-      .child(this.summary(t))
+-      .child(h_flex().flex_none().mx(6).mt(6).mb(4).gap(2).items_center()
++    const filterRow = h_flex().flex_none().mx(bare ? 10 : 6).mt(bare ? 0 : 6).mb(bare ? 8 : 4).gap(bare ? 6 : 2).items_center()
+         .child(h_flex().flex_1().min_w(0).h(26).px(8).gap(6).items_center().rounded(R).bg(t.canvas ?? t.background).border_1().border_color(this.typing ? t.accent : t.input ?? t.border).cursor_text()
+           .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+           .child(svg(ICON("search")).size(12).flex_none().text_color(t.dim))
+           .child(Input.new(this.input).flex_1().h_full().text_size(12).text_color(t.foreground))
+           .when(Boolean(this.query), (el) => el.child(div().id("ft-clear").flex_none().text_size(12).text_color(t.dim).cursor_pointer().hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => this.clearSearch(cx)).child("×"))))
+-        .children(tools))
+-      .child(div().flex_1().min_h(0).relative().px(4)
++        .when(bare, (el) => el.child(viewChips).child(btn("ft-more", "⋯", "Outils", Boolean(this.showTools), (cx) => { this.showTools = !this.showTools; cx?.notify?.(); })))
++        .when(!bare, (el) => el.children(tools));
++    const toolsRow = () => h_flex().flex_none().mx(10).mb(6).gap(2).items_center().children(tools);
++    return root
++      .when(bare, (el) => el.child(filterRow).when(Boolean(this.showTools), (el) => el.child(toolsRow())).child(this.summary(t)))
++      .when(!bare, (el) => el.child(this.summary(t)).child(filterRow))
++      .child(div().flex_1().min_h(0).relative().px(4).on_drop((e, cx) => this.drop(e.paths, cx))
+         .child(v_virtual_list("ft-rows", rows.length, ROW, (i) => rows[i]?.rel ?? String(i), (range) => {
+           const shown = rows.slice(range.start, range.end);
+           this.visible = shown.filter((r) => !r.flat && r.e?.dir).map((r) => r.rel);
+           return shown.map((r) => this.row(r, t, R, now));
+-        }).track_scroll(this.scroll).size_full()
++        }).track_scroll(this.scroll).size_full().on_drop((e, cx) => this.drop(e.paths, cx))
+           .on_item_click((rel, cx) => this.press(rel, cx))
+           .on_item_secondary_click((rel, _e, cx) => { const r = this.rows().find((x) => x.rel === rel); if (!r) return; this.cursor = rel; this.openMenu(rel, r.e.dir); cx.notify(); }))
+         .child(Scrollbar.vertical("ft-rows").viewport_from_layout().absolute().inset_0())
+diff --git a/send.svg b/send.svg
+new file mode 100644
+index 0000000000000000000000000000000000000000..f3b38b41616010044d59c3c1659f310f0587bfdf
+--- /dev/null
++++ b/send.svg
+@@ -0,0 +1 @@
++<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"/><path d="m21.854 2.147-10.94 10.939"/></svg>
+diff --git a/trash.svg b/trash.svg
+new file mode 100644
+index 0000000000000000000000000000000000000000..f0edd590a65ebf5056bd92c3a90ff39efd34b98a
+--- /dev/null
++++ b/trash.svg
+@@ -0,0 +1 @@
++<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>

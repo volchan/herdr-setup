@@ -1,9 +1,10 @@
 import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { exec, theme, props, layout, run, appHome, openOverlay, closeOverlay, checking, window, shared, setShared } from "herdr";
+import { t as tr, loadStrings } from "./i18n.js";
 
 const IMAGE_EXT = /\.(png|jpe?g|webp|gif|bmp|avif)$/i;
-const FITS = [["cover", "Remplir"], ["contain", "Ajuster"]];
+const FITS = ["cover", "contain"];
 
 const current = () => {
   const bg = layout()?.background;
@@ -50,23 +51,25 @@ export default class BackgroundSettings extends View {
     if (props()?.backdrop) cx.timer.every(1000, () => { if (shared(MODAL_KEY)?.backdrop !== props().overlay) closeOverlay(props().overlay); });
     this.keys = cx.focus_handle();
     if (props()?.modal) this.keys.focus();
+    if (props()?.modal && !checking()) cx.spawn(async (cx) => { await loadStrings(); cx.notify(); });
   }
 
   choose(cx) {
     cx.spawn(async (cx) => {
       try {
+        const title = tr("title");
         const r = window()?.platform === "windows"
-          ? await exec("powershell", ["-NoProfile", "-Command", "Add-Type -AssemblyName System.Windows.Forms; $o = New-Object System.Windows.Forms.Form -Property @{ TopMost = $true }; $d = New-Object System.Windows.Forms.OpenFileDialog -Property @{ Title = 'Fond d’’écran'; Filter = 'Images|*.png;*.jpg;*.jpeg;*.webp;*.gif;*.bmp;*.avif' }; if ($d.ShowDialog($o) -eq 'OK') { $d.FileName }"], { timeout: 300000 })
-          : await exec("osascript", ["-e", 'POSIX path of (choose file of type {"public.image"} with prompt "Fond d’écran")'], { timeout: 300000 });
+          ? await exec("powershell", ["-NoProfile", "-Command", `Add-Type -AssemblyName System.Windows.Forms; $o = New-Object System.Windows.Forms.Form -Property @{ TopMost = $true }; $d = New-Object System.Windows.Forms.OpenFileDialog -Property @{ Title = '${title.replace(/['’]/g, "$&$&")}'; Filter = 'Images|*.png;*.jpg;*.jpeg;*.webp;*.gif;*.bmp;*.avif' }; if ($d.ShowDialog($o) -eq 'OK') { $d.FileName }`], { timeout: 300000 })
+          : await exec("osascript", ["-e", `POSIX path of (choose file of type {"public.image"} with prompt "${title.replace(/["\\]/g, "\\$&")}")`], { timeout: 300000 });
         const src = r.code === 0 ? r.stdout.trim() : "";
         if (src) {
-          if (!IMAGE_EXT.test(src)) throw new Error("Choisis une image png, jpg, webp, gif, bmp ou avif");
+          if (!IMAGE_EXT.test(src)) throw new Error(tr("error.notImage"));
           this.busy = true; this.problem = null; cx.notify();
           const ext = src.split(".").pop().toLowerCase();
           const rel = `backgrounds/bg-${Date.now().toString(36)}.${ext}`;
           await exec("mkdir", ["-p", `${appHome()}/backgrounds`]);
           const c = await exec("hc", ["exec", "cp", "-f", src, `${appHome()}/${rel}`], { timeout: 60000 });
-          if (c.code !== 0) throw new Error((c.stderr || "La copie a échoué").trim().split("\n").pop());
+          if (c.code !== 0) throw new Error((c.stderr || tr("error.copyFailed")).trim().split("\n").pop());
           const old = current()?.image;
           apply({ image: rel, fit: current()?.fit ?? "cover" });
           if (old && old !== rel && OWN.test(old)) exec("rm", ["-f", `${appHome()}/${old}`]);
@@ -101,12 +104,12 @@ export default class BackgroundSettings extends View {
       .bg(kind === "primary" ? t.accent : t.foreground + "12")
       .text_color(kind === "primary" ? t.accent_foreground ?? t.background : kind === "danger" ? t.ansi1 : kind === "quiet" ? t.dim : t.foreground)
       .hover((s) => s.opacity(0.88)).on_click(onClick).child(label);
-    const seg = ([key, label]) => {
+    const seg = (key) => {
       const on = c?.fit === key;
       return div().id(`bg-fit-${key}`).flex_1().h(26).flex().items_center().justify_center().rounded(6).text_size(12.5).font_semibold()
         .when(on, (el) => el.bg(t.accent + "26").text_color(t.foreground))
         .when(!on, (el) => el.text_color(t.dim).when(Boolean(c), (el) => el.cursor_pointer().hover((s) => s.text_color(t.foreground)).on_click(() => this.fit(key))))
-        .child(label);
+        .child(tr(`fit.${key}`));
     };
     // Esc closes it, as it did a dialog. Only a press on the header moves the window: the header marks
     // its presses (children see them first), the root stops every other one.
@@ -115,21 +118,21 @@ export default class BackgroundSettings extends View {
       .on_mouse_down("left", (_e, cx) => { if (!this.headPress) cx.stop_propagation(); this.headPress = false; })
       .child(h_flex().id("bg-head").flex_none().px(16).pt(14).pb(12).items_center().gap(10).cursor_grab().on_mouse_down("left", () => { this.headPress = true; })
         .child(div().size(28).flex_none().rounded(8).bg(t.accent + "26").flex().items_center().justify_center().child(svg("mods/background-settings/image.svg").size(15).text_color(t.accent)))
-        .child(div().flex_1().text_size(14.5).font_semibold().child("Fond d'écran"))
+        .child(div().flex_1().text_size(14.5).font_semibold().child(tr("title")))
         .child(div().id("x-close").flex_none().px(5).rounded(5).border_1().border_color(t.foreground + "24").cursor_pointer().font_family("JetBrainsMono Nerd Font").text_size(10.5).text_color(t.dim)
-          .hover((s) => s.text_color(t.foreground)).tooltip("Fermer").on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(() => close()).child("Esc")))
+          .hover((s) => s.text_color(t.foreground)).tooltip(tr("close")).on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(() => close()).child("Esc")))
       .child(h_flex().flex_1().min_h(0).px(16).pb(12).gap(14).items_start()
         .child(div().w(190).h(110).flex_none().rounded(10).overflow_hidden().border_1().border_color(t.foreground + "24").bg(t.canvas ?? t.background)
-          .child(c ? image(c.image).size_full() : div().size_full().flex().items_center().justify_center().text_size(11.5).text_color(t.dim).child("Couleur du thème")))
+          .child(c ? image(c.image).size_full() : div().size_full().flex().items_center().justify_center().text_size(11.5).text_color(t.dim).child(tr("themeColor"))))
         .child(v_flex().flex_1().min_w(0).gap(8)
-          .child(div().text_size(10.5).font_semibold().text_color(t.dim).child("Ajustement"))
+          .child(div().text_size(10.5).font_semibold().text_color(t.dim).child(tr("fit")))
           .child(h_flex().gap(4).p(3).rounded(8).bg(t.foreground + "0a").children(FITS.map(seg)))
-          .child(button("bg-choose", this.busy ? "Copie…" : "Choisir une image…", "ghost", (_e, cx) => { if (!this.busy) this.choose(cx); }))
-          .child(c ? button("bg-plain", "Couleur unie du thème", "quiet", () => this.remove())
-            : div().h(30).flex().items_center().justify_center().rounded(8).bg(t.accent + "1a").text_size(12.5).text_color(t.accent).child("Couleur unie du thème"))
+          .child(button("bg-choose", this.busy ? tr("copying") : tr("choose"), "ghost", (_e, cx) => { if (!this.busy) this.choose(cx); }))
+          .child(c ? button("bg-plain", tr("plain"), "quiet", () => this.remove())
+            : div().h(30).flex().items_center().justify_center().rounded(8).bg(t.accent + "1a").text_size(12.5).text_color(t.accent).child(tr("plain")))
           .when(Boolean(this.problem), (el) => el.child(div().text_size(11.5).text_color(t.ansi1).child(this.problem)))))
       .child(h_flex().px(16).py(12).gap(8).justify_end().border_t(1).border_color(t.foreground + "14")
-        .when(Boolean(c), (el) => el.child(button("bg-remove", "Retirer", "danger", () => this.remove())))
-        .child(button("bg-done", "Terminé", "primary", () => close())));
+        .when(Boolean(c), (el) => el.child(button("bg-remove", tr("remove"), "danger", () => this.remove())))
+        .child(button("bg-done", tr("done"), "primary", () => close())));
   }
 }
