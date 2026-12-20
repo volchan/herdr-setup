@@ -95,7 +95,8 @@ def remove(path):
 
 
 # What a person sets on a layout node by using it: kept from their copy, the rest comes from the setup's.
-MINE = {"children", "size", "hidden", "active"}
+# The open tab ("active") is not: an update brings the setup's default tab back (Fichiers).
+MINE = {"children", "size", "hidden"}
 
 
 def merge(mine, shipped, keep_mod):

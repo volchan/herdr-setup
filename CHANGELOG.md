@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026.12.20.8
+- Fichiers : après une mise à jour du setup, l'onglet Fichiers est de nouveau celui ouvert par défaut (plus Git)
+
 ## 2026.12.20.7
 - Pages de Claude Code : seule une publication ouvre une page, plus la simple lecture d'un artefact
 
