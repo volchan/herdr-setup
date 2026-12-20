@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026.12.20.18
+- Mod install: the install screen stays until Next is clicked, once every mod is installed
+
 ## 2026.12.20.17
 - Mod install: the status no longer jumps between mods, they all progress together with the current step (download, install)
 

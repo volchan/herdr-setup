@@ -1,5 +1,8 @@
 # Journal des modifications
 
+## 2026.12.20.18
+- Installation des mods : l'écran d'installation reste affiché jusqu'au clic sur Suivant, une fois tous les mods installés
+
 ## 2026.12.20.17
 - Installation des mods : le statut ne saute plus d'un mod à l'autre, tous les mods avancent ensemble avec l'étape en cours (téléchargement, installation)
 

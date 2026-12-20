@@ -310,7 +310,6 @@ export default class VolchanHerd extends View {
       if (raw) await writeTextFile(runFile(), JSON.stringify({ ...JSON.parse(raw), seen: true }), raw).catch(() => {});
       this.doctor = doctor ?? this.doctor; this.calendars = d.calendars; this.gh = gh ?? this.gh;
       this.local = { ...this.local, answers: answers ?? this.local.answers };
-      if (Object.values(this.results).every((r) => r.ok)) this.queue = [];
       this.remember();
       cx.notify();
     });
@@ -612,6 +611,7 @@ export default class VolchanHerd extends View {
 
     let state = t("state.checking"), tone = th.dim, stateMark = null;
     if (this.busy) { state = t("state.installing", { n: this.queue.length }); tone = th.working; stateMark = "working"; }
+    else if (this.queue.length && this.queue.every((id) => this.results[id]?.ok)) { state = t("state.installed", { n: this.queue.length }); tone = th.ansi2; stateMark = "success"; }
     else if (failed) { state = t("state.failed", { mod: all.find((m) => m.id === failed)?.label ?? failed }); tone = th.ansi1; }
     else if (ready && this.known !== null && !installed.length && !chosen) { state = t("state.noAgent"); tone = th.ansi3; }
     else if (count) { state = t("state.toDo", { n: count }); tone = th.accent; }
@@ -629,21 +629,23 @@ export default class VolchanHerd extends View {
       .child(button(`vh-machine-go-${m}`, c?.agents?.length ? t("agents.change") : t("agents.checkAgain"), () => this.openRemote(m), { sm: true }));
 
     const showProgress = this.queue.length > 0;
+    // The install screen (mods under way, then all installed) stays until Suivant: nothing moves on by itself.
+    const allIn = !this.busy && showProgress && this.queue.every((id) => this.results[id]?.ok), installScreen = this.busy || allIn;
     // Without the mods' state every mod would look not installed: only the reading line until it is known.
     const modsBody = !ready ? [] : !this.doctor ? [sub(t("mods.reading"))] : [
       ...(showProgress ? this.progressRows(all) : []),
       ...(inMods.length && !showProgress ? [h_flex().flex_wrap().gap(6).children(inMods.map((m) => h_flex().gap(6).items_center().h(24).px(9).rounded_full().border_1().border_color(th.foreground + "24")
         .when(this.fresh.has(m.id), (el) => el.border_color(th.ansi2 + "55"))
         .child(icon(MOD_ICON[m.id] ?? "package", 12, th.dim)).child(div().text_size(12).text_color(th.muted).child(m.label))))] : []),
-      ...(out.length && !this.busy ? [para(t("mods.intro")).text_size(12)] : []),
-      ...(this.busy ? [] : (() => {
+      ...(out.length && !installScreen ? [para(t("mods.intro")).text_size(12)] : []),
+      ...(installScreen ? [] : (() => {
         const cards = out.filter((m) => !this.queue.includes(m.id) || this.results[m.id]?.ok === false);
         const pairs = [];
         for (let i = 0; i < cards.length; i += 2) pairs.push(h_flex().flex_none().gap(10).items_stretch().child(this.modCard(cards[i], source)).child(cards[i + 1] ? this.modCard(cards[i + 1], source) : div().flex_1().min_w(0)));
         return pairs;
       })()),
-      ...(this.doctor && !out.length ? [h_flex().gap(8).items_center().child(mark("success", 13)).child(sub(t("mods.allInstalled")))] : []),
-      ...(out.length && !this.busy ? [sub(t("mods.refusedStays")).whitespace_normal()] : []),
+      ...(this.doctor && !out.length && !installScreen ? [h_flex().gap(8).items_center().child(mark("success", 13)).child(sub(t("mods.allInstalled")))] : []),
+      ...(out.length && !installScreen ? [sub(t("mods.refusedStays")).whitespace_normal()] : []),
     ];
 
     const backupSec = this.local?.backup ? sec(t("sec.base"),
@@ -655,7 +657,7 @@ export default class VolchanHerd extends View {
           await exec(os === "macos" ? "open" : os === "windows" ? "explorer" : "xdg-open", [this.local.backup]).catch(() => null);
         }), { sm: true, icon: "folder-open" }))) : null;
 
-    const body = !ready ? [sub(t("state.checking"))] : [
+    const body = !ready ? [sub(t("state.checking"))] : installScreen ? [sec(t("sec.optionalMods"), modsBody)] : [
       sec(t("sec.toConfigure"), this.agentsCard(null), ...pending.map((r) => this.todoRow(r)), ...settled.map((r) => this.todoRow(r))),
       machines.length ? sec(t("sec.machines"), machines.map(machineRow)) : null,
       all.length ? sec(t("sec.optionalMods"), modsBody) : null,
@@ -669,13 +671,16 @@ export default class VolchanHerd extends View {
       const step = this.step === "install" ? t("progress.copying") : this.current ? t("progress.downloadingName", { name: all.find((x) => x.id === this.current)?.label ?? this.current }) : t("progress.preparing");
       hint = h_flex().gap(8).items_center().text_size(12).text_color(th.muted).child(mark("working", 13)).child(step);
       primary = button("vh-primary", t("progress.installing"), () => {}, { kind: "primary", off: true });
+    } else if (allIn) {
+      hint = sub(t("progress.allActive")).text_size(12);
+      primary = button("vh-primary", t("button.next"), (_e, cx) => { this.queue = []; cx.notify(); }, { kind: "primary", icon: "arrow-right" });
     } else if (toAdd.length && !source) {
       hint = sub(t("mods.hint", { add: toAdd.length, later, never })).text_size(12);
       primary = button("vh-primary", t("mods.installCount", { n: toAdd.length }), (_e, cx) => this.install(toAdd.map((m) => m.id), cx), { kind: "primary" });
     } else if (open[0]?.go) {
       primary = button("vh-primary", open[0].primary ?? open[0].action, () => open[0].go(), { kind: "primary" });
     } else primary = button("vh-primary", t("button.close"), (_e, cx) => this.dismiss(cx), { kind: "primary" });
-    const laterButton = primary && (toAdd.length || open.length) && !this.busy ? button("vh-later", t("button.later"), (_e, cx) => this.dismiss(cx), {}) : null;
+    const laterButton = primary && (toAdd.length || open.length) && !installScreen ? button("vh-later", t("button.later"), (_e, cx) => this.dismiss(cx), {}) : null;
     return this.ui.frame(header, body, footer(hint, laterButton, primary));
   }
 

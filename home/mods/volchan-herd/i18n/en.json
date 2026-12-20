@@ -131,5 +131,9 @@
   "state.installing.other": "Installing {n} mods",
   "progress.preparing": "Preparing…",
   "progress.copying": "Copying the mods and setting them up…",
-  "progress.downloadingName": "Downloading {name}…"
+  "progress.downloadingName": "Downloading {name}…",
+  "state.installed.one": "{n} mod installed",
+  "state.installed.other": "{n} mods installed",
+  "button.next": "Next",
+  "progress.allActive": "Every chosen mod is installed and already active"
 }
