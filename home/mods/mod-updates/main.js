@@ -521,7 +521,7 @@ export default class ModUpdates extends View {
         .child(v_flex().flex_1().min_w(0).gap(2)
           .child(div().text_size(13.5).font_bold().truncate().child("Setup Herdr"))
           .child(sub(x.meta).truncate()))
-        .child(chip(x.done ? "fait" : "en premier", t.accent, t.accent + "26"));
+        .when(Boolean(x.done), (el) => el.child(chip("fait", t.accent, t.accent + "26")));
     };
     const catalogueRow = () => {
       const on = sel === "catalogue";
@@ -581,7 +581,7 @@ export default class ModUpdates extends View {
         message(t.ansi1, "failed", "La mise à jour du setup a échoué", res.error), ...done()];
       if (!s) return [paneHead(title, "Vérification de la version publiée…", null, "refreshing"),
         sec("Installé", div().font_family(mono).text_size(12.5).child(this.local?.version || "?")),
-        sec("Pourquoi en premier", para("Le setup apporte tes mods et les copies retouchées des mods suivis. Il s'installe avant eux, puis chaque mod se vérifie à partir de sa nouvelle version.")),
+        sec("Avant les mods", para("Le setup apporte tes mods et les copies retouchées des mods suivis. Il s'installe avant eux, puis chaque mod se vérifie à partir de sa nouvelle version.")),
         sec("Pendant ce temps", para("Chaque mod de la liste se vérifie de son côté. Tu peux en ouvrir un sans attendre les autres."))];
       if (s.error) return [paneHead(title, null, button("mu-setup-check", "Vérifier à nouveau", (_e, cx) => this.checkSetup(cx), { kind: "soft", icon: "refresh-cw" }), "failed"),
         message(t.ansi1, "failed", "Impossible de vérifier le setup", s.error)];

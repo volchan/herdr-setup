@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026.12.20.5
+- Mises à jour : plus de pastille « en premier » sur le setup
+
 ## 2026.12.20.4
 - Mises à jour : la liste s'affiche en une fois, sans clignotement
 - Setup : vérifié toutes les 10 minutes au lieu d'une fois par heure
