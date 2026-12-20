@@ -20,6 +20,7 @@ configure.py --uninstall [--restart]
 configure.py --agents a,b [--main a]
                              the coding agents the setup works with (ids of setup/agents.json), the main one first by
                              default; records them in setup.json and applies what the setup adds for each, no reinstall
+                             (with --add: recorded once these mods are installed)
 Also: --home <dir> (default: $HERDR_APP_HOME or ~/.config/herdr-app), --no-font, --lang fr|en (messages and mods;
 kept in setup.json; default: the language kept there, else the system's), --no-backup (an install that already has
 setup.json makes no new dated copy: the 2nd and later mods of a batch installed from Herdr).
@@ -172,6 +173,7 @@ def build(keep):
         doc = json.loads((SOURCE / "upstream.json").read_text(encoding="utf-8"))
         optional = {m["id"] for m in CATALOGUE["optional"]}
         doc["mods"] = {n: m for n, m in doc["mods"].items() if n not in optional or n in keep}
+        fetched = []
         for name, m in doc["mods"].items():
             stage = Path(tempfile.mkdtemp(dir=src.parent, prefix="herdr-mod-"))
             try:
@@ -186,6 +188,8 @@ def build(keep):
                 if not name.startswith("layout:"):
                     remove(src / external_root(name))
                 shutil.copytree(stage, src / external_root(name), dirs_exist_ok=True)
+                fetched.append(name)
+                progress(fetched=fetched)
             finally:
                 shutil.rmtree(stage, ignore_errors=True)
         (src / "upstream.json").write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
@@ -925,9 +929,11 @@ def main(argv):
     if "--check" in argv:
         print(json.dumps(check(home), ensure_ascii=False))
         return
+    agents = None
     if "--agents" in argv:
-        chosen = [a.strip() for a in argv[argv.index("--agents") + 1].split(",") if a.strip() and a.strip() != "-"]
-        return set_agents(home, chosen, argv[argv.index("--main") + 1] if "--main" in argv else None)
+        agents = [a.strip() for a in argv[argv.index("--agents") + 1].split(",") if a.strip() and a.strip() != "-"]
+        if "--add" not in argv:
+            return set_agents(home, agents, argv[argv.index("--main") + 1] if "--main" in argv else None)
     d = decisions(home)
     add, never, later = ids(argv, "--add"), ids(argv, "--never"), ids(argv, "--later")
     standalone_later = later if "--mods" not in argv and "--update" not in argv else set()
@@ -975,10 +981,13 @@ def main(argv):
     install(home, keep, known, never, later, "--no-backup" in argv)
     if "--no-font" not in argv:
         install_font()
+    if agents is not None:
+        # The setup page's install button: the agents checked there are recorded with the mods.
+        set_agents(home, agents, argv[argv.index("--main") + 1] if "--main" in argv else None)
     setup = read_setup(home)
-    if "session-bar" in keep and uses_claude(setup):
+    if agents is None and "session-bar" in keep and uses_claude(setup):
         install_claude_plugin()
-    if uses_claude(setup):
+    if agents is None and uses_claude(setup):
         claude_open_here(home)
     print(msg("py.installed", home=home, mods=", ".join(sorted(keep)) or msg("py.baseOnly")))
     if "agents" not in setup:

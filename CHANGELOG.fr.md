@@ -1,5 +1,10 @@
 # Journal des modifications
 
+## 2026.12.20.20
+- Volchan's Herd : le bouton « Installer » enregistre aussi les agents cochés, la page ne redemande plus l'agent après l'installation
+- Installation des mods : chaque mod affiche son propre état (en attente, téléchargement, téléchargé, installation), plus de statut qui saute d'un mod à l'autre
+- Volchan's Herd : « cette machine » au lieu de « ce Mac » sous Windows et Linux
+
 ## 2026.12.20.19
 - Volchan's Herd : bouton « Désinstaller le setup » qui remet la config d'avant le setup, sans rien effacer (la config retirée est gardée à côté)
 - Fenêtres de réglage : le voile couvre toujours toute la fenêtre Herdr, même après un redimensionnement

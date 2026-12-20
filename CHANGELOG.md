@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026.12.20.20
+- Volchan's Herd: the "Install" button also records the checked agents, the page no longer asks for the agent after the install
+- Mod install: each mod shows its own state (waiting, downloading, downloaded, installing), no more status jumping from one mod to another
+- Volchan's Herd: "this machine" instead of "this Mac" on Windows and Linux
+
 ## 2026.12.20.19
 - Volchan's Herd: an "Uninstall the setup" button that puts back the config from before the setup, deleting nothing (the removed config is kept next to it)
 - Settings windows: the veil always covers the whole Herdr window, even after a resize

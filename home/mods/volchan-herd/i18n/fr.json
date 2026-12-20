@@ -9,7 +9,7 @@
   "sec.optionalMods": "Mods optionnels",
   "sec.base": "Sauvegarde du setup précédent",
   "sec.machines": "Machines distantes",
-  "mods.intro": "Proposés à l'installation : ceux dont les prérequis sont sur ce Mac. Chaque mod s'installe sans redémarrer Herdr ; ses réglages apparaissent ensuite en haut de cette fenêtre.",
+  "mods.intro": "Proposés à l'installation : ceux dont les prérequis sont sur cette machine. Chaque mod s'installe sans redémarrer Herdr ; ses réglages apparaissent ensuite en haut de cette fenêtre.",
   "mods.installCount.one": "Installer {n} mod",
   "mods.installCount.other": "Installer {n} mods",
   "mods.hint": "{add} à installer, {later} plus tard, {never} jamais",
@@ -141,5 +141,8 @@
   "base.uninstallText": "La config d'avant le setup est remise en place, puis Herdr redémarre. La config actuelle (mods, réglages, données) est gardée à côté, dans herdr-app.removed-<date> : rien n'est effacé. Les ajouts du setup à Claude Code sont retirés.",
   "base.uninstallGo": "Désinstaller et redémarrer",
   "base.uninstalling": "Désinstallation…",
-  "base.cancel": "Annuler"
+  "base.cancel": "Annuler",
+  "progress.waitDownload": "En attente du téléchargement",
+  "progress.fetched": "Téléchargé, en attente de l'installation",
+  "progress.waitInstall": "En attente de l'installation"
 }

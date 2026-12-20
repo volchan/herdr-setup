@@ -276,12 +276,19 @@ export default class VolchanHerd extends View {
 
   // Every chosen mod in one run (one download pass, one backup), started detached with a progress file
   // (.setup-run.json): installing reloads mods and can reload the window, the file says where it is.
-  install(ids, cx) {
+  // The agents checked on the setup page, not recorded yet: the install button records them with the mods.
+  unsavedAgents() {
+    if (this.remote || this.chosen() || this.local?.role !== "install") return [];
+    const { installed } = this.agentLists(), pick = this.picked(installed);
+    return pick.length ? ["--agents", pick.join(","), "--main", this.mainOf(pick)] : [];
+  }
+
+  install(ids, cx, extra = []) {
     if (this.busy || !ids.length) return;
     this.follow({ mods: ids, state: "running", step: "start", at: Date.now() / 1000 }, cx);
     cx.spawn(async (cx) => {
       let r = null;
-      try { r = await this.setupRun(["--add", ids.join(","), "--progress", "--detach"]); } catch (e) { r = { code: 1, stderr: String(e?.message ?? e) }; }
+      try { r = await this.setupRun(["--add", ids.join(","), ...extra, "--progress", "--detach"]); } catch (e) { r = { code: 1, stderr: String(e?.message ?? e) }; }
       if (r.code !== 0) { this.follow({ mods: ids, state: "failed", error: lastLine(r) }, cx); this.finish(cx); }
     });
   }
@@ -294,7 +301,7 @@ export default class VolchanHerd extends View {
     this.queue = run.mods ?? [];
     // One run for every mod: they are all under way together, at the run's step (a download, then the install).
     this.busy = run.state === "running";
-    this.step = run.step; this.current = run.current ?? null;
+    this.step = run.step; this.current = run.current ?? null; this.fetched = new Set(run.fetched ?? []);
     for (const id of this.queue) {
       if (run.state === "done") { this.results[id] = { ok: true }; this.fresh.add(id); }
       else if (run.state === "failed") this.results[id] = { ok: false, error: run.error ?? "" };
@@ -613,9 +620,11 @@ export default class VolchanHerd extends View {
     for (const id of this.queue) {
       const m = byId.get(id) ?? { id, label: id }, res = this.results[id];
       let state = "queued", text = t("progress.queued"), tone = th.dim, retry = null;
+      // Each row its own state: the downloads go one by one (base mods too), then every mod installs in one copy.
       if (this.busy && !res) {
-        state = "working"; tone = th.working;
-        text = this.step === "install" ? t("progress.installingMod", { mod: m.label }) : this.current === id && m.repo ? t("progress.downloading", { repo: m.repo }) : t("progress.preparing");
+        if (this.step === "install") { state = "working"; tone = th.working; text = t("progress.installingMod", { mod: m.label }); }
+        else if (this.current === id && m.repo) { state = "working"; tone = th.working; text = t("progress.downloading", { repo: m.repo }); }
+        else text = !m.repo ? t("progress.waitInstall") : this.fetched.has(id) ? t("progress.fetched") : t("progress.waitDownload");
       }
       else if (res?.ok) { state = "success"; text = m.repo ? t("progress.activeOrigin", { repo: m.repo }) : t("progress.activeSetup"); }
       else if (res) {
@@ -715,7 +724,7 @@ export default class VolchanHerd extends View {
       primary = button("vh-primary", t("button.next"), (_e, cx) => { this.queue = []; cx.notify(); }, { kind: "primary", icon: "arrow-right" });
     } else if (toAdd.length && !source) {
       hint = sub(t("mods.hint", { add: toAdd.length, later, never })).text_size(12);
-      primary = button("vh-primary", t("mods.installCount", { n: toAdd.length }), (_e, cx) => this.install(toAdd.map((m) => m.id), cx), { kind: "primary" });
+      primary = button("vh-primary", t("mods.installCount", { n: toAdd.length }), (_e, cx) => this.install(toAdd.map((m) => m.id), cx, this.unsavedAgents()), { kind: "primary" });
     } else if (open[0]?.go) {
       primary = button("vh-primary", open[0].primary ?? open[0].action, () => open[0].go(), { kind: "primary" });
     } else primary = button("vh-primary", t("button.close"), (_e, cx) => this.dismiss(cx), { kind: "primary" });
