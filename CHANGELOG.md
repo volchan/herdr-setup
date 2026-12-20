@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026.12.20.6
+- Mises à jour : « modifications du setup » au lieu de « modifications à toi »
+
 ## 2026.12.20.5
 - Mises à jour : plus de pastille « en premier » sur le setup
 

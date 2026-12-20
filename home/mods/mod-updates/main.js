@@ -453,7 +453,7 @@ export default class ModUpdates extends View {
 
     const knownMeta = (r) => {
       if (r.update) return plural(r.upstream_changed, "fichier changé à l'origine", "fichiers changés à l'origine");
-      if (r.patched != null) return r.patched ? plural(r.patched, "modification à toi", "modifications à toi") : "Identique à l'origine";
+      if (r.patched != null) return r.patched ? plural(r.patched, "modification du setup", "modifications du setup") : "Identique à l'origine";
       return null;
     };
     const modInfo = (r) => {
@@ -581,7 +581,7 @@ export default class ModUpdates extends View {
         message(t.ansi1, "failed", "La mise à jour du setup a échoué", res.error), ...done()];
       if (!s) return [paneHead(title, "Vérification de la version publiée…", null, "refreshing"),
         sec("Installé", div().font_family(mono).text_size(12.5).child(this.local?.version || "?")),
-        sec("Avant les mods", para("Le setup apporte tes mods et les copies retouchées des mods suivis. Il s'installe avant eux, puis chaque mod se vérifie à partir de sa nouvelle version.")),
+        sec("Avant les mods", para("Le setup apporte ses mods et les copies retouchées des mods suivis. Il s'installe avant eux, puis chaque mod se vérifie à partir de sa nouvelle version.")),
         sec("Pendant ce temps", para("Chaque mod de la liste se vérifie de son côté. Tu peux en ouvrir un sans attendre les autres."))];
       if (s.error) return [paneHead(title, null, button("mu-setup-check", "Vérifier à nouveau", (_e, cx) => this.checkSetup(cx), { kind: "soft", icon: "refresh-cw" }), "failed"),
         message(t.ansi1, "failed", "Impossible de vérifier le setup", s.error)];
@@ -698,7 +698,7 @@ export default class ModUpdates extends View {
       const up = this.upstream?.[r.name];
       return [sec("Origine", div().font_family(mono).text_size(12).text_color(t.foreground).whitespace_normal().child(up ? `${up.repo.replace(/^https:\/\/github\.com\//, "").replace(/\.git$/, "")} · ${up.path}` : "Inconnue")),
         sec("Version copiée", div().font_family(mono).text_size(12).text_color(t.muted).child((r.base ?? up?.base ?? "").slice(0, 7) || "?")),
-        ...(r.patched != null ? [sec("Tes modifications", para(r.patched ? `${plural(r.patched, "fichier modifié", "fichiers modifiés")} ici, gardés à chaque mise à jour` : "Aucune : le mod est identique à l'origine"))] : [])];
+        ...(r.patched != null ? [sec("Modifications du setup", para(r.patched ? `${plural(r.patched, "fichier modifié", "fichiers modifiés")} par le setup, gardés à chaque mise à jour` : "Aucune : le mod est identique à l'origine"))] : [])];
     };
     // A mod's pane: { fill } when its diff takes the rest of the height, so the pane itself doesn't scroll.
     const modPane = (r) => {
@@ -720,9 +720,9 @@ export default class ModUpdates extends View {
         return { items: [paneHead(r.name, "À jour : l'origine n'a rien changé depuis la dernière mise à jour", null, "success"), ...originSecs(r)] };
       }
       const parts = [plural(r.upstream_changed, "fichier changé à l'origine", "fichiers changés à l'origine"),
-        r.patched ? plural(r.patched, "modification à toi conservée", "modifications à toi conservées") : null,
+        r.patched ? plural(r.patched, "modification du setup conservée", "modifications du setup conservées") : null,
         r.both ? plural(r.both, "touché des deux côtés", "touchés des deux côtés") : null].filter(Boolean).join(", ");
-      if (x.busy) return { items: [paneHead(r.name, "Mise à jour…", null, "working"), para("Sauvegarde, fusion avec tes modifications, puis rechargement du mod")] };
+      if (x.busy) return { items: [paneHead(r.name, "Mise à jour…", null, "working"), para("Sauvegarde, fusion avec les modifications du setup, puis rechargement du mod")] };
       if (res?.ok) return { items: [paneHead(r.name, `${plural(res.files, "fichier mis à jour", "fichiers mis à jour")}. Appliqué, déjà actif, sans redémarrer Herdr`, null, "success"),
         ...(res.backup ? [sec("Sauvegarde conservée", div().font_family(mono).text_size(11.5).text_color(t.muted).whitespace_normal().child(res.backup))] : [])] };
       if (x.queued) return { items: [paneHead(r.name, "En file, après la mise à jour en cours", null, "queued")] };
@@ -739,7 +739,7 @@ export default class ModUpdates extends View {
         const retry = button(`mu-retry-${r.name}`, "Réessayer", (_e, cx) => { delete this.results[r.name]; if (x.reviewed) this.update([r.name], cx); else this.fetchFor(r.name, cx); cx.notify(); }, { kind: "soft", icon: "rotate-ccw", off: Boolean(this.busy), why: "Une mise à jour est en cours" });
         return { items: [paneHead(r.name, para("Échec, rien n'a été appliqué", t.ansi1), retry, "failed"),
           message(t.ansi1, "failed", "La mise à jour s'est arrêtée", res.error ?? "Erreur inconnue"),
-          para("Ton mod n'a pas bougé : la sauvegarde n'a pas servi"), ...done()] };
+          para("Le mod n'a pas bougé : la sauvegarde n'a pas servi"), ...done()] };
       }
       if (!det || det.loading) return { items: [paneHead(r.name, parts, button(`mu-${r.name}`, "Lecture du code…", () => {}, { busy: true })), sub("Lecture du code d'origine…")] };
       if (det.error) return { items: [paneHead(r.name, parts, null, "failed"), message(t.ansi1, "failed", "Impossible de lire le code d'origine", det.error)] };
@@ -747,7 +747,7 @@ export default class ModUpdates extends View {
       return { fill: true, items: [paneHead(r.name, parts, go),
         sec(det.commits.length ? `Ce qui change (${plural(det.commits.length, "commit", "commits")})` : "Ce qui change", det.commits.length ? commitsOf(det) : [sub("Aucun commit ne touche les fichiers de ce mod")]),
         sec("Fichiers", filesOf(det)),
-        diffBlock(r, det, "Code d'origine qui sera fusionné", x.reviewed, "Fusionné avec tes modifications après une sauvegarde. Le mod se recharge tout seul.")] };
+        diffBlock(r, det, "Code d'origine qui sera fusionné", x.reviewed, "Fusionné avec les modifications du setup après une sauvegarde. Le mod se recharge tout seul.")] };
     };
     // A setup mod installed in this session without an origin of its own.
     const installedPane = (name) => {
