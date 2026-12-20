@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Update external Herdr mods without losing local patches (3-way merge per file).
 
-  herdr-mod-update status [--fetch] [--notify] [--json]   what changed upstream, what we patched
+  herdr-mod-update status [--fetch] [--notify] [--json] [mod…]   what changed upstream, what we patched (only the named mods if any;
+                                                 a mod whose origin can't be read gets {"name", "error"})
   herdr-mod-update details <mod>                 JSON: upstream commits and what an update would do to each file (nothing is touched)
   herdr-mod-update merge <mod>                   stage the merge in .merge/<mod>/ (nothing is touched)
   herdr-mod-update apply <mod>                   copy the staged result in, after a backup
@@ -117,26 +118,60 @@ def analyse(name, m, head):
 PENDING = f"{CFG}/data/mod-update/pending.json"
 
 
-def gather(fetch):
-    cfg = load(); rows = []
+def fetch_cache(m):
+    """One fetch per repository cache, bounded: an origin that doesn't answer fails its mods, not the whole check."""
+    d = repo_dir(m)
+    try:
+        if not os.path.isdir(d):
+            ensure_repo(m, False)
+            return None
+        r = subprocess.run(["git", "-C", d, "fetch", "-q", "origin"], capture_output=True, text=True, timeout=30,
+                           env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
+    except subprocess.TimeoutExpired:
+        return "l'origine n'a pas répondu en 30 s"
+    except SystemExit as e:
+        return str(e)
+    return (r.stderr.strip().splitlines() or ["git fetch a échoué"])[-1] if r.returncode else None
+
+
+def gather(fetch, names=None):
+    cfg = load(); rows = []; fetched = {}
     for name, m in cfg["mods"].items():
-        d = ensure_repo(m, fetch)
-        head = head_of(d)
-        base, new, ours, up, patched = analyse(name, m, head)
-        rows.append({"name": name, "update": bool(up), "upstream_changed": len(up), "patched": len(patched),
-                     "both": len(set(up) & set(patched)), "base": m["base"], "head": head})
+        if names and name not in names:
+            continue
+        try:
+            if fetch and m["cache"] not in fetched:
+                fetched[m["cache"]] = fetch_cache(m)
+            if fetched.get(m["cache"]):
+                raise SystemExit(fetched[m["cache"]])
+            d = ensure_repo(m, False)
+            head = head_of(d)
+            base, new, ours, up, patched = analyse(name, m, head)
+            rows.append({"name": name, "update": bool(up), "upstream_changed": len(up), "patched": len(patched),
+                         "both": len(set(up) & set(patched)), "base": m["base"], "head": head})
+        except (SystemExit, OSError, subprocess.SubprocessError) as e:
+            rows.append({"name": name, "error": str(e) or type(e).__name__})
+    # The sidebar's list: a mod checked now replaces its entry, one that failed or wasn't asked keeps it.
     os.makedirs(os.path.dirname(PENDING), exist_ok=True)
-    json.dump({"checked": int(time.time()), "pending": [r["name"] for r in rows if r["update"]]}, open(PENDING, "w"))
+    try:
+        before = set(json.load(open(PENDING)).get("pending", []))
+    except (OSError, ValueError):
+        before = set()
+    ok = {r["name"]: r["update"] for r in rows if "error" not in r}
+    pending = [n for n in cfg["mods"] if ok.get(n, n in before)]
+    json.dump({"checked": int(time.time()), "pending": pending}, open(PENDING, "w"))
     return rows
 
 
 def cmd_status(args):
-    rows = gather("--fetch" in args or "--notify" in args)
+    rows = gather("--fetch" in args or "--notify" in args, {a for a in args if not a.startswith("--")})
     if "--json" in args:
         print(json.dumps(rows)); return
     for r in rows:
+        if "error" in r:
+            print(f"{r['name']:28} error    {r['error']}"); continue
         print(f"{r['name']:28} {'update' if r['update'] else 'current':8} upstream files changed: {r['upstream_changed']:3}  our patched files: {r['patched']:3}  both: {r['both']:3}  {r['base'][:7]}->{r['head'][:7]}")
-    news = [(r["name"], r["upstream_changed"], r["head"]) for r in rows if r["update"]]
+    news = [(r["name"], r["upstream_changed"], r["head"]) for r in rows if r.get("update")]
     if "--notify" in args and news:
         os.makedirs(os.path.dirname(STATE), exist_ok=True)
         seen = json.load(open(STATE)) if os.path.exists(STATE) else {}

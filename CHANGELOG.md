@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026.12.20.3
+- Mises à jour : liste instantanée, vérifications en parallèle (moins d'une seconde), une erreur ne vide plus la liste
+- Mises à jour : catalogue des mods du setup, avec Installer, Plus tard et Jamais
+
 ## 2026.12.20.2
 - Artefacts ouverts une seule fois, à leur première publication, plus à chaque révision
 
