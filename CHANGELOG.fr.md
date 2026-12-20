@@ -1,5 +1,10 @@
 # Journal des modifications
 
+## 2026.12.20.14
+- Calendrier : étapes exactes pour l'adresse iCal de Google Agenda, Outlook.com, Outlook pro sur le web et iCloud
+- Calendrier : une adresse Google publique collée est signalée comme telle, avec l'adresse secrète à copier à la place
+- Catalogue : la description du calendrier cite Google Agenda, Outlook et iCloud
+
 ## 2026.12.20.13
 - Mises à jour : plus de bloc « À configurer », l'icône des réglages le signale déjà
 

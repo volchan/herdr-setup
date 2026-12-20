@@ -120,9 +120,9 @@
     {
       "id": "calendar-day",
       "label": "Calendrier du jour",
-      "desc": "événements du jour : Calendrier macOS, iCal, Outlook",
+      "desc": "événements du jour : Google Agenda, Outlook, iCloud ou toute adresse iCal, Calendrier macOS",
       "label_en": "Today's calendar",
-      "desc_en": "today's events: macOS Calendar, iCal, Outlook",
+      "desc_en": "today's events: Google Calendar, Outlook, iCloud or any iCal address, macOS Calendar",
       "blocks": [
         "calendar",
         "top-calendar"
