@@ -9,6 +9,7 @@ import { t, loadStrings, lang } from "./i18n.js";
 // (props.remote) to choose the agents installed there.
 const HERD = "Volchan's Herd";
 const MODAL_KEY = "volchan-herd.modal";
+const runFile = () => `${appHome()}/.setup-run.json`;
 // The last agents each machine reported, kept by Herdr's + menu (new-menu): shown at once while checked again.
 const KNOWN = "new-menu.agents";
 const STATUS = "volchan-herd.status";
@@ -116,6 +117,9 @@ export default class VolchanHerd extends View {
       const first = cached ?? await Promise.race([all, cx.sleep(4000).then(() => null)]);
       Object.assign(this, d);
       if (first) this.settle(first);
+      // A run started before a reload (or one whose end nobody saw yet): shown again, followed to its end.
+      const run = this.remote ? null : await readJson(runFile());
+      if (run && (run.state === "running" || !run.seen)) { this.follow(run, cx); if (this.run.state !== "running") this.finish(cx); }
       this.ready = true;
       cx.notify();
       const fresh = await all;
@@ -123,7 +127,7 @@ export default class VolchanHerd extends View {
       this.remember();
     });
     // Mises à jour lists what is left here, in the same words.
-    if (!this.remote) cx.timer.every(1000, () => this.publishTodo());
+    if (!this.remote) cx.timer.every(1000, () => { this.publishTodo(); this.poll(cx); });
   }
 
   async fetchAgents() {
@@ -250,32 +254,55 @@ export default class VolchanHerd extends View {
     });
   }
 
-  // One mod at a time: an origin out of reach stops only its own mod, the others install.
-  // One backup per batch: once a mod is in, the next ones skip theirs (--no-backup).
+  // Every chosen mod in one run (one download pass, one backup), started detached with a progress file
+  // (.setup-run.json): installing reloads mods and can reload the window, the file says where it is.
   install(ids, cx) {
     if (this.busy || !ids.length) return;
-    this.queue = [...this.queue.filter((id) => !ids.includes(id)), ...ids];
-    for (const id of ids) delete this.results[id];
-    this.busy = ids[0];
-    cx.notify();
+    this.follow({ mods: ids, state: "running", step: "start", at: Date.now() / 1000 }, cx);
     cx.spawn(async (cx) => {
-      let backedUp = false;
-      for (const id of ids) {
-        this.busy = id;
-        cx.notify();
-        let res;
-        try {
-          const r = await this.setupRun(["--add", id, ...(backedUp ? ["--no-backup"] : [])]);
-          res = r.code === 0 ? { ok: true } : { ok: false, error: lastLine(r) };
-        } catch (e) { res = { ok: false, error: String(e?.message ?? e) }; }
-        this.results[id] = res;
-        if (res.ok) { this.fresh.add(id); backedUp = true; }
-      }
+      let r = null;
+      try { r = await this.setupRun(["--add", ids.join(","), "--progress", "--detach"]); } catch (e) { r = { code: 1, stderr: String(e?.message ?? e) }; }
+      if (r.code !== 0) { this.follow({ mods: ids, state: "failed", error: lastLine(r) }, cx); this.finish(cx); }
+    });
+  }
+
+  // The view of a run: its mods queued, the one downloading busy, all done or all failed together.
+  follow(run, cx) {
+    // A run that stopped writing for 15 min died with its process (machine asleep, killed).
+    if (run.state === "running" && Date.now() / 1000 - (run.at ?? 0) > 900) run = { ...run, state: "failed", error: t("progress.interrupted") };
+    this.run = run;
+    this.queue = run.mods ?? [];
+    this.busy = run.state === "running" ? (this.queue.includes(run.current) ? run.current : this.queue.find((id) => !this.results[id]?.ok) ?? this.queue[0]) : null;
+    for (const id of this.queue) {
+      if (run.state === "done") { this.results[id] = { ok: true }; this.fresh.add(id); }
+      else if (run.state === "failed") this.results[id] = { ok: false, error: run.error ?? "" };
+      else delete this.results[id];
+    }
+    cx.notify();
+  }
+
+  // Polled every second while a run is on; its end refreshes what the mods changed, once.
+  async poll(cx) {
+    if (this.run?.state !== "running" || this.polling) return;
+    this.polling = true;
+    const doc = await readJson(runFile());
+    this.polling = false;
+    // Until the new run writes its file, the one there is an older run's.
+    const ours = doc && (this.run.started ? doc.started === this.run.started : (doc.started ?? 0) >= (this.run.at ?? 0) - 5);
+    if (ours) this.follow(doc, cx);
+    else if (this.run.state === "running") this.follow(this.run, cx);
+    if (this.run.state !== "running") this.finish(cx);
+  }
+
+  finish(cx) {
+    cx.spawn(async (cx) => {
       const doctor = await this.readDoctor();
       const answers = await readJson(`${appHome()}/setup.json`);
       const d = await this.readLocal();
       const gh = await this.githubOk(doctor ?? this.doctor, this.local);
-      this.busy = null; this.doctor = doctor ?? this.doctor; this.calendars = d.calendars; this.gh = gh ?? this.gh;
+      const raw = await readTextFile(runFile()).catch(() => null);
+      if (raw) await writeTextFile(runFile(), JSON.stringify({ ...JSON.parse(raw), seen: true }), raw).catch(() => {});
+      this.doctor = doctor ?? this.doctor; this.calendars = d.calendars; this.gh = gh ?? this.gh;
       this.local = { ...this.local, answers: answers ?? this.local.answers };
       if (Object.values(this.results).every((r) => r.ok)) this.queue = [];
       this.remember();

@@ -157,9 +157,9 @@
     {
       "id": "revive",
       "label": "Revive",
-      "desc": "rouvre les sessions d'agents (Claude Code, pi…) après un redémarrage",
+      "desc": "rouvre les sessions d'agents (Claude Code, Pi…) après un redémarrage",
       "label_en": "Revive",
-      "desc_en": "reopens agent sessions (Claude Code, pi…) after a restart",
+      "desc_en": "reopens agent sessions (Claude Code, Pi…) after a restart",
       "blocks": []
     }
   ]

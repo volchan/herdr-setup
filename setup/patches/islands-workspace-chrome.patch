@@ -338,7 +338,7 @@ index 5eaf658e72a0dda6d69ccdcac36b45b5333dbec3..00000000000000000000000000000000
 -  <path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17" />
 -</svg>
 diff --git a/main.js b/main.js
-index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..9a226b52b1a3e502c288ab23e60b2bf33b09bd4a 100644
+index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..bff994a20c3a834d0048bed766a7b16d6875adb4 100644
 --- a/main.js
 +++ b/main.js
 @@ -1,13 +1,13 @@
@@ -467,7 +467,7 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..9a226b52b1a3e502c288ab23e60b2bf3
      const dir = `${appHome()}/mods/islands-workspace-chrome`;
      const clamp = (v) => (typeof v === "number" ? Math.min(1, Math.max(0, v)) : 1);
      cx.spawn(async () => {
-@@ -102,45 +97,227 @@ export default class WorkspaceChrome extends View {
+@@ -102,45 +97,230 @@ export default class WorkspaceChrome extends View {
        }
      });
    }
@@ -554,7 +554,10 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..9a226b52b1a3e502c288ab23e60b2bf3
 +      try { setup = JSON.parse(await readTextFile(`${appHome()}/setup.json`)); } catch {}
 +      // Shared state outlives a quit: a window still marked open at launch is gone.
 +      if (shared("volchan-herd.modal")) setShared("volchan-herd.modal", null);
-+      if (setup?.welcome) run("mod.open", { name: "volchan-herd" });
++      // An install started from Volchan's Herd that a reload interrupted on screen: its window comes back to follow it.
++      let install = null;
++      try { install = JSON.parse(await readTextFile(`${appHome()}/.setup-run.json`)); } catch {}
++      if (setup?.welcome || install?.state === "running" || (install && !install.seen)) run("mod.open", { name: "volchan-herd" });
 +    });
 +    // A space opened on a machine never seen: a small window asks which of its agents the setup uses.
 +    const asked = new Set();

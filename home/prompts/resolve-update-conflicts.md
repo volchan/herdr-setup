@@ -1,6 +1,6 @@
 Tu résous les conflits de mise à jour de mods Herdr dans ~/.config/herdr-app. Lis d'abord AGENTS.local.md de ce dossier (les règles de cette config) : n'écrase jamais un mod ou un layout par la version de GitHub, nos correctifs doivent survivre.
 
-La liste des mods en conflit est à la fin de ce message. Traite-les un par un, dans l'ordre, et ne passe au suivant qu'une fois le précédent appliqué et vérifié. Pose une question à l'utilisateur seulement si deux intentions sont incompatibles et que tu ne peux pas trancher (une question à la fois, avec ta recommandation).
+La liste des mods en conflit est à la fin de ce message. Traite-les un par un, dans l'ordre, et ne passe au suivant qu'une fois le précédent appliqué et vérifié. Pose une question à la personne seulement si deux intentions sont incompatibles et que tu ne peux pas trancher (une question à la fois, avec ta recommandation).
 
 Pour chaque mod `<mod>` (un nom `layout:islands` désigne layouts/islands.json) :
 1. État de départ : `git status` doit être propre (sinon commit `git -c user.name=herdr-local -c user.email=herdr@local commit -am "wip"`). `bin/herdr-mod-update details <mod>` montre les commits upstream et l'effet sur chaque fichier.

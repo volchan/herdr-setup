@@ -92,7 +92,7 @@ Line height for wrapped text: `line_height("16px")` at 11.5–12. Truncate singl
 
 **Card**: `bg(t.foreground + "0d")`, `border_1().border_color(t.foreground + "24")`, `rounded(10)`, padding 10–12; highlighted (needs action) with `border_color(t.accent + "55")`.
 
-**Message card** (error / warning): `bg(color + "14")`, `border_color(color + "40")`, `rounded(8)`, icon 13–14 + title 11.5 semibold in `color` + text 11.5 `t.muted`. Red for errors, amber for "will come back alone" (rate limit, offline).
+**Message card** (error / warning): `bg(color + "14")`, `border_color(color + "40")`, `rounded(8)`, icon 13–14 + title 11.5 semibold in `color` + text 11.5 `t.muted`. Red for errors, amber for "recovers by itself" (rate limit, offline).
 
 **Inputs**: h 30, `bg(t.foreground + "0d")`, `border_color(t.foreground + "24")`, `rounded(7)`, text 12.5. `InputState` is created in `init`, never in render. Secrets are shown masked.
 

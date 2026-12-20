@@ -1,6 +1,6 @@
 Tu fusionnes des modifications locales avec une nouvelle version de Volchan's Herd, dans le dossier Herdr ouvert ici. Lis d'abord AGENTS.local.md de ce dossier s'il existe.
 
-La mise à jour s'est arrêtée avant de modifier quoi que ce soit : des fichiers du setup ont été modifiés ici, et la nouvelle version change les mêmes lignes. Les fichiers à résoudre sont dans `.merge/_setup/` (même chemin relatif que dans le dossier Herdr), la liste est dans `.merge/_setup/merge.json` et à la fin de ce message.
+La mise à jour s'est arrêtée avant de modifier quoi que ce soit : des fichiers du setup ont été modifiés ici, et la nouvelle version change les mêmes lignes. Les fichiers à résoudre sont dans `.merge/_setup/` (même chemin relatif que dans le dossier Herdr) ; la liste est dans `.merge/_setup/merge.json` et à la fin de ce message.
 
 Pour chaque fichier :
 1. Ouvre `.merge/_setup/<chemin>`. Entre `<<<<<<< local` et `=======` : la version d'ici ; entre `=======` et `>>>>>>> setup` : la nouvelle version du setup. Le fichier actuel `<chemin>` du dossier Herdr montre la version d'ici en entier.

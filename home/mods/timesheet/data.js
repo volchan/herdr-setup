@@ -97,7 +97,7 @@ export const devpodUp = async () => {
     try { state = JSON.parse((await exec(DEVPOD, ["status", m, "--output", "json"], { timeout: 30000 })).stdout).state ?? ""; } catch {}
     devpodSeen = { m, at: Date.now(), state };
   }
-  if (devpodSeen.state && devpodSeen.state !== "Running") throw new Error(`Devpod ${m} arrêté`);
+  if (devpodSeen.state && devpodSeen.state !== "Running") throw new Error(tr("err.devpodStopped", { machine: m }));
 };
 export const sh = async (script, args = [], timeout = 120000) => {
   await devpodUp();

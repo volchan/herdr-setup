@@ -17,7 +17,7 @@
   "day.partial": "Partial",
   "day.late": "Late",
   "day.today": "Today",
-  "day.future": "Coming",
+  "day.future": "Upcoming",
   "day.leave": "Leave",
   "day.holiday": "Public holiday",
   "day.partOf": "{n} d of 1",
@@ -99,7 +99,7 @@
   "editor.leave": "Leave",
   "editor.nothingThatDay": "Nothing declared that day.",
   "editor.empty": "Nothing declared. Start from a shortcut or add a project.",
-  "editor.holiday": "Public holiday: nothing to declare, unless an exception.",
+  "editor.holiday": "Public holiday: nothing to declare, barring exceptions.",
   "editor.addProject": "Add a project",
   "editor.modifiedKey": "Changed, not saved yet · ⌘ Enter",
   "editor.pickEach": "Choose a project for each line.",
@@ -128,10 +128,11 @@
   "settings.refresh": "Automatic update",
   "settings.refreshSub": "Every day at this time, the panel reads Atiméüs again.",
   "settings.askToday": "Ask for the current day",
-  "settings.askTodaySub": "Before this time, today doesn't count as to enter.",
+  "settings.askTodaySub": "Before this time, today isn't counted as a day to enter.",
   "settings.remind": "Reminder notification",
   "settings.remindSub": "After the automatic update, when days are left to enter.",
   "settings.projects": "Projects and spaces",
   "settings.projectsSub": "Automatic entry: the linked space's commits prefill the project's comment and split the day. Manual entry: nothing is generated.",
-  "settings.noProject": "No project: refresh the panel."
+  "settings.noProject": "No project: refresh the panel.",
+  "err.devpodStopped": "DevPod {machine} stopped"
 }

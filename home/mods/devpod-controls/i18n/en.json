@@ -18,7 +18,7 @@
   "noun.delete": "delete",
   "noun.create": "create",
   "failed.title": "DevPod {action} failed: {key}",
-  "failed.exit": "Exit {code}. Open the logs (file icon) to see why.",
+  "failed.exit": "Exit code {code}. Open the logs (file icon) to see why.",
   "error.couldNotStart": "could not start",
   "error.logGone": "the log terminal is gone",
   "action.logs": "Logs",

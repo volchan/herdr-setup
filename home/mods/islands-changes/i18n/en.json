@@ -19,7 +19,7 @@
   "commit.button": "Commit",
   "commit.running": "Committing…",
   "commit.failed": "Commit failed: {error}",
-  "commit.confirmLimited": "More than 1,000 files will be added to the commit. Enter again to confirm.",
-  "commit.confirmUntracked.one": "{n} untracked file will be added to the commit. Enter again to confirm.",
-  "commit.confirmUntracked.other": "{n} untracked files will be added to the commit. Enter again to confirm."
+  "commit.confirmLimited": "More than 1,000 files will be added to the commit. Press Enter again to confirm.",
+  "commit.confirmUntracked.one": "{n} untracked file will be added to the commit. Press Enter again to confirm.",
+  "commit.confirmUntracked.other": "{n} untracked files will be added to the commit. Press Enter again to confirm."
 }

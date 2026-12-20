@@ -78,8 +78,8 @@ Ne modifie pas le clone à la main.
 ## In English (short)
 
 Same procedure, for an agent installing Volchan's Herd: run `<install> --lang en` (or `--lang fr`, the language the
-person uses: without it an interactive terminal asks « Langue / Language »). Exit code 2 ends with an `ACTION:` line for
-the person, then run the same command again; code 1 is a failure to report. `<install> --doctor` shows what is there,
+person uses: without it an interactive terminal asks “Langue / Language”). Exit code 2 ends with an `ACTION:` line for
+the person: once it is done, run the same command again; code 1 is a failure to report. `<install> --doctor` shows what is there,
 `--list` the optional mods, `python3 setup/configure.py --add <ids>` installs the ones the person asks for (they are
 otherwise offered in Herdr). Check with `--doctor` and `herdr-app check ~/.config/herdr-app/mods/<id>`. The first backup
 is `~/.config/herdr-app.backup-before-volchan-herd`; tell the person where it is.

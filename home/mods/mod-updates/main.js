@@ -88,7 +88,7 @@ export default class ModUpdates extends View {
 
   async status(names, fetch) {
     const r = await sh(["status", "--json", ...(fetch ? ["--fetch"] : []), ...names]);
-    if (r.code !== 0) throw new Error(lastLine(r) || "check failed");
+    if (r.code !== 0) throw new Error(lastLine(r) || t("header.checkFailed"));
     return JSON.parse(r.stdout);
   }
 
@@ -593,6 +593,15 @@ export default class ModUpdates extends View {
       if (s?.update && s?.edited?.length) return [sec(t("setup.localEdits"), [para(t("setup.localEditsText", { n: s.edited.length })), fileList(s.edited)])];
       return [];
     };
+    // A note "Area: what changed" (French "Area : …") shows its area as a small label, the change beside it.
+    const noteLine = (n) => {
+      const m = /^([^:]{2,40}?)\s?:\s+(.+)$/.exec(n);
+      const text = div().flex_1().min_w(0).text_size(12.5).whitespace_normal().line_height("18px").child(m ? m[2][0].toUpperCase() + m[2].slice(1) : n);
+      if (!m) return text;
+      return h_flex().gap(8).items_start()
+        .child(div().flex_none().mt(1).px(6).py(1).rounded(4).bg(th.foreground + "0f").text_size(11).font_semibold().text_color(th.muted).child(m[1]))
+        .child(text);
+    };
     const setupPane = () => {
       const res = this.setupResult, busy = this.busy === "setup";
       const title = HERD;
@@ -628,7 +637,7 @@ export default class ModUpdates extends View {
       return [paneHead(title, s.update ? jump : `${s.current}, ${t("setup.offered", { n: offer.length })}`, action), ...localSec(), ...todoSec(),
         ...(s.update && notes.length ? [sec(t("setup.whatChanges"), notes.map((v) => h_flex().gap(12).items_start()
           .child(div().flex_none().w(104).pt(1).font_family(mono).text_size(11.5).text_color(th.dim).child(v.version))
-          .child(v_flex().flex_1().min_w(0).gap(4).children(v.notes.map((n) => div().text_size(12.5).whitespace_normal().line_height("18px").child(n))))))] : []),
+          .child(v_flex().flex_1().min_w(0).gap(4).children(v.notes.map(noteLine)))))] : []),
         ...(offer.length ? [sec(s.update ? t("setup.newWithVersion") : t("setup.offeredMods"),
           offer.map((m) => h_flex().gap(12).items_center().px(12).py(10).rounded(10).bg(th.foreground + "0d").border_1().border_color(th.accent + "55")
             .child(tile(modIcon(m.id), 28, th.accent))

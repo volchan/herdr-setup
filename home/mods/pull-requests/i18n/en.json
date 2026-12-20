@@ -85,7 +85,7 @@
   "error.shownList": "List shown: {ago}",
   "error.noFolder": "No folder",
   "error.noRepo": "No git repository",
-  "error.changed": "The PR got new commits since it was shown: refresh, then review it again",
+  "error.changed": "The PR has received new commits since it was shown: refresh, then review it again",
   "error.unknownAction": "Unknown action: {arg}",
   "error.noUnvote": "GitHub doesn't allow withdrawing a vote",
   "error.noMergeMethod": "No merge method allowed on this repository",
@@ -105,7 +105,7 @@
   "scope.assigned": "Assigned",
   "scope.assignedTip": "Only the PRs where my review is requested, for this space",
   "scope.all": "All",
-  "scope.allTip": "Every open PR of the repository, for this space",
+  "scope.allTip": "Every open PR in the repository, for this space",
   "header.listAt": "List from {time}",
   "header.failedAt": " · failed at {time}"
 }

@@ -19,7 +19,7 @@
   "commit.button": "Commit",
   "commit.running": "Commit en cours…",
   "commit.failed": "Échec du commit : {error}",
-  "commit.confirmLimited": "Plus de 1000 fichiers seront ajoutés au commit. Entrée à nouveau pour confirmer.",
+  "commit.confirmLimited": "Plus de 1 000 fichiers seront ajoutés au commit. Entrée à nouveau pour confirmer.",
   "commit.confirmUntracked.one": "{n} fichier non suivi sera ajouté au commit. Entrée à nouveau pour confirmer.",
   "commit.confirmUntracked.other": "{n} fichiers non suivis seront ajoutés au commit. Entrée à nouveau pour confirmer."
 }

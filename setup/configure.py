@@ -29,6 +29,7 @@ unless it is a copy of one the setup shipped (it used to be replaced on every up
 External mods (home/upstream.json) are not shipped as files: each is downloaded from its origin at the recorded
 commit (into the repository cache bin/herdr-mod-update uses), then setup/patches/<name>.patch is applied.
 """
+import filecmp
 import io
 import json
 import os
@@ -171,6 +172,7 @@ def build(keep):
         for name, m in doc["mods"].items():
             stage = Path(tempfile.mkdtemp(dir=src.parent, prefix="herdr-mod-"))
             try:
+                progress(step="download", current=name)
                 origin(name, m, stage)
                 patch = PATCHES / (name.replace(":", "_") + ".patch")
                 if patch.is_file() and patch.stat().st_size:
@@ -546,6 +548,36 @@ def edits(src, home):
     return out
 
 
+# Where Herdr follows an install it started (--progress): a mod reload or a window reload can't lose it.
+PROGRESS = None
+
+
+def progress(**kw):
+    """Updates the progress file (home/.setup-run.json) when --progress asked for one."""
+    if PROGRESS is None:
+        return
+    try:
+        doc = json.loads(PROGRESS.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        doc = {}
+    doc.update(kw, at=time.time())
+    tmp = PROGRESS.with_suffix(".tmp")
+    tmp.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+    os.replace(tmp, PROGRESS)
+
+
+def copy_changed(src, dst):
+    """copytree's copy: a file already there with the same bytes is left alone, so Herdr reloads only the mods that change."""
+    if os.path.isfile(dst) and filecmp.cmp(src, dst, shallow=False):
+        return dst
+    return shutil.copy2(src, dst)
+
+
+def write_changed(path, data):
+    if not (path.is_file() and path.read_bytes() == data):
+        path.write_bytes(data)
+
+
 def install(home, keep, known=None, never=(), later=(), no_backup=False):
     # Downloads first: an origin out of reach stops here, before anything in home changes.
     src = build(keep)
@@ -570,9 +602,10 @@ def install_from(src, home, keep, known, never, later, no_backup=False):
     drop = [m for m in CATALOGUE["optional"] if m["id"] not in keep]
     # Left-out mods are never copied: a running Herdr would load them, then Windows can't delete the folder.
     left_out = {src / "mods" / m["id"] for m in drop} | {src / f for m in drop for f in m.get("files", [])}
-    shutil.copytree(src, home, dirs_exist_ok=True, ignore=lambda d, names: [n for n in names if Path(d) / n in left_out])
+    progress(step="install", current=None)
+    shutil.copytree(src, home, dirs_exist_ok=True, copy_function=copy_changed, ignore=lambda d, names: [n for n in names if Path(d) / n in left_out])
     for f, data in {**changed, **mine}.items():
-        (home / f).write_bytes(data)
+        write_changed(home / f, data)
     if changed:
         print(msg("py.editsKept", n=len(changed)))
     remove(home / MERGE)
@@ -584,7 +617,7 @@ def install_from(src, home, keep, known, never, later, no_backup=False):
     if theirs:
         # ponytail: a block of a setup mod that the setup dropped goes, even one the person added; keep the last shipped layout if that bites
         tree = merge(theirs, tree, lambda mod: (home / "mods" / mod).is_dir() and not (src / "mods" / mod).is_dir())
-    layout.write_text(json.dumps(prune(tree, {b for m in drop for b in m["blocks"]}), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    write_changed(layout, (json.dumps(prune(tree, {b for m in drop for b in m["blocks"]}), ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
     for f in (home / "bin").glob("*"):
         f.chmod(0o755)
     if OS == "macos" and (home / "data/calendar/today").exists():
@@ -753,7 +786,7 @@ def check(home):
     branch = git("rev-parse", "--abbrev-ref", "HEAD")
     git("fetch", "-q", "origin", branch)
     latest = git("show", f"origin/{branch}:VERSION")
-    log = git("show", f"origin/{branch}:CHANGELOG.md") if newer(latest, installed) else ""
+    log = changelog(f"origin/{branch}") if newer(latest, installed) else ""
     # New mods come with the next version: offered from its catalogue; installing afterwards uses this one.
     fresh = json.loads(git("show", f"origin/{branch}:setup/mods.json"))["optional"]
     d = decisions(home)
@@ -762,6 +795,17 @@ def check(home):
     rest = [card(m) for m in available() if m["id"] not in d["installed"]]
     return {**local_edits(home, installed), "current": installed, "latest": latest, "update": newer(latest, installed), "notes": changes(log, installed),
             "offer": offer, "new": sum(1 for m in offer if not m["later"]), "available": rest}
+
+
+def changelog(rev):
+    """The changelog in the person's language (CHANGELOG.fr.md in French), else the English one."""
+    names = ["CHANGELOG.fr.md", "CHANGELOG.md"] if LANG == "fr" else ["CHANGELOG.md"]
+    for name in names:
+        try:
+            return git("show", f"{rev}:{name}")
+        except subprocess.CalledProcessError:
+            pass
+    return ""
 
 
 def signed_head(home, branch):
@@ -783,7 +827,10 @@ def update(home, add, never):
     branch = git("rev-parse", "--abbrev-ref", "HEAD")
     # A setup installed before signing has no key yet: this update is taken on trust and keeps the key it brings.
     if (home / "setup-signers").exists():
-        git("merge", "-q", "--ff-only", signed_head(home, branch))
+        head = signed_head(home, branch)
+        # A rewritten history (no fast-forward) is taken too: the signed tag is what vouches for it.
+        if subprocess.run(["git", "-C", str(REPO), "merge", "-q", "--ff-only", head], capture_output=True).returncode:
+            git("reset", "-q", "--keep", head)
     else:
         git("pull", "-q", "--ff-only")
     fresh = json.loads((REPO / "setup" / "mods.json").read_text(encoding="utf-8"))["optional"]
@@ -1007,5 +1054,32 @@ def demo():
             os.environ.update(saved)
 
 
+def run(argv):
+    """main with --detach (start again in the background and return at once: Herdr reloading can't stop it) and
+    --progress (state, step, mod and error in home/.setup-run.json, for Herdr to follow)."""
+    global PROGRESS
+    if "--detach" in argv:
+        rest = [a for a in argv if a != "--detach"]
+        flags = 0x00000008 | 0x00000200 if os.name == "nt" else 0  # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
+        subprocess.Popen([sys.executable, "-X", "utf8", str(Path(__file__).resolve()), *rest], stdin=subprocess.DEVNULL,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=flags, start_new_session=os.name != "nt")
+        return
+    if "--progress" in argv:
+        home = Path(argv[argv.index("--home") + 1]).expanduser() if "--home" in argv else \
+            Path(os.environ.get("HERDR_APP_HOME") or Path.home() / ".config" / "herdr-app")
+        PROGRESS = home / ".setup-run.json"
+        PROGRESS.write_text(json.dumps({"mods": sorted(ids(argv, "--add")), "state": "running", "step": "start", "started": time.time(), "at": time.time()}), encoding="utf-8")
+    try:
+        main([a for a in argv if a != "--progress"])
+    except SystemExit as e:
+        if e.code not in (None, 0):
+            progress(state="failed", error=str(e.code) if not isinstance(e.code, int) else f"exit {e.code}")
+        raise
+    except BaseException as e:
+        progress(state="failed", error=str(e) or type(e).__name__)
+        raise
+    progress(state="done", step="done", current=None)
+
+
 if __name__ == "__main__":
-    demo() if sys.argv[1:] == ["--demo"] else main(sys.argv[1:])
+    demo() if sys.argv[1:] == ["--demo"] else run(sys.argv[1:])

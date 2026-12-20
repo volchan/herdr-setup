@@ -5,7 +5,7 @@ et une sélection de mods. Fonctionne sur macOS (Apple silicon), Linux (x86_64, 
 
 ## Installer
 
-Le dépôt est privé : il faut y avoir été invité. L’URL est sur la page GitHub du dépôt (bouton « Code »).
+Le dépôt est privé : il faut y avoir été invité. L'URL est sur la page GitHub du dépôt (bouton « Code »).
 
 **macOS / Linux**
 
@@ -60,7 +60,7 @@ réseau pour installer ; hors ligne, l'installeur s'arrête sans rien changer.
 
 ## Mods
 
-Toujours installés (la base) : l'habillage islands (barres, onglets, sidebar, spaces, agents), Mises à jour (mod-updates), Background.
+Toujours installés (la base) : l'habillage islands (barres, onglets, sidebar, spaces, agents), Mises à jour (mod-updates), Fond d'écran (background-settings).
 
 Optionnels, proposés dans Herdr :
 
@@ -99,15 +99,15 @@ Volchan's Herd is a full setup for [Herdr](https://herdr.dev): the islands layou
 on macOS, Linux and Windows. The installer and every mod of the setup speak French or English.
 
 - Install: `git clone <repository url> ~/herdr-setup`, then `~/herdr-setup/install.sh` (Windows:
-  `& $HOME\herdr-setup\install.ps1`). The first step asks « Langue / Language », with the system language already
+  `& $HOME\herdr-setup\install.ps1`). The first step asks “Langue / Language”, with the system language already
   selected (Enter keeps it); `--lang en` (or `fr`) skips the question, and a run without a terminal takes the system
   language. The choice is kept in `setup.json` (`"lang"`) and never asked again on updates.
 - The installer installs what is missing (Herdr, herdr-core, git, Python 3), backs up the Herdr folder (the first backup,
   `~/.config/herdr-app.backup-before-volchan-herd`, is kept for good), copies the base and the font. Optional mods are
   offered in Herdr afterwards (`python3 setup/configure.py --add a,b`, `--list` for the ids). `AGENTS.local.md` is
-  installed only when missing and never replaced; `CLAUDE.md` (its import) neither, unless it is a copy an older setup
-  version shipped.
+  installed only when missing and never replaced; nor is `CLAUDE.md` (which imports it), unless it is a copy an older
+  setup version shipped.
 - External mods are downloaded from their origin at the recorded commit and patched (`setup/patches/`): the network is needed.
-- Updates: Herdr checks this repository every 10 minutes; the « Volchan's Herd » row of Updates shows what changed and
+- Updates: Herdr checks this repository every 10 minutes; the “Volchan's Herd” row of Updates shows what changed and
   applies it without restarting Herdr. By hand: `python3 setup/configure.py --check`, then `--update`.
 - An agent installing the setup follows `INSTALL.md`.

@@ -90,7 +90,7 @@
   "editor.tooMuch": "{n} j en trop",
   "editor.total": "{n} / 1 j",
   "editor.close": "Fermer",
-  "editor.esc": "Esc",
+  "editor.esc": "Échap",
   "editor.next": "Prochain à saisir : {day}",
   "editor.noComment": "Sans commentaire",
   "editor.shortcuts": "Raccourcis",
@@ -133,5 +133,6 @@
   "settings.remindSub": "Après la mise à jour automatique, s'il reste des jours à saisir.",
   "settings.projects": "Projets et spaces",
   "settings.projectsSub": "Saisie automatique : les commits du space lié préremplissent le commentaire du projet et répartissent la journée. Saisie manuelle : rien n'est généré.",
-  "settings.noProject": "Aucun projet : actualiser le panneau."
+  "settings.noProject": "Aucun projet : actualiser le panneau.",
+  "err.devpodStopped": "DevPod {machine} arrêté"
 }
