@@ -174,6 +174,7 @@ def build(keep):
         optional = {m["id"] for m in CATALOGUE["optional"]}
         doc["mods"] = {n: m for n, m in doc["mods"].items() if n not in optional or n in keep}
         fetched = []
+        progress(order=list(doc["mods"]), fetched=fetched)
         for name, m in doc["mods"].items():
             stage = Path(tempfile.mkdtemp(dir=src.parent, prefix="herdr-mod-"))
             try:

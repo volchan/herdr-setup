@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026.12.20.21
+- Mod install: the list follows the actual run (mods that come with the setup first, then the downloads in their order), with a "Download 4 of 11" count
+
 ## 2026.12.20.20
 - Volchan's Herd: the "Install" button also records the checked agents, the page no longer asks for the agent after the install
 - Mod install: each mod shows its own state (waiting, downloading, downloaded, installing), no more status jumping from one mod to another

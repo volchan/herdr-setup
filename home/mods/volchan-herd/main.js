@@ -301,7 +301,7 @@ export default class VolchanHerd extends View {
     this.queue = run.mods ?? [];
     // One run for every mod: they are all under way together, at the run's step (a download, then the install).
     this.busy = run.state === "running";
-    this.step = run.step; this.current = run.current ?? null; this.fetched = new Set(run.fetched ?? []);
+    this.step = run.step; this.current = run.current ?? null; this.fetched = new Set(run.fetched ?? []); this.order = run.order ?? [];
     for (const id of this.queue) {
       if (run.state === "done") { this.results[id] = { ok: true }; this.fresh.add(id); }
       else if (run.state === "failed") this.results[id] = { ok: false, error: run.error ?? "" };
@@ -617,14 +617,18 @@ export default class VolchanHerd extends View {
   progressRows(all) {
     const th = theme(), { mark, icon, sub, button, message } = this.ui, byId = new Map(all.map((m) => [m.id, m]));
     const rows = [], cards = [];
-    for (const id of this.queue) {
+    // In the order the run goes: the setup's own mods (nothing to download) first, then the downloads one by one.
+    const at = (id) => (this.order.includes(id) ? this.order.indexOf(id) : -1);
+    const queue = this.busy ? [...this.queue].sort((a, b) => at(a) - at(b)) : this.queue;
+    for (const id of queue) {
       const m = byId.get(id) ?? { id, label: id }, res = this.results[id];
       let state = "queued", text = t("progress.queued"), tone = th.dim, retry = null;
       // Each row its own state: the downloads go one by one (base mods too), then every mod installs in one copy.
       if (this.busy && !res) {
         if (this.step === "install") { state = "working"; tone = th.working; text = t("progress.installingMod", { mod: m.label }); }
         else if (this.current === id && m.repo) { state = "working"; tone = th.working; text = t("progress.downloading", { repo: m.repo }); }
-        else text = !m.repo ? t("progress.waitInstall") : this.fetched.has(id) ? t("progress.fetched") : t("progress.waitDownload");
+        else if (!m.repo || this.fetched.has(id)) { state = "done"; text = m.repo ? t("progress.fetched") : t("progress.ready"); }
+        else text = t("progress.waitDownload");
       }
       else if (res?.ok) { state = "success"; text = m.repo ? t("progress.activeOrigin", { repo: m.repo }) : t("progress.activeSetup"); }
       else if (res) {
@@ -636,7 +640,7 @@ export default class VolchanHerd extends View {
           : message(th.ansi1, "failed", t("fail.installTitle", { mod: m.label }), t("fail.installText", { error: res.error ?? "" })));
       }
       rows.push(h_flex().id(`vh-progress-${id}`).flex_none().gap(10).items_center().px(10).py(4)
-        .child(mark(state, 14)).child(icon(MOD_ICON[id] ?? "package", 13, th.dim))
+        .child(state === "done" ? icon("circle-check", 14, th.muted) : mark(state, 14)).child(icon(MOD_ICON[id] ?? "package", 13, th.dim))
         .child(v_flex().flex_1().min_w(0).child(div().text_size(13).font_semibold().child(m.label)).child(sub(text, state === "success" ? th.dim : tone).truncate()))
         .when(Boolean(retry), (el) => el.child(retry)));
     }
@@ -716,7 +720,7 @@ export default class VolchanHerd extends View {
     const later = out.filter((m) => m.choice === "later").length, never = out.filter((m) => m.choice === "never").length;
     let hint = null, primary;
     if (this.busy) {
-      const step = this.step === "install" ? t("progress.copying") : this.current ? t("progress.downloadingName", { name: all.find((x) => x.id === this.current)?.label ?? this.current }) : t("progress.preparing");
+      const step = this.step === "install" ? t("progress.copying") : this.current ? t("progress.downloadingCount", { i: this.fetched.size + 1, n: this.order.length, name: all.find((x) => x.id === this.current)?.label ?? t("progress.baseMods") }) : t("progress.preparing");
       hint = h_flex().gap(8).items_center().text_size(12).text_color(th.muted).child(mark("working", 13)).child(step);
       primary = button("vh-primary", t("progress.installing"), () => {}, { kind: "primary", off: true });
     } else if (allIn) {

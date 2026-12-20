@@ -1,5 +1,8 @@
 # Journal des modifications
 
+## 2026.12.20.21
+- Installation des mods : la liste suit le déroulé réel (mods fournis avec le setup d'abord, puis les téléchargements dans leur ordre), avec un compteur « Téléchargement 4 sur 11 »
+
 ## 2026.12.20.20
 - Volchan's Herd : le bouton « Installer » enregistre aussi les agents cochés, la page ne redemande plus l'agent après l'installation
 - Installation des mods : chaque mod affiche son propre état (en attente, téléchargement, téléchargé, installation), plus de statut qui saute d'un mod à l'autre

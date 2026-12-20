@@ -131,7 +131,6 @@
   "state.installing.other": "Installation de {n} mods",
   "progress.preparing": "Préparation…",
   "progress.copying": "Copie des mods et mise en place…",
-  "progress.downloadingName": "Téléchargement de {name}…",
   "state.installed.one": "{n} mod installé",
   "state.installed.other": "{n} mods installés",
   "button.next": "Suivant",
@@ -144,5 +143,7 @@
   "base.cancel": "Annuler",
   "progress.waitDownload": "En attente du téléchargement",
   "progress.fetched": "Téléchargé, en attente de l'installation",
-  "progress.waitInstall": "En attente de l'installation"
+  "progress.ready": "Fourni avec le setup, prêt",
+  "progress.downloadingCount": "Téléchargement {i} sur {n} : {name}…",
+  "progress.baseMods": "mods de base"
 }
