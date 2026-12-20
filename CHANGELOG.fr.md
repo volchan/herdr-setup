@@ -1,5 +1,9 @@
 # Journal des modifications
 
+## 2026.12.20.16
+- Calendrier : la fenêtre de début de journée attend la fermeture des réglages au lieu de s'ouvrir par-dessus
+- Calendrier : ajouter le premier calendrier affiche la journée à la fermeture des réglages
+
 ## 2026.12.20.15
 - Fenêtres de réglage : une seule à la fois, les voiles ne s'empilent plus
 - Calendrier : l'adresse publique Google Agenda est acceptée, avec un message clair si l'agenda n'est pas public

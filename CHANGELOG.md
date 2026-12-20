@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026.12.20.16
+- Calendar: the morning popup waits for the settings window to close instead of opening over it
+- Calendar: adding the first calendar shows the day once the settings window closes
+
 ## 2026.12.20.15
 - Settings windows: one at a time, backdrops no longer stack
 - Calendar: Google Calendar's public address is accepted, with a clear message when the calendar isn't public

@@ -113,6 +113,9 @@ function openModal(width, height, p) {
   setShared("ui.modal", { key: MODAL_KEY, modal: modalId, backdrop: backdropId });
 }
 
+// A settings window (this mod's or another's) still on screen.
+const modalOpen = () => { const u = shared("ui.modal"); return Boolean(u && shared(u.key)?.modal === u.modal); };
+
 function closeModal() {
   const kept = shared(MODAL_KEY) ?? {};
   for (const id of new Set([modalId, backdropId, kept.modal, kept.backdrop, props()?.overlay, props()?.backdropId])) if (id) closeOverlay(id);
@@ -141,7 +144,10 @@ export default class CalendarDay extends View {
     this.rev = shared(REV_KEY);
     this.load(cx);
     cx.timer.every(60000, (cx) => { if (window()?.visible !== false) this.load(cx); });
-    cx.timer.every(1000, (cx) => { if (shared(REV_KEY) !== this.rev) { this.rev = shared(REV_KEY); this.load(cx); } });
+    cx.timer.every(1000, (cx) => {
+      if (shared(REV_KEY) !== this.rev) { this.rev = shared(REV_KEY); this.load(cx); }
+      if (this.morningWaits && !modalOpen()) { this.morningWaits = false; this.tick(); }
+    });
   }
 
   load(cx) {
@@ -186,9 +192,10 @@ export default class CalendarDay extends View {
     const now = new Date(), d = this.data;
     if (!d || d.error || d.none || !this.alerted) return;
     const events = d.events ?? [];
+    // Never over a settings window (adding the first calendar): it waits for that window to close.
     if (now.getHours() >= 5 && shared("calendar.morning") !== dayKey(now) && window()?.visible !== false) {
-      setShared("calendar.morning", dayKey(now));
-      this.morning();
+      if (modalOpen()) this.morningWaits = true;
+      else { setShared("calendar.morning", dayKey(now)); this.morning(); }
     }
     const snooze = shared("calendar.snooze");
     if (snooze && snooze.at <= now.getTime()) {
@@ -507,7 +514,10 @@ export default class CalendarDay extends View {
   }
 
   save(cx, change) {
+    const had = this.cfg.sources.some((s) => s.enabled);
     change(this.cfg);
+    // The first calendar added: today's morning popup comes (once this window closes), even if one already showed.
+    if (!had && this.cfg.sources.some((s) => s.enabled)) setShared("calendar.morning", null);
     cx.notify();
     cx.spawn(async (cx) => {
       try { await writeConfig(this.cfg); this.saveError = null; setShared(REV_KEY, Date.now()); } catch { this.saveError = t("setup.saveFailed"); }
