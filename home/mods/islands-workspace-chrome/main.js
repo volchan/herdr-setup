@@ -96,18 +96,17 @@ export default class WorkspaceChrome extends View {
     });
   }
   // Mods with an upstream update, from the daily check's pending.json; read on the first draw, then every 20 s.
-  // An installed copy of the shared setup (setup.json, written by its installer) checks its GitHub repository hourly.
+  // An installed copy of the shared setup (setup.json, written by its installer) checks its GitHub repository every 10 min.
   watchSetup(cx) {
     const py = () => (window()?.platform === "windows" ? "python" : "python3");
     const readJson = async (path) => { try { return JSON.parse(await readTextFile(path)); } catch { return null; } }; // null when missing
-    // Only an installed copy (setup.json) checks, at most hourly as it fetches from GitHub. The source Mac
-    // sees its unpublished work in the Mod updates window itself.
+    // Only an installed copy (setup.json) checks, every 10 min (one git fetch). The source Mac runs the published version.
     let fetched = 0;
     const check = async (cx) => {
       const setup = await readJson(`${appHome()}/setup.json`);
-      if (!setup?.source || Date.now() - fetched < 3600000) return;
-      // Marked before the call: one check at a time; a failed one is tried again in 5 minutes.
-      fetched = Date.now() - 3600000 + 300000;
+      if (!setup?.source || Date.now() - fetched < 600000) return;
+      // Marked before the call: one check at a time; a failed one is tried again in 2 minutes.
+      fetched = Date.now() - 600000 + 120000;
       let state;
       try {
         const r = await exec(py(), [`${setup.source}/setup/configure.py`, "--check", "--home", appHome()], { timeout: 120000 });

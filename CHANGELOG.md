@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026.12.20.4
+- Mises à jour : la liste s'affiche en une fois, sans clignotement
+- Setup : vérifié toutes les 10 minutes au lieu d'une fois par heure
+- Mac : affiche sa version publiée comme les autres machines
+
 ## 2026.12.20.3
 - Mises à jour : liste instantanée, vérifications en parallèle (moins d'une seconde), une erreur ne vide plus la liste
 - Mises à jour : catalogue des mods du setup, avec Installer, Plus tard et Jamais

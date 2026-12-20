@@ -5,7 +5,7 @@ import { exec, theme, props, appHome, openOverlay, closeOverlay, checking, run, 
 const SPACE = "Mod updates";
 const PATHENV = "PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin";
 // The shared setup: an installed copy (setup.json, written by its installer) checks and updates through its
-// configure.py; the machine it is published from (.publish-repo) shows what is not published yet.
+// configure.py; the machine it is published from (.publish-repo) runs the published version.
 // Python scripts, with brew's PATH on macOS/Linux so gh, git and az are found from the app.
 // -X utf8: output in UTF-8, not the Windows code page (accents in errors were garbled).
 const py = (script, args, timeout) => (window()?.platform === "windows"
@@ -86,14 +86,14 @@ export default class ModUpdates extends View {
   }
 
   setupRun(args) { return py(`${this.local.clone}/setup/configure.py`, [...args, "--home", appHome()], 600000); }
-  publish() { return py(`${appHome()}/bin/herdr-setup-export`, ["--push"], 600000); }
   async checkSetupNow() {
     if (this.local?.role === "install") {
       const r = await this.setupRun(["--check"]);
       return r.code === 0 ? { role: "install", ...JSON.parse(r.stdout) } : { role: "install", error: lastLine(r) };
     }
-    const r = await py(`${appHome()}/bin/herdr-setup-export`, ["--status"], 60000);
-    return r.code === 0 ? { role: "source", ...JSON.parse(r.stdout) } : { role: "source", error: lastLine(r) };
+    // The Mac publishes the setup: it always runs the published version, like every installed copy that is up to date.
+    const v = this.local?.version || "?";
+    return { role: "source", current: v, latest: v, update: false, notes: [], offer: [] };
   }
 
   // Two fetches on one repository cache would collide: each cache runs one job at a time.
@@ -113,15 +113,17 @@ export default class ModUpdates extends View {
       if (!local.mods) this.error = "upstream.json est illisible";
       this.upstream = local.mods ?? {}; this.names = Object.keys(this.upstream); this.catalogue = local.catalogue; this.local = local.local;
       for (const name of this.names) this.rows[name] = { name };
+      const applyKnown = (known) => { for (const r of known ?? []) if (!r.error && this.rows[r.name] && !this.rows[r.name].fresh && !this.rows[r.name].failed) this.rows[r.name] = { ...r, fresh: false, checking: true }; };
+      // The list shows once, with the last known state, rather than empty, then bare, then known: that read is
+      // local (well under a second); past 1 s the list shows without it and it fills in when it comes.
+      const known = this.status(this.names, false).catch(() => []);
+      const first = await Promise.race([known, cx.sleep(1000).then(() => null)]);
+      applyKnown(first);
+      this.ready = true;
       this.ensureSel(cx);
       this.recheck(cx);
       cx.notify();
-      cx.spawn(async (cx) => {
-        let known = [];
-        try { known = await this.status(this.names, false); } catch {}
-        for (const r of known) if (!r.error && this.rows[r.name] && !this.rows[r.name].fresh && !this.rows[r.name].failed) this.rows[r.name] = { ...r, fresh: false, checking: true };
-        cx.notify();
-      });
+      if (!first) cx.spawn(async (cx) => { applyKnown(await known); cx.notify(); });
       cx.spawn(async (cx) => { const doctor = await this.readDoctor(); this.doctor = doctor; cx.notify(); });
     });
   }
@@ -154,7 +156,7 @@ export default class ModUpdates extends View {
     cx.spawn(async (cx) => {
       let setup;
       try { setup = await this.checkSetupNow(); } catch (e) { setup = { role: this.local.role, error: String(e?.message ?? e) }; }
-      if (!setup.error) setShared("setup.update", setup.role === "source" ? { role: "source", update: setup.pending.length > 0 || setup.dirty > 0 } : setup);
+      if (!setup.error) setShared("setup.update", setup);
       this.setup = setup;
       if (counted) this.tick(cx, 1);
       this.ensureSel(cx);
@@ -227,19 +229,17 @@ export default class ModUpdates extends View {
   }
 
   async setupTask(cx, args) {
-    const source = this.setup?.role === "source", adding = this.adding;
-    const updated = source || !args || args.includes("--update");
+    const adding = this.adding;
+    const updated = !args || args.includes("--update");
     const before = { names: new Set(this.names), installed: this.doctor ? new Set(Object.values(this.doctor).filter((m) => m.installed).map((m) => m.id)) : null };
     this.busy = "setup"; this.setupResult = null; this.lastInstall = null; cx.notify();
     let result;
     try {
-      const r = source ? await this.publish() : await this.setupRun(args ?? ["--update", ...this.choiceArgs()]);
-      // A blocked publish lists what it found: show the first lines, not only the last one.
-      const blocked = r.stdout.includes("Personal data left") ? r.stdout.trim().split("\n").slice(0, 6).join("\n") : null;
-      result = r.code === 0 ? { ok: true, text: lastLine(r) } : { ok: false, error: blocked ?? lastLine(r) };
+      const r = await this.setupRun(args ?? ["--update", ...this.choiceArgs()]);
+      result = r.code === 0 ? { ok: true, text: lastLine(r) } : { ok: false, error: lastLine(r) };
     } catch (e) { result = { ok: false, error: String(e?.message ?? e) }; }
-    Object.assign(result, { updated, adding, all: this.all, version: updated && !source ? this.setup?.latest : this.setup?.current });
-    if (!result.ok || source) { this.busy = null; this.setupResult = result; this.lastInstall = this.all ? null : result; cx.notify(); return; }
+    Object.assign(result, { updated, adding, all: this.all, version: updated ? this.setup?.latest : this.setup?.current });
+    if (!result.ok) { this.busy = null; this.setupResult = result; this.lastInstall = this.all ? null : result; cx.notify(); return; }
     setShared("setup.update", { ...this.setup, update: updated ? false : this.setup?.update, new: 0, current: result.version });
     // What the install brought: new tracked mods (checked at once) and new setup mods, listed under the setup.
     // Every await first: the view must never draw half of this.
@@ -263,10 +263,9 @@ export default class ModUpdates extends View {
   // The setup's state, read for the list, the header and its pane.
   setupInfo() {
     const s = this.setup, source = (s?.role ?? this.local?.role) === "source";
-    const changes = source && s ? (s.pending?.length ?? 0) + (s.dirty ? 1 : 0) : 0;
-    const offer = s && !source ? (s.offer ?? []) : [];
-    const needs = Boolean(s) && !s.error && (source ? changes > 0 : Boolean(s.update) || offer.length > 0);
-    return { s, source, changes, offer, needs, present: Boolean(this.local?.role) };
+    const offer = s?.offer ?? [];
+    const needs = Boolean(s) && !s.error && (Boolean(s.update) || offer.length > 0);
+    return { s, source, offer, needs, present: Boolean(this.local?.role) };
   }
 
   order() {
@@ -426,7 +425,7 @@ export default class ModUpdates extends View {
         .child(text);
     }));
 
-    const info = this.setupInfo(), { s, source, changes, offer } = info;
+    const info = this.setupInfo(), { s, source, offer } = info;
     const conflicts = this.conflicting(), keys = this.order();
     const rowOf = (name) => this.rows[name];
     const tracked = this.names.map(rowOf).filter(Boolean);
@@ -436,12 +435,12 @@ export default class ModUpdates extends View {
     const selRow = rowOf(sel), selDet = this.details[sel];
     if (selRow?.fresh && selRow.update && !this.results[sel] && selDet?.diff && selDet.head === selRow.head && this.busy !== sel) this.seen.add(`${sel}@${selRow.head}`);
     const ready = todo.filter((r) => !conflicts.includes(r.name) && !this.results[r.name]?.ok && this.seen.has(`${r.name}@${r.head}`));
-    const setupUpdatable = !source && Boolean(s?.update) && !s?.error && !(this.setupResult?.ok && this.setupResult.updated);
+    const setupUpdatable = Boolean(s?.update) && !s?.error && !(this.setupResult?.ok && this.setupResult.updated);
     const count = ready.length + (setupUpdatable ? 1 : 0);
     const checkingNow = this.checking();
     const cat = this.catalogueEntries(), catOut = cat.filter((m) => !m.installed), catNew = s?.new ?? 0;
     const catOthers = catOut.filter((m) => !m.offered).length;
-    const applied = Boolean(this.setupResult?.ok && this.setupResult.updated && !source);
+    const applied = Boolean(this.setupResult?.ok && this.setupResult.updated);
 
     const ACTION = { "take upstream": ["nouveau", t.ansi2], merged: ["fusionné", t.ansi4 ?? t.accent], same: ["identique", t.dim], "removed upstream": ["retiré", t.ansi3] };
     const diffTone = (l) => {
@@ -481,13 +480,11 @@ export default class ModUpdates extends View {
     const setupRow = () => {
       const res = this.setupResult, busy = this.busy === "setup";
       const notes = s?.notes?.length ?? 0;
-      if (busy) return { state: "working", meta: source ? "Publication…" : this.adding ? `Installation de ${this.adding}…` : "Mise à jour…" };
+      if (busy) return { state: "working", meta: this.adding ? `Installation de ${this.adding}…` : "Mise à jour…" };
       if (applied) return { state: "success", meta: `${res.version ?? s?.current}, appliqué, déjà actif`, done: true };
       if (res && !res.ok && !res.adding) return { state: "failed", meta: "Échec, rien n'a été appliqué" };
-      if (res?.ok && source) return { state: "success", meta: "Publié" };
       if (!s) return { state: "refreshing", meta: this.local?.version ? `${this.local.version} · vérification…` : "Vérification…" };
       if (s.error) return { state: "failed", meta: "Vérification impossible" };
-      if (source) return changes ? { state: "refresh", meta: plural(changes, "changement à publier", "changements à publier") } : { state: "success", meta: `${s.version} publié` };
       if (s.update || offer.length) {
         return { state: "refresh", meta: [s.update ? (notes > 1 ? plural(notes, "version", "versions") : `vers ${s.latest}`) : null, offer.length ? plural(offer.length, "mod proposé", "mods proposés") : null].filter(Boolean).join(", ") };
       }
@@ -523,7 +520,7 @@ export default class ModUpdates extends View {
         .child(mark(x.state, 16))
         .child(v_flex().flex_1().min_w(0).gap(2)
           .child(div().text_size(13.5).font_bold().truncate().child("Setup Herdr"))
-          .child(sub(source ? `Mac source, ${x.meta[0].toLowerCase()}${x.meta.slice(1)}` : x.meta).truncate()))
+          .child(sub(x.meta).truncate()))
         .child(chip(x.done ? "fait" : "en premier", t.accent, t.accent + "26"));
     };
     const catalogueRow = () => {
@@ -570,10 +567,9 @@ export default class ModUpdates extends View {
     };
     const setupPane = () => {
       const res = this.setupResult, busy = this.busy === "setup";
-      const title = source ? "Setup Herdr, Mac source" : "Setup Herdr";
-      if (busy) return [paneHead(title, source ? "Publication…" : this.adding ? `Installation de ${this.adding}…` : "Mise à jour…", null, "working"),
-        para(source ? "Envoi des changements vers le dépôt du setup" : "Sauvegarde, puis application. Rien ne redémarre")];
-      if (res?.ok && source) return [paneHead(title, `Publié (${res.text}). Les installations le voient dans l'heure`, null, "success")];
+      const title = "Setup Herdr";
+      if (busy) return [paneHead(title, this.adding ? `Installation de ${this.adding}…` : "Mise à jour…", null, "working"),
+        para("Sauvegarde, puis application. Rien ne redémarre")];
       if (applied) {
         const mine = addedNames.filter((n) => this.added.get(n) === "setup");
         return [paneHead(title, "Appliqué, déjà actif, sans redémarrer Herdr. Sauvegarde conservée", null, "success"),
@@ -582,21 +578,13 @@ export default class ModUpdates extends View {
           sec("Version", div().font_family(mono).text_size(12.5).child(res.version ?? s?.current ?? "")), ...done()];
       }
       if (res && !res.ok && !res.adding) return [paneHead(title, para("Échec, rien n'a été appliqué", t.ansi1), button("mu-setup-retry", "Réessayer", (_e, cx) => this.runSetup(cx), { kind: "soft", icon: "rotate-ccw", off: Boolean(this.busy), why: "Une mise à jour est en cours" }), "failed"),
-        message(t.ansi1, "failed", source ? "La publication a échoué" : "La mise à jour du setup a échoué", res.error), ...done()];
-      if (!s) return [paneHead(title, source ? "Lecture des changements à publier…" : "Vérification de la version publiée…", null, "refreshing"),
-        sec(source ? "Version" : "Installé", div().font_family(mono).text_size(12.5).child(this.local?.version || "?")),
+        message(t.ansi1, "failed", "La mise à jour du setup a échoué", res.error), ...done()];
+      if (!s) return [paneHead(title, "Vérification de la version publiée…", null, "refreshing"),
+        sec("Installé", div().font_family(mono).text_size(12.5).child(this.local?.version || "?")),
         sec("Pourquoi en premier", para("Le setup apporte tes mods et les copies retouchées des mods suivis. Il s'installe avant eux, puis chaque mod se vérifie à partir de sa nouvelle version.")),
         sec("Pendant ce temps", para("Chaque mod de la liste se vérifie de son côté. Tu peux en ouvrir un sans attendre les autres."))];
       if (s.error) return [paneHead(title, null, button("mu-setup-check", "Vérifier à nouveau", (_e, cx) => this.checkSetup(cx), { kind: "soft", icon: "refresh-cw" }), "failed"),
         message(t.ansi1, "failed", "Impossible de vérifier le setup", s.error)];
-      if (source) {
-        const head = paneHead(title, changes ? `${s.version} publié, ${plural(changes, "changement à publier", "changements à publier")}` : `${s.version} publié, rien de nouveau`,
-          changes ? button("mu-setup", "Publier", (_e, cx) => { this.adding = null; this.runSetup(cx); }, { kind: "soft", off: Boolean(this.busy), why: "Une mise à jour est en cours" }) : null, changes ? null : "success");
-        return [head,
-          ...(s.pending?.length ? [sec("Pas encore publié", s.pending.map((n) => div().text_size(12.5).whitespace_normal().child(n)))] : []),
-          ...(s.dirty ? [sub(plural(s.dirty, "fichier non commité, inclus à la publication", "fichiers non commités, inclus à la publication"))] : []),
-          ...(this.catalogue.length ? [sec("Mods du setup", para(`${plural(cat.length, "mod", "mods")} dans le catalogue, publiés avec le setup.`), div().flex().child(button("mu-open-cat", "Ouvrir le catalogue", (_e, cx) => this.select("catalogue", cx), { sm: true, icon: "layout-grid" })))] : [])];
-      }
       if (!s.update && !offer.length) {
         return [paneHead(title, `${s.current}, à jour`, null, "success"),
           sec("Installé", div().font_family(mono).text_size(12.5).child(`${s.current}, vérifié ${ago === null || ago < 1 ? "à l'instant" : `il y a ${ago} min`}`)),
@@ -788,17 +776,17 @@ export default class ModUpdates extends View {
     const failedChecks = tracked.filter((r) => r.failed).length + (s?.error ? 1 : 0);
     const li = this.lastInstall, liChecking = (li?.mods ?? []).some((n) => rowOf(n) && !rowOf(n).fresh && !rowOf(n).failed);
     let headline = "Tout est à jour", tone = t.muted;
-    if (this.error) { headline = "La vérification a échoué"; tone = t.ansi1; }
+    if (!this.ready) headline = "";
+    else if (this.error) { headline = "La vérification a échoué"; tone = t.ansi1; }
     else if (this.busy || okN || failN) {
       headline = [okN ? plural(okN, "appliquée", "appliquées") : null, failN ? plural(failN, "échec", "échecs") : null, this.busy ? "1 en cours" : null,
         !this.busy && waiting ? plural(waiting, "restante", "restantes") : null].filter(Boolean).join(", ");
       tone = this.busy ? t.working : failN ? t.ansi1 : t.ansi2;
     } else if (li && !li.ok) {
-      headline = li.adding ? `L'installation de ${li.adding} a échoué` : source ? "La publication a échoué" : "La mise à jour du setup a échoué"; tone = t.ansi1;
+      headline = li.adding ? `L'installation de ${li.adding} a échoué` : "La mise à jour du setup a échoué"; tone = t.ansi1;
     } else if (li?.ok && (li.updated || li.mods?.length)) {
       const names = li.mods ?? [];
-      if (li.updated && !source) headline = `Setup appliqué${names.length ? `, ${names.join(", ")} ${names.length > 1 ? "ajoutés" : "ajouté"}${liChecking ? " et en vérification" : ""}` : ", déjà actif"}`;
-      else if (li.updated) headline = "Setup publié";
+      if (li.updated) headline = `Setup appliqué${names.length ? `, ${names.join(", ")} ${names.length > 1 ? "ajoutés" : "ajouté"}${liChecking ? " et en vérification" : ""}` : ", déjà actif"}`;
       else headline = `${names.join(", ")} ${names.length > 1 ? "installés" : "installé"}, déjà actif${liChecking ? ". Vérification de son origine…" : ""}`;
       tone = t.ansi2;
     } else if (checkingNow) {
@@ -811,7 +799,7 @@ export default class ModUpdates extends View {
     } else if (available || failedChecks) {
       headline = [available ? plural(available, "mise à jour disponible", "mises à jour disponibles") : null, failedChecks ? plural(failedChecks, "vérification impossible", "vérifications impossibles") : null].filter(Boolean).join(", ");
       tone = available ? t.accent : t.ansi3;
-    } else if (info.needs) { headline = source ? "Des changements du setup sont à publier" : "De nouveaux mods sont proposés"; tone = t.accent; }
+    } else if (info.needs) { headline = "De nouveaux mods sont proposés"; tone = t.accent; }
     let meta = null;
     if (checkingNow) meta = `${this.batch.done} sur ${this.batch.total}`;
     else if (ago !== null) meta = ago < 1 ? "vérifié à l'instant" : `vérifié il y a ${ago} min`;
@@ -825,7 +813,7 @@ export default class ModUpdates extends View {
     else if (unread.length) hint = `${unread.join(", ")} ${unread.length > 1 ? "attendent d'être relus" : "attend d'être relu"}`;
     else if (count) hint = "Tout est relu";
     else if (checkingNow) hint = "Les mises à jour trouvées s'ajoutent ici";
-    const calmFooter = !this.busy && !checkingNow && count === 0 && unread.length === 0;
+    const calmFooter = !this.busy && !checkingNow && count === 0 && unread.length === 0 && this.ready;
     const footer = h_flex().flex_none().px(20).py(12).gap(10).items_center().border_t(1).border_color(line)
       .child(h_flex().flex_none().gap(6).items_center().text_size(11.5).text_color(t.dim)
         .child(div().px(5).rounded(5).border_1().border_color(t.foreground + "24").font_family(mono).text_size(10.5).child("Échap")).child("pour fermer"))
@@ -834,7 +822,7 @@ export default class ModUpdates extends View {
         .child(mark("working", 13)).child(this.busy === "setup" && this.adding ? `Installation de ${this.adding}…` : `Mise à jour de ${this.busy === "setup" ? "Setup Herdr" : this.busy}…`)))
       .when(!this.busy && Boolean(hint), (el) => el.child(sub(hint).text_size(12)))
       .when(calmFooter, (el) => el.child(button("mu-close", "Fermer", () => close(), {})))
-      .when(!calmFooter, (el) => el.child(button("mu-all", count && !this.busy ? `Tout mettre à jour (${count})` : "Tout mettre à jour",
+      .when(!calmFooter && this.ready, (el) => el.child(button("mu-all", count && !this.busy ? `Tout mettre à jour (${count})` : "Tout mettre à jour",
         (_e, cx) => this.update(ready.map((r) => r.name), cx, setupUpdatable),
         { kind: "primary", off: Boolean(this.busy) || count === 0, why: this.busy ? "Une mise à jour est en cours" : "Relis le code d'un mod pour pouvoir le mettre à jour" })));
 
@@ -857,8 +845,8 @@ export default class ModUpdates extends View {
           (_e, cx) => { if (!this.checking() && !this.busy) { this.recheck(cx); cx.notify(); } }))
         .child(iconButton("x-close", icon("x", 14, t.muted), "Fermer", () => close())))
       .child(h_flex().flex_1().min_h(0).items_stretch()
-        .child(v_flex().id("mu-list").w(292).h_full().flex_none().px(8).pb(10).bg(t.background + "80").border_r(1).border_color(line).overflow_y_scrollbar().child(list))
-        .child(detail))
+        .child(v_flex().id("mu-list").w(292).h_full().flex_none().px(8).pb(10).bg(t.background + "80").border_r(1).border_color(line).overflow_y_scrollbar().when(this.ready, (el) => el.child(list)))
+        .child(this.ready ? detail : div().flex_1()))
       .child(footer);
   }
 }
