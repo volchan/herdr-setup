@@ -11,6 +11,7 @@ configure.py --update [--add a,b] [--never c]
                              --add or --never are offered again next time ("later")
 configure.py --add a,b       installs these mods of the current version afterwards
 configure.py --never a,b     stops offering these mods (--add still installs them)
+configure.py --later a,b     offers these mods again at the next version, no reinstall
 configure.py --doctor        prints as JSON what is installed and what each mod still needs (for agents)
 Also: --home <dir> (default: $HERDR_APP_HOME or ~/.config/herdr-app), --no-font.
 
@@ -438,23 +439,24 @@ def main(argv):
         return
     d = decisions(home)
     add, never, later = ids(argv, "--add"), ids(argv, "--never"), ids(argv, "--later")
-    unknown = (add | never | ids(argv, "--mods")) - {m["id"] for m in CATALOGUE["optional"]}
+    standalone_later = later if "--mods" not in argv and "--update" not in argv else set()
+    unknown = (add | never | standalone_later | ids(argv, "--mods")) - {m["id"] for m in CATALOGUE["optional"]}
     if unknown:
         sys.exit(f"Mods inconnus : {', '.join(sorted(unknown))} (voir --list)")
     if "--update" in argv:
         return update(home, add, never)
     known = None
-    if d and "--mods" not in argv and never and not add:
-        # Only an answer to record: no reinstall.
+    if d and "--mods" not in argv and (never or later) and not add:
+        # Only answers to record: no reinstall.
         path = home / "setup.json"
         setup = json.loads(path.read_text(encoding="utf-8"))
-        setup.update(known=sorted(d["known"] | never), never=sorted(d["never"] | never), later=sorted(d["later"] - never))
+        setup.update(known=sorted(d["known"] | never | later), never=sorted((d["never"] | never) - later), later=sorted((d["later"] | later) - never))
         path.write_text(json.dumps(setup, indent=2) + "\n", encoding="utf-8")
         return
     if d and "--mods" not in argv and add:
         # Afterwards: the mods installed now, plus --add; --never alone only records the answer.
         keep = d["installed"] | add
-        known, never, later = d["known"] | add | never, (d["never"] | never) - add, d["later"] - add - never
+        known, never, later = d["known"] | add | never | later, (d["never"] | never) - add - later, (d["later"] | later) - add - never
     elif "--mods" in argv:
         keep = ids(argv, "--mods")
         if d:
