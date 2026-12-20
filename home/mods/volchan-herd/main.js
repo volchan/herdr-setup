@@ -46,6 +46,10 @@ function openModal(width, height, p) {
   backdropId = openOverlay({ mod: "volchan-herd", kind: "window", frame: "none", width: viewport.width, height: viewport.height, at: { x: 0, y: 0 }, props: { backdrop: true } });
   modalId = openOverlay({ mod: "volchan-herd", kind: "window", width, height, props: { ...p, backdropId } });
   setShared(MODAL_KEY, { modal: modalId, backdrop: backdropId, remote: p.remote ?? null });
+  // One veil on screen: another mod's settings window still open closes (two veils would stack).
+  const other = shared("ui.modal");
+  if (other && other.key !== MODAL_KEY) { closeOverlay(other.modal); closeOverlay(other.backdrop); if (shared(other.key)?.modal === other.modal) setShared(other.key, null); }
+  setShared("ui.modal", { key: MODAL_KEY, modal: modalId, backdrop: backdropId });
 }
 
 // The main window clears "welcome" once closed: it opens by itself only once.

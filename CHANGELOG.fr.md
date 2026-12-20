@@ -1,5 +1,9 @@
 # Journal des modifications
 
+## 2026.12.20.15
+- Fenêtres de réglage : une seule à la fois, les voiles ne s'empilent plus
+- Calendrier : l'adresse publique Google Agenda est acceptée, avec un message clair si l'agenda n'est pas public
+
 ## 2026.12.20.14
 - Calendrier : étapes exactes pour l'adresse iCal de Google Agenda, Outlook.com, Outlook pro sur le web et iCloud
 - Calendrier : une adresse Google publique collée est signalée comme telle, avec l'adresse secrète à copier à la place

@@ -51,6 +51,10 @@ function openModal(width, height, p) {
   modalId = openOverlay({ mod: "timesheet", kind: "window", width, height, props: { ...p, backdropId } });
   // Also kept where every view (and a reloaded mod) finds them: a backdrop must never outlive its dialog.
   setShared(MODAL_KEY, { modal: modalId, backdrop: backdropId });
+  // One veil on screen: another mod's settings window still open closes (two veils would stack).
+  const other = shared("ui.modal");
+  if (other && other.key !== MODAL_KEY) { closeOverlay(other.modal); closeOverlay(other.backdrop); if (shared(other.key)?.modal === other.modal) setShared(other.key, null); }
+  setShared("ui.modal", { key: MODAL_KEY, modal: modalId, backdrop: backdropId });
 }
 
 function closeModal() {

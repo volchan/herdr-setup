@@ -96,7 +96,7 @@
   "form.nameHint": "Name, e.g. Personal",
   "form.urlHint": "https://… or webcal://…",
   "form.pasteAddress": "Paste the calendar's iCal address",
-  "form.notGoogle": "Not the secret address: copy “Secret address in iCal format”, not the public address",
+  "form.notGoogle": "Not a Google Calendar iCal address: copy “Secret address in iCal format” or “Public address in iCal format”",
   "form.reading": "Reading the calendar…",
   "form.tested.one": "{name}: {n} event today",
   "form.tested.other": "{name}: {n} events today",
@@ -105,7 +105,7 @@
   "form.newGoogle": "New Google calendar",
   "form.newIcal": "New iCal address",
   "form.openGoogle": "Open Google Calendar",
-  "form.googleSteps": "In the settings, on the left under “Settings for my calendars”, pick the calendar, then under “Integrate calendar” copy “Secret address in iCal format” and paste it here. Missing on a work account: the admin turned it off.",
+  "form.googleSteps": "In the settings, on the left under “Settings for my calendars”, pick the calendar, then under “Integrate calendar” copy “Secret address in iCal format”, or “Public address in iCal format” if the calendar is public, and paste it here. Secret address missing on a work account: the admin turned it off.",
   "form.name": "Name",
   "form.address": "Address",
   "form.current": "Current: {address} · leave empty to keep it",
@@ -134,5 +134,6 @@
   "demo.client": "Client demo",
   "demo.dayOff": "Day off",
   "demo.remote": "Remote work",
-  "demo.sprintEnd": "Sprint end"
+  "demo.sprintEnd": "Sprint end",
+  "form.notPublic": "This calendar isn't public: tick “Make available to public” in Google Calendar, or use the secret address"
 }

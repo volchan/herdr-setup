@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026.12.20.15
+- Settings windows: one at a time, backdrops no longer stack
+- Calendar: Google Calendar's public address is accepted, with a clear message when the calendar isn't public
+
 ## 2026.12.20.14
 - Calendar: exact steps for the iCal address of Google Calendar, Outlook.com, work Outlook on the web and iCloud
 - Calendar: a pasted public Google address is flagged as such, pointing to the secret address instead

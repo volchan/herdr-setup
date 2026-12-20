@@ -35,6 +35,10 @@ function openModal(width, height, p) {
   modalId = openOverlay({ mod: "mod-updates", kind: "window", width, height, props: { ...p, backdropId } });
   // Also kept where every view (and a reloaded mod) finds them: a backdrop must never outlive its dialog.
   setShared(MODAL_KEY, { modal: modalId, backdrop: backdropId });
+  // One veil on screen: another mod's settings window still open closes (two veils would stack).
+  const other = shared("ui.modal");
+  if (other && other.key !== MODAL_KEY) { closeOverlay(other.modal); closeOverlay(other.backdrop); if (shared(other.key)?.modal === other.modal) setShared(other.key, null); }
+  setShared("ui.modal", { key: MODAL_KEY, modal: modalId, backdrop: backdropId });
 }
 
 function closeModal() {
@@ -451,6 +455,7 @@ export default class ModUpdates extends View {
       const backdrop = openOverlay({ mod: "volchan-herd", kind: "window", frame: "none", width: viewport.width, height: viewport.height, at: { x: 0, y: 0 }, props: { backdrop: true } });
       const modal = openOverlay({ mod: "volchan-herd", kind: "window", width: 780, height: 760, props: { modal: true, backdropId: backdrop } });
       setShared("volchan-herd.modal", { modal, backdrop, remote: null });
+      setShared("ui.modal", { key: "volchan-herd.modal", modal, backdrop });
       closeModal();
     };
     const applied = Boolean(this.setupResult?.ok && this.setupResult.updated);

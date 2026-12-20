@@ -5,7 +5,7 @@ import { dragPress, dragOver } from "./drag.js";
 import { t, loadStrings } from "./i18n.js";
 import { KINDS, typeName, outlookMissing, platform, readConfig, writeConfig, firstConfig, readAll, testIcal, outlookInstalled, masked, httpUrl, openUrl, calendarApp, playAlert } from "./sources.js";
 const GOOGLE_SETTINGS = "https://calendar.google.com/calendar/r/settings";
-const GOOGLE_ICAL = /^https:\/\/calendar\.google\.com\/calendar\/ical\/[^/]+\/private-[^/]+\/basic\.ics$/;
+const GOOGLE_ICAL = /^https:\/\/calendar\.google\.com\/calendar\/ical\/[^/]+\/(private-[^/]+|public)\/basic\.ics$/;
 
 // The islands' fill at the opacity set in islands-workspace-chrome/settings.json, like the islands mods.
 const islandFill = (c) => {
@@ -107,6 +107,10 @@ function openModal(width, height, p) {
   modalId = openOverlay({ mod: "calendar-day", kind: "window", width, height, props: { ...p, backdropId } });
   // Also kept where every view (and a reloaded mod) finds them: a backdrop must never outlive its dialog.
   setShared(MODAL_KEY, { modal: modalId, backdrop: backdropId });
+  // One veil on screen: another mod's settings window still open closes (two veils would stack).
+  const other = shared("ui.modal");
+  if (other && other.key !== MODAL_KEY) { closeOverlay(other.modal); closeOverlay(other.backdrop); if (shared(other.key)?.modal === other.modal) setShared(other.key, null); }
+  setShared("ui.modal", { key: MODAL_KEY, modal: modalId, backdrop: backdropId });
 }
 
 function closeModal() {
@@ -538,7 +542,9 @@ export default class CalendarDay extends View {
         this.form = null; this.nameIn.set_value(""); this.urlIn.set_value("");
         this.save(cx, (c) => { c.sources = editing ? c.sources.map((s) => (s.id === src.id ? src : s)) : [...c.sources, src]; });
       } catch (e) {
-        this.test = { state: "failed", text: e?.message || t("form.readFailed") };
+        // Google's public address answers only once the calendar is made public.
+        const unshared = this.form?.google && /\/public\/basic\.ics$/.test(httpUrl(url));
+        this.test = { state: "failed", text: unshared ? t("form.notPublic") : e?.message || t("form.readFailed") };
         cx.notify();
       }
     });

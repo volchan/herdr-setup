@@ -96,7 +96,7 @@
   "form.nameHint": "Nom, ex. Perso",
   "form.urlHint": "https://… ou webcal://…",
   "form.pasteAddress": "Coller l'adresse iCal de l'agenda",
-  "form.notGoogle": "Ce n'est pas l'adresse secrète : copier « Adresse secrète au format iCal », pas l'adresse publique",
+  "form.notGoogle": "Ce n'est pas une adresse iCal Google Agenda : copier « Adresse secrète au format iCal » ou « Adresse publique au format iCal »",
   "form.reading": "Lecture de l'agenda…",
   "form.tested.one": "{name} : {n} événement aujourd'hui",
   "form.tested.other": "{name} : {n} événements aujourd'hui",
@@ -105,7 +105,7 @@
   "form.newGoogle": "Nouvel agenda Google",
   "form.newIcal": "Nouvelle adresse iCal",
   "form.openGoogle": "Ouvrir Google Agenda",
-  "form.googleSteps": "Dans les paramètres, à gauche sous « Paramètres de mes agendas », choisir l'agenda, puis dans « Intégrer l'agenda » copier « Adresse secrète au format iCal » et la coller ici. Absente sur un compte pro : l'administrateur l'a désactivée.",
+  "form.googleSteps": "Dans les paramètres, à gauche sous « Paramètres de mes agendas », choisir l'agenda, puis dans « Intégrer l'agenda » copier « Adresse secrète au format iCal », ou « Adresse publique au format iCal » si l'agenda est public, et la coller ici. Adresse secrète absente sur un compte pro : l'administrateur l'a désactivée.",
   "form.name": "Nom",
   "form.address": "Adresse",
   "form.current": "Actuelle : {address} · vide pour la garder",
@@ -134,5 +134,6 @@
   "demo.client": "Démo client",
   "demo.dayOff": "Congé",
   "demo.remote": "Télétravail",
-  "demo.sprintEnd": "Fin de sprint"
+  "demo.sprintEnd": "Fin de sprint",
+  "form.notPublic": "Cet agenda n'est pas public : cocher « Rendre disponible publiquement » dans Google Agenda, ou utiliser l'adresse secrète"
 }
