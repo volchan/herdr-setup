@@ -301,7 +301,7 @@ export default class VolchanHerd extends View {
     this.queue = run.mods ?? [];
     // One run for every mod: they are all under way together, at the run's step (a download, then the install).
     this.busy = run.state === "running";
-    this.step = run.step; this.current = run.current ?? null; this.fetched = new Set(run.fetched ?? []); this.order = run.order ?? [];
+    this.step = run.step; this.current = run.current ?? null; this.fetched = new Set(run.fetched ?? []);
     for (const id of this.queue) {
       if (run.state === "done") { this.results[id] = { ok: true }; this.fresh.add(id); }
       else if (run.state === "failed") this.results[id] = { ok: false, error: run.error ?? "" };
@@ -613,14 +613,25 @@ export default class VolchanHerd extends View {
       .child(h_flex().min_h(26).gap(8).items_center().child(div().flex_1().min_w(0).child(prereqs)).child(seg));
   }
 
+  // The run's mods in the order it goes, from the start: the setup's own (nothing to download), then the
+  // downloads in upstream.json's order. The base mods it also rebuilds come from the local cache, not shown.
+  ordered() {
+    const keys = Object.keys(this.origins), at = (id) => keys.indexOf(id);
+    return [...this.queue].sort((a, b) => at(a) - at(b));
+  }
+
+  // Footer text while downloading: "Téléchargement 2 sur 4 : X" over the chosen mods that have an origin.
+  downloadStep(all) {
+    const downloads = this.ordered().filter((id) => this.origins[id]), i = downloads.indexOf(this.current);
+    if (i < 0) return t("progress.baseMods");
+    return t("progress.downloadingCount", { i: i + 1, n: downloads.length, name: all.find((x) => x.id === this.current)?.label ?? this.current });
+  }
+
   // The mods being installed: done, the one running, queued, failed (with Réessayer).
   progressRows(all) {
     const th = theme(), { mark, icon, sub, button, message } = this.ui, byId = new Map(all.map((m) => [m.id, m]));
     const rows = [], cards = [];
-    // In the order the run goes: the setup's own mods (nothing to download) first, then the downloads one by one.
-    const at = (id) => (this.order.includes(id) ? this.order.indexOf(id) : -1);
-    const queue = this.busy ? [...this.queue].sort((a, b) => at(a) - at(b)) : this.queue;
-    for (const id of queue) {
+    for (const id of this.ordered()) {
       const m = byId.get(id) ?? { id, label: id }, res = this.results[id];
       let state = "queued", text = t("progress.queued"), tone = th.dim, retry = null;
       // Each row its own state: the downloads go one by one (base mods too), then every mod installs in one copy.
@@ -720,7 +731,7 @@ export default class VolchanHerd extends View {
     const later = out.filter((m) => m.choice === "later").length, never = out.filter((m) => m.choice === "never").length;
     let hint = null, primary;
     if (this.busy) {
-      const step = this.step === "install" ? t("progress.copying") : this.current ? t("progress.downloadingCount", { i: this.fetched.size + 1, n: this.order.length, name: all.find((x) => x.id === this.current)?.label ?? t("progress.baseMods") }) : t("progress.preparing");
+      const step = this.step === "install" ? t("progress.copying") : this.current ? this.downloadStep(all) : t("progress.preparing");
       hint = h_flex().gap(8).items_center().text_size(12).text_color(th.muted).child(mark("working", 13)).child(step);
       primary = button("vh-primary", t("progress.installing"), () => {}, { kind: "primary", off: true });
     } else if (allIn) {

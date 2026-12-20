@@ -43,5 +43,7 @@
   "py.conflicts": "{n} setup file(s) conflict with the new version: {files}. Nothing was changed. The versions to resolve are in {path}; “Resolve with” in Updates starts an agent on them.",
   "py.editsKept": "Local changes kept in {n} setup file(s), merged with the new version",
   "py.noFirstBackup": "No backup from before the setup ({path}): nothing to put back",
-  "py.uninstalled": "Setup uninstalled, the config from before it is back. The removed config is kept in {path}"
+  "py.uninstalled": "Setup uninstalled, the config from before it is back. The removed config is kept in {path}",
+  "py.downloading": "Downloading {name} from {repo}…",
+  "py.fromCache": "{name}: taken from {repo}, already downloaded"
 }

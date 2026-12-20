@@ -145,5 +145,5 @@
   "progress.fetched": "Téléchargé, en attente de l'installation",
   "progress.ready": "Fourni avec le setup, prêt",
   "progress.downloadingCount": "Téléchargement {i} sur {n} : {name}…",
-  "progress.baseMods": "mods de base"
+  "progress.baseMods": "Préparation des mods de base…"
 }

@@ -128,7 +128,11 @@ def origin(name, m, dest):
     repo = CACHE / m["cache"]
     rel = Path(m["path"]).parent.as_posix() if name.startswith("layout:") else m["path"]
     run = lambda *a, t=120: subprocess.run(["git", "-c", "core.autocrlf=false", *a], capture_output=True, check=True, env=git_env(), timeout=t)
+    has = lambda: subprocess.run(["git", "-C", str(repo), "cat-file", "-e", m["base"] + "^{commit}"], capture_output=True).returncode == 0
     try:
+        # One line per mod in the terminal: downloaded, or taken from its repository already downloaded (the cache).
+        key = "py.downloading" if not (repo / ".git").is_dir() or not has() else "py.fromCache"
+        print(msg(key, name=name.removeprefix("layout:"), repo=re.sub(r"^https?://|\.git$", "", m["repo"])), flush=True)
         if not (repo / ".git").is_dir():
             CACHE.mkdir(parents=True, exist_ok=True)
             # Cloned aside, then moved: an interrupted clone never leaves a broken cache.
@@ -138,7 +142,7 @@ def origin(name, m, dest):
                 os.replace(tmp / "c", repo)
             finally:
                 shutil.rmtree(tmp, ignore_errors=True)
-        if subprocess.run(["git", "-C", str(repo), "cat-file", "-e", m["base"] + "^{commit}"], capture_output=True).returncode:
+        if not has():
             run("-C", str(repo), "fetch", "-q", "origin", m["base"])
         diff = run("-C", str(repo), "diff", "--binary", "--full-index", "--no-renames", "--no-color", "--no-ext-diff", "--no-textconv",
                    "--src-prefix=a/", "--dst-prefix=b/", f"--relative={rel}", EMPTY_TREE, m["base"], "--", m["path"], t=300).stdout
@@ -174,7 +178,6 @@ def build(keep):
         optional = {m["id"] for m in CATALOGUE["optional"]}
         doc["mods"] = {n: m for n, m in doc["mods"].items() if n not in optional or n in keep}
         fetched = []
-        progress(order=list(doc["mods"]), fetched=fetched)
         for name, m in doc["mods"].items():
             stage = Path(tempfile.mkdtemp(dir=src.parent, prefix="herdr-mod-"))
             try:

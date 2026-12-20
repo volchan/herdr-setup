@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026.12.20.22
+- Mod install: the count covers the chosen mods only (base mods come from the local cache), list sorted from the start
+- Install in the terminal: one line per external mod, downloaded or already downloaded
+
 ## 2026.12.20.21
 - Mod install: the list follows the actual run (mods that come with the setup first, then the downloads in their order), with a "Download 4 of 11" count
 

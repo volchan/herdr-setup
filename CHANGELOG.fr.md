@@ -1,5 +1,9 @@
 # Journal des modifications
 
+## 2026.12.20.22
+- Installation des mods : compteur sur les mods choisis seulement (les mods de base viennent du cache local), liste triée dès l'ouverture
+- Installation dans le terminal : une ligne par mod externe, téléchargé ou déjà téléchargé
+
 ## 2026.12.20.21
 - Installation des mods : la liste suit le déroulé réel (mods fournis avec le setup d'abord, puis les téléchargements dans leur ordre), avec un compteur « Téléchargement 4 sur 11 »
 
