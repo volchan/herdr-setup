@@ -62,6 +62,8 @@ function parsePorts(out) {
   return ports;
 }
 
+// One set for every view of this mod: each view drains the queue, a URL opens once.
+const opened = new Set();
 const openUrl = (url) => {
   const os = window()?.platform;
   // Not `cmd /c start`: cmd would interpret & | ^ in the URL.
@@ -95,7 +97,6 @@ function slideBlock(owner, cx, id, to, done) {
 export default class PortForward extends View {
   init(_props, cx) {
     this.machines = new Map();
-    this.opened = new Set();
     this.busy = false;
     this.tick = 0;
     if (checking()) return;
@@ -131,7 +132,7 @@ export default class PortForward extends View {
     const remote = await exec("sh", ["-c", withPorts ? TAKE_URLS_AND_PORTS : TAKE_URLS], { on: m.name }).catch(() => null);
     const [queued, listed] = (remote?.stdout ?? "").split(SEP);
     for (const url of queued.split(/\r?\n/)) {
-      if (QUEUED_URL.test(url) && !this.opened.has(url)) { this.opened.add(url); openUrl(url); }
+      if (QUEUED_URL.test(url) && !opened.has(url)) { opened.add(url); openUrl(url); }
     }
     if (!withPorts) return;
     const sock = sockOf(m.name);

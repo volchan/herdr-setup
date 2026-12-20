@@ -34,6 +34,17 @@ function openHere(url) {
   spawn(cmd, args, { detached: true, stdio: "ignore", windowsHide: true }).unref();
 }
 
+// An artifact opens at its first publish only: its later revisions (often dozens) leave the open page alone.
+function firstTime(url) {
+  const file = path.join(os.homedir(), ".local", "state", "herdr", "opened-artifacts");
+  let seen = [];
+  try { seen = fs.readFileSync(file, "utf8").split("\n").filter(Boolean); } catch {}
+  if (seen.includes(url)) return false;
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, [...seen.slice(-499), url].join("\n") + "\n");
+  return true;
+}
+
 function deliver(url) {
   const plannotator = /^http:\/\/(localhost|127\.0\.0\.1):19432(\/|$)/.test(url);
   const { remote, local } = viewers();
@@ -51,6 +62,6 @@ if (process.argv[2] === "--hook") {
     let res = "";
     try { res = JSON.stringify(JSON.parse(input).tool_response ?? ""); } catch {}
     const url = /https:\/\/claude\.ai\/(?:code\/)?artifact\/[\w-]+/.exec(res)?.[0];
-    if (url) deliver(url);
+    if (url && firstTime(url)) deliver(url);
   });
 } else if (/^https?:\/\//.test(process.argv[2] ?? "")) deliver(process.argv[2]);

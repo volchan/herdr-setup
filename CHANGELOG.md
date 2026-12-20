@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026.12.20.2
+- Artefacts ouverts une seule fois, à leur première publication, plus à chaque révision
+
 ## 2026.12.20.1
 - Pages de Claude Code (artefacts, plannotator) ouvertes sur la machine qui affiche Herdr, quelle que soit la machine distante
 - Statistiques : LibreHardwareMonitor installé par winget pour toute la machine est bien reconnu
