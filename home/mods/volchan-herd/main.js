@@ -42,29 +42,45 @@ async function editSetup(change) {
 let modalId = null, backdropId = null, viewport = { width: 1440, height: 900 };
 
 function openModal(width, height, p) {
-  closeModal();
-  backdropId = openOverlay({ mod: "volchan-herd", kind: "window", frame: "none", width: viewport.width, height: viewport.height, at: { x: 0, y: 0 }, props: { backdrop: true } });
+  // The veil already up (this mod's, another's, or one a window just closed is handing over) carries over to the
+  // new window: one veil the whole time, no flash between two windows.
+  const prev = shared("ui.modal");
+  const veil = prev?.backdrop && (prev.modal || (prev.until ?? 0) > Date.now()) ? prev.backdrop : null;
+  const before = [modalId, shared(MODAL_KEY)?.modal, prev?.modal, props()?.overlay]; // props().overlay: the dialog it reopens from
+  backdropId = veil ?? openOverlay({ mod: "volchan-herd", kind: "window", frame: "none", width: 1, height: 1, at: { x: 0, y: 0 }, props: { backdrop: true } });
   modalId = openOverlay({ mod: "volchan-herd", kind: "window", width, height, props: { ...p, backdropId } });
+  for (const id of new Set(before)) if (id && id !== modalId && id !== backdropId) closeOverlay(id);
+  if (prev?.key && prev.key !== MODAL_KEY) setShared(prev.key, null);
   setShared(MODAL_KEY, { modal: modalId, backdrop: backdropId, remote: p.remote ?? null });
-  // One veil on screen: another mod's settings window still open closes (two veils would stack).
-  const other = shared("ui.modal");
-  if (other && other.key !== MODAL_KEY) { closeOverlay(other.modal); closeOverlay(other.backdrop); if (shared(other.key)?.modal === other.modal) setShared(other.key, null); }
   setShared("ui.modal", { key: MODAL_KEY, modal: modalId, backdrop: backdropId });
 }
 
 // The main window clears "welcome" once closed: it opens by itself only once.
-function closeModal(cx) {
-  const kept = shared(MODAL_KEY) ?? {};
-  for (const id of new Set([modalId, backdropId, kept.modal, kept.backdrop, props()?.overlay, props()?.backdropId])) if (id) closeOverlay(id);
+function closeModal(cx, keepVeil = false) {
+  // keepVeil: the next window (opened right after, by this mod or another) takes the veil over; unclaimed, it goes in 1.5 s.
+  const kept = shared(MODAL_KEY) ?? {}, u = shared("ui.modal"), veil = keepVeil ? u?.backdrop ?? null : null;
+  const current = u && (u.key === MODAL_KEY || u.backdrop === props()?.overlay);
+  const ids = [modalId, backdropId, kept.modal, kept.backdrop, props()?.overlay, props()?.backdropId, ...(current ? [u.modal, u.backdrop] : [])];
+  for (const id of new Set(ids)) if (id && id !== veil) closeOverlay(id);
   modalId = backdropId = null;
   if (kept.modal || kept.backdrop) setShared(MODAL_KEY, null);
+  if (current) {
+    if (u.key && u.key !== MODAL_KEY) setShared(u.key, null);
+    setShared("ui.modal", veil ? { key: null, modal: null, backdrop: veil, until: Date.now() + 1500 } : null);
+  }
   if (cx && !kept.remote) cx.spawn(() => editSetup((s) => (s.welcome ? void delete s.welcome : false)));
 }
 
 export default class VolchanHerd extends View {
   init(_p, cx) {
     if (props()?.backdrop) {
-      cx.timer.every(1000, () => { if (shared(MODAL_KEY)?.backdrop !== props().overlay) closeOverlay(props().overlay); });
+      cx.timer.every(250, () => {
+      // Kept while it is the veil of the open window, or for the moment a window hands it over to the next one.
+      const u = shared("ui.modal"), id = props().overlay;
+      if (u?.backdrop === id && (u.modal || (u.until ?? 0) > Date.now())) return;
+      if (u?.backdrop === id) setShared("ui.modal", null);
+      closeOverlay(id);
+    });
       return;
     }
     this.keys = cx.focus_handle();
@@ -342,7 +358,8 @@ export default class VolchanHerd extends View {
       if (c?.later) rows.push({ id: `machine-${machine}`, icon: "server", title: t("remote.laterRow", { machine }), text: t("remote.laterRowText"), action: t("row.choose"), primary: t("row.choose"), go: () => this.openRemote(machine) });
     }
     // A row's command runs in the app, once this window is closed (Mises à jour runs the same ones).
-    for (const r of rows) if (r.cmd) r.go = () => { closeModal(); run(...r.cmd); };
+    // A row opening another settings window hands it the veil (no flash); a terminal gets none.
+    for (const r of rows) if (r.cmd) r.go = () => { closeModal(null, r.cmd[0] !== "terminal.open"); run(...r.cmd); };
     return rows;
   }
 
@@ -366,6 +383,27 @@ export default class VolchanHerd extends View {
     if (lang() === l) return;
     setShared("i18n.lang", l);
     if (this.local?.answers) cx.spawn(() => editSetup((s) => { s.lang = l; }));
+  }
+
+  // Back to the config from before the setup: asked once more, then configure.py --uninstall runs detached
+  // (it moves this very mod away) and restarts Herdr.
+  uninstallRow() {
+    const { button, message } = this.ui, th = theme();
+    if (this.uninstalling) return h_flex().gap(8).items_center().child(button("vh-uninstall", t("base.uninstalling"), () => {}, { kind: "danger", sm: true, busy: true }));
+    if (!this.uninstallAsk) return h_flex().gap(10).items_center()
+      .when(Boolean(this.uninstallError), (el) => el.child(this.ui.sub(this.uninstallError, th.ansi1).flex_1().min_w(0).whitespace_normal()))
+      .child(button("vh-uninstall", t("base.uninstall"), (_e, cx) => { this.uninstallAsk = true; cx.notify(); }, { kind: "danger", sm: true, icon: "undo-2", off: Boolean(this.busy), why: t("mods.busyWhy") }));
+    return v_flex().gap(8)
+      .child(message(th.ansi1, "warning", t("base.uninstallTitle"), t("base.uninstallText")))
+      .child(h_flex().gap(8).justify_end()
+        .child(button("vh-uninstall-cancel", t("base.cancel"), (_e, cx) => { this.uninstallAsk = false; cx.notify(); }, { sm: true }))
+        .child(button("vh-uninstall-go", t("base.uninstallGo"), (_e, cx) => {
+          this.uninstalling = true; this.uninstallAsk = false; cx.notify();
+          cx.spawn(async (cx) => {
+            const r = await this.setupRun(["--uninstall", "--restart", "--detach"]).catch((e) => ({ code: 1, stderr: String(e?.message ?? e) }));
+            if (r.code !== 0) { this.uninstalling = false; this.uninstallError = lastLine(r); cx.notify(); }
+          });
+        }, { kind: "danger", sm: true, icon: "undo-2" })));
   }
 
   // ---------- render ----------
@@ -395,12 +433,12 @@ export default class VolchanHerd extends View {
     const tile = (name, size, color) => div().size(size).flex_none().flex().items_center().justify_center().rounded(size > 30 ? 10 : 7).bg(color + "26").child(icon(name, Math.round(size / 2), color));
     const chip = (text, color, bg) => div().flex_none().px(7).py(1).rounded_full().text_size(11).font_semibold().text_color(color).bg(bg ?? color + "1f").child(text);
     const button = (id, label, onClick, { kind, busy, icon: ic, sm, off, why } = {}) => div().id(id).h(sm ? 26 : 30).px(sm ? 10 : 14).gap(6).flex().items_center().flex_none().rounded(8).text_size(sm ? 12 : 12.5).font_semibold()
-      .bg(kind === "primary" ? th.accent : kind === "soft" ? th.accent + "33" : kind === "ghost" ? th.foreground + "00" : th.foreground + "12")
-      .text_color(kind === "primary" ? th.accent_foreground ?? th.background : kind === "ghost" ? th.muted : th.foreground)
+      .bg(kind === "primary" ? th.accent : kind === "soft" ? th.accent + "33" : kind === "danger" ? th.ansi1 + "24" : kind === "ghost" ? th.foreground + "00" : th.foreground + "12")
+      .text_color(kind === "primary" ? th.accent_foreground ?? th.background : kind === "danger" ? th.ansi1 : kind === "ghost" ? th.muted : th.foreground)
       .when(Boolean(off || busy), (el) => el.opacity(0.45).cursor_default().when(Boolean(why), (e2) => e2.tooltip(why)))
       .when(!off && !busy, (el) => el.cursor_pointer().hover((st) => (kind === "ghost" ? st.text_color(th.foreground).bg(th.hover ?? th.foreground + "0d") : st.opacity(0.9))).on_click(onClick))
       .when(Boolean(busy), (el) => el.child(mark("working", 12)))
-      .when(Boolean(ic) && !busy, (el) => el.child(icon(ic, 12, kind === "primary" ? th.accent_foreground ?? th.background : kind === "ghost" ? th.dim : th.foreground)))
+      .when(Boolean(ic) && !busy, (el) => el.child(icon(ic, 12, kind === "primary" ? th.accent_foreground ?? th.background : kind === "danger" ? th.ansi1 : kind === "ghost" ? th.dim : th.foreground)))
       .child(label);
     const sub = (text, color) => div().text_size(11.5).text_color(color ?? th.dim).line_height("16px").child(text);
     const para = (text, color) => div().text_size(12.5).text_color(color ?? th.muted).whitespace_normal().line_height("18px").child(text);
@@ -655,7 +693,8 @@ export default class VolchanHerd extends View {
         .child(button("vh-backup-open", t("base.openFolder"), (_e, cx) => cx.spawn(async () => {
           const os = window()?.platform;
           await exec(os === "macos" ? "open" : os === "windows" ? "explorer" : "xdg-open", [this.local.backup]).catch(() => null);
-        }), { sm: true, icon: "folder-open" }))) : null;
+        }), { sm: true, icon: "folder-open" })),
+      this.uninstallRow()) : null;
 
     const body = !ready ? [sub(t("state.checking"))] : installScreen ? [sec(t("sec.optionalMods"), modsBody)] : [
       sec(t("sec.toConfigure"), this.agentsCard(null), ...pending.map((r) => this.todoRow(r)), ...settled.map((r) => this.todoRow(r))),

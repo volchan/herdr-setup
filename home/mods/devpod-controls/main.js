@@ -46,22 +46,31 @@ let modalId = null, backdropId = null, viewport = { width: 1440, height: 900 };
 const MODAL_KEY = "devpod-controls.modal";
 
 function openModal(width, height, p) {
-  closeModal();
-  backdropId = openOverlay({ mod: "devpod-controls", kind: "window", frame: "none", width: viewport.width, height: viewport.height, at: { x: 0, y: 0 }, props: { backdrop: true } });
+  // The veil already up (this mod's, another's, or one a window just closed is handing over) carries over to the
+  // new window: one veil the whole time, no flash between two windows.
+  const prev = shared("ui.modal");
+  const veil = prev?.backdrop && (prev.modal || (prev.until ?? 0) > Date.now()) ? prev.backdrop : null;
+  const before = [modalId, shared(MODAL_KEY)?.modal, prev?.modal, props()?.overlay]; // props().overlay: the dialog it reopens from
+  backdropId = veil ?? openOverlay({ mod: "devpod-controls", kind: "window", frame: "none", width: 1, height: 1, at: { x: 0, y: 0 }, props: { backdrop: true } });
   modalId = openOverlay({ mod: "devpod-controls", kind: "window", width, height, props: { ...p, backdropId } });
-  // Also kept where every view (and a reloaded mod) finds them: a backdrop must never outlive its dialog.
+  for (const id of new Set(before)) if (id && id !== modalId && id !== backdropId) closeOverlay(id);
+  if (prev?.key && prev.key !== MODAL_KEY) setShared(prev.key, null);
   setShared(MODAL_KEY, { modal: modalId, backdrop: backdropId });
-  // One veil on screen: another mod's settings window still open closes (two veils would stack).
-  const other = shared("ui.modal");
-  if (other && other.key !== MODAL_KEY) { closeOverlay(other.modal); closeOverlay(other.backdrop); if (shared(other.key)?.modal === other.modal) setShared(other.key, null); }
   setShared("ui.modal", { key: MODAL_KEY, modal: modalId, backdrop: backdropId });
 }
 
-function closeModal() {
-  const kept = shared(MODAL_KEY) ?? {};
-  for (const id of new Set([modalId, backdropId, kept.modal, kept.backdrop, props()?.overlay, props()?.backdropId])) if (id) closeOverlay(id);
+function closeModal(keepVeil = false) {
+  // keepVeil: the next window (opened right after, by this mod or another) takes the veil over; unclaimed, it goes in 1.5 s.
+  const kept = shared(MODAL_KEY) ?? {}, u = shared("ui.modal"), veil = keepVeil ? u?.backdrop ?? null : null;
+  const current = u && (u.key === MODAL_KEY || u.backdrop === props()?.overlay);
+  const ids = [modalId, backdropId, kept.modal, kept.backdrop, props()?.overlay, props()?.backdropId, ...(current ? [u.modal, u.backdrop] : [])];
+  for (const id of new Set(ids)) if (id && id !== veil) closeOverlay(id);
   modalId = backdropId = null;
   if (kept.modal || kept.backdrop) setShared(MODAL_KEY, null);
+  if (current) {
+    if (u.key && u.key !== MODAL_KEY) setShared(u.key, null);
+    setShared("ui.modal", veil ? { key: null, modal: null, backdrop: veil, until: Date.now() + 1500 } : null);
+  }
 }
 
 function ask(action, id) {
@@ -84,7 +93,13 @@ const ANSI = /\x1b\[[0-9;?]*[ -\/]*[@-~]|\x1b\][^\x07]*\x07/g;
 export default class DevpodControls extends View {
   init(_p, cx) {
     // A backdrop closes itself once it isn't the open dialog's any more (closed some other way, mod reloaded).
-    if (props()?.backdrop) cx.timer.every(1000, () => { if (shared(MODAL_KEY)?.backdrop !== props().overlay) closeOverlay(props().overlay); });
+    if (props()?.backdrop) cx.timer.every(250, () => {
+      // Kept while it is the veil of the open window, or for the moment a window hands it over to the next one.
+      const u = shared("ui.modal"), id = props().overlay;
+      if (u?.backdrop === id && (u.modal || (u.until ?? 0) > Date.now())) return;
+      if (u?.backdrop === id) setShared("ui.modal", null);
+      closeOverlay(id);
+    });
     this.menu = props()?.menu ?? null;
     this.confirm = props()?.confirm ?? null;
     this.creating = props()?.create ?? null;

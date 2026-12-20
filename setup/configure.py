@@ -14,6 +14,9 @@ configure.py --add a,b       installs these mods of the current version afterwar
 configure.py --never a,b     stops offering these mods (--add still installs them)
 configure.py --later a,b     offers these mods again at the next version, no reinstall
 configure.py --doctor        prints as JSON what is installed and what each mod still needs (for agents)
+configure.py --uninstall [--restart]
+                             back to the config from before the setup (<home>.backup-before-volchan-herd); the current
+                             one is kept in <home>.removed-<date>, the setup's Claude Code additions are taken out
 configure.py --agents a,b [--main a]
                              the coding agents the setup works with (ids of setup/agents.json), the main one first by
                              default; records them in setup.json and applies what the setup adds for each, no reinstall
@@ -750,6 +753,51 @@ def claude_open_here(home):
         script.chmod(0o755)
 
 
+def uninstall(home, restart=False):
+    """Back to the config from before the setup: the current one is set aside whole (<home>.removed-<date>, nothing
+    deleted), the first backup copied back, and what the setup added to Claude Code taken out. Herdr runs meanwhile:
+    entries it holds open (its socket) stay, the rest is moved."""
+    first = next((b for b in (home.with_name(f"{home.name}.backup-before-volchan-herd"), home.with_name(f"{home.name}.backup-avant-setup")) if b.is_dir()), None)
+    if not first:
+        sys.exit(msg("py.noFirstBackup", path=home.with_name(f"{home.name}.backup-before-volchan-herd")))
+    removed = home.with_name(f"{home.name}.removed-{time.strftime('%Y%m%d-%H%M%S')}")
+    removed.mkdir()
+    for entry in list(home.iterdir()):
+        if entry.suffix == ".sock":
+            continue
+        try:
+            shutil.move(str(entry), str(removed / entry.name))
+        except OSError:
+            pass
+    shutil.copytree(first, home, symlinks=True, dirs_exist_ok=True, ignore=shutil.ignore_patterns("*.sock"))
+    unclaude(home)
+    print(msg("py.uninstalled", path=removed))
+    if restart:
+        subprocess.run(["herdr-app", "do", "app.restart"], capture_output=True, timeout=30)
+
+
+def unclaude(home):
+    """Takes out of ~/.claude/settings.json what claude_open_here put there, and the session-bar plugin."""
+    settings = Path.home() / ".claude" / "settings.json"
+    try:
+        data = json.loads(settings.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        data = None
+    if data:
+        env = data.get("env", {})
+        if str(home) in env.get("PLANNOTATOR_BROWSER", ""):
+            for k in ("PLANNOTATOR_BROWSER", "PLANNOTATOR_PORT", "CLAUDE_CODE_ARTIFACT_AUTO_OPEN"):
+                env.pop(k, None)
+        post = data.get("hooks", {}).get("PostToolUse")
+        if post is not None:
+            post[:] = [e for e in post if not any(w in json.dumps(e) for w in OLD_OPEN_HOOKS)]
+        settings.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    claude = shutil.which("claude") or shutil.which(str(Path.home() / ".local/bin/claude"))
+    if claude:
+        for args in (["uninstall", "session-bar@herdr-setup"], ["marketplace", "remove", "herdr-setup"]):
+            subprocess.run([claude, "plugin", *args], capture_output=True, timeout=120)
+
+
 # Never a credential prompt or a browser window from the hourly background check: it fails instead.
 def git_env():
     ssh = os.environ.get("GIT_SSH_COMMAND") or subprocess.run(["git", "-C", str(REPO), "config", "core.sshCommand"], capture_output=True, text=True).stdout.strip() or "ssh"
@@ -869,6 +917,8 @@ def main(argv):
         for m in mods:
             print(f"{m['id']:16} {label(m)}: {label(m, 'desc')}")
         return
+    if "--uninstall" in argv:
+        return uninstall(home, "--restart" in argv)
     if "--doctor" in argv:
         print(json.dumps(doctor(home), indent=2))
         return

@@ -1,5 +1,11 @@
 # Journal des modifications
 
+## 2026.12.20.19
+- Volchan's Herd : bouton « Désinstaller le setup » qui remet la config d'avant le setup, sans rien effacer (la config retirée est gardée à côté)
+- Fenêtres de réglage : le voile couvre toujours toute la fenêtre Herdr, même après un redimensionnement
+- Fenêtres de réglage : ouverture directe depuis la barre latérale, plus de clignotement noir
+- Fenêtres de réglage : le voile passe d'une fenêtre à l'autre, plus de clignotement entre deux réglages
+
 ## 2026.12.20.18
 - Installation des mods : l'écran d'installation reste affiché jusqu'au clic sur Suivant, une fois tous les mods installés
 

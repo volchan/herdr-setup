@@ -41,5 +41,7 @@
   "py.agentsFound": "Agents trouvés : {agents}. À confirmer dans Herdr, fenêtre « Volchan's Herd »",
   "py.agentsNone": "Aucun agent de code trouvé : Herdr fonctionne sans, la fenêtre « Volchan's Herd » le retrouvera une fois installé",
   "py.conflicts": "{n} fichier(s) du setup en conflit avec la nouvelle version : {files}. Rien n'a été modifié. Les versions à résoudre sont dans {path} ; « Résoudre avec » dans Mises à jour lance un agent dessus.",
-  "py.editsKept": "Modifications locales gardées dans {n} fichier(s) du setup, fusionnées avec la nouvelle version"
+  "py.editsKept": "Modifications locales gardées dans {n} fichier(s) du setup, fusionnées avec la nouvelle version",
+  "py.noFirstBackup": "Pas de sauvegarde d'avant le setup ({path}) : rien à remettre en place",
+  "py.uninstalled": "Setup désinstallé, config d'avant le setup remise en place. La config retirée est gardée dans {path}"
 }

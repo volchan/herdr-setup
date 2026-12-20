@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026.12.20.19
+- Volchan's Herd: an "Uninstall the setup" button that puts back the config from before the setup, deleting nothing (the removed config is kept next to it)
+- Settings windows: the veil always covers the whole Herdr window, even after a resize
+- Settings windows: opened straight from the sidebar, no more dark flash
+- Settings windows: the veil carries over from one window to the next, no more flash between two settings
+
 ## 2026.12.20.18
 - Mod install: the install screen stays until Next is clicked, once every mod is installed
 

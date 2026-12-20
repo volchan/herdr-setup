@@ -135,5 +135,11 @@
   "state.installed.one": "{n} mod installed",
   "state.installed.other": "{n} mods installed",
   "button.next": "Next",
-  "progress.allActive": "Every chosen mod is installed and already active"
+  "progress.allActive": "Every chosen mod is installed and already active",
+  "base.uninstall": "Uninstall the setup",
+  "base.uninstallTitle": "Go back to the config from before the setup?",
+  "base.uninstallText": "The config from before the setup is put back, then Herdr restarts. The current config (mods, settings, data) is kept next to it, in herdr-app.removed-<date>: nothing is deleted. The setup's Claude Code additions are taken out.",
+  "base.uninstallGo": "Uninstall and restart",
+  "base.uninstalling": "Uninstalling…",
+  "base.cancel": "Cancel"
 }
