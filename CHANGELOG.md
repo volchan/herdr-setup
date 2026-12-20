@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026.12.20.7
+- Pages de Claude Code : seule une publication ouvre une page, plus la simple lecture d'un artefact
+
 ## 2026.12.20.6
 - Mises à jour : « modifications du setup » au lieu de « modifications à toi »
 

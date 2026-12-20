@@ -56,12 +56,33 @@ function deliver(url) {
   if (local) openHere(url);
 }
 
+// The page a publish made: the result's own "url", never one it merely lists (the type it came from,
+// other pages made from that type). Results come as JSON, possibly wrapped in MCP text content.
+const ARTIFACT = /^https:\/\/claude\.ai\/(?:code\/)?artifact\/[\w-]+/;
+function ownUrl(v, depth = 0) {
+  if (depth > 4 || v == null) return null;
+  if (typeof v === "string") { try { return ownUrl(JSON.parse(v), depth + 1); } catch { return null; } }
+  if (Array.isArray(v)) { for (const x of v) { const u = ownUrl(x?.text ?? x, depth + 1); if (u) return u; } return null; }
+  if (typeof v !== "object") return null;
+  if (typeof v.url === "string" && ARTIFACT.test(v.url)) return ARTIFACT.exec(v.url)[0];
+  return ownUrl(v.content ?? v.text ?? null, depth + 1);
+}
+// The hook's matcher also lets reads through (list_artifacts, describe_type, read_file): only a publish opens a page.
+const PUBLISH = /^(?:Artifact|mcp__.*artifacts.*__(?:publish_version|publish_files|edit_version|create_from_type))$/;
+function published(hook) {
+  if (!PUBLISH.test(String(hook.tool_name ?? ""))) return null;
+  const own = ownUrl(hook.tool_response);
+  if (own || String(hook.tool_name ?? "").startsWith("mcp__")) return own;
+  // Claude Code's own Artifact tool: its result names the page it made.
+  return /https:\/\/claude\.ai\/(?:code\/)?artifact\/[\w-]+/.exec(JSON.stringify(hook.tool_response ?? ""))?.[0] ?? null;
+}
+
 if (process.argv[2] === "--hook") {
   let input = "";
   process.stdin.on("data", (c) => (input += c)).on("end", () => {
-    let res = "";
-    try { res = JSON.stringify(JSON.parse(input).tool_response ?? ""); } catch {}
-    const url = /https:\/\/claude\.ai\/(?:code\/)?artifact\/[\w-]+/.exec(res)?.[0];
+    let hook = {};
+    try { hook = JSON.parse(input); } catch {}
+    const url = published(hook);
     if (url && firstTime(url)) deliver(url);
   });
 } else if (/^https?:\/\//.test(process.argv[2] ?? "")) deliver(process.argv[2]);
