@@ -1,0 +1,56 @@
+#!/usr/bin/env node
+// Opens a page on the machine whose Herdr app shows this terminal.
+//   herdr-open-url <url>    Plannotator's browser (PLANNOTATOR_BROWSER), or any program's
+//   herdr-open-url --hook   Claude Code PostToolUse hook for artifact publishes (CLAUDE_CODE_ARTIFACT_AUTO_OPEN=0)
+// Reached from another machine's Herdr (a herdr-core under sshd, or a plain ssh login): artifact pages go to
+// ~/.local/state/herdr/open-urls, which that Herdr's port-forward mod drains and opens; Plannotator's
+// localhost:19432 is forwarded and opened by the same mod. A Herdr app running here also opens it here.
+// Set up by the herdr-setup installer (setup/configure.py, claude_open_here).
+const fs = require("fs"), path = require("path"), os = require("os"), { spawn, execFileSync } = require("child_process");
+
+const PS = `Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,Name | % { $_.ProcessId, $_.ParentProcessId, ($_.Name -replace '\\.exe$','') -join ' ' }`;
+
+function processes() {
+  const out = process.platform === "win32"
+    ? execFileSync("powershell.exe", ["-NoProfile", "-Command", PS], { encoding: "utf8", timeout: 4000, windowsHide: true })
+    : execFileSync("ps", ["-axo", "pid=,ppid=,comm="], { encoding: "utf8", timeout: 4000 });
+  return new Map(out.trim().split(/\r?\n/).map((l) => l.trim().split(/\s+/)).map(([pid, ppid, ...name]) => [pid, { ppid, name: name.join(" ").split(/[\\/]/).pop() }]));
+}
+
+// Where the person looks: { remote } when another machine's Herdr is attached over ssh, { local } when a Herdr app runs here.
+function viewers() {
+  if (process.env.SSH_CONNECTION) return { remote: true, local: false };
+  let procs;
+  try { procs = processes(); } catch { return { remote: false, local: true }; }
+  const underSshd = (pid) => { for (let p = procs.get(pid), n = 0; p && n < 64; p = procs.get(p.ppid), n++) if (/^sshd/.test(p.name)) return true; return false; };
+  const remote = [...procs].some(([pid, p]) => /^(herdr-core|hc)$/.test(p.name) && underSshd(pid));
+  const local = [...procs.values()].some((p) => /^(Herdr|herdr-app)$/.test(p.name));
+  return { remote, local: local || !remote };
+}
+
+function openHere(url) {
+  const [cmd, args] = process.platform === "win32" ? ["rundll32", ["url.dll,FileProtocolHandler", url]]
+    : [process.platform === "darwin" ? "open" : "xdg-open", [url]];
+  spawn(cmd, args, { detached: true, stdio: "ignore", windowsHide: true }).unref();
+}
+
+function deliver(url) {
+  const plannotator = /^http:\/\/(localhost|127\.0\.0\.1):19432(\/|$)/.test(url);
+  const { remote, local } = viewers();
+  if (remote && !plannotator) {
+    const dir = path.join(os.homedir(), ".local", "state", "herdr");
+    fs.mkdirSync(dir, { recursive: true });
+    fs.appendFileSync(path.join(dir, "open-urls"), url + "\n");
+  }
+  if (local) openHere(url);
+}
+
+if (process.argv[2] === "--hook") {
+  let input = "";
+  process.stdin.on("data", (c) => (input += c)).on("end", () => {
+    let res = "";
+    try { res = JSON.stringify(JSON.parse(input).tool_response ?? ""); } catch {}
+    const url = /https:\/\/claude\.ai\/(?:code\/)?artifact\/[\w-]+/.exec(res)?.[0];
+    if (url) deliver(url);
+  });
+} else if (/^https?:\/\//.test(process.argv[2] ?? "")) deliver(process.argv[2]);

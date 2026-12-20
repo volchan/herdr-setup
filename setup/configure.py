@@ -292,6 +292,40 @@ def install_claude_plugin():
         print(f"Plugin Claude Code session-bar non installé : {(r.stderr or r.stdout).strip().splitlines()[-1:]}")
 
 
+# Pages opened by Claude Code on this machine (artifacts, Plannotator's review) open where the person looks: on the
+# machine whose Herdr app shows the terminal (bin/herdr-open-url decides, the port-forward mod there opens them).
+OPEN_HOOK_MATCHER = "Artifact|mcp__.*artifacts.*__(publish_version|publish_files|edit_version|create_from_type)"
+OLD_OPEN_HOOKS = ("herdr-open-artifact", "herdr-open-url")
+
+
+def claude_open_here(home):
+    node = shutil.which("node")
+    settings = Path.home() / ".claude" / "settings.json"
+    if not node or not settings.parent.is_dir():
+        return
+    try:
+        data = json.loads(settings.read_text(encoding="utf-8")) if settings.exists() else {}
+    except ValueError:
+        print(f"{settings} illisible : ouverture des pages sur la machine qui regarde non configurée")
+        return
+    script = home / "bin" / "herdr-open-url"
+    browser = home / "bin" / "herdr-open-url.vbs" if os.name == "nt" else script
+    env = data.setdefault("env", {})
+    env.pop("PLANNOTATOR_REMOTE", None)
+    env.update(CLAUDE_CODE_ARTIFACT_AUTO_OPEN="0", PLANNOTATOR_PORT="19432", PLANNOTATOR_BROWSER=str(browser))
+    post = data.setdefault("hooks", {}).setdefault("PostToolUse", [])
+    post[:] = [e for e in post if not any(w in json.dumps(e) for w in OLD_OPEN_HOOKS)]
+    post.append({"matcher": OPEN_HOOK_MATCHER, "hooks": [{"type": "command", "command": (f'"{node}" ' if os.name == "nt" else "") + f'"{script}" --hook', "timeout": 5}]})
+    text = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+    if settings.exists() and settings.read_text(encoding="utf-8") == text:
+        return
+    if settings.exists() and not settings.with_name("settings.json.bak-herdr-open").exists():
+        shutil.copy2(settings, settings.with_name("settings.json.bak-herdr-open"))
+    settings.write_text(text, encoding="utf-8")
+    if os.name != "nt":
+        script.chmod(0o755)
+
+
 # Never a credential prompt or a browser window from the hourly background check: it fails instead.
 def git_env():
     ssh = os.environ.get("GIT_SSH_COMMAND") or subprocess.run(["git", "-C", str(REPO), "config", "core.sshCommand"], capture_output=True, text=True).stdout.strip() or "ssh"
@@ -440,6 +474,7 @@ def main(argv):
         install_font()
     if "session-bar" in keep:
         install_claude_plugin()
+    claude_open_here(home)
     print(f"Setup installé dans {home} avec : {', '.join(sorted(keep)) or 'aucun mod optionnel'}")
 
 
