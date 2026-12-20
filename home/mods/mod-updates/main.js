@@ -446,7 +446,6 @@ export default class ModUpdates extends View {
     const checkingNow = this.checking();
     const cat = this.catalogueEntries(), catOut = cat.filter((m) => !m.installed), catNew = s?.new ?? 0;
     const catOthers = catOut.filter((m) => !m.offered).length;
-    const herdTodo = shared("herd.todo") ?? [], herdOpen = herdTodo.filter((r) => !r.optional).length;
     // Straight to Volchan's Herd's window and its backdrop, opened before this one closes: no dialog step, no flash.
     const openHerd = () => {
       const backdrop = openOverlay({ mod: "volchan-herd", kind: "window", frame: "none", width: viewport.width, height: viewport.height, at: { x: 0, y: 0 }, props: { backdrop: true } });
@@ -502,7 +501,7 @@ export default class ModUpdates extends View {
       if (s.update || offer.length) {
         return { state: "refresh", meta: [s.update ? (notes > 1 ? t("setup.versions", { n: notes }) : t("setup.toVersion", { version: s.latest })) : null, offer.length ? t("setup.offered", { n: offer.length }) : null].filter(Boolean).join(", ") };
       }
-      return { state: "success", meta: [t("setup.upToDate", { version: s.current }), herdOpen ? t("setup.toDo", { n: herdOpen }) : null].filter(Boolean).join(", ") };
+      return { state: "success", meta: t("setup.upToDate", { version: s.current }) };
     };
 
     // ---------- list ----------
@@ -526,7 +525,7 @@ export default class ModUpdates extends View {
       return row(name, x.state, name, x.meta, { tag: x.tag, isNew, dim: x.stale });
     };
     const setupListRow = () => {
-      const x = setupRow(), on = sel === "setup", hot = info.needs || herdOpen > 0 || Boolean(s?.error) || (this.setupResult && !this.setupResult.ok && !this.setupResult.adding);
+      const x = setupRow(), on = sel === "setup", hot = info.needs || Boolean(s?.error) || (this.setupResult && !this.setupResult.ok && !this.setupResult.adding);
       return h_flex().id("mu-row-setup").flex_none().mt(8).h(56).px(10).gap(10).rounded(10).cursor_pointer()
         .bg(on ? th.accent + "1f" : th.foreground + "0d").border_1().border_color(hot ? th.accent + "55" : th.foreground + "24")
         .when(!on, (el) => el.hover((st) => st.bg(th.hover ?? th.foreground + "14")))
@@ -576,15 +575,6 @@ export default class ModUpdates extends View {
         .child(v_flex().flex_1().min_w(0).gap(1).child(div().text_size(13).font_semibold().child(e?.label ?? name)).child(sub(text).truncate()))
         .child(mark(state, 14));
     };
-    // What is left to set up, as Volchan's Herd last listed it, with the same actions.
-    const todoSec = () => (herdTodo.length ? [sec(t("setup.toConfigure"), herdTodo.map((r) => h_flex().id(`mu-herd-${r.id}`).flex_none().gap(12).items_center().px(12).py(10).rounded(10)
-      .bg(r.optional ? th.foreground + "00" : th.foreground + "0d").border_1().border_color(r.optional ? th.foreground + "24" : th.accent + "55")
-      .child(tile(r.icon ?? "package", 28, r.optional ? th.dim : th.accent))
-      .child(v_flex().flex_1().min_w(0).gap(1)
-        .child(h_flex().gap(8).items_center().child(div().text_size(13).font_semibold().child(r.title)).when(Boolean(r.optional), (el) => el.child(chip(t("chip.optional"), th.muted, th.foreground + "0d"))))
-        .child(sub(r.text ?? "").whitespace_normal()))
-      .when(Boolean(r.action && r.cmd), (el) => el.child(button(`mu-herd-go-${r.id}`, r.action, () => { closeModal(); run(...r.cmd); }, { kind: r.optional ? undefined : "soft", sm: true })))),
-      div().flex().child(button("mu-open-herd", t("setup.openHerd"), () => openHerd(), { sm: true, icon: "package-check" })))] : []);
     // The setup's files changed here: kept and merged at the update; same-line changes wait for an agent.
     const fileList = (files) => v_flex().gap(2).children(files.map((f) => div().font_family(mono).text_size(11.5).text_color(th.muted).truncate().child(f)));
     const localSec = () => {
@@ -623,7 +613,7 @@ export default class ModUpdates extends View {
       if (s.error) return [paneHead(title, null, button("mu-setup-check", t("setup.checkAgain"), (_e, cx) => this.checkSetup(cx), { kind: "soft", icon: "refresh-cw" }), "failed"),
         message(th.ansi1, "failed", t("setup.cannotCheck"), s.error)];
       if (!s.update && !offer.length) {
-        return [paneHead(title, t("setup.upToDate", { version: s.current }), null, "success"), ...todoSec(),
+        return [paneHead(title, t("setup.upToDate", { version: s.current }), null, "success"),
           sec(t("setup.installed"), div().font_family(mono).text_size(12.5).child(t("setup.checkedWhen", { version: s.current, when: ago === null || ago < 1 ? t("setup.justNow") : t("setup.minAgo", { n: ago }) }))),
           ...(this.catalogue.length ? [sec(t("setup.setupMods"), para(this.doctor ? t("setup.installedCount", { n: cat.length - catOut.length, rest: catOut.length ? t("setup.othersInCatalogue", { n: catOut.length }) : t("setup.allSetupModsInstalled") }) : t("setup.modsInCatalogue", { n: cat.length })),
             div().flex().child(button("mu-open-cat", t("setup.openCatalogue"), () => openHerd(), { sm: true, icon: "layout-grid" })))] : []), ...done()];
@@ -634,7 +624,7 @@ export default class ModUpdates extends View {
       else if (answered) action = button("mu-setup-apply", t("setup.applyChoices"), (_e, cx) => { this.adding = null; this.runSetup(cx, this.choiceArgs(true)); }, { kind: "soft", off: Boolean(this.busy), why: t("footer.busyWhy") });
       const jump = h_flex().gap(6).font_family(mono).text_size(12.5).text_color(th.muted).child(s.current).child(div().text_color(th.dim).child(t("setup.to"))).child(div().text_color(th.accent).font_semibold().child(s.latest));
       const notes = (s.notes ?? []).filter((v) => v.notes.length);
-      return [paneHead(title, s.update ? jump : `${s.current}, ${t("setup.offered", { n: offer.length })}`, action), ...localSec(), ...todoSec(),
+      return [paneHead(title, s.update ? jump : `${s.current}, ${t("setup.offered", { n: offer.length })}`, action), ...localSec(),
         ...(s.update && notes.length ? [sec(t("setup.whatChanges"), notes.map((v) => h_flex().gap(12).items_start()
           .child(div().flex_none().w(104).pt(1).font_family(mono).text_size(11.5).text_color(th.dim).child(v.version))
           .child(v_flex().flex_1().min_w(0).gap(4).children(v.notes.map(noteLine)))))] : []),

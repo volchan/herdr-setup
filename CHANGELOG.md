@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026.12.20.13
+- Updates: no more "To set up" block, the settings icon already flags it
+
 ## 2026.12.20.12
 - Mod install on Windows: no more PowerShell windows opening over Herdr
 - Calendar: the setup window no longer opens on its own at first launch

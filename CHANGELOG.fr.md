@@ -1,5 +1,8 @@
 # Journal des modifications
 
+## 2026.12.20.13
+- Mises à jour : plus de bloc « À configurer », l'icône des réglages le signale déjà
+
 ## 2026.12.20.12
 - Installation des mods sous Windows : plus de fenêtres PowerShell qui s'ouvrent par-dessus Herdr
 - Calendrier : la fenêtre de configuration ne s'ouvre plus d'elle-même au premier lancement
