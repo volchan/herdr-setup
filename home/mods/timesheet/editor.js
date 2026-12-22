@@ -1,7 +1,7 @@
 // Day editor: one card per project (task, quantity, comment and its suggestion), saved through the panel.
 import { div } from "gpui-kit";
 import { v_flex, h_flex, Scrollbar, TextareaState, Textarea } from "gpui-base";
-import { theme, props, shared, setShared, checking } from "herdr";
+import { theme, props, shared, setShared, checking, window } from "herdr";
 import {
   QTYS, QTY_LABELS, lockOf, TODAY, STYLES, round, fmt, today, dayName, longDay, isoWeek, isLeave, dataOf, setStatus, statusOf, statusText,
   modeOf, commitsOn, runPy, split, rowsKey, todoDays, dayKind,
@@ -255,7 +255,7 @@ export const EDITOR = {
         .child(shortcuts));
 
     let note = "", noteColor = t.dim;
-    if (dirty && !busy && st !== "saved") { note = tr("editor.modifiedKey"); noteColor = t.ansi3; }
+    if (dirty && !busy && st !== "saved") { note = tr("editor.modifiedKey", { key: window()?.platform === "macos" ? "⌘" : "Ctrl" }); noteColor = t.ansi3; }
     if (st?.error !== undefined || st === "unchanged") { note = statusText(st); noteColor = st?.error !== undefined ? warn : t.dim; }
     if (values.some((r) => !r.taskId)) note = tr("editor.pickEach");
     if (total > 1.0001) { note = tr("editor.overDay"); noteColor = warn; }
@@ -264,7 +264,7 @@ export const EDITOR = {
       ? button(t, "clear", this.confirmClear ? tr("editor.confirmDelete") : tr("editor.deleteAll"),
         (_e, cx) => { if (this.confirmClear) this.save(cx); else { this.confirmClear = true; cx.notify(); } }, { variant: this.confirmClear ? "danger" : "quiet-danger", off: busy })
       : button(t, "save", busy ? tr("status.saving") : tr("editor.save"), (_e, cx) => this.save(cx), { variant: "solid", off: busy || !dirty || !valid });
-    // ⌘ Entrée does exactly what the visible button allows, confirmation step included.
+    // ⌘ / Ctrl Entrée does exactly what the visible button allows, confirmation step included.
     this.submit = locked || busy ? null
       : clearing ? (cx) => { if (this.confirmClear) this.save(cx); else { this.confirmClear = true; cx.notify(); } }
       : dirty && valid ? (cx) => this.save(cx) : null;
@@ -277,7 +277,7 @@ export const EDITOR = {
     return v_flex().id("timesheet-editor").size_full().min_h(0).gap(12).text_size(13).text_color(t.foreground)
       .track_focus(this.focus).on_key_down((e, cx) => {
         if (e.key === "escape") { if (this.openDrop) { this.openDrop = null; cx.notify(); } else this.closeModal(); cx.stop_propagation(); }
-        else if (e.key === "enter" && e.modifiers.platform) { this.submit?.(cx); cx.stop_propagation(); }
+        else if (e.key === "enter" && (window()?.platform === "macos" ? e.modifiers.platform : e.modifiers.control)) { this.submit?.(cx); cx.stop_propagation(); }
         else if (e.modifiers.alt && (e.key === "left" || e.key === "right")) { this.move(e.key === "left" ? -1 : 1, cx); cx.stop_propagation(); }
       })
       .child(top.px(16).pt(14))

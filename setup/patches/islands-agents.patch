@@ -85,6 +85,91 @@ index 0000000000000000000000000000000000000000..552005e588fa0b7f4320b4a954512330
 +  s.parent.children.splice(s.parent.children.indexOf(s.node), 1, ...(src ? [src.node] : []));
 +  apply(tree);
 +}
+diff --git a/i18n.js b/i18n.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..fe6ba3fdacb82b9924fca7a69a80b08dfeb663b8
+--- /dev/null
++++ b/i18n.js
+@@ -0,0 +1,35 @@
++// The same file in every Volchan's Herd mod but for I18N_MOD (mods can't import each other). Texts come from
++// i18n/<lang>.json; the language is Volchan's Herd's FR / EN switch (shared "i18n.lang", every mod redraws at once),
++// else setup.json's "lang", else the system's (French when it can't be told).
++import { readTextFile, appHome, exec, window, shared } from "herdr";
++
++const I18N_MOD = "islands-agents";
++let LANG = "fr", STRS = null, SYS_LANG = null;
++
++export const lang = () => (shared("i18n.lang") === "en" || shared("i18n.lang") === "fr" ? shared("i18n.lang") : LANG);
++
++// t("key", { name }) fills {name}; with { n } it takes "key.one" or "key.other" when they exist.
++export const t = (key, vars = {}) => {
++  if (!STRS) return "";
++  const l = lang(), STR = STRS[l];
++  const n = vars.n, form = n === undefined ? key : `${key}.${(l === "fr" ? n < 2 : n === 1) ? "one" : "other"}`;
++  return (STR[form] ?? STR[key] ?? key).replace(/\{(\w+)\}/g, (m, k) => String(vars[k] ?? m));
++};
++
++// Once per view, every await before the strings change (a render never sees half of them).
++export async function loadStrings() {
++  const read = async (p) => { try { return JSON.parse(await readTextFile(p)); } catch { return null; } };
++  let lang = (await read(`${appHome()}/setup.json`))?.lang;
++  if (lang !== "fr" && lang !== "en") lang = SYS_LANG ??= await systemLang();
++  const dir = `${appHome()}/mods/${I18N_MOD}/i18n`, fr = await read(`${dir}/fr.json`), en = await read(`${dir}/en.json`);
++  LANG = lang; STRS = { fr: fr ?? {}, en: en ?? {} };
++}
++
++async function systemLang() {
++  const os = window()?.platform;
++  const r = await (os === "macos" ? exec("defaults", ["read", "-g", "AppleLanguages"], { timeout: 5000 })
++    : os === "windows" ? exec("reg", ["query", "HKCU\\Control Panel\\International", "/v", "LocaleName"], { timeout: 5000 })
++    : exec("sh", ["-c", 'echo "${LC_ALL:-${LC_MESSAGES:-$LANG}}"'], { timeout: 5000 })).catch(() => null);
++  const code = /(?:^|[\s"(])([a-z]{2})(?:[-_][A-Za-z]+)?(?=[\s".,]|$)/m.exec(r?.stdout ?? "")?.[1];
++  return !code || code === "fr" ? "fr" : "en";
++}
+diff --git a/i18n/en.json b/i18n/en.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..21248c450eca2db9de44d131eb075c71711408a5
+--- /dev/null
++++ b/i18n/en.json
+@@ -0,0 +1,16 @@
++{
++  "section.blocked": "Asking",
++  "section.done": "Done",
++  "section.working": "Working",
++  "section.idle": "Idle",
++  "badge.blocked": "Asking",
++  "header.title": "Agents",
++  "sort.title": "Sort agents",
++  "sort.tip": "Sort agents: {sort}",
++  "sort.priority": "Priority",
++  "sort.grouped": "Grouped by space",
++  "section.pinned": "Pinned",
++  "pin.add": "Pin to the top",
++  "pin.remove": "Unpin",
++  "empty": "No agent status yet. Agents show up here when they report their status. Older versions and agents inside tmux may not."
++}
+diff --git a/i18n/fr.json b/i18n/fr.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..02ba6bf91c2c0747499e0360193113f82d29bee5
+--- /dev/null
++++ b/i18n/fr.json
+@@ -0,0 +1,16 @@
++{
++  "section.blocked": "Attendent une réponse",
++  "section.done": "Terminés",
++  "section.working": "En cours",
++  "section.idle": "Inactifs",
++  "badge.blocked": "Attend une réponse",
++  "header.title": "Agents",
++  "sort.title": "Trier les agents",
++  "sort.tip": "Trier les agents : {sort}",
++  "sort.priority": "Priorité",
++  "sort.grouped": "Groupés par space",
++  "section.pinned": "Épinglés",
++  "pin.add": "Épingler en haut",
++  "pin.remove": "Désépingler",
++  "empty": "Aucun état d'agent pour l'instant. Les agents apparaissent ici quand ils signalent leur état. Les anciennes versions et les agents dans tmux peuvent ne pas le faire."
++}
 diff --git a/jsconfig.json b/jsconfig.json
 new file mode 100644
 index 0000000000000000000000000000000000000000..f1319591afd115b82dbbcd1b197286c0ce40655b
@@ -124,14 +209,17 @@ index 0000000000000000000000000000000000000000..f1319591afd115b82dbbcd1b197286c0
 +  }
 +}
 diff --git a/main.js b/main.js
-index 42856748a18e03603478271b76d59770368c1f57..247a8f84fa963f9953773967a1e85483e190f913 100644
+index 42856748a18e03603478271b76d59770368c1f57..98ee4b785f61b16a0ea4792aa308977782c84e3f 100644
 --- a/main.js
 +++ b/main.js
-@@ -4,37 +4,15 @@
+@@ -3,38 +3,17 @@
+ 
  import { View, div, image, svg } from "gpui-kit";
  import { v_flex, h_flex } from "gpui-base";
- import { agents, terminals, panes, focused, spaces, run, theme, shared, setShared, setAgentOrder, openOverlay, closeOverlay, props, window, layout } from "herdr";
+-import { agents, terminals, panes, focused, spaces, run, theme, shared, setShared, setAgentOrder, openOverlay, closeOverlay, props, window, layout } from "herdr";
++import { agents, terminals, panes, focused, spaces, run, theme, shared, setShared, setAgentOrder, openOverlay, closeOverlay, props, window, layout, checking } from "herdr";
 +import { dragPress, dragOver } from "./drag.js";
++import { t as tr, loadStrings } from "./i18n.js";
  
  // The islands' fill at the opacity in islands-workspace-chrome/settings.json (1 when unset).
 -// Over a background picture with see-through terminals, at the terminals' opacity instead.
@@ -167,7 +255,7 @@ index 42856748a18e03603478271b76d59770368c1f57..247a8f84fa963f9953773967a1e85483
  function find(node, id) {
    if (node?.id === id) return node;
    for (const child of node?.children ?? []) {
-@@ -47,13 +25,11 @@ function find(node, id) {
+@@ -47,13 +26,11 @@ function find(node, id) {
  // The sidebar's rail goes by its width, not a flag: dragging its edge narrows it too.
  const narrow = () => (find(layout(), "sidebar")?.size?.px ?? Infinity) < 100;
  
@@ -183,25 +271,57 @@ index 42856748a18e03603478271b76d59770368c1f57..247a8f84fa963f9953773967a1e85483
  }
  
  const clean = (s) => (s ?? "").replace(/^[^\p{L}\p{N}]+/u, "").trim();
-@@ -87,7 +63,7 @@ const SORTS = [
-   { id: "grouped", label: "Grouped by space", icon: "layers" },
+@@ -83,11 +60,11 @@ const kidStatus = (k, listed) => {
+   return s === "error" ? "blocked" : s === "done" ? "idle" : s;
+ };
+ const SORTS = [
+-  { id: "priority", label: "Priority", icon: "clock" },
+-  { id: "grouped", label: "Grouped by space", icon: "layers" },
++  { id: "priority", icon: "clock" },
++  { id: "grouped", icon: "layers" },
  ];
  const sortOf = () => SORTS.find((s) => s.id === shared("agents.sort")) ?? SORTS[0];
 -const SECTION = { 4: "Needs you", 3: "Done", 2: "Working", 1: "Idle" };
-+const SECTION = { 4: "Te demandent", 3: "Terminés", 2: "En cours", 1: "Inactifs" };
++const SECTION = { 4: "section.blocked", 3: "section.done", 2: "section.working", 1: "section.idle" };
  const SECTION_STATUS = { 4: "blocked", 3: "done", 2: "working" };
  
  function duration(ms) {
-@@ -244,7 +220,7 @@ export default class Agents extends View {
+@@ -106,6 +83,7 @@ function icon(p, size, color) {
+ 
+ export default class Agents extends View {
+   init(_props, cx) {
++    if (!checking()) cx.spawn(async (cx) => { await loadStrings(); cx.notify(); });
+     if (props()?.sortMenu) return;
+     this.folded = new Set();
+     // Each agent's last state and when it changed (ms), kept across restarts.
+@@ -178,7 +156,7 @@ export default class Agents extends View {
+       .p(5)
+       .bg(t.popover)
+       .text_size(12.8)
+-      .child(div().px(8).pt(4).pb(6).text_size(11).text_color(t.dim).child("Sort agents"))
++      .child(div().px(8).pt(4).pb(6).text_size(11).text_color(t.dim).child(tr("sort.title")))
+       .children(SORTS.map((s) => h_flex()
+         .id(`sort-${s.id}`)
+         .h(31)
+@@ -193,7 +171,7 @@ export default class Agents extends View {
+           closeOverlay(props().overlay);
+         })
+         .child(svg(`mods/workspace-chrome/${s.icon}.svg`).size(14).flex_none().text_color(t.muted))
+-        .child(div().flex_1().child(s.label))
++        .child(div().flex_1().child(tr(`sort.${s.id}`)))
+         .when(s.id === on, (el) => el.child(svg("mods/workspace-chrome/check.svg").size(14).flex_none().text_color(t.foreground)))));
+   }
+ 
+@@ -244,7 +222,7 @@ export default class Agents extends View {
      const color = t[a.status] ?? t.dim;
      if (a.status === "working") return svg("mods/workspace-chrome/spinner.svg").size(12).mx(1).flex_none().text_color(t.working).spin(900);
      if (a.status === "blocked" && compact) return div().size(14).flex_none().rounded(4).bg(t.blocked + "26").text_size(10.5).font_bold().text_color(t.blocked).flex().items_center().justify_center().child("!");
 -    if (a.status === "blocked") return div().flex_none().px(6).h(18).rounded(5).bg(t.blocked + "26").text_size(10.5).font_semibold().text_color(t.blocked).flex().items_center().child("Needs you");
-+    if (a.status === "blocked") return div().flex_none().px(6).h(18).rounded(5).bg(t.blocked + "26").text_size(10.5).font_semibold().text_color(t.blocked).flex().items_center().child("Te demande");
++    if (a.status === "blocked") return div().flex_none().px(6).h(18).rounded(5).bg(t.blocked + "26").text_size(10.5).font_semibold().text_color(t.blocked).flex().items_center().child(tr("badge.blocked"));
      // Idle: a ring; done: a dot.
      if (a.status === "idle") return div().size(7).mx(3).flex_none().rounded(4).border(1.5).border_color(t.idle ?? t.dim);
      return div().size(7).mx(3).flex_none().rounded(4).bg(a.status === "done" ? color : t.dim + "00");
-@@ -253,7 +229,7 @@ export default class Agents extends View {
+@@ -253,7 +231,7 @@ export default class Agents extends View {
    render(cx) {
      const t = theme();
      if (props()?.sortMenu) return this.sortMenu(t);
@@ -210,7 +330,31 @@ index 42856748a18e03603478271b76d59770368c1f57..247a8f84fa963f9953773967a1e85483
      const sort = sortOf();
      let list = agents();
      this.listed = new Map(list.map((a) => [a.address, a.status]));
-@@ -427,8 +403,8 @@ export default class Agents extends View {
+@@ -351,7 +329,7 @@ export default class Agents extends View {
+         .text_color(t.dim)
+         .cursor_pointer()
+         .hover((s) => s.bg(t.hover).text_color(t.foreground))
+-        .tooltip(isPinned ? "Unpin" : "Pin to the top")
++        .tooltip(tr(isPinned ? "pin.remove" : "pin.add"))
+         .on_click((_e, cx) => {
+           cx.stop_propagation();
+           run("terminal.pin", { terminal: a.address, pinned: !isPinned });
+@@ -399,12 +377,12 @@ export default class Agents extends View {
+ 
+     // Groups in list order: spaces (grouped) or priority sections. Agents of a
+     // space are next to each other in agents(), so neighbours make a group.
+-    const groups = pinned.length ? [{ id: "pinned", label: "Pinned", status: null, members: pinned }] : [];
++    const groups = pinned.length ? [{ id: "pinned", label: tr("section.pinned"), status: null, members: pinned }] : [];
+     for (const a of rest) {
+       const r = rankOf(a) || RANK.idle;
+       const id = byPriority ? `sec-${r}` : `sp-${a.space}`;
+       if (groups.at(-1)?.id === id) groups.at(-1).members.push(a);
+-      else groups.push({ id, label: byPriority ? SECTION[r] : a.space_name || "", status: byPriority ? SECTION_STATUS[r] : null, members: [a] });
++      else groups.push({ id, label: byPriority ? tr(SECTION[r]) : a.space_name || "", status: byPriority ? SECTION_STATUS[r] : null, members: [a] });
+     }
+ 
+     // A group's header; it folds the group. Folded, it says how many and the most urgent state.
+@@ -427,8 +405,8 @@ export default class Agents extends View {
            open ? this.folded.add(g.id) : this.folded.delete(g.id);
            cx.notify();
          })
@@ -221,7 +365,7 @@ index 42856748a18e03603478271b76d59770368c1f57..247a8f84fa963f9953773967a1e85483
          .child(div().flex_1())
          .when(!open, (el) => el
            .when(!byPriority && top && top !== "idle", (el) => el.child(this.status(t, { status: top }, true)))
-@@ -439,6 +415,7 @@ export default class Agents extends View {
+@@ -439,6 +417,7 @@ export default class Agents extends View {
        : groups.flatMap((g) => [header(g), ...(this.folded.has(g.id) ? [] : g.members.flatMap(withKids))]);
  
      return v_flex()
@@ -229,13 +373,29 @@ index 42856748a18e03603478271b76d59770368c1f57..247a8f84fa963f9953773967a1e85483
        .size_full()
        .min_h(0)
        .rounded(13) // its own card now, so no top divider
-@@ -456,7 +433,8 @@ export default class Agents extends View {
+@@ -456,7 +435,8 @@ export default class Agents extends View {
              .flex_none()
              .items_center()
              .justify_between()
 -            .child(div().text_size(11.5).font_medium().text_color(t.dim).child("Agents"))
-+            .cursor_grab().on_mouse_down("left", (e) => dragPress("agents", "Agents", e))
-+            .child(div().text_size(13).font_bold().text_color(t.foreground).child("Agents"))
++            .cursor_grab().on_mouse_down("left", (e) => dragPress("agents", tr("header.title"), e))
++            .child(div().text_size(13).font_bold().text_color(t.foreground).child(tr("header.title")))
              .child(
                div()
                  .id("ag-sort")
+@@ -464,13 +444,13 @@ export default class Agents extends View {
+                 .text_color(t.dim)
+                 .hover((s) => s.text_color(t.foreground))
+                 .on_click(() => openOverlay({ mod: "islands-agents", kind: "popup", width: 200, height: 140, props: { sortMenu: true } }))
+-                .tooltip(`Sort agents: ${sort.label}`)
++                .tooltip(tr("sort.tip", { sort: tr(`sort.${sort.id}`) }))
+                 .child(svg(`mods/workspace-chrome/${sort.icon}.svg`).size(14)),
+             ),
+         ),
+       )
+       .when(list.length === 0 && !collapsed, (el) =>
+-        el.child(div().px(12).text_size(12).text_color(t.dim).child("No agent status yet. Agents show up here when they report their status. Older versions and agents inside tmux may not.")),
++        el.child(div().px(12).text_size(12).text_color(t.dim).child(tr("empty"))),
+       )
+       .child(v_flex().id("ag-list").flex_1().min_h(0).px(collapsed ? 0 : 8).when(collapsed, (el) => el.items_center()).overflow_y_scrollbar().mode("always").children(rows))
+       .when(collapsed, (el) =>

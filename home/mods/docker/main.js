@@ -435,7 +435,7 @@ export default class Docker extends View {
         .child(div().flex_1())
         .when(stopped > 0, (el) => el.child(u.btn("prune-c", this.t("containers.prune"), () => this.ask(this.t("confirm.pruneC.title"), this.t("confirm.pruneC.body", { n: stopped }), this.t("action.delete"), (cx) => this.act(cx, "prune-c", ["container", "prune", "-f"])), null, this.busy.has("prune-c")))))
       .child(COLS(h_flex().h(30).flex_none().px(16).items_center().text_size(11).font_semibold().text_color(t.dim).border_b(1).border_color(t.foreground + "14"))
-        .child(div().flex_1().child(this.t("col.name"))).child(div().w(160).child("Image")).child(div().w(130).child("Ports")).child(div().w(56).child("CPU")).child(div().w(76).child(this.t("col.memory"))).child(div().w(140).flex().justify_end().child("Actions")))
+        .child(div().flex_1().child(this.t("col.name"))).child(div().w(160).child(this.t("col.image"))).child(div().w(130).child(this.t("col.ports"))).child(div().w(56).child("CPU")).child(div().w(76).child(this.t("col.memory"))).child(div().w(140).flex().justify_end().child(this.t("col.actions"))))
       .child(v_flex().id("c-list").flex_1().min_h(0).overflow_y_scrollbar()
         .when(!this.data.containers, (el) => el.child(div().p(16).child(u.sub(this.t("containers.loading")))))
         .when(Boolean(this.data.containers) && !shown.length, (el) => el.child(div().p(16).child(u.sub(all.length ? this.t("containers.noMatch") : this.t("containers.none")))))
@@ -498,15 +498,15 @@ export default class Docker extends View {
         .child(div().flex_1())
         .when(ports.length > 0, (el) => el.child(u.btn("d-open", `localhost:${ports[0]}`, () => this.openPort(ports[0]))))
         .child(h_flex().gap(2).p(2).rounded(8).bg(t.foreground + "0d").children(this.containerActions(t, u, c))))
-      .child(h_flex().border_b(1).border_color(t.foreground + "14").child(tab("logs", "Logs")).child(tab("inspect", this.t("detail.inspect"))).child(tab("env", this.t("detail.env"))).child(tab("top", this.t("detail.processes"))))
+      .child(h_flex().border_b(1).border_color(t.foreground + "14").child(tab("logs", this.t("detail.logs"))).child(tab("inspect", this.t("detail.inspect"))).child(tab("env", this.t("detail.env"))).child(tab("top", this.t("detail.processes"))))
       .child(h_flex().flex_1().min_h(0).gap(12).items_start()
         .child(v_flex().flex_1().min_w(0).h_full().child(body()))
         .child(v_flex().id("d-side").w(250).flex_none().h_full().gap(10).overflow_y_scrollbar()
           .child(side(this.t("detail.resources"), [kv("CPU", c.stats?.CPUPerc ?? "–"), kv(this.t("col.memory"), c.stats?.MemUsage ?? "–"), kv(this.t("col.network"), c.stats?.NetIO ?? "–"), kv(this.t("detail.processes"), c.stats?.PIDs ?? "–")]))
-          .when(ports.length > 0, (el) => el.child(side("Ports", hostPorts(c.Ports).map((p) => h_flex().id(`dp-${p}`).cursor_pointer().on_click(() => this.openPort(p)).child(kv(`localhost:${p}`, this.t("detail.open"), t.accent))))))
+          .when(ports.length > 0, (el) => el.child(side(this.t("col.ports"), hostPorts(c.Ports).map((p) => h_flex().id(`dp-${p}`).cursor_pointer().on_click(() => this.openPort(p)).child(kv(`localhost:${p}`, this.t("detail.open"), t.accent))))))
           .when(mounts.length > 0, (el) => el.child(side(this.t("detail.mounts"), mounts.map((m) => v_flex()
             .child(div().truncate().font_family(MONO).text_size(11.5).child(`${m.Type === "volume" ? m.Name : m.Source} → ${m.Destination}`))
-            .child(u.sub(`${m.Type === "volume" ? "Volume" : this.t("detail.bind")} · ${m.RW ? this.t("detail.rw") : this.t("detail.ro")}`))))))
+            .child(u.sub(`${m.Type === "volume" ? this.t("col.volume") : this.t("detail.bind")} · ${m.RW ? this.t("detail.rw") : this.t("detail.ro")}`))))))
           .child(side(this.t("detail.config"), [kv(this.t("col.network"), net?.[0] ?? "–"), kv("IP", net?.[1]?.IPAddress || "–"), kv(this.t("detail.restartPolicy"), this.inspect?.HostConfig?.RestartPolicy?.Name || "no"),
             ...(health ? [kv(this.t("detail.health"), health, health === "healthy" ? t.ansi2 : t.ansi3)] : [])]))));
   }
@@ -519,7 +519,7 @@ export default class Docker extends View {
     const ref = (i) => (i.Repository === "<none>" ? i.ID.replace("sha256:", "").slice(0, 12) : `${i.Repository}:${i.Tag}`);
     return v_flex().size_full().min_h(0)
       .child(h_flex().h(52).flex_none().px(16).gap(10).items_center()
-        .child(div().text_size(14).font_semibold().child("Images"))
+        .child(div().text_size(14).font_semibold().child(this.t("nav.images")))
         .child(u.sub(imgs ? `${this.t("images.count", { n: imgs.length })} · ${this.t("images.unused", { n: unused })}` : ""))
         .child(u.field("i-filter", this.filter, 180))
         .child(div().flex_1())
@@ -528,7 +528,7 @@ export default class Docker extends View {
           .child(u.btn("pull-go", "Pull", (_e, cx) => { const v = this.pull.value().trim(); if (v) { this.act(cx, "pull", ["pull", v]); this.pull.set_value(""); } }, "primary", this.busy.has("pull")).h(22)))
         .when(unused > 0, (el) => el.child(u.btn("prune-i", this.t("images.prune"), () => this.ask(this.t("confirm.pruneI.title"), this.t("confirm.pruneI.body", { n: unused }), this.t("action.delete"), (cx) => this.act(cx, "prune-i", ["image", "prune", "-af"])), null, this.busy.has("prune-i")))))
       .child(h_flex().h(30).flex_none().px(16).gap(12).items_center().text_size(11).font_semibold().text_color(t.dim).border_b(1).border_color(t.foreground + "14")
-        .child(div().flex_1().child("Image")).child(div().w(120).child("Tag")).child(div().w(80).child(this.t("col.size"))).child(div().w(110).child(this.t("col.created"))).child(div().w(120).flex().justify_end().child("Actions")))
+        .child(div().flex_1().child(this.t("col.image"))).child(div().w(120).child(this.t("col.tag"))).child(div().w(80).child(this.t("col.size"))).child(div().w(110).child(this.t("col.created"))).child(div().w(120).flex().justify_end().child(this.t("col.actions"))))
       .child(v_flex().id("i-list").flex_1().min_h(0).overflow_y_scrollbar()
         .when(!imgs, (el) => el.child(div().p(16).child(u.sub(this.t("images.loading")))))
         .children(shown.map((i) => {
@@ -554,7 +554,7 @@ export default class Docker extends View {
     const unused = (vols ?? []).filter((v) => v.Links === "0").length;
     return v_flex().size_full().min_h(0)
       .child(h_flex().h(52).flex_none().px(16).gap(10).items_center()
-        .child(div().text_size(14).font_semibold().child("Volumes"))
+        .child(div().text_size(14).font_semibold().child(this.t("nav.volumes")))
         .child(u.sub(vols ? `${this.t("volumes.count", { n: vols.length })} · ${this.t("volumes.unused", { n: unused })}` : ""))
         .child(div().flex_1())
         .child(h_flex().h(28).w(200).px(9).items_center().rounded(7).bg(t.background).border_1().border_color(t.foreground + "1a").on_mouse_down("left", (_e, cx) => cx.stop_propagation())
@@ -562,7 +562,7 @@ export default class Docker extends View {
         .child(u.btn("vol-new", this.t("action.create"), (_e, cx) => { const v = this.newVolume.value().trim(); if (v) { this.act(cx, "vol-new", ["volume", "create", v]); this.newVolume.set_value(""); } }, "primary", this.busy.has("vol-new")))
         .when(unused > 0, (el) => el.child(u.btn("prune-v", this.t("action.pruneUnused"), () => this.ask(this.t("confirm.pruneV.title"), this.t("confirm.pruneV.body", { n: unused }), this.t("action.delete"), (cx) => this.act(cx, "prune-v", ["volume", "prune", "-af"])), null, this.busy.has("prune-v")))))
       .child(h_flex().h(30).flex_none().px(16).gap(12).items_center().text_size(11).font_semibold().text_color(t.dim).border_b(1).border_color(t.foreground + "14")
-        .child(div().flex_1().child("Volume")).child(div().w(80).child(this.t("col.size"))).child(div().w(240).child(this.t("col.usedBy"))).child(div().w(170).flex().justify_end().child("Actions")))
+        .child(div().flex_1().child(this.t("col.volume"))).child(div().w(80).child(this.t("col.size"))).child(div().w(240).child(this.t("col.usedBy"))).child(div().w(170).flex().justify_end().child(this.t("col.actions"))))
       .child(v_flex().id("v-list").flex_1().min_h(0).overflow_y_scrollbar()
         .when(!vols, (el) => el.child(div().p(16).child(u.sub(this.t("volumes.loading")))))
         .children((vols ?? []).map((v) => {
@@ -590,7 +590,7 @@ export default class Docker extends View {
         .child(u.btn("net-new", this.t("action.create"), (_e, cx) => { const v = this.newNetwork.value().trim(); if (v) { this.act(cx, "net-new", ["network", "create", v]); this.newNetwork.set_value(""); } }, "primary", this.busy.has("net-new")))
         .child(u.btn("prune-n", this.t("action.pruneUnused"), () => this.ask(this.t("confirm.pruneN.title"), this.t("confirm.pruneN.body"), this.t("action.delete"), (cx) => this.act(cx, "prune-n", ["network", "prune", "-f"])), null, this.busy.has("prune-n"))))
       .child(h_flex().h(30).flex_none().px(16).gap(12).items_center().text_size(11).font_semibold().text_color(t.dim).border_b(1).border_color(t.foreground + "14")
-        .child(div().flex_1().child(this.t("col.network"))).child(div().w(80).child(this.t("col.driver"))).child(div().w(130).child(this.t("col.subnet"))).child(div().w(260).child(this.t("nav.containers"))).child(div().w(60).flex().justify_end().child("Actions")))
+        .child(div().flex_1().child(this.t("col.network"))).child(div().w(80).child(this.t("col.driver"))).child(div().w(130).child(this.t("col.subnet"))).child(div().w(260).child(this.t("nav.containers"))).child(div().w(60).flex().justify_end().child(this.t("col.actions"))))
       .child(v_flex().id("n-list").flex_1().min_h(0).overflow_y_scrollbar()
         .when(!nets, (el) => el.child(div().p(16).child(u.sub(this.t("networks.loading")))))
         .children((nets ?? []).map((n) => {
@@ -609,7 +609,7 @@ export default class Docker extends View {
     const info = this.data.info ?? {}, desktop = this.local() && /Docker Desktop/.test(info.OperatingSystem ?? "");
     const card = (title, extra, rows) => v_flex().flex_1().min_w(0).min_h(0).gap(8).px(14).py(12).rounded(10).bg(t.foreground + "08").border_1().border_color(t.foreground + "14")
       .child(h_flex().gap(8).items_center().child(div().text_size(13).font_bold().child(title)).child(div().flex_1()).children(extra)).children(rows);
-    const NAMES = { Images: "Images", Containers: this.t("nav.containers"), "Local Volumes": "Volumes", "Build Cache": this.t("system.buildCache") };
+    const NAMES = { Images: this.t("nav.images"), Containers: this.t("nav.containers"), "Local Volumes": this.t("nav.volumes"), "Build Cache": this.t("system.buildCache") };
     const PRUNE = { Images: ["image", "prune", "-af"], Containers: ["container", "prune", "-f"], "Local Volumes": ["volume", "prune", "-af"], "Build Cache": ["builder", "prune", "-af"] };
     const disk = (this.data.disk ?? []).map((d) => h_flex().gap(10).items_center().text_size(12)
       .child(div().w(110).flex_none().child(NAMES[d.Type] ?? d.Type))

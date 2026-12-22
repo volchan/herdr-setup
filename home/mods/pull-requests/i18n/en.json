@@ -1,4 +1,5 @@
 {
+  "header.title": "Pull requests",
   "ci.queued": "CI queued",
   "ci.running": "CI running",
   "ci.failed": "CI failed",
@@ -107,5 +108,6 @@
   "scope.all": "All",
   "scope.allTip": "Every open PR in the repository, for this space",
   "header.listAt": "List from {time}",
-  "header.failedAt": " · failed at {time}"
+  "header.failedAt": " · failed at {time}",
+  "action.rejectBody": "Changes requested"
 }

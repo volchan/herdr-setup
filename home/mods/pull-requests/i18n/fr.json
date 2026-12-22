@@ -1,4 +1,5 @@
 {
+  "header.title": "Pull requests",
   "ci.queued": "CI en file d'attente",
   "ci.running": "CI en cours",
   "ci.failed": "CI en échec",
@@ -107,5 +108,6 @@
   "scope.all": "Toutes",
   "scope.allTip": "Toutes les PR ouvertes du dépôt, pour ce space",
   "header.listAt": "Liste de {time}",
-  "header.failedAt": " · échec à {time}"
+  "header.failedAt": " · échec à {time}",
+  "action.rejectBody": "Changements demandés"
 }

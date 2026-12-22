@@ -73,7 +73,7 @@ export default class FileViewer extends View {
     }
     const list = JSON.parse((await exec("hc", ["machine", "ls", "--json"])).stdout).machines ?? [];
     const target = list.find((m) => m.name === on)?.target;
-    if (!target) throw new Error(`no ssh target for ${on}`);
+    if (!target) throw new Error(tr("noSshTarget", { machine: on }));
     const r = await exec("scp", ["-q", "-o", "BatchMode=yes", "-o", `ControlPath=${home()}/.local/state/herdr-ports/${on}.sock`, "-o", "ControlMaster=no", `${target}:${file}`, abs]);
     if (r.code !== 0) throw new Error(r.stderr.trim().split("\n").pop() || tr("scpFailed"));
     return rel;

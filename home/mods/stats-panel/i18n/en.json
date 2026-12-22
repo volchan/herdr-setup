@@ -125,5 +125,7 @@
   "chip.waiting": "Waiting",
   "sensors.never": "Don't ask again",
   "sensors.later": "Later",
-  "sensors.openBrew": "Open brew.sh"
+  "sensors.openBrew": "Open brew.sh",
+  "sensors.driversLoaded": "Drivers loaded, and at every boot:",
+  "console.sudoPrompt": "[sudo] password:"
 }

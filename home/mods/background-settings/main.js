@@ -11,10 +11,30 @@ const current = () => {
   return bg && typeof bg === "object" && bg.image ? { image: bg.image, fit: bg.fit ?? "cover" } : null;
 };
 
-function apply(background) {
-  const next = JSON.parse(JSON.stringify(layout()));
+// The islands layout nests deeper than a host call takes (16 levels): it goes through the herdr-app CLI.
+// layout.set saves the file, so runtime hides (a block hiding itself) are put back after, not saved.
+async function apply(background) {
+  const next = JSON.parse(JSON.stringify(layout())), hidden = [];
   next.background = background;
-  run("layout.set", { layout: next });
+  const walk = (n) => { if (n.hidden) { hidden.push(n.id); delete n.hidden; } (n.children ?? []).forEach(walk); };
+  walk(next);
+  const r = await exec("herdr-app", ["do", "layout.set", JSON.stringify({ layout: next })], { timeout: 30000 });
+  for (const id of hidden) run("layout.hide", { id });
+  if (r.code !== 0) throw new Error(lastLine(r) || tr("error.saveFailed"));
+}
+
+const lastLine = (r) => (r.stderr || r.stdout || "").trim().split("\n").pop();
+
+// Linux: zenity, else kdialog; 127 when neither is there. Cancel exits 1 everywhere: nothing happens.
+const LINUX_PICKER = `if command -v zenity >/dev/null 2>&1; then exec zenity --file-selection --title="$1" --file-filter="Images | *.png *.jpg *.jpeg *.webp *.gif *.bmp *.avif"
+elif command -v kdialog >/dev/null 2>&1; then exec kdialog --title "$1" --getopenfilename "$HOME" "Images (*.png *.jpg *.jpeg *.webp *.gif *.bmp *.avif)"
+else exit 127; fi`;
+
+function pickFile(title) {
+  const os = window()?.platform, timeout = 300000;
+  if (os === "windows") return exec("powershell", ["-NoProfile", "-Command", `Add-Type -AssemblyName System.Windows.Forms; $o = New-Object System.Windows.Forms.Form -Property @{ TopMost = $true }; $d = New-Object System.Windows.Forms.OpenFileDialog -Property @{ Title = '${title.replace(/['’]/g, "$&$&")}'; Filter = 'Images|*.png;*.jpg;*.jpeg;*.webp;*.gif;*.bmp;*.avif' }; if ($d.ShowDialog($o) -eq 'OK') { $d.FileName }`], { timeout });
+  if (os === "macos") return exec("osascript", ["-e", `POSIX path of (choose file of type {"public.image"} with prompt "${title.replace(/["\\]/g, "\\$&")}")`], { timeout });
+  return exec("sh", ["-c", LINUX_PICKER, "sh", title], { timeout });
 }
 
 // Only wallpapers this dialog copied in may be deleted: a layout value like bg-x/../../file must not match.
@@ -76,10 +96,8 @@ export default class BackgroundSettings extends View {
   choose(cx) {
     cx.spawn(async (cx) => {
       try {
-        const title = tr("title");
-        const r = window()?.platform === "windows"
-          ? await exec("powershell", ["-NoProfile", "-Command", `Add-Type -AssemblyName System.Windows.Forms; $o = New-Object System.Windows.Forms.Form -Property @{ TopMost = $true }; $d = New-Object System.Windows.Forms.OpenFileDialog -Property @{ Title = '${title.replace(/['’]/g, "$&$&")}'; Filter = 'Images|*.png;*.jpg;*.jpeg;*.webp;*.gif;*.bmp;*.avif' }; if ($d.ShowDialog($o) -eq 'OK') { $d.FileName }`], { timeout: 300000 })
-          : await exec("osascript", ["-e", `POSIX path of (choose file of type {"public.image"} with prompt "${title.replace(/["\\]/g, "\\$&")}")`], { timeout: 300000 });
+        const r = await pickFile(tr("title"));
+        if (r.code === 127) throw new Error(tr("error.noPicker"));
         const src = r.code === 0 ? r.stdout.trim() : "";
         if (src) {
           if (!IMAGE_EXT.test(src)) throw new Error(tr("error.notImage"));
@@ -90,7 +108,7 @@ export default class BackgroundSettings extends View {
           const c = await exec("hc", ["exec", "cp", "-f", src, `${appHome()}/${rel}`], { timeout: 60000 });
           if (c.code !== 0) throw new Error((c.stderr || tr("error.copyFailed")).trim().split("\n").pop());
           const old = current()?.image;
-          apply({ image: rel, fit: current()?.fit ?? "cover" });
+          await apply({ image: rel, fit: current()?.fit ?? "cover" });
           if (old && old !== rel && OWN.test(old)) exec("rm", ["-f", `${appHome()}/${old}`]);
         }
       } catch (e) { this.problem = String(e?.message ?? e); }
@@ -99,15 +117,22 @@ export default class BackgroundSettings extends View {
     });
   }
 
-  fit(fit) {
-    const c = current();
-    if (c) apply({ image: c.image, fit });
+  // A layout change, its error shown in the dialog.
+  save(background, cx, after) {
+    cx.spawn(async (cx) => {
+      try { await apply(background); this.problem = null; after?.(); } catch (e) { this.problem = String(e?.message ?? e); }
+      cx.notify();
+    });
   }
 
-  remove() {
+  fit(fit, cx) {
+    const c = current();
+    if (c) this.save({ image: c.image, fit }, cx);
+  }
+
+  remove(cx) {
     const old = current()?.image;
-    apply("canvas");
-    if (old && OWN.test(old)) exec("rm", ["-f", `${appHome()}/${old}`]);
+    this.save("canvas", cx, () => { if (old && OWN.test(old)) exec("rm", ["-f", `${appHome()}/${old}`]); });
   }
 
   render() {
@@ -121,13 +146,13 @@ export default class BackgroundSettings extends View {
     const t = theme(), c = current(), close = () => closeModal();
     const button = (id, label, kind, onClick) => div().id(id).h(30).px(14).flex().items_center().justify_center().rounded(8).cursor_pointer().text_size(12.5).font_semibold()
       .bg(kind === "primary" ? t.accent : t.foreground + "12")
-      .text_color(kind === "primary" ? t.accent_foreground ?? t.background : kind === "danger" ? t.ansi1 : kind === "quiet" ? t.dim : t.foreground)
+      .text_color(kind === "primary" ? t.accent_foreground ?? t.background : kind === "quiet" ? t.dim : t.foreground)
       .hover((s) => s.opacity(0.88)).on_click(onClick).child(label);
     const seg = (key) => {
       const on = c?.fit === key;
       return div().id(`bg-fit-${key}`).flex_1().h(26).flex().items_center().justify_center().rounded(6).text_size(12.5).font_semibold()
         .when(on, (el) => el.bg(t.accent + "26").text_color(t.foreground))
-        .when(!on, (el) => el.text_color(t.dim).when(Boolean(c), (el) => el.cursor_pointer().hover((s) => s.text_color(t.foreground)).on_click(() => this.fit(key))))
+        .when(!on, (el) => el.text_color(t.dim).when(Boolean(c), (el) => el.cursor_pointer().hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => this.fit(key, cx))))
         .child(tr(`fit.${key}`));
     };
     // Esc closes it, as it did a dialog. Only a press on the header moves the window: the header marks
@@ -147,11 +172,10 @@ export default class BackgroundSettings extends View {
           .child(div().text_size(10.5).font_semibold().text_color(t.dim).child(tr("fit")))
           .child(h_flex().gap(4).p(3).rounded(8).bg(t.foreground + "0a").children(FITS.map(seg)))
           .child(button("bg-choose", this.busy ? tr("copying") : tr("choose"), "ghost", (_e, cx) => { if (!this.busy) this.choose(cx); }))
-          .child(c ? button("bg-plain", tr("plain"), "quiet", () => this.remove())
+          .child(c ? button("bg-plain", tr("plain"), "quiet", (_e, cx) => this.remove(cx))
             : div().h(30).flex().items_center().justify_center().rounded(8).bg(t.accent + "1a").text_size(12.5).text_color(t.accent).child(tr("plain")))
           .when(Boolean(this.problem), (el) => el.child(div().text_size(11.5).text_color(t.ansi1).child(this.problem)))))
       .child(h_flex().px(16).py(12).gap(8).justify_end().border_t(1).border_color(t.foreground + "14")
-        .when(Boolean(c), (el) => el.child(button("bg-remove", tr("remove"), "danger", () => this.remove())))
         .child(button("bg-done", tr("done"), "primary", () => close())));
   }
 }

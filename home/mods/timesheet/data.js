@@ -103,9 +103,10 @@ export const sh = async (script, args = [], timeout = 120000) => {
   await devpodUp();
   return exec("bash", ["-lc", script, "_", ...args], { on: machineOf(), timeout });
 };
+// A stopped devpod is told by its last asked state, not by the error's words (they follow the language).
+export const stopped = () => devpodSeen.m === machineOf() && Boolean(devpodSeen.state) && devpodSeen.state !== "Running";
 // A remote space or devcontainer still connecting (or a stopped devpod): wait and retry, it's not an error.
-export const offline = (error) => /unreachable|cannot reach|timed out|connection refused|arrêté/i.test(String(error));
-export const stopped = (error) => /arrêté/.test(String(error));
+export const offline = (error) => stopped() || /unreachable|cannot reach|timed out|connection refused/i.test(String(error));
 // temps.py prints its result on stdout, or exits with {"error": ...} on stderr.
 const lastJson = (text) => { try { return JSON.parse(String(text).trim().split("\n").pop()); } catch { return null; } };
 // Windows: python3 is the Microsoft Store shortcut that only opens the Store; the real one is python.

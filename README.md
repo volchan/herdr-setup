@@ -1,113 +1,208 @@
 # Volchan's Herd
 
-Un setup complet pour [Herdr](https://herdr.dev) : layout « islands » (fond verre, sidebar, panneaux), thème, réglages,
-et une sélection de mods. Fonctionne sur macOS (Apple silicon), Linux (x86_64, arm64) et Windows (x86_64).
+[Français](README.fr.md)
 
-## Installer
+A complete setup for [Herdr](https://herdr.dev), the desktop app for terminals and coding agents:
+the **islands** layout (glass background, sidebar panels, rounded islands), a theme, settings, and a set of mods
+for git, pull requests, calendars, machines, containers and more. It runs on macOS (Apple silicon), Linux
+(x86_64, arm64) and Windows (x86_64), in English or French.
 
-Le dépôt est privé : il faut y avoir été invité. L'URL est sur la page GitHub du dépôt (bouton « Code »).
+![Volchan's Herd: the whole setup](docs/images/setup.png)
+
+- [What's included](#whats-included)
+- [Install](#install)
+- [First launch](#first-launch-the-volchans-herd-window)
+- [Updates](#updates)
+- [Uninstall](#uninstall)
+- [Backups and personal files](#backups-and-personal-files)
+- [External mods](#external-mods)
+- [Command line](#command-line)
+- [Troubleshooting](#troubleshooting)
+- [Versions](#versions)
+- [Mod documentation](docs/README.md)
+
+## What's included
+
+**Always installed (the base)**
+
+| Mod | What it does |
+|-----|--------------|
+| [Volchan's Herd](docs/volchan-herd.md) | The setup's home: agents, optional mods, things left to set up, backup and uninstall |
+| [Updates](docs/mod-updates.md) | Setup updates and every external mod the setup follows, with what changed |
+| [Wallpaper](docs/background-settings.md) | The window's background image and how it fits |
+| [Islands](docs/islands.md) | The islands look: sidebar, rail, tabs, spaces, agents list, panes, menus, toasts |
+
+**Optional, offered in the Volchan's Herd window**
+
+| Mod | What it does | Needs |
+|-----|--------------|-------|
+| [File tree](docs/filetree.md) | Files panel: tree, git status, search | |
+| [Git graph](docs/git-graph.md) | Git panel: history as a graph, branches | git |
+| [Machine stats](docs/stats-panel.md) | CPU, memory and disk in the sidebar | |
+| [Claude Code session bar](docs/session-bar.md) | Model, context and 5h / 7d quotas under the terminal | Claude Code |
+| [Pull requests](docs/pull-requests.md) | Own pull requests and those awaiting review | `gh` or `az` |
+| [GitHub project](docs/gh-project.md) | The GitHub Project board of the active repository | `gh` |
+| [DevPod controls](docs/devpod-controls.md) | Start, stop and rebuild DevPod workspaces | `devpod` |
+| [Forwarded ports](docs/port-forward.md) | Ports of remote machines, forwarded to this one | `ssh` |
+| [Today's calendar](docs/calendar-day.md) | Today's events, with a morning summary | an iCal address |
+| [Atiméüs timesheet](docs/timesheet.md) | Monthly timesheet for Atiméüs, filled with Claude | Claude Code |
+| [Automatic titles](docs/auto-title.md) | Tab titles written from what the agent works on | |
+| [Revive](docs/revive.md) | Reopens agent sessions after a restart | |
+
+Docker has its own window (rail button) when the active machine has `docker`.
+
+## Install
+
+### 1. Get access to the repository
+
+The repository is private: access is by invitation. Once invited, give git access to the GitHub account, once per machine:
+
+```sh
+gh auth login      # sign in to GitHub in the browser
+gh auth setup-git  # let git use that login for this repository
+```
+
+No `gh` yet? macOS: `brew install gh`; Windows: `winget install GitHub.cli`; Linux: see
+[cli.github.com](https://cli.github.com). Without it, git asks for GitHub credentials when cloning.
+
+### 2. Clone and run the installer
+
+`<repository url>` is this repository's address, from the **Code** button on its GitHub page.
 
 **macOS / Linux**
 
 ```sh
-git clone <url de ce dépôt> ~/herdr-setup
+git clone <repository url> ~/herdr-setup
 ~/herdr-setup/install.sh
 ```
 
 **Windows** (PowerShell)
 
 ```powershell
-git clone <url de ce dépôt> $HOME\herdr-setup; powershell -ExecutionPolicy Bypass -File $HOME\herdr-setup\install.ps1
+git clone <repository url> $HOME\herdr-setup; powershell -ExecutionPolicy Bypass -File $HOME\herdr-setup\install.ps1
 ```
 
-Sans git sur Windows : `winget install Git.Git`, puis rouvrir PowerShell.
+No git on Windows? Run `winget install Git.Git`, then open a new PowerShell window.
 
-**Langue** : français ou anglais, pour l'installeur et les mods du setup. La première étape de l'installation la demande
-(« Langue / Language ») : flèches haut et bas, puis Entrée ; la langue du système est déjà choisie. Sans terminal interactif, ou avec
-`--lang fr` / `--lang en`, rien n'est demandé. Le choix est gardé dans `setup.json` (`"lang"`) ; une mise à jour ne le
-redemande jamais.
+Keep the clone where it is: updates go through it.
 
-**Windows et la barre de session (quotas Claude)** : le plugin Claude Code d'origine (`session-bar@herdr-mods`) écrit
-ses compteurs dans `C:\c\Users\<nom>\…` au lieu du dossier personnel, et la barre reste vide (cybertron288/herdr-mods#7).
-Le setup installe à la place une copie corrigée, `session-bar@herdr-setup` (correctif de la PR #4 de ce dépôt-là).
-Si l'ancien plugin a été installé à la main : `claude plugin uninstall session-bar@herdr-mods`, puis supprimer
-`C:\c` s'il ne contient que `Users\<nom>\.local\state\herdr-session-bar`. Chemins Windows à donner à `claude` :
-avec des `/` (`C:/Users/<nom>/herdr-setup/claude-plugins`), les `\` sont refusés ou mangés par le shell.
+### 3. Pick the language
 
-L'installeur :
-1. installe ce qui manque : Herdr et herdr-core (scripts officiels de herdr.dev), git, Python 3 (et sur Windows `sh`/`bash` via Git for Windows) ;
-2. sauvegarde le dossier Herdr actuel, puis copie la base du setup (sans mod optionnel) ;
-3. installe la police JetBrainsMono Nerd Font et passe Herdr sur le layout « islands ».
+The first step asks **Langue / Language**: choose with the arrow keys, then press Enter (the system language is preselected).
+It sets the language of the installer and of every mod in the setup, and is kept for updates.
+`--lang en` or `--lang fr` skips the question.
 
-Les mods optionnels se choisissent ensuite dans Herdr, qui les propose (ou `python3 setup/configure.py --add a,b` ;
-`--list` pour les ids, `--all` ou `--mods a,b` à l'installation restent possibles).
+### 4. What the installer does
 
-Sauvegardes : la config d'avant la première installation est copiée dans `~/.config/herdr-app.backup-before-volchan-herd`
-(`.backup-avant-setup` pour les installations plus anciennes) et n'est jamais supprimée ; chaque installation ou mise à
-jour suivante fait une copie `~/.config/herdr-app.backup-<date>` (les 5 dernières sont gardées). Les fichiers que le setup
-ne fournit pas (`mods/*/config.json`, état des mods) sont gardés. `AGENTS.local.md` (les notes que lisent les agents) n'est
-installé que s'il manque : une installation ou une mise à jour ne le remplace jamais ; `CLAUDE.md` (qui l'importe) non plus,
-sauf s'il est une copie livrée par une version précédente du setup. Plusieurs mods installés d'un coup depuis Herdr font
-une seule copie.
+1. Installs what is missing: Herdr and herdr-core (official scripts from herdr.dev), git and Python 3
+   (on Windows, Git for Windows also brings `sh` and `bash`).
+2. Backs up the current Herdr folder (see [Backups](#backups-and-personal-files)).
+3. Downloads the external mods from their original repositories, one line per mod
+   (`Downloading islands-agents from github.com/…`), and applies the setup's changes to them.
+4. Copies the base of the setup, installs the JetBrainsMono Nerd Font and switches Herdr to the islands layout.
+5. Lists the coding agents it finds (Claude Code, Codex, Copilot, Cursor, Gemini, OpenCode, Pi). Which ones the
+   setup works with is chosen in Herdr.
 
-**Mods externes** : les mods repris d'autres projets (filetree, file-icons, session-bar, git-graph, auto-title, l'habillage
-islands et son layout ; liste dans `home/upstream.json`) ne sont pas copiés dans ce dépôt. L'installeur les télécharge
-depuis leur dépôt d'origine, au commit noté, puis applique les modifications du setup (`setup/patches/`). Il faut le
-réseau pour installer ; hors ligne, l'installeur s'arrête sans rien changer.
+It needs a network connection. Offline, it stops before changing anything.
 
-**Par un agent** (Claude Code…) : lui donner ce dépôt et dire « installe ce setup » ; il suit `INSTALL.md`
-(aucune question interactive, il ne demande que ce qu'il ne peut pas faire seul).
+### Install with an agent
 
-## Mods
+Give this repository to a coding agent (such as Claude Code) and ask it to "install this setup". It follows
+[INSTALL.md](INSTALL.md), which runs without interactive questions and only asks for what the agent cannot do itself.
 
-Toujours installés (la base) : l'habillage islands (barres, onglets, sidebar, spaces, agents), Mises à jour (mod-updates), Fond d'écran (background-settings).
+## First launch: the Volchan's Herd window
 
-Optionnels, proposés dans Herdr :
+After the install, Herdr opens the **Volchan's Herd** window (later, open it from the package icon in the rail).
 
-| id | rôle |
-|----|------|
-| filetree | panneau Files : arbre, git status, recherche |
-| git-graph | panneau Git : historique en graphe |
-| stats-panel | CPU, RAM, disque |
-| session-bar | barre de session Claude Code sous le terminal : modèle, contexte, quotas 5h / 7d (installe le plugin Claude Code `session-bar@herdr-setup`) |
-| pull-requests | PR GitHub / Azure DevOps (`gh` ou `az` connecté) |
-| gh-project | projet GitHub (Projects) lié au dépôt actif (`gh` avec le droit `read:project`) |
-| devpod-controls | workspaces DevPod |
-| port-forward | redirection des ports des machines distantes |
-| calendar-day | événements du jour (macOS) |
-| timesheet | feuille de temps Atiméüs (voir `home/mods/timesheet/INSTALL.md` ; s'appelait `temps`, renommé à la mise à jour avec ses réglages) |
-| auto-title | titres d'onglets automatiques |
-| revive | rouvre les sessions d'agents |
+![The Volchan's Herd window](docs/images/volchan-herd-welcome.png)
 
-## Mises à jour
+1. **Agents**: check the coding agents the setup should work with, and pick the main one.
+2. **Optional mods**: each card says what the mod does and what it needs. Choose **Install**, **Later** or
+   **Never** for each one; mods whose requirements are missing start on Later.
+3. Click **Install N mods**. The checked agents are recorded with them. The list tracks the install as it goes:
+   mods that come with the setup first, then each download, then the copy. Nothing restarts.
+4. When everything is installed, click **Next**: the window shows what is left to set up (connect GitHub, choose
+   calendars, the Atiméüs connector…), each with its button.
 
-Chaque installation regarde ce dépôt toutes les 10 minutes. Quand une version plus récente existe, Herdr affiche une
-notification et « Mises à jour (1) » en bas de la sidebar : la ligne « Volchan's Herd » de cette fenêtre montre ce qui a
-changé et propose **Mettre à jour**, appliqué sans redémarrer Herdr. Les mods écartés restent écartés, les nouveaux sont proposés.
+![Installing mods](docs/images/volchan-herd-install.png)
 
-À la main : `python3 setup/configure.py --check` puis `--update` (sur Windows : `python`).
+The window stays available afterwards: it is where to change agents, add a skipped mod, find the first backup or uninstall.
+See [docs/volchan-herd.md](docs/volchan-herd.md).
+
+## Updates
+
+Every installed copy checks this repository every 10 minutes. When a new version is out, Herdr shows a
+notification and a badge on the **Updates** button of the rail. In the Updates window, the **Volchan's Herd** row
+lists what changed (in the setup's language) and offers **Update**, which applies without restarting Herdr. Skipped
+mods stay skipped; new mods are offered.
+
+Every version is signed: an update whose tag does not match the setup's signing key is refused.
+
+By hand: `python3 setup/configure.py --check`, then `--update` (Windows: `python`).
+
+## Uninstall
+
+In the Volchan's Herd window, under **Previous setup backup**, click **Uninstall the setup**. After confirmation, it:
+
+1. puts back the Herdr folder from before the setup (`~/.config/herdr-app.backup-before-volchan-herd`),
+2. keeps the current one next to it, in `~/.config/herdr-app.removed-<date>`: nothing is deleted,
+3. removes what the setup added to Claude Code (hooks, environment, the session-bar plugin),
+4. restarts Herdr.
+
+By hand: `python3 setup/configure.py --uninstall --restart`.
+To return to the setup, run the install command again.
+
+## Backups and personal files
+
+- Before the first install, the Herdr folder is copied to `~/.config/herdr-app.backup-before-volchan-herd`.
+  That copy is kept for good: it is what Uninstall puts back.
+- Every later install or update creates `~/.config/herdr-app.backup-<date>`; the last 5 are kept.
+  Several mods installed at once make a single copy.
+- Personal files survive updates: mod settings (`mods/*/config.json`), `data/`, mod state, and the wallpaper
+  (the choice in the layout and its image in `backgrounds/`). Local edits to setup files are merged into the new
+  version.
+- `AGENTS.local.md` (the notes every agent reads) is installed only when missing and never replaced. The same goes
+  for `CLAUDE.md`, unless it is a copy shipped by an older version of the setup.
+
+## External mods
+
+Some mods come from other projects: filetree, file-icons, session-bar, git-graph, auto-title and the islands mods
+with their layout (list and commits in `home/upstream.json`). They are not copied in this repository: the installer
+downloads each one from its original repository at the recorded commit, keeps it in `~/.cache/herdr-upstream`, then
+applies the setup's changes (`setup/patches/`). What the setup changes in each is described in its documentation.
+
+## Command line
+
+Run from the clone (`python` on Windows).
+
+| Command | What it does |
+|---------|--------------|
+| `install.sh` / `install.ps1` | First install, or reinstall the same mods |
+| `python3 setup/configure.py --list` | List the optional mods and their IDs |
+| `python3 setup/configure.py --add a,b` | Install these optional mods |
+| `python3 setup/configure.py --never a,b` | Stop offering these mods |
+| `python3 setup/configure.py --agents claude,codex --main claude` | Set the agents the setup works with |
+| `python3 setup/configure.py --check` | Check for a newer version (JSON) |
+| `python3 setup/configure.py --update` | Update, keeping the installed mods and earlier choices |
+| `python3 setup/configure.py --doctor` | Show what is installed and what each mod still needs (JSON) |
+| `python3 setup/configure.py --uninstall [--restart]` | Go back to the Herdr folder from before the setup |
+
+Other options: `--lang en|fr`, `--no-font`, `--home <dir>` (default `$HERDR_APP_HOME` or `~/.config/herdr-app`).
+
+## Troubleshooting
+
+- **"Access to the setup repository denied"** in Updates: the repository is private and this machine has no
+  GitHub login for git. Run `gh auth login`, then `gh auth setup-git`, then **Check again**.
+- **The installer stops with `ACTION:`**: it needs a manual step (a password, a system window). Complete it, then run
+  the same command again.
+- **Windows, Claude Code session bar stays empty**: the original plugin `session-bar@herdr-mods` writes to
+  `C:\c\Users\<name>\…`. The setup installs a fixed copy, `session-bar@herdr-setup`. If the original was installed by
+  hand, run `claude plugin uninstall session-bar@herdr-mods`. Pass Windows paths to `claude` with `/`, not `\`.
+- **`~/.local/bin` not in PATH** (macOS, Linux): the installer says so; add it to the shell profile. On Windows,
+  open a new terminal after the install.
 
 ## Versions
 
-`VERSION` suit `AAAA.M.J.N` (date de publication, N-ième du jour). Chaque version a son tag `v…`, une release GitHub
-et une entrée dans `CHANGELOG.md`. Pour revenir à une version : `git checkout v<version>` dans le clone, puis
-`python3 setup/configure.py` (réinstalle les mêmes mods).
-
-## In English
-
-Volchan's Herd is a full setup for [Herdr](https://herdr.dev): the islands layout, theme, settings and a set of mods,
-on macOS, Linux and Windows. The installer and every mod of the setup speak French or English.
-
-- Install: `git clone <repository url> ~/herdr-setup`, then `~/herdr-setup/install.sh` (Windows:
-  `& $HOME\herdr-setup\install.ps1`). The first step asks “Langue / Language”, with the system language already
-  selected (Enter keeps it); `--lang en` (or `fr`) skips the question, and a run without a terminal takes the system
-  language. The choice is kept in `setup.json` (`"lang"`) and never asked again on updates.
-- The installer installs what is missing (Herdr, herdr-core, git, Python 3), backs up the Herdr folder (the first backup,
-  `~/.config/herdr-app.backup-before-volchan-herd`, is kept for good), copies the base and the font. Optional mods are
-  offered in Herdr afterwards (`python3 setup/configure.py --add a,b`, `--list` for the ids). `AGENTS.local.md` is
-  installed only when missing and never replaced; nor is `CLAUDE.md` (which imports it), unless it is a copy an older
-  setup version shipped.
-- External mods are downloaded from their origin at the recorded commit and patched (`setup/patches/`): the network is needed.
-- Updates: Herdr checks this repository every 10 minutes; the “Volchan's Herd” row of Updates shows what changed and
-  applies it without restarting Herdr. By hand: `python3 setup/configure.py --check`, then `--update`.
-- An agent installing the setup follows `INSTALL.md`.
+`VERSION` follows `YYYY.M.D.N` (publication date, Nth of the day). Each version has a signed `v…` tag, a GitHub
+release and an entry in [CHANGELOG.md](CHANGELOG.md) ([French](CHANGELOG.fr.md)). To go back to a version, run
+`git checkout v<version>` in the clone, then `python3 setup/configure.py` (reinstalls the same mods).

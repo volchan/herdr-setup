@@ -1,3 +1,70 @@
+diff --git a/i18n.js b/i18n.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..f32222d782c7dc20c8ba276abe07b0a4c3361790
+--- /dev/null
++++ b/i18n.js
+@@ -0,0 +1,35 @@
++// The same file in every Volchan's Herd mod but for I18N_MOD (mods can't import each other). Texts come from
++// i18n/<lang>.json; the language is Volchan's Herd's FR / EN switch (shared "i18n.lang", every mod redraws at once),
++// else setup.json's "lang", else the system's (French when it can't be told).
++import { readTextFile, appHome, exec, window, shared } from "herdr";
++
++const I18N_MOD = "islands-pane";
++let LANG = "fr", STRS = null, SYS_LANG = null;
++
++export const lang = () => (shared("i18n.lang") === "en" || shared("i18n.lang") === "fr" ? shared("i18n.lang") : LANG);
++
++// t("key", { name }) fills {name}; with { n } it takes "key.one" or "key.other" when they exist.
++export const t = (key, vars = {}) => {
++  if (!STRS) return "";
++  const l = lang(), STR = STRS[l];
++  const n = vars.n, form = n === undefined ? key : `${key}.${(l === "fr" ? n < 2 : n === 1) ? "one" : "other"}`;
++  return (STR[form] ?? STR[key] ?? key).replace(/\{(\w+)\}/g, (m, k) => String(vars[k] ?? m));
++};
++
++// Once per view, every await before the strings change (a render never sees half of them).
++export async function loadStrings() {
++  const read = async (p) => { try { return JSON.parse(await readTextFile(p)); } catch { return null; } };
++  let lang = (await read(`${appHome()}/setup.json`))?.lang;
++  if (lang !== "fr" && lang !== "en") lang = SYS_LANG ??= await systemLang();
++  const dir = `${appHome()}/mods/${I18N_MOD}/i18n`, fr = await read(`${dir}/fr.json`), en = await read(`${dir}/en.json`);
++  LANG = lang; STRS = { fr: fr ?? {}, en: en ?? {} };
++}
++
++async function systemLang() {
++  const os = window()?.platform;
++  const r = await (os === "macos" ? exec("defaults", ["read", "-g", "AppleLanguages"], { timeout: 5000 })
++    : os === "windows" ? exec("reg", ["query", "HKCU\\Control Panel\\International", "/v", "LocaleName"], { timeout: 5000 })
++    : exec("sh", ["-c", 'echo "${LC_ALL:-${LC_MESSAGES:-$LANG}}"'], { timeout: 5000 })).catch(() => null);
++  const code = /(?:^|[\s"(])([a-z]{2})(?:[-_][A-Za-z]+)?(?=[\s".,]|$)/m.exec(r?.stdout ?? "")?.[1];
++  return !code || code === "fr" ? "fr" : "en";
++}
+diff --git a/i18n/en.json b/i18n/en.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..65e0e4b26efa6b799bb113b39172dba6d425212d
+--- /dev/null
++++ b/i18n/en.json
+@@ -0,0 +1,7 @@
++{
++  "agent.working": "working",
++  "agent.done": "done",
++  "agent.blocked": "asking",
++  "nvim.label": "nvim keys",
++  "nvim.tip": "Neovim keys cheat sheet"
++}
+diff --git a/i18n/fr.json b/i18n/fr.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..5219764c9d0a68b9905ced6f73ec7d23cfaa1dd5
+--- /dev/null
++++ b/i18n/fr.json
+@@ -0,0 +1,7 @@
++{
++  "agent.working": "en cours",
++  "agent.done": "terminé",
++  "agent.blocked": "attend une réponse",
++  "nvim.label": "touches nvim",
++  "nvim.tip": "Aide-mémoire des touches Neovim"
++}
 diff --git a/jsconfig.json b/jsconfig.json
 new file mode 100644
 index 0000000000000000000000000000000000000000..f1319591afd115b82dbbcd1b197286c0ce40655b
@@ -37,15 +104,16 @@ index 0000000000000000000000000000000000000000..f1319591afd115b82dbbcd1b197286c0
 +  }
 +}
 diff --git a/main.js b/main.js
-index 0749c616ba93b0ede9d3c31b74c578d420ba0a74..67592e77184fc51fde00b395ebb7003c236c1e72 100644
+index 0749c616ba93b0ede9d3c31b74c578d420ba0a74..3dc6e1f64fc8a7c787a0e276a0920b45fbc41e7d 100644
 --- a/main.js
 +++ b/main.js
-@@ -6,41 +6,19 @@
+@@ -6,41 +6,20 @@
  
  import { View, div, svg, image } from "gpui-kit";
  import { h_flex } from "gpui-base";
 -import { panes, props, run, theme, home, shared, layout } from "herdr";
-+import { panes, props, run, theme, home, shared, layout, openOverlay } from "herdr";
++import { panes, props, run, theme, home, shared, layout, openOverlay, checking } from "herdr";
++import { t as tr, loadStrings } from "./i18n.js";
  
  // The header at "main_opacity" in islands-workspace-chrome/settings.json (1 when unset), like the pane under it.
 -// Over a background picture with see-through terminals, at the terminals' opacity instead.
@@ -83,7 +151,7 @@ index 0749c616ba93b0ede9d3c31b74c578d420ba0a74..67592e77184fc51fde00b395ebb7003c
    const c = find(layout(), "main")?.content?.pane?.border?.color;
    return PICKER_BORDERS.includes(c) ? c : t.border;
  };
-@@ -59,6 +37,8 @@ function icon(p, size, color) {
+@@ -59,6 +38,8 @@ function icon(p, size, color) {
    return p.tint ? svg(p.icon).size(size).flex_none().text_color(color) : image(p.icon).w(size).h(size).flex_none();
  }
  
@@ -92,7 +160,19 @@ index 0749c616ba93b0ede9d3c31b74c578d420ba0a74..67592e77184fc51fde00b395ebb7003c
  function folder(cwd) {
    if (!cwd) return "";
    const h = home();
-@@ -92,7 +72,7 @@ export default class Pane extends View {
+@@ -66,7 +47,10 @@ function folder(cwd) {
+ }
+ 
+ export default class Pane extends View {
+-  init() { this.hovered = false; }
++  init(_props, cx) {
++    this.hovered = false;
++    if (!checking()) cx.spawn(async (cx) => { await loadStrings(); cx.notify(); });
++  }
+ 
+   me() {
+     return panes().find((p) => p.pane === props()?.pane);
+@@ -92,7 +76,7 @@ export default class Pane extends View {
      if (!p) return div();
      // A name the pane was given (pane.rename) wins, so a mod pane can say "Chat" instead of its folder name.
      const name = p.name || ((p.program?.agent || p.program?.shell) && p.program.name) || p.title || p.program?.name || "shell";
@@ -101,7 +181,7 @@ index 0749c616ba93b0ede9d3c31b74c578d420ba0a74..67592e77184fc51fde00b395ebb7003c
      const st = p.status;
      const pane = p.pane;
      return h_flex()
-@@ -108,11 +88,17 @@ export default class Pane extends View {
+@@ -108,11 +92,17 @@ export default class Pane extends View {
        .on_hover((hovered, cx) => { this.hovered = hovered; cx.notify(); })
        .on_click(() => run("pane.focus", { pane }))
        .when(Boolean(pic), (el) => el.child(pic))
@@ -115,12 +195,12 @@ index 0749c616ba93b0ede9d3c31b74c578d420ba0a74..67592e77184fc51fde00b395ebb7003c
 +      .child(div().flex_1().min_w(0).truncate().font_family("JetBrainsMono Nerd Font").text_size(11.5).text_color(t.dim).child(folder(p.cwd)))
 +      .when(["working", "blocked", "done"].includes(st), el => el.child(h_flex().flex_none().gap(6).items_center().text_color(st === "blocked" ? t.blocked : t.dim)
 +        .child(svg(`state-icons/${st === "blocked" ? "waiting" : st}.svg`).size(12).flex_none().text_color(t[st]))
-+        .child(st === "working" ? "en cours" : st === "done" ? "terminé" : "te demande")))
++        .child(tr(`agent.${st}`))))
 +      .when(isNvim(p), el => el.child(div().id(`ph-k-${pane}`).flex_none().h(20).px(7).gap(5).flex().items_center().rounded(5).cursor_pointer().text_size(11).text_color(t.dim)
 +        .hover((s) => s.bg(t.hover).text_color(t.foreground))
-+        .tooltip("Neovim keys cheat sheet")
++        .tooltip(tr("nvim.tip"))
 +        .on_click((_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "filetree", kind: "dialog", width: 540, height: 620, props: { nvimKeys: true } }); })
-+        .child(svg("mods/filetree/keyboard.svg").size(13).flex_none()).child("nvim keys")))
++        .child(svg("mods/filetree/keyboard.svg").size(13).flex_none()).child(tr("nvim.label"))))
        .when(this.hovered, el => el
          .child(this.button(t, `ph-r-${pane}`, "split-right", "pane.split", { direction: "right", pane }))
          .child(this.button(t, `ph-d-${pane}`, "split-down", "pane.split", { direction: "down", pane }))

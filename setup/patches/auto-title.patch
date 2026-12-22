@@ -10,6 +10,99 @@ index 0000000000000000000000000000000000000000..4d64b0267db4392c63be3415804cbf5d
 +0.26.1 fff3af9108c7bf58b5422eb4bf8c0e76a067cab24f5a08ae823aa9fc766f4111 herdr-auto-title-macos-arm64
 +0.26.1 e85102741028623a81dde38cec78e2e09235e59cab319a862008e33bdc7ecb40 herdr-auto-title-windows-amd64.exe
 +0.26.1 1c519db30185d2ed1d3f80d831fb19b0e0ea493ce6f735cc618860e5f6b26efb herdr-auto-title-windows-arm64.exe
+diff --git a/i18n.js b/i18n.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..4b675173adc93b103453f55865de0f455f03d303
+--- /dev/null
++++ b/i18n.js
+@@ -0,0 +1,35 @@
++// The same file in every Volchan's Herd mod but for I18N_MOD (mods can't import each other). Texts come from
++// i18n/<lang>.json; the language is Volchan's Herd's FR / EN switch (shared "i18n.lang", every mod redraws at once),
++// else setup.json's "lang", else the system's (French when it can't be told).
++import { readTextFile, appHome, exec, window, shared } from "herdr";
++
++const I18N_MOD = "auto-title";
++let LANG = "fr", STRS = null, SYS_LANG = null;
++
++export const lang = () => (shared("i18n.lang") === "en" || shared("i18n.lang") === "fr" ? shared("i18n.lang") : LANG);
++
++// t("key", { name }) fills {name}; with { n } it takes "key.one" or "key.other" when they exist.
++export const t = (key, vars = {}) => {
++  if (!STRS) return "";
++  const l = lang(), STR = STRS[l];
++  const n = vars.n, form = n === undefined ? key : `${key}.${(l === "fr" ? n < 2 : n === 1) ? "one" : "other"}`;
++  return (STR[form] ?? STR[key] ?? key).replace(/\{(\w+)\}/g, (m, k) => String(vars[k] ?? m));
++};
++
++// Once per view, every await before the strings change (a render never sees half of them).
++export async function loadStrings() {
++  const read = async (p) => { try { return JSON.parse(await readTextFile(p)); } catch { return null; } };
++  let lang = (await read(`${appHome()}/setup.json`))?.lang;
++  if (lang !== "fr" && lang !== "en") lang = SYS_LANG ??= await systemLang();
++  const dir = `${appHome()}/mods/${I18N_MOD}/i18n`, fr = await read(`${dir}/fr.json`), en = await read(`${dir}/en.json`);
++  LANG = lang; STRS = { fr: fr ?? {}, en: en ?? {} };
++}
++
++async function systemLang() {
++  const os = window()?.platform;
++  const r = await (os === "macos" ? exec("defaults", ["read", "-g", "AppleLanguages"], { timeout: 5000 })
++    : os === "windows" ? exec("reg", ["query", "HKCU\\Control Panel\\International", "/v", "LocaleName"], { timeout: 5000 })
++    : exec("sh", ["-c", 'echo "${LC_ALL:-${LC_MESSAGES:-$LANG}}"'], { timeout: 5000 })).catch(() => null);
++  const code = /(?:^|[\s"(])([a-z]{2})(?:[-_][A-Za-z]+)?(?=[\s".,]|$)/m.exec(r?.stdout ?? "")?.[1];
++  return !code || code === "fr" ? "fr" : "en";
++}
+diff --git a/i18n/en.json b/i18n/en.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..874de199ea223a7fff4ada19a434115d5a1eb2af
+--- /dev/null
++++ b/i18n/en.json
+@@ -0,0 +1,20 @@
++{
++  "status.checking": "Checking…",
++  "status.absent": "Not installed. Tabs keep the names Herdr gives them.",
++  "status.out": "Version {version} is out.",
++  "status.stopped": "Version {version} is installed but not running.",
++  "status.running": "Version {version} is running.",
++  "status.naming": "Version {version} is running and names your tabs.",
++  "status.starting": "Starting…",
++  "status.installing": "Installing {version} in a new tab…",
++  "status.unsupported": "Not available on {os} yet.",
++  "action.install": "Install {version}",
++  "action.reinstall": "Reinstall {version}",
++  "action.update": "Update to {version}",
++  "action.start": "Start",
++  "tab.install": "Auto Title install",
++  "error.version": "The release version is invalid.",
++  "error.failed": "The install failed.",
++  "error.unfinished": "The install tab did not finish.",
++  "error.missing": "The installed copy is missing."
++}
+diff --git a/i18n/fr.json b/i18n/fr.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..589ecb854d8b1fb11bad28e1324bbce78a49850b
+--- /dev/null
++++ b/i18n/fr.json
+@@ -0,0 +1,20 @@
++{
++  "status.checking": "Vérification…",
++  "status.absent": "Pas installé. Les onglets gardent les noms que Herdr leur donne.",
++  "status.out": "La version {version} est sortie.",
++  "status.stopped": "La version {version} est installée mais ne tourne pas.",
++  "status.running": "La version {version} tourne.",
++  "status.naming": "La version {version} tourne et nomme les onglets.",
++  "status.starting": "Démarrage…",
++  "status.installing": "Installation de {version} dans un nouvel onglet…",
++  "status.unsupported": "Pas encore disponible sur {os}.",
++  "action.install": "Installer {version}",
++  "action.reinstall": "Réinstaller {version}",
++  "action.update": "Mettre à jour vers {version}",
++  "action.start": "Démarrer",
++  "tab.install": "Installation d'Auto Title",
++  "error.version": "La version de la release n'est pas valide.",
++  "error.failed": "L'installation a échoué.",
++  "error.unfinished": "L'onglet d'installation n'a pas terminé.",
++  "error.missing": "La copie installée est introuvable."
++}
 diff --git a/install.ps1 b/install.ps1
 index 1242eefb2ee729ad34e98b54f828d5ae287bbd29..25d51d1073acbaee0af8c6b6528aac6610c9a2b5 100644
 --- a/install.ps1
@@ -111,3 +204,203 @@ index 0000000000000000000000000000000000000000..f1319591afd115b82dbbcd1b197286c0
 +    "noEmit": true
 +  }
 +}
+diff --git a/main.js b/main.js
+index 0147fdf903b188bbf7e3c9336cd38affce0c29a9..9370be9b1f27e592b712e7bccbbfbecf32a02bd3 100644
+--- a/main.js
++++ b/main.js
+@@ -4,8 +4,9 @@
+ 
+ import { View, div } from "gpui-kit";
+ import { h_flex, v_flex } from "gpui-base";
+-import { theme } from "herdr";
++import { theme, checking } from "herdr";
+ import * as service from "./service.js";
++import { t as tr, loadStrings } from "./i18n.js";
+ 
+ /** @typedef {import("gpui-kit").AsyncContext} AsyncContext */
+ /** @typedef {import("./service.js").Copy} Copy */
+@@ -14,23 +15,23 @@ import * as service from "./service.js";
+ /** @typedef {"dim" | "working" | "blocked" | "done"} Tone */
+ /** @typedef {Record<Tone | "popover" | "border" | "foreground" | "muted" | "solid" | "solid_foreground", `#${string}`>} Theme
+  *  the colors this popup uses; herdr.d.ts types theme() as plain strings */
+-/** @typedef {{ id: string, label: string, work: (step: Step, sleep: Sleep) => Promise<void> }} Action */
++/** @typedef {{ id: string, version?: string, work: (step: Step, sleep: Sleep) => Promise<void> }} Action */
+ /** @typedef {{ tone: Tone, text: string, actions: Action[] }} Shown */
+ /** @typedef {{ kind: "looking" } | { kind: "absent" } | { kind: "present", copy: Copy } | { kind: "broken", reason: string }} Machine */
+ 
+-/** installing is a button that installs version. @param {string} id @param {string} label
++/** installing is a button that installs version. @param {string} id
+  *  @param {string} version @returns {Action} */
+-const installing = (id, label, version) => ({
++const installing = (id, version) => ({
+   id,
+-  label: `${label} ${version}`,
++  version,
+   work: (step, sleep) => service.install(version, step, sleep),
+ });
+ 
+-const INSTALL = installing("install", "Install", service.VERSION);
+-const REINSTALL = installing("reinstall", "Reinstall", service.VERSION);
++const INSTALL = installing("install", service.VERSION);
++const REINSTALL = installing("reinstall", service.VERSION);
+ 
+ /** @type {Action} */
+-const START = { id: "start", label: "Start", work: () => service.start() };
++const START = { id: "start", work: () => service.start() };
+ 
+ // The gaps are mod.json's overlay size less the card's 440×150.
+ const RIGHT_GAP = 5;
+@@ -49,6 +50,7 @@ export default class AutoTitle extends View {
+ 
+   /** @param {unknown} _props @param {AsyncContext} cx */
+   init(_props, cx) {
++    if (!checking()) cx.spawn(async (cx) => { await loadStrings(); cx.notify(); });
+     if (service.supported) {
+       this.refresh(cx);
+     }
+@@ -72,7 +74,7 @@ export default class AutoTitle extends View {
+   /** act runs one button's work, showing each step it reports, then reads the
+    *  machine again whatever happened. @param {AsyncContext} cx @param {Action["work"]} work */
+   act(cx, work) {
+-    this.busy = "Starting…";
++    this.busy = tr("status.starting");
+     this.error = "";
+     cx.notify();
+ 
+@@ -98,7 +100,7 @@ export default class AutoTitle extends View {
+    *  buttons come from one place, so they cannot disagree. @returns {Shown} */
+   shown() {
+     if (!service.supported) {
+-      return { tone: "dim", text: service.unsupported, actions: [] };
++      return { tone: "dim", text: tr("status.unsupported", { os: service.os }), actions: [] };
+     }
+ 
+     if (this.busy) {
+@@ -179,11 +181,11 @@ export default class AutoTitle extends View {
+ function machineShown(machine) {
+   switch (machine.kind) {
+     case "looking":
+-      return { tone: "dim", text: "Checking…", actions: [] };
++      return { tone: "dim", text: tr("status.checking"), actions: [] };
+     case "absent":
+       return {
+         tone: "dim",
+-        text: "Not installed. Tabs keep the names Herdr gives them.",
++        text: tr("status.absent"),
+         actions: [INSTALL],
+       };
+     case "broken":
+@@ -199,13 +201,13 @@ function copyShown(copy) {
+   const { version, running } = copy;
+   const target = service.newest(copy);
+   const outdated = service.older(version, target);
+-  const update = installing("update", "Update to", target);
+-  const news = outdated ? [`Version ${target} is out.`] : [];
++  const update = installing("update", target);
++  const news = outdated ? [tr("status.out", { version: target })] : [];
+ 
+   if (!running) {
+     return {
+       tone: "blocked",
+-      text: [`Version ${version} is installed but not running.`, ...news].join(" "),
++      text: [tr("status.stopped", { version }), ...news].join(" "),
+       // An update installs the copy, which starts it too.
+       actions: [outdated ? update : START],
+     };
+@@ -214,14 +216,14 @@ function copyShown(copy) {
+   return {
+     tone: "done",
+     text: outdated
+-      ? [`Version ${version} is running.`, ...news].join(" ")
+-      : `Version ${version} is running and names your tabs.`,
++      ? [tr("status.running", { version }), ...news].join(" ")
++      : tr("status.naming", { version }),
+     actions: outdated ? [update] : [],
+   };
+ }
+ 
+ /** @param {Theme} t @param {Action} action @param {(cx: AsyncContext) => void} onClick */
+-function button(t, { id, label }, onClick) {
++function button(t, { id, version }, onClick) {
+   return h_flex()
+     .id(id)
+     .h(32)
+@@ -236,5 +238,5 @@ function button(t, { id, label }, onClick) {
+     .on_click((_e, cx) => {
+       onClick(cx);
+     })
+-    .child(label);
++    .child(tr(`action.${id}`, { version }));
+ }
+diff --git a/service.js b/service.js
+index 16d2b613b5d296b1e5f48643567f1d563c72516c..1625c80a33223f8a2c957fa2d97152d9192246ca 100644
+--- a/service.js
++++ b/service.js
+@@ -6,6 +6,7 @@ import { platform } from "os";
+ import { randomUUID } from "crypto";
+ import { exists, mkdir, readFile, readdir, unlink, rmdir } from "fs/promises";
+ import { appHome, exec, home, run, spaces } from "herdr";
++import { t as tr } from "./i18n.js";
+ 
+ /** @typedef {{ version: string, running: boolean, latest?: string }} Copy
+  *  latest: a newer release the service found since this mod's */
+@@ -50,7 +51,7 @@ const COPIES = {
+   ])).trim(),
+ };
+ 
+-const os = { darwin: "macos", win32: "windows" }[platform()] ?? platform();
++export const os = { darwin: "macos", win32: "windows" }[platform()] ?? platform();
+ const where = COPIES[os];
+ 
+ export const supported = where !== undefined;
+@@ -141,7 +142,7 @@ export function newest(copy) {
+  *  the status it writes. @param {string} version @param {Step} step @param {Sleep} sleep */
+ export async function install(version, step, sleep) {
+   if (!RELEASE.test(version)) {
+-    throw new Error("The release version is invalid.");
++    throw new Error(tr("error.version"));
+   }
+ 
+   const folder = `data/auto-title-install-${randomUUID()}`;
+@@ -150,7 +151,7 @@ export async function install(version, step, sleep) {
+   await mkdir(dir, { recursive: true });
+ 
+   try {
+-    step(`Installing ${version} in a new tab…`);
++    step(tr("status.installing", { version }));
+ 
+     // CMD receives only a version and a generated relative path, never a user path.
+     const argv = os === "windows"
+@@ -158,12 +159,12 @@ export async function install(version, step, sleep) {
+       : ["sh", `${MOD}/install.sh`, version, dir];
+ 
+     showHere();
+-    run("terminal.open", { argv, folder: MOD, name: "Auto Title install" });
++    run("terminal.open", { argv, folder: MOD, name: tr("tab.install") });
+ 
+     const [code, reason] = await status(dir, sleep);
+ 
+     if (code !== "0") {
+-      throw new Error(reason ?? "The install failed.");
++      throw new Error(reason ?? tr("error.failed"));
+     }
+   } finally {
+     for (const file of await readdir(dir)) {
+@@ -208,7 +209,7 @@ async function status(dir, sleep) {
+     await sleep(POLL_MS);
+   }
+ 
+-  throw new Error("The install tab did not finish.");
++  throw new Error(tr("error.unfinished"));
+ }
+ 
+ /** start has the copy install itself again, which starts its service with no
+@@ -217,7 +218,7 @@ export async function start() {
+   const path = await copy();
+ 
+   if (!path) {
+-    throw new Error("The installed copy is missing.");
++    throw new Error(tr("error.missing"));
+   }
+ 
+   await output(path, ["desktop", "install"], "desktop install");

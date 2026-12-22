@@ -1,5 +1,13 @@
 # Journal des modifications
 
+## 2026.12.22.1
+- Documentation complète en anglais et en français : README avec toute l'installation, une page par mod, captures et image du setup
+- Windows et Linux : raccourcis par défaut de Herdr (Ctrl+Maj…), Ctrl+Maj+R pour Revive, Ctrl+Maj+A pour les titres automatiques ; Ctrl+Entrée enregistre la feuille de temps
+- Fond d'écran : gardé lors des mises à jour, sélecteur de fichiers sous Linux, réglage depuis la fenêtre Volchan's Herd
+- Textes en français dans la barre de session, les spaces, l'arbre de fichiers, Revive, les titres automatiques et d'autres mods
+- Revive suit sa source d'origine : ses mises à jour passent par la fenêtre Mises à jour, icônes incluses
+- Message clair quand le dépôt du setup est inaccessible
+
 ## 2026.12.20.22
 - Installation des mods : compteur sur les mods choisis seulement (les mods de base viennent du cache local), liste triée dès l'ouverture
 - Installation dans le terminal : une ligne par mod externe, téléchargé ou déjà téléchargé

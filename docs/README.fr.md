@@ -1,0 +1,38 @@
+# Documentation de Volchan's Herd
+
+[English](README.md)
+
+Une page par mod : ce qu'il fait, où le trouver, ce dont il a besoin, chaque fonctionnalité, ses réglages et ses problèmes
+connus. Pour l'installation elle-même, voir le [README principal](../README.fr.md).
+
+![Tout le setup](images/setup.png)
+
+## La base (toujours installée)
+
+| Page | Ce qu'elle couvre |
+|------|-------------------|
+| [Fenêtre Volchan's Herd](volchan-herd.fr.md) | Agents, mods optionnels, progression de l'installation, réglages restants, sauvegarde, désinstallation |
+| [Mises à jour](mod-updates.fr.md) | Mises à jour du setup et des mods externes qu'il suit |
+| [Fond d'écran](background-settings.fr.md) | L'image de fond de la fenêtre |
+| [Islands](islands.fr.md) | La disposition : rail, spaces, barre du haut, onglets, en-têtes de pane, îlot Fichiers / Modifications / Git, menus, notifications, déplacement des blocs latéraux |
+| [Visionneuse de fichiers](file-viewer.fr.md) | Code, Markdown et images dans un pane à côté du terminal |
+| [Docker](docker.fr.md) | Conteneurs, images, volumes, réseaux et moteur, dans une seule fenêtre |
+
+## Mods optionnels
+
+| Page | Ce qu'elle couvre |
+|------|-------------------|
+| [Arborescence de fichiers](filetree.fr.md) | Le panneau Fichiers : arbre, état git, recherche, actions sur les fichiers |
+| [Graphe git](git-graph.fr.md) | Le panneau Git : historique en graphe |
+| [Stats machine](stats-panel.fr.md) | CPU, mémoire, disque et capteurs |
+| [Barre de session Claude Code](session-bar.fr.md) | Modèle, contexte et quotas sous le terminal |
+| [Pull requests](pull-requests.fr.md) | Pull requests GitHub et Azure DevOps |
+| [Projet GitHub](gh-project.fr.md) | Le tableau GitHub Project du dépôt actif |
+| [Contrôles DevPod](devpod-controls.fr.md) | Workspaces DevPod |
+| [Ports redirigés](port-forward.fr.md) | Ports des machines distantes, redirigés vers celle-ci |
+| [Calendrier du jour](calendar-day.fr.md) | Événements du jour, résumé du matin et alertes |
+| [Saisie des temps Atiméüs](timesheet.fr.md) | La feuille de temps du mois, avec des commentaires rédigés par Claude |
+| [Titres automatiques](auto-title.fr.md) | Titres d'onglets d'après la tâche de l'agent |
+| [Revive](revive.fr.md) | Sessions d'agents rouvertes après un redémarrage |
+
+Les captures d'écran utilisent des données inventées.

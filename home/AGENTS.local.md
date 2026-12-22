@@ -19,3 +19,10 @@ Some mods here are copies of external projects with local patches (see `upstream
 - Read `DESIGN.md` before any change to what a mod shows (layout, colours, icons, text, states), and follow it.
 - When you hand UI work to another agent, its prompt must tell it to read `~/.config/herdr-app/DESIGN.md` first and follow it.
 - Redesigns go through design options in an artifact first; code only after the person picks one (DESIGN.md, section 11).
+
+## Documentation: every change updates the docs
+
+- The setup's documentation lives at the root of the setup repository (the clone `bin/herdr-setup-export` publishes to): `README.md` / `README.fr.md`, and `docs/<mod>.md` / `docs/<mod>.fr.md` with screenshots in `docs/images/`.
+- Any change that affects what the docs say or show (a feature, a behaviour, a label, a shortcut, a setting, an install step, a screen) updates the docs in the same change: the text in English and French, and every screenshot that no longer matches.
+- Screenshots use fictive data only (no real names, repos, paths or accounts), the setup's own wallpaper, the app in English (both languages share them), and are cropped to the window or island they show.
+- When you hand work to another agent, its prompt must include this rule.

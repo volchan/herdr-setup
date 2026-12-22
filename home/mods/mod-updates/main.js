@@ -3,7 +3,6 @@ import { v_flex, h_flex, Popup } from "gpui-base";
 import { exec, theme, props, appHome, openOverlay, closeOverlay, checking, run, spaces, window, shared, setShared, readTextFile, knownAgents } from "herdr";
 import { t, loadStrings, lang } from "./i18n.js";
 
-const SPACE = "Mod updates";
 const PATHENV = "PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin";
 // The shared setup: an installed copy (setup.json, written by its installer) checks and updates through its
 // configure.py; the machine it is published from (.publish-repo) runs the published version.
@@ -357,10 +356,10 @@ export default class ModUpdates extends View {
       const prompt = en ?? (await readTextFile(`${dir}/resolve-${kind}-conflicts.md`).catch(() => null)) ?? "";
       const list = kind === "setup" ? t("prompt.conflictingFiles", { files: names.join(", ") }) : t("prompt.conflictingMods", { mods: names.join(", ") });
       const task = `${prompt.trim()}\n\n${list}\n`;
-      const folder = appHome(), name = kind === "setup" ? HERD : names.length === 1 ? names[0] : "conflicts";
-      const home = spaces().find((x) => x.name === SPACE && !x.machine);
+      const folder = appHome(), name = kind === "setup" ? HERD : names.length === 1 ? names[0] : t("conflicts.tab"), space = t("conflicts.space");
+      const home = spaces().find((x) => x.name === space && !x.machine);
       if (home) run("tab.new", { space: home.id, folder, argv: agent.run, task, name, focus: true });
-      else run("space.new", { name: SPACE, folder, argv: agent.run, task, focus: true });
+      else run("space.new", { name: space, folder, argv: agent.run, task, focus: true });
       closeModal();
     });
   }
@@ -714,7 +713,7 @@ export default class ModUpdates extends View {
       if (r.failed && !x.busy && !res) {
         const known = knownMeta(r);
         return { items: [paneHead(r.name, para(t("mod.checkFailed"), th.ansi1), button(`mu-recheck-${r.name}`, t("mod.retry"), recheck, { kind: "soft", icon: "rotate-ccw", off: Boolean(r.checking) }), "failed"),
-          message(th.ansi1, "failed", t("mod.originDown"), t("mod.originDownText", { error: r.failed })),
+          message(th.ansi1, "failed", t("mod.originDown"), t("mod.originDownText", { error: /^@\w+$/.test(r.failed) ? t(`helper.${r.failed.slice(1)}`) : r.failed })),
           ...(known ? [sec(t("mod.lastKnown"), h_flex().gap(8).items_center().child(mark(r.update ? "refresh" : "success", 13)).child(para(t("mod.lastKnownKept", { known }))))] : []),
           ...originSecs(r)] };
       }

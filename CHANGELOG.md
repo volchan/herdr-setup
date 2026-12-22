@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026.12.22.1
+- Full documentation in English and French: README with the whole install, one page per mod, screenshots and a setup overview image
+- Windows and Linux: Herdr's default shortcuts (Ctrl+Shift…), Ctrl+Shift+R for Revive, Ctrl+Shift+A for automatic titles; Ctrl+Enter saves the timesheet
+- Wallpaper: kept across updates, file picker on Linux, set from the Volchan's Herd window
+- French texts in the session bar, spaces, file tree, Revive, automatic titles and other mods
+- Revive follows its origin: its updates go through the Updates window, icons included
+- A clear message when the setup repository can't be reached
+
 ## 2026.12.20.22
 - Mod install: the count covers the chosen mods only (base mods come from the local cache), list sorted from the start
 - Install in the terminal: one line per external mod, downloaded or already downloaded

@@ -237,15 +237,17 @@ def remove(path):
 # What a person sets on a layout node by using it: kept from their copy, the rest comes from the setup's.
 # The open tab ("active") is not: an update brings the setup's default tab back (Fichiers).
 MINE = {"children", "size", "hidden"}
+# The root's too, once their layout has it: the wallpaper they chose (an image in backgrounds/, or "canvas").
+ROOT_MINE = {"background"}
 
 
 def merge(mine, shipped, keep_mod):
     """The person's layout (where they dragged blocks, their sizes) updated to the setup's: node settings
     from the setup, the setup's new nodes placed after their setup neighbour (taking along the person's
     nodes the setup moved into them, at the setup's size), and blocks the setup no longer has dropped
-    unless keep_mod(their mod) (the person's own). A layout whose root changed is the setup's."""
+    unless keep_mod(their mod) (the person's own). A layout whose root changed is the setup's, their wallpaper aside."""
     if mine.get("id") != shipped.get("id"):
-        return shipped
+        return {**shipped, **{k: mine[k] for k in ROOT_MINE & mine.keys()}}
     mine = json.loads(json.dumps(mine))
 
     def walk(node, parent=None):
@@ -259,10 +261,10 @@ def merge(mine, shipped, keep_mod):
         if parent and node.get("id") not in theirs and mod and not keep_mod(mod):
             parent["children"].remove(node)
         elif node.get("id") in theirs:
-            ship = theirs[node["id"]][0]
-            for k in [k for k in node if k not in MINE and k not in ship]:
+            ship, kept = theirs[node["id"]][0], MINE | (ROOT_MINE & node.keys() if parent is None else set())
+            for k in [k for k in node if k not in kept and k not in ship]:
                 del node[k]
-            node.update({k: v for k, v in ship.items() if k not in MINE})
+            node.update({k: v for k, v in ship.items() if k not in kept})
     have = {n["id"]: (n, p) for n, p in walk(mine) if n.get("id")}
     for node, parent in walk(shipped):
         if node.get("id") in have or not parent or parent.get("id") not in theirs:
@@ -315,6 +317,8 @@ def merge(mine, shipped, keep_mod):
 
 # Files people change on their own machine: shipped on the first install, never overwritten afterwards.
 USER_FILES = ["settings.json", "keys.json", "mods/islands-workspace-chrome/settings.json"]
+# keys.json is the macOS one; Windows and Linux get this one in its place.
+PC_KEYS = "keys.windows-linux.json"
 # Shipped only where absent, first install included: never overwritten.
 ONCE = ["AGENTS.local.md", "CLAUDE.md"]
 BACKUPS_KEPT = 5
@@ -617,6 +621,10 @@ def install_from(src, home, keep, known, never, later, no_backup=False):
     shutil.copytree(src, home, dirs_exist_ok=True, copy_function=copy_changed, ignore=lambda d, names: [n for n in names if Path(d) / n in left_out])
     for f, data in {**changed, **mine}.items():
         write_changed(home / f, data)
+    # Outside macOS Herdr reads cmd as the Windows / Super key: those machines get Ctrl-based keys, unless the
+    # person changed the shipped ones.
+    if OS != "macos" and ("keys.json" not in mine or shipped_before("keys.json", mine["keys.json"])):
+        write_changed(home / "keys.json", (src / PC_KEYS).read_bytes())
     if changed:
         print(msg("py.editsKept", n=len(changed)))
     remove(home / MERGE)
@@ -931,7 +939,13 @@ def main(argv):
         print(json.dumps(doctor(home), indent=2))
         return
     if "--check" in argv:
-        print(json.dumps(check(home), ensure_ascii=False))
+        try:
+            print(json.dumps(check(home), ensure_ascii=False))
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as e:
+            why = ((getattr(e, "stderr", None) or "").strip().splitlines() or [msg("py.noAnswer")])[-1]
+            # A private repository with no GitHub login on this machine: say what to run, not git's error.
+            denied = re.search(r"Authentication failed|could not read Username|Repository not found|terminal prompts disabled|403", getattr(e, "stderr", None) or "")
+            sys.exit(msg("py.repoDenied") if denied else msg("py.checkFailed", why=why))
         return
     agents = None
     if "--agents" in argv:
@@ -1023,7 +1037,16 @@ def demo():
     assert cols == {"l": ["p", "a", "new"], "r": ["b", "own"]}, cols
     p = got["children"][0]["children"][0]
     assert got["gap"] == 8 and p["size"] == {"px": 50} and p["color"] == "x"
-    assert merge({"id": "other"}, shipped, bool) is shipped
+    assert merge({"id": "other"}, shipped, bool) == shipped
+    # The wallpaper is the person's once their layout has one; the setup's when it has none; other root keys stay the setup's.
+    pic = {"image": "backgrounds/bg-own.jpg", "fit": "contain"}
+    ship_bg = {**shipped, "background": {"image": "backgrounds/bg-setup.png", "fit": "cover"}}
+    got = merge({**mine, "background": pic}, ship_bg, bool)
+    assert got["background"] == pic and got["gap"] == 8, got
+    assert merge({**mine, "background": "canvas"}, ship_bg, bool)["background"] == "canvas"
+    assert merge(mine, ship_bg, bool)["background"] == ship_bg["background"]
+    assert merge({"id": "other", "background": pic}, ship_bg, bool) == {**ship_bg, "background": pic}
+    assert "background" not in merge({**mine, "children": [{**mine["children"][0], "background": "x"}]}, shipped, bool)["children"][0]
     # The setup wraps r in a new column: the person's r moves in, at the setup's size.
     wrapped = {"id": "root", "type": "row", "children": [shipped["children"][0],
         {"id": "w", "type": "column", "size": {"px": 300}, "children": [blk("top"), {"id": "r", "type": "column", "size": {"weight": 1}, "children": [blk("b")]}]}]}

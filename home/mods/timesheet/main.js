@@ -154,7 +154,7 @@ export default class Timesheet extends View {
       if (month !== this.viewed()) r.error = null; // another month was picked meanwhile: its own read follows
       else if (r.error && offline(r.error)) { // retried every 10 s, every minute while the devpod is stopped
         this.error = null; this.waiting = tr("panel.connecting", { machine: machineOf() ?? tr("panel.theMachine") }); this.tried = null;
-        this.retryAt = Date.now() + (stopped(r.error) ? 55000 : 0);
+        this.retryAt = Date.now() + (stopped() ? 55000 : 0);
       }
       else if (r.error) this.error = r.error;
       else {

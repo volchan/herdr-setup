@@ -101,7 +101,7 @@
   "editor.empty": "Rien de déclaré. Partir d'un raccourci ou ajouter un projet.",
   "editor.holiday": "Jour férié : rien à déclarer, sauf exception.",
   "editor.addProject": "Ajouter un projet",
-  "editor.modifiedKey": "Modifié, pas encore enregistré · ⌘ Entrée",
+  "editor.modifiedKey": "Modifié, pas encore enregistré · {key} Entrée",
   "editor.pickEach": "Choisir un projet pour chaque ligne.",
   "editor.overDay": "Plus d'une journée : baisser une quantité.",
   "editor.confirmDelete": "Confirmer la suppression",

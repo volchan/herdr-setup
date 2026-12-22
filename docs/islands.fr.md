@@ -1,0 +1,318 @@
+# Islands
+
+[English](islands.md)
+
+Islands est l'apparence de tout le setup : chaque partie de la fenêtre Herdr est une carte arrondie (un « îlot ») qui
+flotte au-dessus du fond d'écran, avec un rail étroit de spaces à gauche, une barre du haut avec les onglets, des
+panes de terminal encadrés au centre, et des colonnes latérales de panneaux. Cette page décrit la disposition et les
+parties qui lui appartiennent : le rail, la barre du haut, les en-têtes de pane, l'îlot Fichiers / Modifications /
+Git, les menus du clic droit, les notifications et le déplacement des blocs latéraux. Les panneaux qui remplissent
+les colonnes latérales ont leurs propres pages.
+
+![La disposition islands](images/islands-overview.png)
+
+## Où la trouver
+
+L'installeur passe Herdr sur la disposition islands. Elle est toujours active ; il n'y a rien à ouvrir. Pour y revenir
+après en avoir essayé une autre, utiliser le sélecteur de disposition de Herdr (**Cmd+Maj+L** dans les touches du
+setup).
+
+## Prérequis
+
+- Herdr avec le setup installé. macOS, Linux ou Windows.
+- git, pour l'onglet Modifications, les entrées worktree du menu d'un space et la ligne git de la liste des spaces.
+- La police JetBrainsMono Nerd Font, installée par l'installeur, pour le code, les chemins et les compteurs.
+
+## Plan de la disposition
+
+![Tout le setup, chaque bloc légendé](images/setup.png)
+
+Les raccourcis de cette page sont ceux de macOS. Windows et Linux reçoivent les raccourcis par défaut de Herdr
+(**Ctrl+Maj+…** et **Alt+…**, par exemple **Ctrl+Maj+T** pour un nouvel onglet), plus **Ctrl+Maj+R** pour Revive et
+**Ctrl+Maj+A** pour les titres automatiques. L'aide de Herdr (**Ctrl+?**) les liste tous.
+
+- **Rail** (bord gauche) : boutons de fenêtre, spaces et boutons du pied du rail.
+- **Colonne latérale gauche** : [Stats machine](stats-panel.fr.md) en haut, l'**îlot Fichiers**
+  ([Arborescence de fichiers](filetree.fr.md), [Modifications](#onglet-modifications),
+  [Graphe git](git-graph.fr.md)), puis [Contrôles DevPod](devpod-controls.fr.md) et
+  [Ports redirigés](port-forward.fr.md).
+- **Centre** : la barre du haut (onglets et **Commandes**) et les panes de terminal.
+- **Colonne d'infos de droite** : [Calendrier du jour](calendar-day.fr.md) en haut, puis
+  [Saisie des temps](timesheet.fr.md), [Pull requests](pull-requests.fr.md) et [Projet GitHub](gh-project.fr.md)
+  (masqué quand le dépôt n'a pas de projet).
+- **Bas** : la [barre de session Claude Code](session-bar.fr.md).
+
+Les mods optionnels non installés ne laissent pas de trou : leurs blocs sont retirés de la disposition. Les deux
+colonnes latérales se redimensionnent en faisant glisser leur bord (de 240 à 600 pixels). Herdr retient les tailles,
+les blocs masqués et l'onglet ouvert de l'îlot Fichiers.
+
+## Rail
+
+### Boutons de fenêtre
+
+Sur macOS, les trois boutons colorés du système sont en haut du rail. Sous Windows et Linux, le setup dessine trois boutons
+ronds au même endroit : fermer, réduire, agrandir (les symboles apparaissent au survol ; agrandir devient restaurer
+quand la fenêtre est agrandie). Faire glisser le haut du rail, la bande d'onglets ou la zone autour de **Commandes** déplace la
+fenêtre ; un double-clic l'agrandit.
+
+### Spaces
+
+![Le rail replié et le tiroir ouvert](images/islands-rail-drawer.png)
+
+Replié (par défaut), le rail montre une tuile par space :
+
+- la première lettre du nom du space ; le space affiché est teinté avec la couleur d'accent et entouré ;
+- une petite marque en haut à droite quand un agent du space travaille, attend une réponse ou a terminé ;
+- infobulle : « nom · branche » ;
+- un clic affiche le space, un clic droit ouvre le [menu du space](#menus-du-clic-droit) ;
+- une tuile **+** en pointillés à la fin crée un space dans le dossier personnel (infobulle **Nouveau space**) ;
+- avec des machines distantes, les tuiles sont groupées par machine sous une petite étiquette (« mac », « pc » ou
+  « local » pour ce poste, le nom de la machine sinon) ; cliquer sur l'étiquette replie ou déplie les tuiles de cette
+  machine.
+
+**Tiroir** : quand le pointeur reste un instant sur le rail, celui-ci glisse et s'ouvre sur la liste complète ; il se
+replie quand le pointeur le quitte. Le tiroir montre :
+
+- **Spaces** et un bouton **+** ;
+- avec des machines distantes, un groupe par machine : **Ce poste** ou le nom de la machine, son état quand elle n'est
+  pas connectée (par exemple « en veille », « injoignable »), un **+** pour y créer un space, une marque connecté /
+  hors ligne, et un chevron pour replier le groupe. Une machine connectée vide propose **Nouveau space ici** ; une
+  machine encore en chargement affiche **Chargement…** ;
+- une machine reconstruite ou remplacée affiche « reconstruite · » et **Connecter** (infobulle **Cette machine a été
+  reconstruite ou remplacée. Cliquer pour se connecter à la nouvelle.**), puis **Connexion…** ; une erreur s'affiche en
+  rouge ;
+- une ligne par space : la tuile avec la lettre et la marque de l'agent, le nom et une seconde ligne. La seconde ligne
+  est une pastille jaune avec la branche et les compteurs d'avance / de retard (par exemple « feat/wishlist ↑2 ↓1 »)
+  quand la branche est inhabituelle (ni main ni master, ni le nom du space) ou pas synchronisée ; sinon, un court état
+  de l'agent (**agent en cours**, **agent bloqué**, **agent terminé**), la branche ou le dossier ;
+- les spaces de worktree sont listés juste sous le space de leur checkout principal, en retrait, avec une icône de
+  branche ;
+- faire glisser une ligne sur une autre ligne de la même machine réordonne les spaces (un trait d'accent montre où
+  elle atterrit).
+
+Clavier (touches du setup, macOS) : **Cmd+N** nouveau space, **Ctrl+1…9** afficher le space N, **Cmd+Alt+]** /
+**Cmd+Alt+[** space suivant / précédent, **Maj+F2** renommer le space, **Cmd+B** masquer ou afficher le rail.
+
+### Pied du rail
+
+Des boutons d'icônes en bas du rail. Quand le rail est replié, chacun a une infobulle avec son nom ; dans le tiroir ouvert, le nom est
+écrit à côté de l'icône.
+
+| Bouton | Ouvre | Marques |
+|--------|-------|---------|
+| **Docker** | La [fenêtre Docker](docker.fr.md) de la machine du space affiché. Affiché seulement quand cette machine a Docker. | Point d'accent et « Docker · mise à jour {version} disponible » quand une mise à jour de Docker est sortie |
+| **Volchan's Herd** | La [fenêtre Volchan's Herd](volchan-herd.fr.md) | Icône d'accent et point quand quelque chose demande encore une action |
+| **Mises à jour** | La [fenêtre Mises à jour](mod-updates.fr.md) | Icône d'accent et badge numérique quand des mises à jour attendent |
+| **Ajouter une machine** | Le dialogue de Herdr pour ajouter une machine distante via SSH | |
+| **Fond d'écran** | La [fenêtre Fond d'écran](background-settings.fr.md) | |
+| **Réglages** | Les réglages de Herdr (aussi **Cmd+,**) | Point d'accent quand une mise à jour de Herdr est prête |
+
+![Le pied du rail dans le tiroir ouvert, avec ses marques](images/islands-rail-foot.png)
+
+Docker, Volchan's Herd, Mises à jour et Fond d'écran s'ouvrent comme des fenêtres déplaçables au-dessus de
+l'application assombrie ; en ouvrir une ferme les autres.
+
+## Barre du haut
+
+### Onglets
+
+![La barre du haut](images/islands-topbar.png)
+
+- Le nom du space affiché, puis une pastille par onglet, puis **+**.
+- L'onglet actif est teinté avec la couleur d'accent et a un petit **x** pour le fermer.
+- Une marque avant le nom quand l'agent de l'onglet travaille, attend une réponse ou a terminé.
+- Noms d'onglets : le nom donné, sinon le nom du programme (ou « Terminal ») ; un onglet zoomé se termine par « Z ».
+- **Clic** pour afficher un onglet, **double-clic** pour le renommer, **glisser** un onglet sur un autre pour les
+  réordonner, **clic droit** pour le [menu de l'onglet](#menus-du-clic-droit).
+- **Défiler** ou balayer sur la bande pour aller à l'onglet précédent ou suivant (un onglet par balayage).
+- **Déposer des fichiers** depuis le Finder ou l'Explorateur sur la bande : jusqu'à 4 fichiers s'ouvrent dans des panes
+  de [visionneuse de fichiers](file-viewer.fr.md) à côté du pane actif (les visionneuses déjà ouvertes dans cet onglet
+  sont remplacées).
+- Quand les onglets ne tiennent pas, les onglets inactifs se réduisent à l'icône de leur programme (le nom dans une
+  infobulle) ; avec encore plus d'onglets, ceux qui entourent l'onglet actif sont affichés et ceux des bords
+  s'estompent.
+- **+** (infobulle **Nouvel onglet**) ouvre le menu de création de Herdr : un terminal, un agent, un nouveau space, un
+  worktree nouveau ou existant.
+
+Clavier (macOS) : **Cmd+T** nouvel onglet, **Cmd+W** fermer l'onglet, **Ctrl+Tab** / **Ctrl+Maj+Tab** ou
+**Cmd+Maj+]** / **Cmd+Maj+[** onglet suivant / précédent, **Cmd+1…9** onglet N, **F2** renommer l'onglet.
+
+### Commandes
+
+À l'extrémité droite de la barre du haut, une case **Commandes** affiche le raccourci (**⇧⌘P** sur macOS,
+**Ctrl ⇧ P** ailleurs). Cliquer dessus ouvre la palette de commandes de Herdr.
+
+## En-têtes de pane
+
+Chaque pane de terminal a un en-tête de 30 pixels, même quand il est seul dans son onglet.
+
+![Deux panes avec leurs en-têtes, l'un survolé](images/islands-pane-headers.png)
+
+- L'icône du programme (les agents en couleur d'accent) et le nom du pane (le nom donné, sinon celui du programme, par
+  exemple « Claude Code » ou « zsh »).
+- Pour les agents, le titre courant de l'agent après un point, par exemple « Claude Code · Refactor auth middleware ».
+- Le dossier courant, le dossier personnel étant affiché `~`.
+- L'état de l'agent : une marque et un mot court quand il travaille (**en cours**), attend une réponse (**attend une
+  réponse**, en rouge) ou a terminé (**terminé**).
+- **touches nvim** sur les panes qui font tourner Neovim (infobulle **Aide-mémoire des touches Neovim**) : ouvre un
+  aide-mémoire des touches de Neovim.
+- Au survol, quatre boutons à droite : diviser à droite, diviser en bas, zoomer / dézoomer, fermer.
+- Cliquer sur l'en-tête donne le focus à ce pane. Le pane actif a un contour clair.
+
+Clavier (macOS) : **Cmd+D** diviser à droite, **Cmd+Maj+D** diviser en bas, **Cmd+Maj+Entrée** zoomer, **Cmd+Maj+W**
+fermer le pane, **Cmd+Alt+flèches** déplacer le focus, **Cmd+Alt+Maj+flèches** échanger des panes.
+
+## Îlot Fichiers
+
+L'îlot en haut de la colonne de gauche contient trois onglets, choisis avec un contrôle segmenté en haut de l'îlot :
+
+- **Fichiers**, l'arbre des fichiers ([Arborescence de fichiers](filetree.fr.md)) ;
+- **Modifications**, avec une pastille grise donnant le nombre de fichiers modifiés (masquée à 0) ;
+- **Git** ([Graphe git](git-graph.fr.md)).
+
+L'îlot reste toujours ouvert ; cliquer sur un segment ne fait que changer la vue. Le contrôle segmenté est aussi la
+poignée de l'îlot pour le [déplacer](#déplacer-les-blocs-latéraux). Tant qu'un autre onglet est affiché, Git ne fait
+aucun travail et Modifications ne fait que compter les fichiers modifiés pour sa pastille.
+
+### Onglet Modifications
+
+![L'onglet Modifications avec un diff](images/islands-changes.png)
+
+Les modifications non commitées du dépôt courant, avec un diff et un commit en une étape. Il suit le
+terminal actif : son dossier (ou celui du space) et sa machine, il fonctionne donc aussi dans les spaces distants.
+
+- En-tête : **Modifications**, « N fichiers », et le total des lignes ajoutées (vert) et retirées (rouge).
+- Liste des fichiers (jusqu'à 1 000 fichiers, avec « Seuls les 1 000 premiers fichiers modifiés sont affichés » au-delà) :
+  une lettre colorée (**A** ajouté ou nouveau, **M** modifié, **D** supprimé, **U** conflit), le dossier estompé et le
+  nom du fichier, et les compteurs de lignes « +n » / « −n ». Cliquer sur un fichier affiche son diff ; cliquer à
+  nouveau le désélectionne. Le diff du premier fichier s'ouvre tout seul.
+- Diff : numéros de ligne, en-têtes de bloc, lignes ajoutées en vert et lignes retirées en rouge, défilement horizontal
+  pour les longues lignes. Les nouveaux fichiers sont affichés en entier comme des lignes ajoutées. Limites : 1 500
+  lignes par diff, longues lignes coupées avec « … (ligne tronquée) ».
+- Messages : **Choisir un fichier pour voir ses modifications**, « Fichier binaire · pas de diff texte », « Fichier
+  binaire modifié », « Pas de diff texte disponible », « Aperçu impossible pour ce fichier (binaire, trop gros ou
+  illisible) ».
+- **Barre de commit** : un champ **Message de commit** et un bouton **Commit** (actif dès qu'un message est saisi).
+  **Entrée** ou le bouton commite **toutes les modifications, nouveaux fichiers compris** (pas d'indexation fichier
+  par fichier). **Commit en cours…** pendant l'opération ; le champ se vide et la liste se rafraîchit à la fin.
+  - Si de nouveaux fichiers vont être ajoutés (ou plus de 1 000 fichiers), le premier appui demande une confirmation :
+    « N fichiers non suivis seront ajoutés au commit. Entrée à nouveau pour confirmer. » Appuyer à nouveau sur
+    **Entrée** (ou recliquer) dans les 8 secondes.
+  - En cas d'échec : **Échec du commit :** et le message de git.
+  - **Échap** quitte le champ.
+- États vides : **Chargement des modifications…**, **Aucune modification non commitée**, **Pas de dossier**, **Pas de
+  dépôt git**.
+- Rafraîchissement : les dépôts locaux se mettent à jour en direct quand les fichiers changent ; les dépôts distants
+  toutes les 10 secondes tant que l'onglet est affiché.
+
+## Menus du clic droit
+
+![Le menu d'un space sur un dépôt git](images/islands-menu-space.png)
+
+Un petit menu s'ouvre au pointeur. Chaque entrée montre son raccourci clavier quand elle en a un. Utiliser la souris,
+ou **↑** / **↓** pour se déplacer, **Entrée** pour exécuter et **Échap** pour fermer.
+
+- **Menu d'un onglet** (clic droit sur un onglet) : **Renommer**, **Nouvel onglet**, **Fermer l'onglet** (rouge).
+- **Menu d'un space** (clic droit sur une tuile ou une ligne de space) : **Renommer** ; quand le dossier du space est
+  dans un dépôt git, **Nouveau worktree** et **Ouvrir un worktree** ; quand c'est un worktree lié, **Retirer le
+  worktree** ; puis **Fermer le space** (rouge, Herdr demande une confirmation). Les entrées worktree ouvrent le
+  dialogue worktree de Herdr. Elles apparaissent un instant après l'ouverture du menu, une fois que git a répondu.
+
+## Notifications
+
+![Notifications](images/islands-toast.png)
+
+Chaque notification, de Herdr ou d'un mod, s'affiche comme une carte en bas à droite :
+
+- une tuile colorée : bleue pour une information, verte pour un succès, ambre pour un avertissement, rouge pour une
+  erreur ; un titre qui se termine par « … » (par exemple « Push en cours… ») affiche la marque « en cours » ;
+- le titre et une ligne de texte ; une sortie sur plusieurs lignes montre ses 4 dernières lignes en police à chasse
+  fixe ;
+- **Ouvrir** quand la notification a une action (par exemple la notification de mise à jour du setup ouvre Mises à
+  jour) ;
+- une fine barre le long du bord inférieur qui rétrécit à mesure que le temps restant s'écoule (les erreurs n'en ont
+  pas et restent jusqu'à leur fermeture) ;
+- **x** pour la fermer sans lancer son action. Cliquer sur la carte lance l'action et la ferme.
+
+Quand une machine distante demande une connexion, la carte indique « {machine} demande une connexion », montre la
+commande `hc machine login <machine>` et un bouton **Copier** (qui devient **Copié**).
+
+## Déplacer les blocs latéraux
+
+![Déplacement du bloc Pull requests : contour en pointillés et copie du bloc](images/islands-drag.png)
+
+Les blocs des deux colonnes latérales peuvent être réorganisés en faisant glisser leur en-tête : l'îlot Fichiers (par
+son contrôle segmenté), DevPod, Ports redirigés, Saisie des temps, Pull requests et Projet GitHub.
+
+- Appuyer sur l'en-tête et bouger de quelques pixels : le bloc se masque, un contour en pointillés de même taille montre
+  où il atterrira, et une petite copie du bloc suit le pointeur.
+- Passer au-dessus d'un autre bloc : le contour se place au-dessus (moitié haute) ou en dessous (moitié basse), dans
+  l'une ou l'autre colonne latérale.
+- Relâcher : le bloc prend la place du contour. Le nouvel ordre est enregistré dans la disposition et survit aux mises
+  à jour.
+
+Les barres Stats machine et Calendrier du jour en haut des colonnes restent où elles sont.
+
+## Réglages
+
+- **Opacité des îlots** : `~/.config/herdr-app/mods/islands-workspace-chrome/settings.json` :
+
+  ```json
+  { "opacity": 0.95, "main_opacity": 0.95 }
+  ```
+
+  `opacity` est le remplissage des îlots et des panneaux latéraux, `main_opacity` le fond des panes de terminal et de
+  leurs en-têtes, de 0 (totalement transparent) à 1 (opaque). La valeur par défaut du setup est 0,95 : le fond d'écran
+  transparaît légèrement. Les changements s'appliquent dès l'enregistrement du fichier.
+- **Fond d'écran** : voir [Fond d'écran](background-settings.fr.md).
+- **Thème** : la disposition suit le thème choisi dans les réglages de Herdr.
+- **Langue** : les libellés du setup suivent le sélecteur de la [fenêtre Volchan's Herd](volchan-herd.fr.md).
+- **Raccourcis clavier** : `~/.config/herdr-app/keys.json`.
+
+## D'où viennent les parties
+
+La disposition et quatre de ses mods viennent du projet islands de
+[github.com/CodeyPacker/herdr-mods](https://github.com/CodeyPacker/herdr-mods) (la disposition, l'habillage du rail et
+de la barre du haut, la liste des spaces, la bande d'onglets, l'en-tête de pane). L'installeur les télécharge à un
+commit enregistré et applique les modifications du setup. Ce que le setup y change de visible :
+
+- un rail de tuiles à lettre à la place d'une large barre latérale, qui s'ouvre en tiroir au survol, avec les boutons
+  du pied du rail (Docker, Volchan's Herd, Mises à jour, Fond d'écran sont nouveaux) et leurs badges ;
+- trois colonnes au lieu d'une seule zone de travail : l'îlot Fichiers toujours ouvert (avec Modifications et Git), des
+  panneaux latéraux, et la barre de session en bas ;
+- la case **Commandes** dans la barre du haut, et des boutons de fenêtre dessinés sous Windows et Linux ;
+- des actions worktree et des rappels de raccourcis dans les menus du clic droit, le dépôt de fichiers sur les onglets
+  pour les ouvrir, un onglet par balayage ;
+- des marques d'état discrètes à la place des indicateurs animés, le pane actif entouré, le thème qui n'est plus imposé ;
+- le fond d'écran, les notifications, l'onglet Modifications et le déplacement des blocs, qui sont des mods propres au
+  setup ;
+- des libellés anglais et français ; des vérifications git et des interrogations périodiques plus légères.
+
+L'onglet Modifications, les menus, les notifications et le contour de déplacement sont des mods du setup. Les mises à
+jour des parties externes apparaissent dans la [fenêtre Mises à jour](mod-updates.fr.md).
+
+## Dépannage
+
+- **La fenêtre ne ressemble pas aux images** : une autre disposition est active. Revenir sur **islands** avec le
+  sélecteur de disposition de Herdr.
+- **Le rail ne s'ouvre pas au survol** : amener le pointeur dessus et attendre un instant ; un balayage rapide jusqu'au
+  bord de l'écran ne l'ouvre pas. **Cmd+B** masque tout le rail ; un nouvel appui le fait revenir.
+- **Le bouton Docker est absent** : la machine du space affiché n'a pas la commande `docker`. Voir
+  [Docker](docker.fr.md).
+- **Modifications indique « Pas de dépôt git »** : le terminal actif n'est pas dans un dépôt git. Donner le focus à un
+  terminal qui l'est.
+- **Échec du commit** : lire le message de git sous le champ. Causes fréquentes : pas d'identité git
+  (`git config user.name` et `user.email`), ou un hook pre-commit qui a refusé le commit.
+- **Un bloc manque dans une colonne latérale** : Projet GitHub se masque quand le dépôt n'a pas de projet ; les mods
+  optionnels non installés n'ont pas de bloc. Les installer depuis la [fenêtre Volchan's Herd](volchan-herd.fr.md).
+<!-- IMAGES:
+islands-overview.png: the whole Herdr window on macOS, dark theme, with the wallpaper, English. Rail folded with 7 space tiles, left column (Machine stats bar, Files island on the tree of a demo repo "acme-shop", DevPod and Forwarded ports cards), centre with the top bar (space "acme-shop", tabs "auth refactor" active, "server") and two panes side by side (Claude Code and zsh) with their headers, right column (calendar bar, Timesheet, Pull requests with 2 PRs, GitHub project), session bar at the bottom. Neutral demo names only.
+islands-rail-drawer.png: two shots side by side: the rail folded (tiles with state marks, dashed +) and the drawer open: rows "acme-shop" (shown), a worktree row "feat-billing" nested under it, "acme-web" with a yellow pill "feat/wishlist ↑2 ↓1", "billing-api", "infra", "docs-site", a home space "~"; no remote machine group; the rail foot labels at the bottom.
+islands-rail-foot.png: the drawer open on the rail foot, labels visible (Docker, Volchan's Herd, Updates, Add a machine, Wallpaper, Settings), with the Docker dot, Volchan's Herd in accent with its dot, Updates with a number badge.
+islands-topbar.png: the top bar alone: space name "acme-shop", tabs "auth refactor" (active, with x), "release notes" (waiting mark), "flaky tests" (done mark), "server", then +, and on the right the Commands box with ⇧⌘P.
+islands-pane-headers.png: a tab split in two: left Claude Code pane header "Claude Code · Refactor auth middleware", ~/code/acme-shop, working mark; right zsh pane in ~/code/acme-shop/packages/server, hovered so the four buttons show; the left pane focused with its outline.
+islands-changes.png: the Files island on the Changes tab for a demo repo: 5 files (one A new, three M, one D), +/- counts, the first file's diff shown, commit message typed in the field, Commit enabled. The segment shows "Changes 5".
+islands-menu-space.png: the space menu opened on a space in a git repository: Rename (Shift F2 chip), New worktree, Open a worktree, Close space in red; keyboard highlight on New worktree.
+islands-toast.png: two notifications stacked: the info "Volchan's Herd update" with Open and its time bar, and a red error notification without bar.
+islands-drag.png: mid-drag of the Pull requests block: the dashed outline in the left column under the Files island, a ghost card of the block (no pointer shown).
+-->

@@ -45,5 +45,7 @@
   "py.noFirstBackup": "Pas de sauvegarde d'avant le setup ({path}) : rien à remettre en place",
   "py.uninstalled": "Setup désinstallé, config d'avant le setup remise en place. La config retirée est gardée dans {path}",
   "py.downloading": "Téléchargement de {name} depuis {repo}…",
-  "py.fromCache": "{name} : pris dans {repo}, déjà téléchargé"
+  "py.fromCache": "{name} : pris dans {repo}, déjà téléchargé",
+  "py.repoDenied": "Accès au dépôt du setup refusé (dépôt privé, pas de connexion GitHub sur cette machine). Dans un terminal : gh auth login, puis gh auth setup-git",
+  "py.checkFailed": "Vérification impossible : {why}"
 }

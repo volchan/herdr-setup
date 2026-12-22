@@ -101,7 +101,7 @@
   "editor.empty": "Nothing declared. Start from a shortcut or add a project.",
   "editor.holiday": "Public holiday: nothing to declare, barring exceptions.",
   "editor.addProject": "Add a project",
-  "editor.modifiedKey": "Changed, not saved yet · ⌘ Enter",
+  "editor.modifiedKey": "Changed, not saved yet · {key} Enter",
   "editor.pickEach": "Choose a project for each line.",
   "editor.overDay": "More than one day: lower a quantity.",
   "editor.confirmDelete": "Confirm deletion",

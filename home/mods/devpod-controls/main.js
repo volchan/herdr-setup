@@ -278,7 +278,7 @@ export default class DevpodControls extends View {
       .track_focus(this.handle).on_key_down((e, cx) => { if (e.key === "escape") { close(); cx.stop_propagation(); } })
       .child(h_flex().id("dp-logs-head").flex_none().mt(-16).mx(-16).pt(16).px(16).items_start().gap(10).cursor_grab().on_mouse_down("left", () => { this.headPress = true; })
         .child(v_flex().flex_1().min_w(0).gap(2)
-          .child(div().text_size(14).font_semibold().truncate().child(`Logs · ${key}`))
+          .child(div().text_size(14).font_semibold().truncate().child(`${tr("action.logs")} · ${key}`))
           .child(div().text_size(11.5).text_color(t.dim).child(this.status || "…")))
         .child(div().id("x-close").size(24).flex_none().flex().items_center().justify_center().rounded(6).cursor_pointer().text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground)).on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(() => close()).child(svg("mods/pane/close.svg").size(13))))
       .child(v_flex().id("dp-logs-body").flex_1().min_h(0).p(10).rounded(8).bg(t.canvas ?? t.background).border_1().border_color(t.border)

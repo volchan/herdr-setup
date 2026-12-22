@@ -134,7 +134,8 @@ PENDING = f"{CFG}/data/mod-update/pending.json"
 
 
 def fetch_cache(m):
-    """One fetch per repository cache, bounded: an origin that doesn't answer fails its mods, not the whole check."""
+    """One fetch per repository cache, bounded: an origin that doesn't answer fails its mods, not the whole check.
+    Its own errors are "@code": the mod words them in its language (i18n "helper.<code>"); git's are shown as they are."""
     d = repo_dir(m)
     try:
         if not os.path.isdir(d):
@@ -143,10 +144,10 @@ def fetch_cache(m):
         r = subprocess.run(["git", "-C", d, "fetch", "-q", "origin"], capture_output=True, text=True, timeout=30,
                            env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
     except subprocess.TimeoutExpired:
-        return "l'origine n'a pas répondu en 30 s"
+        return "@originTimeout"
     except SystemExit as e:
         return str(e)
-    return (r.stderr.strip().splitlines() or ["git fetch a échoué"])[-1] if r.returncode else None
+    return (r.stderr.strip().splitlines() or ["@fetchFailed"])[-1] if r.returncode else None
 
 
 def gather(fetch, names=None):

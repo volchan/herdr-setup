@@ -132,7 +132,7 @@ function sensorRows(info, inst) {
     // modules loaded at boot, so they're taken from its summary, loaded now and kept for the next boots.
     // Without them, most boards show only the CPU temperature.
     const pkg = { apt: "sudo apt install -y lm-sensors", dnf: "sudo dnf install -y lm_sensors", pacman: "sudo pacman -S --noconfirm lm_sensors" }[info.pm];
-    const detect = "t=$(mktemp) && trap 'rm -f \"$t\"' EXIT && sudo sensors-detect --auto | tee \"$t\"; m=$(sed -n '/#----cut here----/,/#----cut here----/p' \"$t\" | grep -v '^#'); [ -z \"$m\" ] || { printf '%s\\n' $m | sudo tee /etc/modules-load.d/herdr-sensors.conf >/dev/null && sudo modprobe -a $m && echo \"Pilotes chargés, et à chaque démarrage : \"$m; }";
+    const detect = "t=$(mktemp) && trap 'rm -f \"$t\"' EXIT && sudo sensors-detect --auto | tee \"$t\"; m=$(sed -n '/#----cut here----/,/#----cut here----/p' \"$t\" | grep -v '^#'); [ -z \"$m\" ] || { printf '%s\\n' $m | sudo tee /etc/modules-load.d/herdr-sensors.conf >/dev/null && sudo modprobe -a $m && echo " + JSON.stringify(`${t("sensors.driversLoaded")} `) + "$m; }";
     const cmd = pkg ? `${pkg} && { ${detect}; }` : null;
     rows.push({ id: "sensors", name: "lm-sensors", flag: "sudo", cmd, state: live("sensors", "miss"),
       brings: `${t("sensors.lmBrings")} ${cmd ? t("sensors.pmFound", { pm: info.pm }) : t("sensors.noPm")}` });
@@ -158,7 +158,8 @@ function sensorNote(info, rows) {
 const BREW_NOTE = () => [t("brew.before"), "brew.sh", t("brew.after")];
 // The install's colored output: copied by tee, read back by the dialog.
 // The console's unfolding: its time and full height (margin, tab bar, log, borders).
-const SUDO_PROMPT = "[sudo] mot de passe :";
+// The prompt sudo is given is in the setup's language; either language's is recognized (the language can change mid-install).
+const SUDO_ASKS = /\[sudo\] (?:mot de passe :|password:)/;
 const SWEEP_MS = 1400;
 const CONSOLE_MS = 320, CONSOLE_H = 12 + 38 + 1 + 348 + 2;
 
@@ -683,7 +684,7 @@ export default class StatsPanel extends View {
       if (r.id === "lhm" && machine) { this.installOverSsh(r, machine, stamp, save, cx); continue; }
       // sudo asks for its password in the log (-S: from stdin, prompt on stderr), and the dialog sends it to
       // the terminal; the terminal doesn't echo it.
-      const cmd = r.flag === "sudo" ? `stty -echo 2>/dev/null; ${r.cmd.replace(/(^|&& |\| |\|\| |; |\{ )sudo /g, `$1sudo -S -p '${SUDO_PROMPT} ' `)}` : r.cmd;
+      const cmd = r.flag === "sudo" ? `stty -echo 2>/dev/null; ${r.cmd.replace(/(^|&& |\| |\|\| |; |\{ )sudo /g, `$1sudo -S -p '${t("console.sudoPrompt")} ' `)}` : r.cmd;
       const step = ps ? `Write-Host "== ${r.name} =="; ${cmd}; Write-Host "== ${r.name} : code $LASTEXITCODE =="` : `printf '== ${r.name} ==\\n'; ${cmd}; echo "== ${r.name} : code $? =="`;
       cx.spawn(async (cx) => {
         let terminal = null;
@@ -773,7 +774,7 @@ export default class StatsPanel extends View {
       const live = await exec("hc", ["get", term]).then((g) => JSON.parse(g.stdout).state === "live").catch(() => false);
       const out = live ? await this.readLog(key, id, inst) : null;
       const last = (out ?? "").split("\n").map((l) => plain(l).replace(/\r+$/, "").split("\r").pop()).filter((l) => l.trim()).at(-1) ?? "";
-      if (live && /^\[sudo\] mot de passe : ?$/.test(last.replace(/^.*(?=\[sudo\] )/, "")) && shared("stats.install")?.[key]?.terminals?.[id] === term) exec("hc", ["send", term, pw]).catch(() => {});
+      if (live && /^\[sudo\] (?:mot de passe :|password:) ?$/.test(last.replace(/^.*(?=\[sudo\] )/, "")) && shared("stats.install")?.[key]?.terminals?.[id] === term) exec("hc", ["send", term, pw]).catch(() => {});
     });
     cx.notify();
   }
@@ -833,7 +834,7 @@ export default class StatsPanel extends View {
   // sudo waits for its password: the log ends on its prompt, written after the last password sent.
   askPassword(id, inst) {
     const lines = this.logs?.[id]?.lines ?? [], last = lines.at(-1)?.map((g) => g.text).join("") ?? "";
-    return inst?.status?.[id] === "run" && last.includes(SUDO_PROMPT) && this.pwAt?.[id] !== lines.length;
+    return inst?.status?.[id] === "run" && SUDO_ASKS.test(last) && this.pwAt?.[id] !== lines.length;
   }
 
   // The view follows the output until it's scrolled up, and again once it's back at the end.

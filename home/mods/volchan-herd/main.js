@@ -1,6 +1,6 @@
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { exec, theme, props, appHome, openOverlay, closeOverlay, checking, run, window, shared, setShared, readTextFile, writeTextFile, knownAgents } from "herdr";
+import { exec, theme, props, layout, appHome, openOverlay, closeOverlay, checking, run, window, shared, setShared, readTextFile, writeTextFile, knownAgents } from "herdr";
 import { t, loadStrings, lang } from "./i18n.js";
 
 // The window of the shared setup: what is left to set up (agents, GitHub, calendars, sensors, remote machines),
@@ -53,6 +53,17 @@ function openModal(width, height, p) {
   if (prev?.key && prev.key !== MODAL_KEY) setShared(prev.key, null);
   setShared(MODAL_KEY, { modal: modalId, backdrop: backdropId, remote: p.remote ?? null });
   setShared("ui.modal", { key: MODAL_KEY, modal: modalId, backdrop: backdropId });
+}
+
+// Another mod's settings window, opened as the rail opens it, on the veil this one hands over: no flash.
+function openSettings(mod, width, height) {
+  closeModal(null, true);
+  const prev = shared("ui.modal");
+  const veil = prev?.backdrop && (prev.modal || (prev.until ?? 0) > Date.now()) ? prev.backdrop : null;
+  const backdrop = veil ?? openOverlay({ mod, kind: "window", frame: "none", width: 1, height: 1, at: { x: 0, y: 0 }, props: { backdrop: true } });
+  const modal = openOverlay({ mod, kind: "window", width, height, props: { modal: true, backdropId: backdrop } });
+  setShared(`${mod}.modal`, { modal, backdrop });
+  setShared("ui.modal", { key: `${mod}.modal`, modal, backdrop });
 }
 
 // The main window clears "welcome" once closed: it opens by itself only once.
@@ -370,6 +381,15 @@ export default class VolchanHerd extends View {
     return rows;
   }
 
+  // The layout's wallpaper (an image in backgrounds/, else the theme colour), changed in background-settings.
+  wallpaperRow() {
+    const th = theme(), bg = layout()?.background, img = bg && typeof bg === "object" && bg.image ? bg.image : null;
+    const preview = div().w(44).h(28).flex_none().rounded(6).overflow_hidden().border_1().border_color(th.foreground + "24").bg(th.canvas ?? th.background)
+      .when(Boolean(img), (el) => el.child(image(img).size_full()));
+    return { id: "wallpaper", done: true, preview, title: t("row.wallpaper"), text: img ? t(`row.wallpaperFit.${bg.fit === "contain" ? "contain" : "cover"}`) : t("row.wallpaperTheme"),
+      action: t("row.change"), go: () => openSettings("background-settings", 480, 300) };
+  }
+
   openRemote(machine) { openModal(640, 480, { modal: true, remote: machine }); }
 
   publishTodo() {
@@ -578,7 +598,7 @@ export default class VolchanHerd extends View {
     const th = theme(), { tile, sub, button, mark, chip } = this.ui;
     return h_flex().id(`vh-todo-${r.id}`).flex_none().gap(12).items_center().px(12).py(10).rounded(10)
       .bg(r.done || r.quiet ? th.foreground + "00" : th.foreground + "0d").border_1().border_color(r.done ? th.foreground + "14" : r.optional ? th.foreground + "24" : th.accent + "55")
-      .child(r.done ? div().w(28).flex().justify_center().child(mark("success", 16)) : tile(r.icon, 28, r.quiet ? th.dim : th.accent))
+      .child(r.preview ?? (r.done ? div().w(28).flex().justify_center().child(mark("success", 16)) : tile(r.icon, 28, r.quiet ? th.dim : th.accent)))
       .child(v_flex().flex_1().min_w(0).gap(1)
         .child(h_flex().gap(8).items_center().child(div().text_size(13).font_semibold().child(r.title))
           .when(Boolean(r.isNew), (el) => el.child(chip(t("row.new"), th.accent, th.accent + "33")))
@@ -681,7 +701,7 @@ export default class VolchanHerd extends View {
     else if (ready) { state = t("state.done"); tone = th.ansi2; }
 
     const header = head("package-check", state, tone, [this.local?.version ? div().font_family(this.ui.mono).text_size(10.5).text_color(th.dim).child(this.local.version) : null], stateMark);
-    const pending = todo.filter((r) => !r.done && !r.quiet), settled = todo.filter((r) => r.done || r.quiet);
+    const pending = todo.filter((r) => !r.done && !r.quiet), settled = [...todo.filter((r) => r.done || r.quiet), ...(ready ? [this.wallpaperRow()] : [])];
     const machines = Object.entries(shared("herd.machines") ?? {}).filter(([, c]) => !c?.later);
     const name = (id) => this.defs[id]?.name ?? id;
     const machineRow = ([m, c]) => h_flex().id(`vh-machine-${m}`).flex_none().gap(12).items_center().px(12).py(10).rounded(10).border_1().border_color(th.foreground + "14")

@@ -1,3 +1,96 @@
+diff --git a/i18n.js b/i18n.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..ce3549d50d44bb11d258b91d5dd2b9799c886b3c
+--- /dev/null
++++ b/i18n.js
+@@ -0,0 +1,35 @@
++// The same file in every Volchan's Herd mod but for I18N_MOD (mods can't import each other). Texts come from
++// i18n/<lang>.json; the language is Volchan's Herd's FR / EN switch (shared "i18n.lang", every mod redraws at once),
++// else setup.json's "lang", else the system's (French when it can't be told).
++import { readTextFile, appHome, exec, window, shared } from "herdr";
++
++const I18N_MOD = "islands-spaces";
++let LANG = "fr", STRS = null, SYS_LANG = null;
++
++export const lang = () => (shared("i18n.lang") === "en" || shared("i18n.lang") === "fr" ? shared("i18n.lang") : LANG);
++
++// t("key", { name }) fills {name}; with { n } it takes "key.one" or "key.other" when they exist.
++export const t = (key, vars = {}) => {
++  if (!STRS) return "";
++  const l = lang(), STR = STRS[l];
++  const n = vars.n, form = n === undefined ? key : `${key}.${(l === "fr" ? n < 2 : n === 1) ? "one" : "other"}`;
++  return (STR[form] ?? STR[key] ?? key).replace(/\{(\w+)\}/g, (m, k) => String(vars[k] ?? m));
++};
++
++// Once per view, every await before the strings change (a render never sees half of them).
++export async function loadStrings() {
++  const read = async (p) => { try { return JSON.parse(await readTextFile(p)); } catch { return null; } };
++  let lang = (await read(`${appHome()}/setup.json`))?.lang;
++  if (lang !== "fr" && lang !== "en") lang = SYS_LANG ??= await systemLang();
++  const dir = `${appHome()}/mods/${I18N_MOD}/i18n`, fr = await read(`${dir}/fr.json`), en = await read(`${dir}/en.json`);
++  LANG = lang; STRS = { fr: fr ?? {}, en: en ?? {} };
++}
++
++async function systemLang() {
++  const os = window()?.platform;
++  const r = await (os === "macos" ? exec("defaults", ["read", "-g", "AppleLanguages"], { timeout: 5000 })
++    : os === "windows" ? exec("reg", ["query", "HKCU\\Control Panel\\International", "/v", "LocaleName"], { timeout: 5000 })
++    : exec("sh", ["-c", 'echo "${LC_ALL:-${LC_MESSAGES:-$LANG}}"'], { timeout: 5000 })).catch(() => null);
++  const code = /(?:^|[\s"(])([a-z]{2})(?:[-_][A-Za-z]+)?(?=[\s".,]|$)/m.exec(r?.stdout ?? "")?.[1];
++  return !code || code === "fr" ? "fr" : "en";
++}
+diff --git a/i18n/en.json b/i18n/en.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..b79c8f5fa2c49b74d49fce8eae02ddb3e4e8ce3b
+--- /dev/null
++++ b/i18n/en.json
+@@ -0,0 +1,20 @@
++{
++  "agent.working": "agent working",
++  "agent.done": "agent done",
++  "agent.blocked": "agent blocked",
++  "space.new": "New space",
++  "header.title": "Spaces",
++  "loading": "Loading…",
++  "space.newThere": "New space there",
++  "machine.local": "This computer",
++  "machine.connect": "Connect",
++  "machine.connecting": "Connecting…",
++  "machine.connectFailed": "Couldn't connect.",
++  "machine.rebuilt": "rebuilt ·",
++  "machine.rebuiltTip": "This machine was rebuilt or replaced. Click to connect to the new one.",
++  "machine.state.asleep": "asleep",
++  "machine.state.unreachable": "unreachable",
++  "machine.state.needs_login": "needs login",
++  "machine.state.connecting": "connecting",
++  "machine.state.disconnected": "disconnected"
++}
+diff --git a/i18n/fr.json b/i18n/fr.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..1f50bb6a3e433086e7106a0f10464e3223eb906a
+--- /dev/null
++++ b/i18n/fr.json
+@@ -0,0 +1,20 @@
++{
++  "agent.working": "agent en cours",
++  "agent.done": "agent terminé",
++  "agent.blocked": "agent bloqué",
++  "space.new": "Nouveau space",
++  "header.title": "Spaces",
++  "loading": "Chargement…",
++  "space.newThere": "Nouveau space ici",
++  "machine.local": "Ce poste",
++  "machine.connect": "Connecter",
++  "machine.connecting": "Connexion…",
++  "machine.connectFailed": "Connexion impossible.",
++  "machine.rebuilt": "reconstruite ·",
++  "machine.rebuiltTip": "Cette machine a été reconstruite ou remplacée. Cliquer pour se connecter à la nouvelle.",
++  "machine.state.asleep": "en veille",
++  "machine.state.unreachable": "injoignable",
++  "machine.state.needs_login": "connexion requise",
++  "machine.state.connecting": "connexion",
++  "machine.state.disconnected": "déconnectée"
++}
 diff --git a/jsconfig.json b/jsconfig.json
 new file mode 100644
 index 0000000000000000000000000000000000000000..f1319591afd115b82dbbcd1b197286c0ce40655b
@@ -37,17 +130,22 @@ index 0000000000000000000000000000000000000000..f1319591afd115b82dbbcd1b197286c0
 +  }
 +}
 diff --git a/main.js b/main.js
-index 383d041598459c2ee454e657b860e12cba55fe8a..a14ff3f1f6f20a0b512cab2058307c80ef777ebb 100644
+index 383d041598459c2ee454e657b860e12cba55fe8a..bae728d35c5472ca1991a06ce436230dcb9778d9 100644
 --- a/main.js
 +++ b/main.js
-@@ -7,36 +7,17 @@ import { View, div, svg } from "gpui-kit";
+@@ -5,38 +5,21 @@
+ 
+ import { View, div, svg } from "gpui-kit";
  import { v_flex, h_flex } from "gpui-base";
- import { spaces, machines, panes, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout, home, props } from "herdr";
+-import { spaces, machines, panes, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout, home, props } from "herdr";
++import { spaces, machines, panes, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout, home, props, checking } from "herdr";
++import { t as tr, loadStrings } from "./i18n.js";
  
 +const STATE_TOKEN = { working: "working", waiting: "blocked", done: "done", idle: "idle", queued: "ansi3", refresh: "dim", refreshing: "working", success: "ansi2", failed: "ansi1", warning: "ansi3", info: "accent", paused: "ansi3", stopped: "dim", offline: "dim", none: "dim" };
 +const stateIcon = (t, state, size = 12) => svg(`state-icons/${state}.svg`).size(size).flex_none().text_color(t[STATE_TOKEN[state]]);
 +const AGENT_STATE = { working: "working", blocked: "waiting", done: "done" };
 +
++const stateWord = (state) => { const k = `machine.state.${state}`, w = tr(k); return w && w !== k ? w : state.replace(/_/g, " "); };
  // The islands' fill at the opacity in islands-workspace-chrome/settings.json (1 when unset).
 -// Over a background picture with see-through terminals, at the terminals' opacity instead.
  const islandFill = (c) => {
@@ -82,7 +180,7 @@ index 383d041598459c2ee454e657b860e12cba55fe8a..a14ff3f1f6f20a0b512cab2058307c80
  // A new space starts in home, not the focused space's folder, so it shares no
  // repo, name or processes with it. Another machine's space starts in that machine's home.
  /** @param {string | null | undefined} m */
-@@ -53,6 +34,20 @@ function find(node, id) {
+@@ -53,6 +36,20 @@ function find(node, id) {
  }
  
  // The sidebar's rail goes by its width, not a flag: dragging its edge narrows it too.
@@ -103,7 +201,7 @@ index 383d041598459c2ee454e657b860e12cba55fe8a..a14ff3f1f6f20a0b512cab2058307c80
  const narrow = () => (find(layout(), "sidebar")?.size?.px ?? Infinity) < 100;
  
  // Where a space is now: its first terminal's live folder, else where it was made.
-@@ -61,30 +56,17 @@ function place(s, ps) {
+@@ -61,30 +58,18 @@ function place(s, ps) {
    const tabs = new Set((s.tabs ?? []).map((c) => c.id));
    return ps.find((p) => tabs.has(p.tab) && p.cwd)?.cwd || s.folder;
  }
@@ -129,13 +227,14 @@ index 383d041598459c2ee454e657b860e12cba55fe8a..a14ff3f1f6f20a0b512cab2058307c80
 -
  export default class Spaces extends View {
    init(_props, cx) {
++    if (!checking()) cx.spawn(async (cx) => { await loadStrings(); cx.notify(); });
      this.git = {}; // where() -> { name, branch, ahead, behind, repo, linked }, null: not a repo
      this.checked = {}; // where() -> when it was last looked at
 +    this.dirs = {}; // where() -> { top, repo }: fixed for a place, read once
      this.unsure = new Set(); // where()s git couldn't answer for (a machine away)
      this.pending = new Set(); // where()s to look at next
      this.busy = {}; // pane -> an agent working or a program in front of its shell
-@@ -105,7 +87,9 @@ export default class Spaces extends View {
+@@ -105,7 +90,9 @@ export default class Spaces extends View {
      cx.timer.every(15000, cx => this.refreshMachines(cx));
      // `git status` walks the whole tree, on another machine a process there:
      // only when its answer could have changed (see `due`).
@@ -146,7 +245,7 @@ index 383d041598459c2ee454e657b860e12cba55fe8a..a14ff3f1f6f20a0b512cab2058307c80
    }
  
    checkNew(cx) {
-@@ -159,8 +143,14 @@ export default class Spaces extends View {
+@@ -159,8 +146,14 @@ export default class Spaces extends View {
  
    refreshMachines(cx) {
      cx.spawn(async cx => {
@@ -163,7 +262,16 @@ index 383d041598459c2ee454e657b860e12cba55fe8a..a14ff3f1f6f20a0b512cab2058307c80
      });
    }
  
-@@ -237,7 +227,7 @@ export default class Spaces extends View {
+@@ -183,7 +176,7 @@ export default class Spaces extends View {
+           if (r.code !== 0) {
+             let error;
+             try { error = JSON.parse(r.stdout || r.stderr).error?.message; } catch {}
+-            throw new Error(error || r.stderr || r.stdout || "Couldn't connect.");
++            throw new Error(error || r.stderr || r.stdout || tr("machine.connectFailed"));
+           }
+         };
+         if (!state.removed) {
+@@ -237,7 +230,7 @@ export default class Spaces extends View {
      try {
        // No optional locks: a status that touched the index would wake the watch again.
        // Writes nothing under .git (index lock, fsmonitor cookie): watch() would wake on it.
@@ -172,7 +280,7 @@ index 383d041598459c2ee454e657b860e12cba55fe8a..a14ff3f1f6f20a0b512cab2058307c80
        if (r.code !== 0) {
          // Only git's own "no" is remembered as no repo; anything else is asked again.
          if (!/not a git repository/i.test(r.stderr)) this.unsure.add(key);
-@@ -245,11 +235,16 @@ export default class Spaces extends View {
+@@ -245,11 +238,16 @@ export default class Spaces extends View {
          return;
        }
        // The repo's own .git folder names it; a worktree's top differs from it.
@@ -193,7 +301,7 @@ index 383d041598459c2ee454e657b860e12cba55fe8a..a14ff3f1f6f20a0b512cab2058307c80
        for (const line of r.stdout.split("\n")) {
          if (line.startsWith("# branch.head ")) info.branch = line.slice(14);
          else if (line.startsWith("# branch.ab ")) {
-@@ -283,7 +278,7 @@ export default class Spaces extends View {
+@@ -283,7 +281,7 @@ export default class Spaces extends View {
  
    menu(w) {
      // A popup is as tall as its items; height is only the most.
@@ -202,8 +310,33 @@ index 383d041598459c2ee454e657b860e12cba55fe8a..a14ff3f1f6f20a0b512cab2058307c80
    }
  
    orderingDue(now) {
-@@ -370,7 +365,7 @@ export default class Spaces extends View {
-               .child(repair?.busy ? "Connecting…" : "Connect"))))
+@@ -341,7 +339,7 @@ export default class Spaces extends View {
+       return layout === "loading" || (!layout && this.machines.some(k => k.name === m && k.state === "connected"))
+         || spaces().some(s => (s.machine ?? null) === m && !this.shown.has(s.id));
+     };
+-    const loadingRow = m => div().id(`machine-loading-${m ?? "local"}`).h(28).flex_none().px(8).text_size(12).text_color(t.dim).child(collapsed ? "…" : "Loading…");
++    const loadingRow = m => div().id(`machine-loading-${m ?? "local"}`).h(28).flex_none().px(8).text_size(12).text_color(t.dim).child(collapsed ? "…" : tr("loading"));
+     if (!remote.length) return loading(null) && !rows.length ? [loadingRow(null)] : rows.map(draw);
+     const machineNames = [null, ...remote];
+     return machineNames.flatMap((m) => {
+@@ -359,23 +357,23 @@ export default class Spaces extends View {
+           cx.notify();
+         })
+         .child(svg(`mods/workspace-chrome/${m ? "server" : "monitor"}.svg`).size(13).flex_none())
+-        .when(!collapsed, el => el.child(div().flex_1().truncate().child(m ?? "This computer"))
+-          .when(!connected && !rebuilt, el => el.child(div().flex_none().child((machine?.state ?? "asleep").replace(/_/g, " "))))
++        .when(!collapsed, el => el.child(div().flex_1().truncate().child(m ?? tr("machine.local")))
++          .when(!connected && !rebuilt, el => el.child(div().flex_none().child(stateWord(machine?.state ?? "asleep"))))
+           .when(rebuilt, el => el.child(h_flex().flex_none().gap(3).items_center()
+-            .child(div().max_w(140).truncate().child(repair?.error || "rebuilt ·"))
++            .child(div().max_w(140).truncate().child(repair?.error || tr("machine.rebuilt")))
+             .child(div().id(`machine-connect-${m}`).text_color(repair?.error ? t.blocked : t.muted)
+               .hover(s => s.text_color(t.foreground))
+-              .tooltip(repair?.error || "This machine was rebuilt or replaced. Click to connect to the new one.")
++              .tooltip(repair?.error || tr("machine.rebuiltTip"))
+               .on_click((_e, cx) => { cx.stop_propagation(); this.reconnect(machine, cx); })
+-              .child(repair?.busy ? "Connecting…" : "Connect"))))
++              .child(repair?.busy ? tr("machine.connecting") : tr("machine.connect")))))
            .when(connected, el => el.child(div().id(`machine-add-${m ?? "local"}`).flex_none().px(4).rounded(4).hover(s => s.bg(t.hover).text_color(t.foreground))
              .on_click((_e, cx) => { cx.stop_propagation(); run("space.new", newSpaceArgs(m)); }).child("+")))
 -          .child(div().size(6).rounded(3).flex_none().bg(connected ? t.ansi2 : t.dim))
@@ -211,7 +344,13 @@ index 383d041598459c2ee454e657b860e12cba55fe8a..a14ff3f1f6f20a0b512cab2058307c80
            .child(svg(`mods/workspace-chrome/chevron-${folded ? "right" : "down"}.svg`).size(11).flex_none()));
        const empty = h_flex().id(`machine-new-${m ?? "local"}`).h(28).flex_none().px(8).gap(7).items_center().rounded(7)
          .text_size(12).text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground))
-@@ -404,21 +399,19 @@ export default class Spaces extends View {
+         .on_click(() => run("space.new", newSpaceArgs(m)))
+-        .child(svg("mods/workspace-chrome/plus.svg").size(12)).when(!collapsed, el => el.child("New space there"));
++        .child(svg("mods/workspace-chrome/plus.svg").size(12)).when(!collapsed, el => el.child(tr("space.newThere")));
+       if (!collapsed && rebuilt) return [head];
+       return [head, ...(folded ? [] : mine.length ? mine.map(draw) : [loading(m) ? loadingRow(m) : empty])];
+     });
+@@ -404,21 +402,19 @@ export default class Spaces extends View {
    row({ w, i, g, tree }, t) {
      const on = w.active;
      const fromIndex = this.pressed === null ? -1 : spaces().findIndex(s => s.id === this.pressed);
@@ -240,7 +379,7 @@ index 383d041598459c2ee454e657b860e12cba55fe8a..a14ff3f1f6f20a0b512cab2058307c80
        .when(this.pressed === w.id && this.over !== w.id, (el) => el.opacity(0.5))
        .when(this.pressed !== null && this.over === w.id && this.pressed !== w.id, (el) => el.child(
          div().absolute().left(0).right(0).h(2).bg(t.accent)
-@@ -452,57 +445,130 @@ export default class Spaces extends View {
+@@ -452,57 +448,130 @@ export default class Spaces extends View {
        // The name sits level with the letter; the pill goes under the name, lined up with it.
        .child(
          h_flex()
@@ -262,7 +401,7 @@ index 383d041598459c2ee454e657b860e12cba55fe8a..a14ff3f1f6f20a0b512cab2058307c80
 +            .child(div().min_w(0).truncate().text_size(tree ? 12.5 : 13).when(on, (el) => el.font_semibold()).text_color(t.foreground).child(w.name))
 +            .when(Boolean(tail), el => el.child(h_flex().min_w(0).child(tail)))
 +            .when(!tail && !tree, el => el.child(div().min_w(0).truncate().text_size(11).text_color(t.dim)
-+              .child(w.status === "working" ? "agent en cours" : w.status === "done" ? "agent terminé" : w.status === "blocked" ? "agent bloqué" : w.branch ?? (w.folder || "~"))))),
++              .child(["working", "done", "blocked"].includes(w.status) ? tr(`agent.${w.status}`) : w.branch ?? (w.folder || "~"))))),
 +      );
    }
  
@@ -308,7 +447,7 @@ index 383d041598459c2ee454e657b860e12cba55fe8a..a14ff3f1f6f20a0b512cab2058307c80
 +    const rows = this.ordered();
 +    const remote = [...new Set([...rows.map((r) => r.w.machine).filter(Boolean), ...this.machines.map((m) => m.name)])].sort();
 +    const label = (text, m) => div().id(`rail-machine-${m ?? "local"}`).max_w(64).truncate().font_family("JetBrainsMono Nerd Font").text_size(9.5).text_color(t.dim)
-+      .cursor_pointer().tooltip(m ?? "This computer")
++      .cursor_pointer().tooltip(m ?? tr("machine.local"))
 +      .on_click((_e, cx) => { this.folded.has(m) ? this.folded.delete(m) : this.folded.add(m); localStorage.setItem("machines.folded", JSON.stringify([...this.folded])); cx.notify(); })
 +      .child(text);
 +    const groups = remote.length ? [null, ...remote] : [null];
@@ -319,7 +458,7 @@ index 383d041598459c2ee454e657b860e12cba55fe8a..a14ff3f1f6f20a0b512cab2058307c80
 +      if (!this.folded.has(m)) out.push(...rows.filter((r) => (r.w.machine ?? null) === m).map((r) => this.compact(r, t)));
 +    });
 +    out.push(div().id("space-new").size(40).flex_none().flex().items_center().justify_center().rounded(10).border_1().border_dashed().border_color(t.foreground + "33")
-+      .text_color(t.dim).text_size(18).cursor_pointer().hover((s) => s.text_color(t.foreground)).tooltip("Nouveau space")
++      .text_color(t.dim).text_size(18).cursor_pointer().hover((s) => s.text_color(t.foreground)).tooltip(tr("space.new"))
 +      .on_click(() => run("space.new", newSpaceArgs(null))).child("+"));
 +    return out;
    }
@@ -400,7 +539,7 @@ index 383d041598459c2ee454e657b860e12cba55fe8a..a14ff3f1f6f20a0b512cab2058307c80
        .when(collapsed, el => el.pt(10))
        .child(h_flex().h(31).when(collapsed, el => el.justify_center()).when(!collapsed, el => el.pl(16).pr(10).justify_between()).items_center().text_size(11.5).text_color(t.dim)
 -        .when(!collapsed, el => el.child("Spaces"))
-+        .when(!collapsed, el => el.child(div().text_size(13).font_bold().text_color(t.foreground).child("Spaces")))
++        .when(!collapsed, el => el.child(div().text_size(13).font_bold().text_color(t.foreground).child(tr("header.title"))))
          .child(div().id("space-new").size(26).flex_none().flex().items_center().justify_center().rounded(6).hover(s => s.bg(t.hover).text_color(t.foreground))
            .on_click(() => run("space.new", newSpaceArgs(null))).child(svg("mods/workspace-chrome/plus.svg").size(14))))
        .child(v_flex().flex_1().min_h(0).px(collapsed ? 0 : 8).when(collapsed, el => el.items_center()).pb(14).overflow_y_scrollbar().mode("always")

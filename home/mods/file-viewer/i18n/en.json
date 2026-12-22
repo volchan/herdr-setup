@@ -4,5 +4,6 @@
   "gone": "This file is no longer available",
   "binary": "Binary file · no preview",
   "truncated": "… (file truncated)",
-  "scpFailed": "scp failed"
+  "scpFailed": "scp failed",
+  "noSshTarget": "No ssh target for {machine}"
 }

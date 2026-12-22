@@ -253,7 +253,7 @@ export default class PullRequests extends View {
       let error;
       try {
         const method = action === "auto-on" || action === "complete" ? [this.mergeOf(p) ?? "", p.head ?? ""]
-          : action === "approve" || action === "reject" ? ["", p.head ?? ""] : [];
+          : action === "approve" ? ["", p.head ?? ""] : action === "reject" ? ["", p.head ?? "", tr("action.rejectBody")] : [];
         const r = await exec(PYTHON(), [`${appHome()}/bin/pr-status`, "--action", action, this.remote, String(p.id), ...method], { timeout: 120000 });
         error = JSON.parse(r.stdout).error;
       } catch (e) { error = String(e?.message ?? e); }
@@ -457,8 +457,8 @@ export default class PullRequests extends View {
       .left(0).anchor("top_right")
       .when(Boolean(card), (el) => el.content(card));
     return v_flex().id("pr-root").on_mouse_move((e) => dragOver("pull-requests", e)).size_full().min_h(0).rounded(13).overflow_hidden().bg(islandFill(t.chrome)).border_1().border_color(t.border).px(10).pt(10).pb(6).gap(4).text_color(t.foreground)
-      .child(h_flex().px(4).h(20).items_center().gap(8).cursor_grab().on_mouse_down("left", (e) => dragPress("pull-requests", "Pull requests", e))
-        .child(div().text_size(13).font_bold().child("Pull requests"))
+      .child(h_flex().px(4).h(20).items_center().gap(8).cursor_grab().on_mouse_down("left", (e) => dragPress("pull-requests", tr("header.title"), e))
+        .child(div().text_size(13).font_bold().child(tr("header.title")))
         .child(div().flex_1().min_w(0).truncate().font_family("JetBrainsMono Nerd Font").text_size(11).text_color(t.dim).child(d?.repo ?? ""))
         .when(Boolean(this.loadedAt), (el) => el.child(div().id("pr-updated").flex_none().w(COUNTER_W).flex().justify_end().font_family("JetBrainsMono Nerd Font").text_size(10).text_color(this.error ? t.ansi3 : t.dim)
           .tooltip(`${tr("header.listAt", { time: hhmm(this.loadedAt) })}${this.error ? tr("header.failedAt", { time: hhmm(this.checkedAt) }) : ""}`).child(ago(this.loadedAt))))

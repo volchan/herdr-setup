@@ -219,5 +219,9 @@
   "setup.localEdits": "Changes made here",
   "setup.localEditsText.one": "1 setup file was changed here: it is kept and merged with the new version.",
   "setup.localEditsText.other": "{n} setup files were changed here: they are kept and merged with the new version.",
-  "prompt.conflictingFiles": "Files to resolve: {files}"
+  "prompt.conflictingFiles": "Files to resolve: {files}",
+  "conflicts.space": "Mod updates",
+  "conflicts.tab": "conflicts",
+  "helper.originTimeout": "the origin did not answer within 30 s",
+  "helper.fetchFailed": "git fetch failed"
 }

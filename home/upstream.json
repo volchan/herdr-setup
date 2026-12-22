@@ -66,6 +66,12 @@
       "cache": "herdr-mods-codey",
       "path": "islands/layouts/islands.json",
       "base": "3b0d6a188a10df3002e2052e722f42ba707b5fc5"
+    },
+    "revive": {
+      "repo": "https://github.com/dmazlum/herdr-revive.git",
+      "cache": "herdr-revive",
+      "path": "mods/revive",
+      "base": "6e1b4a274351ec4bfb4b989587d69419f375e48a"
     }
   }
 }
