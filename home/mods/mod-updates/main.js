@@ -374,10 +374,18 @@ export default class ModUpdates extends View {
       }
       // The window knows a terminal a moment after the core started it: open it once it is listed.
       for (let i = 0; i < 30 && !terminals().some((x) => x.address === term); i++) await cx.sleep(100);
-      openOverlay({ kind: "window", width: 860, height: 600, layout: { type: "column", children: [
+      openOverlay({ kind: "window", width: 0.85, height: 0.85, layout: { type: "column", children: [
         { type: "block", size: { px: 44 }, content: { mod: "mod-updates", props: { bar: true, terminal: term, task, agent: agent.name } } },
         { type: "block", content: { terminal: term } }] } });
       run("pane.focus", { terminal: term });
+      // Each time the agent stops working (and once it ends), the list checks again: its merge shows without a click.
+      for (let was = null; ;) {
+        const st = terminals().find((x) => x.address === term)?.status ?? "gone";
+        if (was === "working" && st !== "working") this.recheck(cx);
+        if (st === "gone") return;
+        was = st;
+        await cx.sleep(1000);
+      }
     });
   }
 

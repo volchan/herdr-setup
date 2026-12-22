@@ -1,5 +1,9 @@
 # Journal des modifications
 
+## 2026.12.22.6
+- Mises à jour : la fenêtre de l'agent qui résout un conflit prend 85 % de la fenêtre Herdr
+- Mises à jour : la liste vérifie à nouveau d'elle-même chaque fois que l'agent s'arrête de travailler
+
 ## 2026.12.22.5
 - Windows : une tâche à l'ouverture de session relance le core Herdr dans la session du bureau quand une connexion SSH l'a démarré avant (installée avec une seule demande d'autorisation, retirée à la désinstallation)
 - Mises à jour : « Résoudre avec… » ouvre l'agent dans une fenêtre au-dessus de Mises à jour, qui reste ouverte ; une barre indique quand la consigne est envoyée

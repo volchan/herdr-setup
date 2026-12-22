@@ -137,7 +137,7 @@ Quand l'origine et les modifications du setup ont touché les mêmes lignes d'un
   à jour.
 - **Résoudre avec {agent}** (l'agent principal) : l'agent s'ouvre dans une fenêtre par-dessus celle-ci, sur
   l'ordinateur où tourne Herdr (jamais la machine du space à l'écran), dans le dossier du setup. La fenêtre des mises à
-  jour reste ouverte dessous, pour vérifier à nouveau une fois la fusion faite. La barre de la fenêtre de l'agent suit
+  jour reste ouverte dessous et vérifie à nouveau d'elle-même chaque fois que l'agent s'arrête de travailler. La barre de la fenêtre de l'agent suit
   son premier message : **La consigne part dès que {agent} est prêt**, **{agent} pose d'abord une question : la
   consigne suit** tant qu'une question (faire confiance au dossier) attend une réponse, puis **Consigne envoyée**. Ce
   message lui demande de résoudre le conflit ; il voit les deux versions et propose une fusion à valider. **Garder en

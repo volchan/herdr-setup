@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026.12.22.6
+- Updates: the window of the agent resolving a conflict takes 85% of the Herdr window
+- Updates: the list checks again by itself each time the agent stops working
+
 ## 2026.12.22.5
 - Windows: a logon task restarts the Herdr core in the desktop session when an SSH connection started it first (installed with one UAC prompt, removed on uninstall)
 - Updates: "Resolve with…" opens the agent in a window over Updates, which stays open; a bar shows when the prompt is sent
