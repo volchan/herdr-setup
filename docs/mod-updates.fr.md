@@ -31,8 +31,9 @@ avec les mises à jour du setup. La fenêtre a donc deux vues :
 ![Le bouton Mises à jour avec son badge, et la notification de mise à jour](images/mod-updates-rail-badge.png)
 
 Elle s'ouvre comme une fenêtre déplaçable au-dessus de l'application assombrie, sur 80 % de la largeur et 85 % de la
-hauteur de la fenêtre de l'application : elle grandit avec elle. **Échap**, le bouton **x** ou un clic sur la zone
-assombrie la ferme.
+hauteur de la fenêtre de l'application : elle grandit avec elle (depuis le bouton du rail aussi). Elle s'ouvre
+aussitôt sur le dernier état affiché, grisé comme dernier état connu pendant qu'elle revérifie : jamais de fenêtre
+vide. **Échap**, le bouton **x** ou un clic sur la zone assombrie la ferme.
 
 ## Prérequis
 
@@ -100,15 +101,18 @@ Quand les fichiers modifiés ici et la nouvelle version touchent les mêmes lign
 - Une carte ambre passe en tête : « N fichiers modifiés ici entrent en conflit avec la nouvelle version ». Rien n'a
   été modifié. Les fichiers à fusionner sont listés, et **Résoudre avec {agent}** devient l'action. **Mettre à jour**
   est désactivé (« Fusionner d'abord le fichier modifié ici »).
-- Pendant que l'agent travaille : **{agent} fusionne {fichiers}**, « Dans la fenêtre de l'agent, au-dessus de Mises à
-  jour », et **Afficher l'agent** pour faire revenir sa fenêtre si elle a été fermée (l'agent continue).
-- Quand l'agent s'arrête, la fenêtre revérifie d'elle-même. Une fois qu'il ne reste plus aucun marqueur de conflit :
-  une carte verte **Fusion prête**, et **Mettre à jour vers {latest}** redevient le bouton principal (« Reprend la
-  fusion »). S'il reste un fichier en conflit, la carte ambre revient.
+- L'agent travaille en arrière-plan, dans un terminal à lui (sans fenêtre), comme pour la fusion d'un mod (voir
+  [Conflits](#conflits)) : une carte ambre **{agent} fusionne {fichiers}**, « En arrière-plan. Mises à jour revérifie
+  d'elle-même quand {agent} a fini. », puis la console de l'agent avec sa sortie, la bande de réponse quand il pose
+  une question, **Ouvrir le terminal** et **Arrêter**. **Mettre à jour** attend (« {agent} travaille »).
+- Une fois fini, l'agent écrit son résumé dans `~/.config/herdr-app/.merge/_setup.summary.md` et ferme lui-même sa
+  session ; Mises à jour revérifie une fois. Quand il ne reste plus aucun marqueur de conflit : une carte verte
+  **Fusion prête**, le résumé de l'agent sous **Résumé de l'agent**, et **Mettre à jour vers {latest}** redevient le
+  bouton principal (« Reprend la fusion »). S'il reste un fichier en conflit, la carte ambre revient.
 
 ### Vue publieur
 
-![La vue publieur : les mods à traiter d'abord, les mods à jour repliés](images/mod-updates-review.png)
+![La vue publieur : les mods à traiter d'abord, puis tous les mods à jour](images/mod-updates-review.png)
 
 Deux colonnes : la liste à gauche, le détail du mod sélectionné à droite. **↑** et **↓** déplacent la sélection.
 
@@ -117,8 +121,7 @@ La liste est groupée selon ce dont le mod a besoin :
 - **À traiter (N)** : mises à jour à relire, conflits, mods en cours de vérification ou de mise à jour.
 - **Contrôle échoué (N)** : origines qui n'ont pas répondu ; le dernier état connu est conservé.
 - **Fait (N)** : mods mis à jour pendant cette session.
-- **À jour (N)** : replié en une ligne (« filetree, file-icons, git-graph, auto-title et 5 autres ») tant que
-  d'autres mods sont listés ; un clic le déplie, le chevron de son libellé le replie.
+- **À jour (N)** : tous les mods à jour, toujours listés.
 
 Chaque ligne montre une marque d'état, le nom, une courte ligne et parfois une pastille :
 
@@ -165,17 +168,34 @@ Quand l'origine et les modifications du setup ont touché les mêmes lignes d'un
 
 - État ambre **Conflit sur {fichiers}. Rien ne sera appliqué pour ce mod**. Les autres mods peuvent toujours être mis
   à jour.
-- **Fusionner {mod} avec {agent}** (l'agent principal) : l'agent s'ouvre dans une fenêtre par-dessus celle-ci, sur
-  l'ordinateur où tourne Herdr (jamais la machine du space à l'écran), dans le dossier du setup. Il ne reçoit que ce
-  mod : son nom, les fichiers en conflit, son origine (dépôt et chemin), le commit copié et le nouveau, les commits
-  amont (sujet et hash), et la **note de fusion** du mod (plus bas). La fenêtre des mises à jour reste ouverte
-  dessous : la ligne et le détail indiquent **{agent} résout {fichiers}**, avec **Afficher l'agent** pour faire
-  revenir sa fenêtre si elle a été fermée. La fenêtre revérifie d'elle-même chaque fois que l'agent s'arrête de
-  travailler : sa fusion s'affiche sans clic.
-- La barre de la fenêtre de l'agent montre l'agent, ce qu'il fusionne, et son premier message en route : **La consigne
-  part dès que {agent} est prêt**, **{agent} pose d'abord une question : la consigne suit** tant qu'une question (faire
-  confiance au dossier) attend une réponse, puis **Consigne envoyée**. **Garder en onglet** déplace l'agent dans un
-  onglet ; la croix ferme la fenêtre et laisse l'agent tourner.
+- **Fusionner {mod} avec {agent}** (l'agent principal) : l'agent travaille en arrière-plan, dans un terminal à lui
+  (sans fenêtre), sur l'ordinateur où tourne Herdr (jamais la machine du space à l'écran), dans le dossier du setup.
+  Il ne reçoit que ce mod : son nom, les fichiers en conflit, son origine (dépôt et chemin), le commit copié et le
+  nouveau, les commits amont (sujet et hash), et la **note de fusion** du mod (plus bas). Claude Code et Codex
+  reçoivent cette consigne en premier argument ; un autre agent la reçoit tapée dès qu'il est prêt.
+- L'agent ne fait que la fusion : aucune autre correction, aucun push. Ce qu'il repère d'autre va dans son résumé
+  sous **Repéré, non traité**, à demander à part.
+
+![Un mod fusionné par Claude Code en arrière-plan : sa sortie, et la réponse qu'il attend](images/mod-updates-agent.png)
+
+- Pendant qu'il travaille, la ligne indique **{agent} résout {fichiers}**, l'en-tête **{agent} résout {mod}**, et
+  le détail du mod affiche « {agent} fusionne en arrière-plan. Mises à jour revérifie quand il a fini. »
+  au-dessus de la console de l'agent :
+  - son en-tête : **Sortie de {agent}**, le nombre de lignes, **Copier** (toute la sortie dans le presse-papiers) et
+    une pastille d'état : **Démarre**, **En cours** ou **Attend une réponse** ;
+  - la fin de sa sortie, en direct et en couleur : les appels d'outils en gras après un point vert, leurs résultats
+    atténués, les lignes ajoutées et retirées en vert et en rouge, la ligne « en cours » en ambre. La console occupe
+    toute la hauteur du détail et suit la fin, sauf si elle a été remontée ;
+  - quand l'agent pose une question, une bande ambre **{agent} attend une réponse** (**{agent} demande une
+    autorisation** quand il attend une autorisation) avec un champ et **Envoyer** : la réponse part dans son
+    terminal. Pour un choix dans une liste, ouvrir le terminal.
+- **Ouvrir le terminal** ferme Mises à jour et affiche le terminal de l'agent par-dessus l'onglet courant. **Arrêter**
+  arrête l'agent.
+- Une fois fini, l'agent écrit son résumé dans `~/.config/herdr-app/.merge/<mod>.summary.md` et ferme lui-même sa
+  session. Mises à jour revérifie une fois, et le détail du mod affiche le résumé sous **Résumé de l'agent**.
+
+![Après la fusion : le mod est à jour et son détail affiche le résumé de l'agent](images/mod-updates-summary.png)
+
 - La flèche à côté du bouton ouvre **Résoudre avec un autre agent** avec les autres agents choisis. Si l'agent ne peut
   pas démarrer, une notification dit pourquoi.
 - Aucun agent installé : le bouton est désactivé (**Aucun agent de code installé : la fusion se fait à la main**).
@@ -225,8 +245,10 @@ Aucun dans la fenêtre. Les choix pour les mods proposés sont stockés avec les
 <!-- IMAGES:
 mod-updates-setup.png: install view, whole window (1200x799, app 1500x940), English: Volchan's Herd 2026.12.20.22 -> 2026.12.21.1, "2 versions, 1 mod offered", What changes with notes for two versions (area labels), New with this version: port-forward with Install / Later / Never, Changes made here listing one file; footer "Backup first, nothing restarts", Open the catalogue, Update to 2026.12.21.1.
 mod-updates-install-conflict.png: install view with a local conflict: header "1 conflict to merge before updating", "1 file to merge first", the amber conflict card first (file, Resolve with Claude Code), What changes below; footer "Merge the file changed here first" and Update to ... disabled.
-mod-updates-review.png: publisher view, whole window: Publisher chip, "1 conflict, 1 update ready", list To handle (2): kanban (conflict in main.js), notes (Reviewed), Up to date (9) folded; notes selected: origin line acme-tools/herdr-notes, commits | files side by side, the diff marked Reviewed; footer "kanban is set aside, the rest can go ahead", "Update all (1)".
+mod-updates-review.png: publisher view, whole window: Publisher chip, "1 conflict, 1 update ready", list To handle (2): kanban (conflict in main.js), notes (Reviewed), Up to date (9) with every mod listed; notes selected: origin line acme-tools/herdr-notes, commits | files side by side, the diff marked Reviewed; footer "kanban is set aside, the rest can go ahead", "Update all (1)".
 mod-updates-diff.png: the detail pane of notes (publisher view): subtitle "3 files changed at the origin, 2 setup changes kept, 1 touched on both sides", Update, origin line, What changes (3 commits) | Files icons/pin.svg new / main.js merged / search.js new, the coloured diff with the Reviewed eye mark.
-mod-updates-conflict.png: the detail pane of kanban in conflict: amber "Conflict in main.js. Nothing will be applied for this mod", the explanation, Merge kanban with Claude Code (one agent chosen, no menu arrow), origin line, What changes (2 commits) | Files main.js conflict / move.js new, the start of the Origin code block.
+mod-updates-conflict.png: the detail pane of kanban in conflict: amber "Conflict in main.js. Nothing will be applied for this mod", the explanation (Claude Code merges in the background, its output and questions show here), Merge kanban with Claude Code (one agent chosen, no menu arrow), origin line, What changes (2 commits) | Files main.js conflict / move.js new, the start of the Origin code block.
+mod-updates-agent.png: publisher view, whole window: header "Claude Code is resolving kanban, 1 update ready", row kanban "Claude Code is resolving main.js"; kanban pane "Claude Code is merging in the background...", the console (Claude Code's output, 19 lines, Copy, Waiting for an answer pill), the amber answer band with "0.7, as recommended" typed and Send, coloured output (Read/Bash/Update calls, results, +/- lines, the question at the end), Open the terminal / Stop. Fictive output set on the view (shots.json).
+mod-updates-summary.png: the detail pane of kanban after the merge: up to date, Origin (copied from the new head), Setup changes, Agent's summary from .merge/kanban.summary.md with a "Noticed, not done" list.
 mod-updates-rail-badge.png: two crops side by side: the rail foot with the Updates icon and a number badge, and the "Volchan's Herd update" notification with its Open button.
 -->

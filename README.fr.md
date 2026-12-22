@@ -47,7 +47,7 @@ sur macOS (Apple silicon), Linux (x86_64, arm64) et Windows (x86_64), en anglais
 | [Calendrier du jour](docs/calendar-day.fr.md) | Événements du jour, avec un résumé du matin | une adresse iCal |
 | [Saisie des temps Atiméüs](docs/timesheet.fr.md) | Feuille de temps mensuelle pour Atiméüs, remplie avec Claude | Claude Code |
 | [Titres automatiques](docs/auto-title.fr.md) | Titres d'onglets écrits d'après la tâche de l'agent | |
-| [Revive](docs/revive.fr.md) | Rouvre les sessions d'agents après un redémarrage | |
+| [Revive](docs/revive.fr.md) | Rouvre les sessions d'agents après un redémarrage ; instantanés, dérivations, messages de redémarrage | |
 
 Docker a sa propre fenêtre (bouton du rail) quand la machine active a `docker`.
 

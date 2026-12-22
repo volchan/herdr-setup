@@ -33,6 +33,6 @@ For the install itself, see the [main README](../README.md).
 | [Today's calendar](calendar-day.md) | Today's events, morning summary and alerts |
 | [Atiméüs timesheet](timesheet.md) | The month's timesheet, with comments drafted by Claude |
 | [Automatic titles](auto-title.md) | Tab titles from what the agent works on |
-| [Revive](revive.md) | Agent sessions brought back after a restart |
+| [Revive](revive.md) | Agent sessions brought back after a restart; snapshots, forks, reboot messages |
 
 The screenshots use invented data.

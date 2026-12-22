@@ -3,9 +3,10 @@
 [English](revive.md)
 
 Revive retient quelle session d'agent de code tourne dans quel terminal Herdr et la ramène après un redémarrage de la
-machine ou de herdr-core : le nouveau shell du terminal reprend la même session tout seul. Sa fenêtre liste les sessions
-qui ont besoin d'une action, reprend les sessions perdues, dérive une session dans un nouveau pane, un nouvel onglet ou
-un worktree Git, et enregistre des groupes de sessions à rouvrir plus tard.
+machine ou de herdr-core : le nouveau shell du terminal reprend la même session tout seul. Sa fenêtre liste les
+sessions qui ont besoin d'une action, reprend les sessions perdues, dérive une session en cours ou arrêtée dans un
+nouveau pane ou un nouvel onglet (ou, pour Codex, dans un worktree Git séparé), garde des instantanés nommés d'un
+groupe de sessions et envoie un message à tous les agents avant un redémarrage.
 
 ![La fenêtre Revive](images/revive-window.png)
 
@@ -14,27 +15,36 @@ un worktree Git, et enregistre des groupes de sessions à rouvrir plus tard.
 - **Cmd+Maj+R** sous macOS, **Ctrl+Maj+R** sous Windows et Linux : ouvre la fenêtre Revive.
 - Mod optionnel : à installer depuis la [fenêtre Volchan's Herd](volchan-herd.fr.md) (**Revive**).
 
-La reprise elle-même se fait en arrière-plan, même quand la fenêtre est fermée. **Échap**
-ferme la fenêtre.
+La reprise elle-même se fait en arrière-plan, même quand la fenêtre est fermée. **Échap** revient à la vue
+précédente, ou ferme la fenêtre.
 
 ## Prérequis
 
 - Node.js 22 ou plus récent dans le `PATH` (le moteur de Revive est un script Node).
 - herdr-core (`hc`), installé avec Herdr.
-- zsh ou bash sous macOS et Linux, PowerShell sous Windows : Revive ajoute un court bloc au fichier de démarrage du
-  shell pour qu'un nouveau shell puisse reprendre sa session.
-- Un des agents pris en charge : Claude Code, Codex, Grok, Droid, Pi, oh-my-pi, Antigravity, Copilot, Cursor, Muse ou
-  OpenCode. Tous sauf Claude Code sont expérimentaux. Gemini n'est pas pris en charge.
+- Un shell auquel Revive peut ajouter un court bloc de démarrage, pour qu'un nouveau shell puisse reprendre sa
+  session : zsh ou bash sous macOS et Linux, PowerShell 7 ou Windows PowerShell 5.1 sous Windows. Sous WSL, le shell
+  et les agents Linux de la distribution.
+- Un des agents pris en charge :
+
+  | Agents | Reprise | Dérivation | Retenir une session déjà lancée |
+  |--------|:-------:|:----------:|:-------------------------------:|
+  | Claude Code, Codex, Grok CLI | Oui | Oui | Oui |
+  | Droid, Pi, oh-my-pi | Oui | Oui | Non |
+  | Antigravity CLI, Copilot CLI, Cursor, Muse, OpenCode | Oui | Non | Non |
+
+  Tous les agents sauf Claude Code sont indiqués comme expérimentaux par le projet d'origine. Muse n'est pas pris en
+  charge sous Windows. Gemini n'est pas pris en charge.
 - Cet ordinateur uniquement : les sessions des spaces distants ne sont pas encore gérées.
 
 ## Origine et modifications du setup
 
 Revive vient de [github.com/dmazlum/herdr-revive](https://github.com/dmazlum/herdr-revive). Le setup en embarque une
-copie de la version 0.20.0 avec une modification, ses textes en français et en anglais (ils suivent la langue du
-setup), la propose comme mod optionnel et lie **Cmd+Maj+R** à son ouverture (**Ctrl+Maj+R** sous Windows et Linux).
-Les messages écrits par le moteur de Revive (erreurs, raison pour laquelle une session ne peut pas être retenue)
-sont traduits aussi ; une erreur brute de Git ou du système, ou un message ajouté par une version plus récente de
-Revive, s'affiche telle quelle.
+copie de la version 0.20.0 avec ses textes en français et en anglais (ils suivent la langue du setup), y compris les
+messages écrits par le moteur de Revive (erreurs, raison pour laquelle une session ne peut pas être retenue ou
+restaurée) ; un nouveau message du moteur reste en anglais jusqu'à la fusion suivante. La liste **Autres sessions**
+repose aussi sur le verre de la fenêtre, comme les autres blocs, au lieu d'un gris plus clair. Le setup propose
+Revive comme mod optionnel et lie **Cmd+Maj+R** à son ouverture (**Ctrl+Maj+R** sous Windows et Linux).
 
 Les nouvelles versions de Revive apparaissent dans la fenêtre **Mises à jour** comme les autres mods externes
 ([mod-updates](mod-updates.fr.md)), qui les fusionne avec les modifications du setup. Donner plutôt à un agent la
@@ -46,94 +56,153 @@ consigne de mise à jour de Revive remplacerait tout le dossier et effacerait le
 
 Le pied de la fenêtre indique si Revive est prêt :
 
-- **Prêt** (vert) avec le nombre d'agents et les shells, par exemple « 3 agents · zsh » ;
-- **À compléter** (ambre) avec ce qui manque, par exemple « hooks Claude Code manquants · bloc du shell manquant », et un
-  bouton **Installer** (**Installation…**). Il ajoute les hooks, extensions ou plugins de Revive aux agents trouvés ici,
-  et le bloc dans le fichier de démarrage du shell. Une notification le confirme : « Installé. Les nouvelles sessions
-  d'agents sont désormais retenues. »
+- **Prêt** (coche verte), puis le nombre d'agents configurés et les shells, par exemple « 3 agents · zsh »
+  (l'infobulle les nomme) ;
+- **À compléter** (ambre) avec ce qui manque, par exemple « hooks Claude Code manquants · bloc du shell manquant »
+  (« extension … manquante » pour Pi, oh-my-pi, Muse et OpenCode), et un bouton **Installer** (**Installation…**). Il
+  configure chaque agent qui semble installé : hooks pour Claude Code, Codex, Droid, Cursor, Copilot CLI,
+  Antigravity CLI et Grok, extensions pour Pi et oh-my-pi, plugins pour Muse et OpenCode, et le bloc de démarrage de
+  zsh, bash ou PowerShell. Une notification le confirme : « Installé. Les nouvelles sessions d'agents sont désormais
+  retenues. »
 
-Ensuite, une session est retenue dès son premier message.
+Le pied de la fenêtre contient aussi **Messages de redémarrage** (**M**, avec un point vert quand le message
+d'après redémarrage est actif) et **Actualiser** (**R**). Ensuite, une session est retenue dès son premier message.
 
-![À compléter](images/revive-setup.png)
+![Installation à compléter](images/revive-setup.png)
 
 ### En-tête et bandeaux
 
-- **Revive**, la version, le nombre de sessions en cours et à reprendre, **Reprise**, **Instantanés** et un bouton de
-  fermeture.
+- **Revive**, la version et un résumé comme « 3 en cours · 2 à reprendre », avec **Reprise** et **Instantanés** à
+  droite et un bouton de fermeture.
 - **Sessions revenues** (vert) : « 2 sessions sont revenues », il y a combien de temps et où (« Claude Code dans
   billing-api · webhook retries, Claude Code dans infra · autoscaling review »), avec **Masquer**. Affiché pour les
-  sessions reprises dans les 15 dernières minutes.
-- **Nouvelle version** (couleur d'accent) : « Revive v{new} est sorti », la version installée, une consigne (en
+  sessions reprises dans les 15 dernières minutes, après un redémarrage de la machine ou de herdr-core, ou un
+  **Reprendre**.
+- **Nouvelle version** (couleur d'accent) : « Revive {version} est sorti », la version installée, une consigne (en
   anglais) à donner à un agent avec **Copier**, **Nouveautés**, **Plus tard** et **Ne plus vérifier**. Vérifié au plus
-  une fois par jour.
+  une fois par jour. Dans ce setup, mettre plutôt à jour depuis la fenêtre **Mises à jour** (voir plus haut).
 
 ### Terminal actif
 
-Une carte pour le terminal qui avait le focus à l'ouverture de la fenêtre : l'icône et le nom de l'agent, l'identifiant court
-de la session, le dossier, les options reprises sous forme de petites pastilles (par exemple `--model opus`) et un
-état :
+Une carte pour le terminal qui avait le focus à l'ouverture de la fenêtre : l'icône et le nom de l'agent,
+l'identifiant court de la session, le dossier, les options reprises sous forme de petites pastilles (par exemple
+`--model opus`) et un état :
 
 | État | Signification | Boutons |
 |------|---------------|---------|
-| **En cours** (vert) | La session tourne ici | **Dériver à droite** (**F**), **En dessous** (**D**), **Nouvel onglet** (**T**) : un nouveau terminal démarre une dérivation de cette session, dans le même dossier. **Dériver dans un worktree** (**W**) quand c'est possible |
-| **Perdue au redémarrage** (ambre) | Le terminal est revenu sans sa session | **Reprendre** (**Entrée**), et les boutons de dérivation quand Revive peut vérifier la conversation |
+| **En cours** (vert) | La session tourne ici | **Dériver à droite** (**F**), **En dessous** (**D**), **Nouvel onglet** (**T**) : un nouveau terminal démarre une dérivation de cette session, dans le même dossier. Pour Codex, aussi **Dériver dans un worktree** (**W**) |
+| **Perdue au redémarrage** (ambre) | Le terminal est revenu sans sa session | **Reprendre** (**Entrée**), et les boutons de dérivation quand Revive peut vérifier la conversation sur cet ordinateur |
 | **Interrompue** (ambre) | La session s'est arrêtée sans se terminer | Comme ci-dessus |
 | **Échec de la reprise** (rouge) | La reprise automatique n'a pas fonctionné | Comme ci-dessus |
 
 ![Une session perdue à cause d'un redémarrage](images/revive-lost.png)
 
-- Une session Claude Code, Codex ou Grok lancée avant l'installation de Revive affiche **Retenir** (**Mémorisation…**).
+- Une dérivation a son propre historique de conversation, mais travaille sur les mêmes fichiers (« Dériver ouvre une
+  conversation séparée dans le même dossier. Les modifications de fichiers sont partagées. »). Une session arrêtée peut
+  être dérivée quand son dossier est sûr et que ses données de session locales sont trouvées ; pas pour Grok, qui ne
+  se dérive qu'en cours.
+- Une session Claude Code, Codex ou Grok lancée avant l'installation de Revive affiche **Retenir**
+  (**Mémorisation…**). Une session Codex en cours trouvée par Herdr Core est marquée « Herdr Core ».
+- Un agent dont Revive ne sait pas encore identifier la conversation affiche **Non enregistrée** avec la marche à
+  suivre (pour Copilot CLI et Antigravity CLI : « Envoyer un premier message pour enregistrer la session, puis
+  actualiser. »).
 - La dérivation est désactivée quand la session n'a pas encore de message (« Lui envoyer un message d'abord ») et
-  pour les agents qui ne savent pas dériver (Antigravity, Copilot, Cursor, Muse, OpenCode).
-- Une session lancée avec `CLAUDE_CONFIG_DIR` affiche la commande à exécuter à la main dans un shell, avec **Copier
-  la commande**.
+  pour les agents qui ne savent pas dériver (Antigravity CLI, Copilot CLI, Cursor, Muse, OpenCode).
+- Une session lancée avec un autre dossier de configuration (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`…) affiche la commande
+  à exécuter à la main dans un shell, avec **Copier la commande** (syntaxe PowerShell sous Windows).
 - Une session dont le dossier est absent, appartient à un autre compte ou est modifiable par d'autres n'est pas
   reprise (la carte dit pourquoi).
 - Autres cartes : **Aucun agent dans ce terminal** (« En lancer un ici : Revive le retient dès son premier
   message. »), **Le terminal actif est sur une autre machine** (« Revive ne fonctionne que sur cet ordinateur pour
   le moment. »), **Recherche…**.
 
-### Dériver dans un worktree
-
-**Dériver dans un worktree** (**W**) poursuit une conversation Codex en cours dans une copie de travail Git séparée, sur
-une nouvelle branche. La vue montre la branche et le commit source, les modifications locales (elles restent dans le
-dossier source), le nom de branche à modifier et la destination ; **Créer et dériver** confirme. **Vérifier la session du
-worktree** réaffiche le résultat plus tard. Seule la version de Codex que Revive a vérifiée (0.177.3) le permet.
-
 ### À reprendre, Autres sessions
 
-- **À REPRENDRE** (avec un compteur) : sessions perdues, interrompues ou en échec. Chaque ligne indique l'agent,
-  l'identifiant court, où elle tournait (« billing-api · 1 », ou « infra · autoscaling review · reprise il y a
-  12 min » pour une session reprise), son état, un interrupteur **Auto** et un bouton **Reprendre**.
-- **AUTRES SESSIONS** : les autres, avec leur interrupteur **Auto**.
-- **Auto** active ou désactive la reprise automatique pour ce terminal.
-- **Poursuivre** (oh-my-pi seulement) relance aussi un tour inachevé au retour de la session ; ses outils peuvent
-  s'exécuter à nouveau.
-- Les sessions que Revive ne connaît pas encore affichent « non retenue » et **Retenir**.
+- **À REPRENDRE** (avec un compteur, cadre ambre) : sessions perdues, interrompues ou en échec. Chaque ligne indique
+  l'agent, l'identifiant court, où elle tournait (« billing-api · 1 »), son état, un interrupteur **Auto** et un
+  bouton **Reprendre**.
+- **AUTRES SESSIONS** (avec un compteur) : les autres, par exemple « infra · autoscaling review · reprise il y a
+  12 min », avec leur interrupteur **Auto**.
+- **Auto** active ou désactive la reprise automatique pour ce terminal. Les lignes oh-my-pi ont aussi **Poursuivre** :
+  la session reprise continue son tour inachevé, et peut relancer ses outils.
+- Les sessions que Revive ne connaît pas encore affichent « non retenue » (ou « Herdr Core ») et, si possible,
+  **Retenir**.
 - Cliquer sur une ligne ferme la fenêtre et passe à ce terminal.
 
 ### Reprise
 
-**Reprise** regroupe les sessions retenues de cet ordinateur : **À reprendre**, **En échec**, **Introuvables**, **En
-cours** et **Enregistrées**. **Reprendre**, **Réessayer** et **Oublier** agissent sur une session ou tout un groupe ;
-un groupe et **Oublier** demandent confirmation. **Oublier** retire seulement l'enregistrement de Revive : terminaux, conversations et instantanés
-restent intacts.
+**Reprise** dans l'en-tête ouvre le tableau de reprise : toutes les sessions retenues sur cet ordinateur, par groupe,
+avec un bouton de filtre par groupe et son compteur (**Toutes**, **À reprendre**, **En échec**, **Introuvables**,
+**En cours**, **Enregistrées**).
+
+![Le tableau de reprise](images/revive-recovery.png)
+
+- Chaque ligne indique l'agent, l'identifiant court, le terminal, où elle tournait et son dossier, puis la raison dans
+  la couleur du groupe (« Terminal redémarré », « Agent interrompu », « Le dossier de travail est absent. », « Active
+  dans ce terminal »).
+- **Afficher** ferme la fenêtre et passe au terminal. **Reprendre** (à reprendre), **Réessayer** (en échec) et
+  **Oublier** (introuvable : le dossier ou les données de session ont disparu) agissent sur une ligne.
+- Quand un groupe a plusieurs lignes, un bouton comme **Reprendre 2…** les liste d'abord et demande confirmation
+  (« Reprendre 2 sessions ? »). **Oublier** demande toujours : seul l'enregistrement de Revive est retiré, terminaux,
+  conversations et instantanés restent.
+- **Enregistrées** : un enregistrement gardé pour un terminal où Herdr Core voit maintenant une autre session Codex.
+- **Retour** revient à la vue principale, **Actualiser** (**R**) relit la liste.
 
 ### Instantanés
 
-**Instantanés** enregistre les sessions actuelles sous un nom (**Nouvel instantané**, **Enregistrer l'instantané**) et les
-rouvre plus tard dans de nouveaux onglets (**Voir**, **Restaurer l'instantané**), sauf celles qui tournent déjà. Les
-instantanés restent sur cet ordinateur et ne contiennent pas le texte des conversations.
+**Instantanés** dans l'en-tête garde un groupe de sessions sous un nom, pour les rouvrir plus tard dans de nouveaux
+onglets, par exemple avant de fermer des terminaux ou de changer de tâche. Les instantanés sont enregistrés sur cet
+ordinateur uniquement ; les conversations restent chez chaque agent.
+
+![La liste des instantanés](images/revive-snapshots.png)
+
+- La liste indique le nom de chaque instantané, sa date et son nombre de sessions, avec **Voir** et une corbeille
+  (**Supprimer** après confirmation : « Supprimer cet instantané ? Les sessions restent intactes. »).
+- **Nouvel instantané** : un nom (1 à 80 caractères), les sessions actuelles qui seront enregistrées, et
+  **Enregistrer l'instantané**.
+- **Voir** ouvre un instantané : chaque session avec son agent, son identifiant court, son space, son terminal, sa
+  branche Git, son modèle et son dossier, et un état (**À vérifier** avant une restauration).
+
+![Un instantané ouvert](images/revive-snapshot.png)
+
+- **Restaurer l'instantané** demande à Herdr un nouvel onglet par session, dans son dossier enregistré. Chaque ligne
+  dit ensuite ce qui s'est passé : **Ouverture demandée**, **En cours** (déjà ouverte ailleurs, ignorée), **Ignorée**
+  avec la raison (dossier absent ou peu sûr, données de session locales indisponibles, CLI de l'agent
+  indisponible…), ou **Échec**. Une demande encore en attente peut être effacée avec **Effacer la demande en
+  attente**, seulement si l'agent n'a pas démarré.
+- Depuis un space distant, la restauration est désactivée (« Passer sur un espace local pour restaurer. »).
+
+### Dériver dans un worktree Git
+
+Pour une session Codex en cours, **Dériver dans un worktree** (**W**) poursuit la conversation dans une copie de
+travail Git séparée, sur une nouvelle branche : les modifications de la dérivation ne touchent pas le dossier
+d'origine. Revive vérifie d'abord la version de Codex ; les autres agents ne le proposent pas encore.
+
+![Dériver dans un worktree](images/revive-worktree.png)
+
+- L'aperçu montre la branche actuelle, le commit `HEAD`, le dossier et les modifications indexées, non indexées et
+  non suivies (**Modifications locales** ou **Propre**) : la dérivation part de `HEAD`, les modifications locales
+  restent dans le dossier source.
+- **NOUVELLE BRANCHE** : le nom proposé, modifiable. **DESTINATION** : un nouveau dossier à côté du dépôt.
+- **Créer et dériver** crée la branche et le worktree, puis y ouvre Codex dans un nouvel onglet. Deux notifications
+  suivent : le worktree créé, puis si la dérivation a été vérifiée.
+- De retour sur le même terminal, **Vérifier la session du worktree** montre la branche, le chemin et le résultat
+  enregistrés, même après une interruption.
 
 ### Messages de redémarrage
 
-**Messages de redémarrage** (**M**, dans le pied de fenêtre) contient deux textes à modifier :
+**Messages de redémarrage** (**M**, dans le pied de la fenêtre) contient deux messages, chacun avec un texte par
+défaut modifiable (enregistré pendant la saisie) ou rétabli avec **Rétablir le texte par défaut**.
 
-- **AVANT UN REDÉMARRAGE** : **Envoyer à tous les agents** (**S**, deux fois) le saisit dans chaque agent en cours sur
-  cet ordinateur, sauf ceux qui attendent une réponse.
-- **APRÈS UN REDÉMARRAGE** : désactivé par défaut. Claude Code, Codex, Cursor et Antigravity le reçoivent comme premier
-  message quand Revive les reprend tout seul après un redémarrage de la machine. Non envoyé sous
-  Windows (PowerShell).
+![Messages de redémarrage](images/revive-messages.png)
+
+- **AVANT UN REDÉMARRAGE** : **Envoyer à tous les agents** (**S**) le saisit dans chaque agent en cours sur cet
+  ordinateur, comme au clavier. Il faut cliquer une seconde fois (**Encore une fois pour envoyer**). Les agents en
+  attente d'une réponse sont ignorés. Le résultat liste les agents atteints, et ceux qui ne l'ont pas été avec la
+  raison.
+- **APRÈS UN REDÉMARRAGE** : désactivé par défaut, l'interrupteur l'active (**Envoyé après un redémarrage**). Envoyé
+  seulement lors d'une reprise automatique après un redémarrage de la machine (pas un redémarrage de herdr-core, pas
+  un **Reprendre** dans la fenêtre), comme premier message de Claude Code, Codex, Cursor et Antigravity CLI.
 
 ### État vide
 
@@ -142,29 +211,39 @@ apparaîtront ici pour être reprises, dérivées ou gardées en instantané. �
 
 ### Clavier
 
-**Échap** revenir ou fermer · **R** actualiser · **F** / **D** / **T** dériver à droite, en dessous, dans un nouvel
-onglet · **W** dériver dans un worktree · **M** messages de redémarrage · **Entrée** reprendre. La fenêtre s'actualise toutes les 4 secondes tant qu'elle est ouverte.
+**Échap** revenir ou fermer · **R** actualiser · **Entrée** reprendre · **F** / **D** / **T** dériver à droite, en
+dessous, dans un nouvel onglet · **W** dériver dans un worktree (Codex) · **M** messages de redémarrage · **S**
+envoyer le message d'avant redémarrage (deux fois). La fenêtre s'actualise toutes les 4 secondes tant qu'elle est
+ouverte.
 
 ## Réglages
 
-- **Auto** par terminal, dans la fenêtre.
+- **Auto** par terminal, et **Poursuivre** pour oh-my-pi, dans la fenêtre.
 - `REVIVE_AUTO=0` dans l'environnement désactive la reprise automatique partout.
+- Les messages de redémarrage sont gardés dans `~/.local/state/herdr-revive/messages.json` (seulement ce qui diffère
+  des textes par défaut) ; les instantanés dans le même dossier `herdr-revive`.
 
 ## Dépannage
 
 - **« À compléter »** : cliquer sur **Installer**. Recommencer après l'installation d'un nouvel agent.
-- **« Impossible de lancer Revive »** (note rouge) : Node.js n'est pas installé ou absent du `PATH` que Herdr voit. Installer
-  Node.js et redémarrer le terminal.
+- **« Impossible de lancer Revive »** (note rouge) : Node.js n'est pas installé ou absent du `PATH` que Herdr voit.
+  Installer Node.js 22 ou plus récent et redémarrer le terminal.
 - **Une session ne revient pas après un redémarrage** : elle doit avoir été retenue d'abord (il faut un message), le
-  bloc du shell doit être installé (pied de fenêtre **Prêt**) et **Auto** doit être actif pour ce terminal. Les options
-  qui lèvent les approbations ou le bac à sable ne sont pas reprises automatiquement. Utiliser
-  **Reprendre** dans la fenêtre.
-- **« Échec de la reprise »** : ouvrir la fenêtre et essayer **Reprendre**, ou **Copier la commande** quand il
-  s'affiche, et la lancer dans un shell où ce que demande la carte est défini.
+  bloc du shell doit être installé (pied de fenêtre **Prêt**) et **Auto** doit être actif pour ce terminal. Utiliser
+  **Reprendre** dans la fenêtre ou dans **Reprise**.
+- **« Échec de la reprise »** : ouvrir la fenêtre et essayer **Reprendre**, ou **Réessayer** dans **Reprise** une fois
+  le terminal prêt.
+- **Boutons de dérivation désactivés sur une session arrêtée** : Revive n'a pas pu vérifier la conversation sur cet
+  ordinateur (dossier déplacé, données de session absentes). Vérifier le dossier, puis **Actualiser**.
 - **Rien pour un space distant** : Revive ne fonctionne que sur cet ordinateur pour le moment.
 
 <!-- IMAGES:
-revive-window.png: the window with the green "2 sessions came back" strip,  a focused Claude Code session Running (chips --model opus, buttons Fork right / Below / New tab), NEEDS ATTENTION with 2 lost sessions (Claude Code and Codex, Resume buttons), OTHER SESSIONS with 2 rows and Auto switches, footer "Ready 2 agents · zsh". Neutral folder and space names.
+revive-window.png: the window with the green "2 sessions came back" strip, a focused Claude Code session Running (chips --model opus, buttons Fork right / Below / New tab), NEEDS ATTENTION with 2 sessions (Codex lost, Claude Code interrupted, Resume buttons), OTHER SESSIONS with 2 rows and Auto switches, footer "Ready 3 agents · zsh". Neutral folder and space names.
 revive-setup.png: footer "Setup isn't complete" with "Claude Code hooks missing · shell block missing" and the Install button, and the green "2 sessions came back" strip under the header.
-revive-lost.png: the focused terminal card "Lost to a restart" with the Resume button.
+revive-lost.png: the focused terminal card, Codex "Lost to a restart", with Resume and the fork buttons of a stopped session.
+revive-recovery.png: the recovery board: filters with counts, Recoverable (2, Resume 2…), Missing (OpenCode, Forget), Running.
+revive-snapshots.png: the snapshot list with two snapshots and New snapshot.
+revive-snapshot.png: the "Billing release" snapshot opened, three sessions Ready to check, Restore snapshot.
+revive-worktree.png: Fork into Worktree for a Codex session: branch, HEAD, change counts, new branch, destination, Create and fork.
+revive-messages.png: the reboot messages page, before and after a reboot.
 -->

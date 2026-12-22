@@ -30,7 +30,8 @@ setup's updates. So the window has two views:
 ![The Updates button with its badge, and the update notification](images/mod-updates-rail-badge.png)
 
 It opens as a movable window over the dimmed app, 80 % of the app window wide and 85 % high, so it grows with
-the app. **Esc**, the **x** button or a click on the dimmed area closes it.
+the app (from the rail button too). It opens at once on the last state shown, greyed as last known while it checks
+again: never an empty window. **Esc**, the **x** button or a click on the dimmed area closes it.
 
 ## Requirements
 
@@ -95,15 +96,18 @@ When the files changed here and the new version touch the same lines:
 - An amber card comes first: "N files changed here conflict with the new version". Nothing was changed. The files to
   merge are listed, and **Resolve with {agent}** becomes the action. **Update** is disabled ("Merge the file changed
   here first").
-- While the agent works: **{agent} is merging {files}**, "In the agent window over Updates", and **Show the agent**
-  to bring its window back if it was closed (the agent keeps running).
-- When the agent stops, the window checks again by itself. Once no conflict marker is left: a green card **Merge
-  ready** and **Update to {latest}** is the main button again ("Takes the merge"). If a file is still in conflict,
-  the amber card comes back.
+- The agent runs in the background, in a terminal of its own (no window), like a mod's merge (see
+  [Conflicts](#conflicts)): an amber card **{agent} is merging {files}**, "In the background. Updates checks again by
+  itself once {agent} is done.", then the agent's console with its output, the answer band when it asks something,
+  **Open the terminal** and **Stop**. **Update** waits ("{agent} is working").
+- When it is done, the agent writes its summary to `~/.config/herdr-app/.merge/_setup.summary.md` and ends its own
+  session; Updates checks once. Once no conflict marker is left: a green card **Merge ready**, the agent's summary
+  under **Agent's summary**, and **Update to {latest}** is the main button again ("Takes the merge"). If a file is
+  still in conflict, the amber card comes back.
 
 ### Publisher view
 
-![The publisher view: the mods to handle first, up to date mods folded](images/mod-updates-review.png)
+![The publisher view: the mods to handle first, then every up to date mod](images/mod-updates-review.png)
 
 Two panes: the list on the left, the details of the selected mod on the right. **↑** and **↓** move the selection.
 
@@ -112,8 +116,7 @@ The list is grouped by what the mod needs:
 - **To handle (N)**: updates to review, conflicts, mods being checked or updated.
 - **Check failed (N)**: origins that did not answer; the last known state is kept.
 - **Done (N)**: mods updated during this session.
-- **Up to date (N)**: folded into one line ("filetree, file-icons, git-graph, auto-title and 5 others") while
-  anything else is listed; a click unfolds it, the chevron of its label folds it again.
+- **Up to date (N)**: every up to date mod, always listed.
 
 Each row shows a state mark, the name, a short line and sometimes a chip:
 
@@ -155,16 +158,33 @@ When the origin and the setup's changes touched the same lines of a mod:
 ![A conflict, with the Merge kanban with Claude Code button](images/mod-updates-conflict.png)
 
 - Amber state **Conflict in {files}. Nothing will be applied for this mod**. The other mods can still be updated.
-- **Merge {mod} with {agent}** (the main agent): the agent opens in a window on top of this one, on the computer where
-  Herdr runs (never the machine of the space on screen), in the setup's folder. It gets this mod only: its name, the
-  files in conflict, its origin (repository and path), the copied commit and the new one, the upstream commits
-  (subject and hash), and the mod's **merge note** (below). The Updates window stays open underneath: the row and the
-  pane read **{agent} is resolving {files}**, with **Show the agent** to bring its window back if it was closed. The
-  window checks again by itself each time the agent stops working, so its merge shows without a click.
-- The agent window's bar shows the agent, what it merges, and its first message on its way: **The prompt goes in once
-  {agent} is ready**, **{agent} asks something first: the prompt follows** while a question (trusting the folder)
-  waits for an answer, then **Prompt sent**. **Keep as tab** moves the agent to a tab; the x closes the window and
-  leaves the agent running.
+- **Merge {mod} with {agent}** (the main agent): the agent runs in the background, in a terminal of its own (no
+  window), on the computer where Herdr runs (never the machine of the space on screen), in the setup's folder. It
+  gets this mod only: its name, the files in conflict, its origin (repository and path), the copied commit and the
+  new one, the upstream commits (subject and hash), and the mod's **merge note** (below). Claude Code and Codex get
+  this prompt as their first argument; another agent gets it typed in once it is ready.
+- The agent only does the merge: no other fix, no push. What else it notices goes in its summary under **Noticed,
+  not done**, to be asked for separately.
+
+![A mod being merged by Claude Code in the background: its output, and the answer it waits for](images/mod-updates-agent.png)
+
+- While it works, the row reads **{agent} is resolving {files}**, the header **{agent} is resolving {mod}**, and
+  the mod's pane shows "{agent} is merging in the background. Updates checks again once it is done." above the
+  agent's console:
+  - its header: **{agent}'s output**, the number of lines, **Copy** (the whole output to the clipboard) and a state
+    pill: **Starting**, **Working** or **Waiting for an answer**;
+  - the end of its output, live and coloured: tool calls in bold after a green dot, their results dimmed, added and
+    removed lines in green and red, the "working" line in amber. The console fills the pane and follows the end
+    unless it is scrolled up;
+  - when the agent asks something, an amber band **{agent} is waiting for an answer** (**{agent} asks for a
+    permission** when it waits on one) with a field and **Send**: the answer goes to its terminal. For a choice in a
+    list, open the terminal.
+- **Open the terminal** closes Updates and shows the agent's terminal over the current tab. **Stop** ends the agent.
+- When it is done, the agent writes its summary to `~/.config/herdr-app/.merge/<mod>.summary.md` and ends its own
+  session. Updates checks once, and the mod's pane shows the summary under **Agent's summary**.
+
+![After the merge: the mod is up to date and its pane shows the agent's summary](images/mod-updates-summary.png)
+
 - The arrow next to the button opens **Resolve with another agent** with the other chosen agents. If the agent can't
   start, a notification says why.
 - No agent installed: the button is disabled: **No coding agent installed: the merge is done by hand**.
@@ -213,8 +233,10 @@ The same checks are available from the command line: `python3 setup/configure.py
 <!-- IMAGES:
 mod-updates-setup.png: install view, whole window (1200x799, app 1500x940), English: Volchan's Herd 2026.12.20.22 -> 2026.12.21.1, "2 versions, 1 mod offered", What changes with notes for two versions (area labels), New with this version: port-forward with Install / Later / Never, Changes made here listing one file; footer "Backup first, nothing restarts", Open the catalogue, Update to 2026.12.21.1.
 mod-updates-install-conflict.png: install view with a local conflict: header "1 conflict to merge before updating", "1 file to merge first", the amber conflict card first (file, Resolve with Claude Code), What changes below; footer "Merge the file changed here first" and Update to ... disabled.
-mod-updates-review.png: publisher view, whole window: Publisher chip, "1 conflict, 1 update ready", list To handle (2): kanban (conflict in main.js), notes (Reviewed), Up to date (9) folded; notes selected: origin line acme-tools/herdr-notes, commits | files side by side, the diff marked Reviewed; footer "kanban is set aside, the rest can go ahead", "Update all (1)".
+mod-updates-review.png: publisher view, whole window: Publisher chip, "1 conflict, 1 update ready", list To handle (2): kanban (conflict in main.js), notes (Reviewed), Up to date (9) with every mod listed; notes selected: origin line acme-tools/herdr-notes, commits | files side by side, the diff marked Reviewed; footer "kanban is set aside, the rest can go ahead", "Update all (1)".
 mod-updates-diff.png: the detail pane of notes (publisher view): subtitle "3 files changed at the origin, 2 setup changes kept, 1 touched on both sides", Update, origin line, What changes (3 commits) | Files icons/pin.svg new / main.js merged / search.js new, the coloured diff with the Reviewed eye mark.
-mod-updates-conflict.png: the detail pane of kanban in conflict: amber "Conflict in main.js. Nothing will be applied for this mod", the explanation, Merge kanban with Claude Code (one agent chosen, no menu arrow), origin line, What changes (2 commits) | Files main.js conflict / move.js new, the start of the Origin code block.
+mod-updates-conflict.png: the detail pane of kanban in conflict: amber "Conflict in main.js. Nothing will be applied for this mod", the explanation (Claude Code merges in the background, its output and questions show here), Merge kanban with Claude Code (one agent chosen, no menu arrow), origin line, What changes (2 commits) | Files main.js conflict / move.js new, the start of the Origin code block.
+mod-updates-agent.png: publisher view, whole window: header "Claude Code is resolving kanban, 1 update ready", row kanban "Claude Code is resolving main.js"; kanban pane "Claude Code is merging in the background...", the console (Claude Code's output, 19 lines, Copy, Waiting for an answer pill), the amber answer band with "0.7, as recommended" typed and Send, coloured output (Read/Bash/Update calls, results, +/- lines, the question at the end), Open the terminal / Stop. Fictive output set on the view (shots.json).
+mod-updates-summary.png: the detail pane of kanban after the merge: up to date, Origin (copied from the new head), Setup changes, Agent's summary from .merge/kanban.summary.md with a "Noticed, not done" list.
 mod-updates-rail-badge.png: two crops side by side: the rail foot with the Updates icon and a number badge, and the "Volchan's Herd update" notification with its Open button.
 -->

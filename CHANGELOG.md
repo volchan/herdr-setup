@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026.12.22.10
+- - Updates: the agent merge runs in the background; its output shows in a colored console, with a field to answer its questions and its summary at the end
+- Updates: the window opens at once on the last known state and lists every mod
+- Revive: updated to 0.20.0 (recovery board, session snapshots, reboot messages, fork into a Git worktree, new agents, Windows)
+- Revive: the Other sessions frame uses the same background as the other panels
+- Updates and Revive docs rewritten, with new screenshots
+
 ## 2026.12.22.9
 - Revive: its engine's messages (errors, reasons, worktree status) now show in French too
 - Revive: an error raised as the window opens is no longer blank

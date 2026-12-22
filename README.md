@@ -47,7 +47,7 @@ for git, pull requests, calendars, machines, containers and more. It runs on mac
 | [Today's calendar](docs/calendar-day.md) | Today's events, with a morning summary | an iCal address |
 | [Atiméüs timesheet](docs/timesheet.md) | Monthly timesheet for Atiméüs, filled with Claude | Claude Code |
 | [Automatic titles](docs/auto-title.md) | Tab titles written from what the agent works on | |
-| [Revive](docs/revive.md) | Reopens agent sessions after a restart | |
+| [Revive](docs/revive.md) | Reopens agent sessions after a restart; snapshots, forks, reboot messages | |
 
 Docker has its own window (rail button) when the active machine has `docker`.
 

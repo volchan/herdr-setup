@@ -1,5 +1,5 @@
 import { View, div, svg, image } from "gpui-kit";
-import { v_flex, h_flex, Popup } from "gpui-base";
+import { v_flex, h_flex, Popup, InputState, Input, ScrollHandle, TextView } from "gpui-base";
 import { exec, hc, theme, props, appHome, openOverlay, closeOverlay, checking, run, terminals, spaces, notify, window, shared, setShared, readTextFile, knownAgents } from "herdr";
 import { t, loadStrings, lang } from "./i18n.js";
 
@@ -27,15 +27,14 @@ const MOD_ICON = { filetree: "folder-tree", "git-graph": "git-branch", "stats-pa
 let modalId = null, backdropId = null, viewport = { width: 1440, height: 900 };
 
 const MODAL_KEY = "mod-updates.modal";
-// The agent resolving a conflict: { key, term, agent, what, task, worked, shown }. Shared, so a reopened Updates and the
-// agent window's bar both know it.
+// The agent resolving a conflict, in a terminal of its own in the background: { key, term, agent, what, task, sent,
+// worked }. Shared, so a reopened Updates follows it again.
 const AGENT_KEY = "mod-updates.agent";
+// The last state shown (mods, their known status, the setup's role): the next window opens on it at once, then checks.
+const CACHE_KEY = "mod-updates.cache";
 const SETUP_MERGE = ".merge/_setup";
 // "owner/repo", whatever the host (github.com, file:// for a local origin).
 const repoName = (repo) => repo.replace(/\.git$/, "").split("/").slice(-2).join("/");
-const agentLayout = (r) => ({ type: "column", children: [
-  { type: "block", size: { px: 44 }, content: { mod: "mod-updates", props: { bar: true, terminal: r.term, task: r.task, agent: r.agent, what: r.what } } },
-  { type: "block", content: { terminal: r.term } }] });
 
 function openModal(width, height, p) {
   // The veil already up (this mod's, another's, or one a window just closed is handing over) carries over to the
@@ -56,9 +55,9 @@ function closeModal(keepVeil = false) {
   const kept = shared(MODAL_KEY) ?? {}, u = shared("ui.modal"), veil = keepVeil ? u?.backdrop ?? null : null;
   const current = u && (u.key === MODAL_KEY || u.backdrop === props()?.overlay);
   const ids = [modalId, backdropId, kept.modal, kept.backdrop, props()?.overlay, props()?.backdropId, ...(current ? [u.modal, u.backdrop] : [])];
+  if (kept.modal || kept.backdrop) setShared(MODAL_KEY, null);
   for (const id of new Set(ids)) if (id && id !== veil) closeOverlay(id);
   modalId = backdropId = null;
-  if (kept.modal || kept.backdrop) setShared(MODAL_KEY, null);
   if (current) {
     if (u.key && u.key !== MODAL_KEY) setShared(u.key, null);
     setShared("ui.modal", veil ? { key: null, modal: null, backdrop: veil, until: Date.now() + 1500 } : null);
@@ -75,20 +74,20 @@ export default class ModUpdates extends View {
       if (u?.backdrop === id) setShared("ui.modal", null);
       closeOverlay(id);
     });
-    this.keys = cx.focus_handle();
+    this.keys = cx.focus_handle(); this.logScroll = ScrollHandle.new();
     if (!checking() && !props()?.backdrop) cx.spawn(async (cx) => { await loadStrings(); cx.notify(); });
-    if (props()?.bar && !checking()) {
-      const r = shared(AGENT_KEY);
-      if (r?.term === props().terminal) setShared(AGENT_KEY, { ...r, shown: true });
-      cx.spawn((cx) => this.deliver(cx));
-    }
-    if (props()?.backdrop || props()?.bar || (!props()?.modal && !checking())) return;
+    if (props()?.backdrop || (!props()?.modal && !checking())) return;
     if (props()?.modal) this.keys.focus();
+    // The answer to the agent, typed here and sent to its terminal.
+    this.answer = InputState.new({ placeholder: t("agent.answerHint") });
+    this.answer.on("submit", (_e, cx) => this.sendAnswer(cx));
+    this.answer.on("focus", (_e, cx) => { this.typing = true; cx.notify(); });
+    this.answer.on("blur", (_e, cx) => { this.typing = false; cx.notify(); });
     // rows: name -> last known status, then the fresh one ({ fresh }), or the failure kept beside it ({ failed }).
     this.names = []; this.rows = {}; this.upstream = {}; this.local = null; this.catalogue = []; this.doctor = null;
     this.sel = null; this.picked = false; this.details = {}; this.busy = null; this.error = null; this.results = {};
     this.setup = null; this.setupResult = null; this.choice = {}; this.added = new Map();
-    this.batch = { done: 0, total: 0 }; this.locks = {}; this.fixMenu = null; this.agentRun = null; this.unfold = false; this.publisher = null;
+    this.batch = { done: 0, total: 0 }; this.locks = {}; this.fixMenu = null; this.agentRun = null; this.publisher = null; this.summaries = {};
     // The agents Herdr knows here, as Herdr's + menu last saw them until they are checked again.
     this.agents = shared("new-menu.agents")?.[""] ?? [];
     // "name@head" of each mod whose upstream diff has been on screen: only those can be updated.
@@ -156,24 +155,50 @@ export default class ModUpdates extends View {
 
   cacheOf(name) { return this.upstream[name]?.cache ?? name; }
 
+  saveCache() {
+    const rows = Object.fromEntries(this.names.map((n) => { const { fresh, checking, failed, ...r } = this.rows[n] ?? { name: n }; return [n, r]; }));
+    setShared(CACHE_KEY, { publisher: this.publisher, local: this.local && { ...this.local, answers: null }, upstream: this.upstream, catalogue: this.catalogue, rows, checkedAt: this.checkedAt ?? null });
+  }
+
+  // What the merge agent wrote before closing its terminal: .merge/<mod>.summary.md (_setup for the setup).
+  readSummaries(cx) {
+    cx.spawn(async (cx) => {
+      const keys = [...this.names, "_setup"];
+      const texts = await Promise.all(keys.map((k) => readTextFile(`${appHome()}/.merge/${k.replace(":", "-")}.summary.md`).catch(() => null)));
+      this.summaries = Object.fromEntries(keys.map((k, i) => [k === "_setup" ? "setup" : k, texts[i]?.trim() || null]));
+      cx.notify();
+    });
+  }
+
   // The rows appear at once from upstream.json, then with their last known state (no network), then each
   // origin's answer replaces its rows as it comes.
   start(cx) {
+    // The last state shown comes first, greyed as last known: never an empty window while Python starts (Windows).
+    const c = shared(CACHE_KEY);
+    if (c?.upstream) {
+      this.publisher = c.publisher; this.local = c.local; this.upstream = c.upstream; this.catalogue = c.catalogue ?? [];
+      this.names = Object.keys(this.upstream);
+      for (const name of this.names) this.rows[name] = { ...(c.rows?.[name] ?? { name }), fresh: false, checking: true };
+      this.checkedAt = c.checkedAt ?? null;
+      this.ready = true; this.warming = true;
+      this.ensureSel(cx);
+    }
     cx.spawn(async (cx) => {
       const local = await this.readLocal();
       if (!local.mods) this.error = t("error.upstreamUnreadable");
       this.upstream = local.mods ?? {}; this.names = Object.keys(this.upstream); this.catalogue = local.catalogue; this.local = local.local; this.publisher = local.publisher;
-      for (const name of this.names) this.rows[name] = { name };
+      this.rows = Object.fromEntries(this.names.map((name) => [name, this.rows[name] ?? { name }]));
+      this.readSummaries(cx);
       // An agent started from an earlier Updates window may still be merging: follow it again.
       const ar = shared(AGENT_KEY);
       if (ar && terminals().some((x) => x.address === ar.term)) { this.agentRun = ar; this.watchAgent(cx); }
       const applyKnown = (known) => { for (const r of known ?? []) if (!r.error && this.rows[r.name] && !this.rows[r.name].fresh && !this.rows[r.name].failed) this.rows[r.name] = { ...r, fresh: false, checking: true }; };
-      // The list shows once, with the last known state: shown before it, up to date mods would be listed, then fold
-      // away a moment later. That read is local (over a second on Windows); a failed one shows the list bare.
+      // The last known state, read locally (over a second on Windows), before the origins are asked.
       const known = this.status(this.names, false).catch(() => []);
       const first = await known;
       applyKnown(first);
-      this.ready = true;
+      this.ready = true; this.warming = false;
+      this.saveCache();
       this.ensureSel(cx);
       this.recheck(cx);
       cx.notify();
@@ -189,7 +214,8 @@ export default class ModUpdates extends View {
     this.checkMods(cx, this.names);
   }
 
-  checking() { return this.batch.done < this.batch.total; }
+  // warming: the cached state is on screen and the first check hasn't started yet.
+  checking() { return Boolean(this.warming) || this.batch.done < this.batch.total; }
 
   count(cx, n) {
     if (!this.checking()) this.batch = { done: 0, total: 0 };
@@ -200,6 +226,8 @@ export default class ModUpdates extends View {
     this.batch.done += n;
     if (this.checking()) return;
     this.checkedAt = Date.now();
+    this.saveCache();
+    this.readSummaries(cx);
     // ponytail: the per-origin calls each rewrite pending.json; one quiet pass at the end keeps the sidebar's list whole.
     cx.spawn(async () => { await sh(["status", "--json"]).catch(() => null); });
   }
@@ -234,9 +262,7 @@ export default class ModUpdates extends View {
         const prev = this.rows[r.name] ?? { name: r.name };
         if (r.error) { this.rows[r.name] = { ...prev, checking: false, failed: r.error }; continue; }
         this.rows[r.name] = { ...r, fresh: true };
-        // A newer upstream head, or a merge done meanwhile (an agent's): what was read is stale, read it again.
-        if (this.details[r.name] && (this.details[r.name].head !== r.head || this.details[r.name].base !== r.base || !r.update)) delete this.details[r.name];
-        if (this.results[r.name] && !this.results[r.name].ok && (!r.update || prev.base !== r.base)) delete this.results[r.name];
+        this.dropStale(r, prev);
       }
       this.tick(cx, group.length);
       if (group.includes(this.sel)) this.fetchFor(this.sel, cx);
@@ -248,6 +274,12 @@ export default class ModUpdates extends View {
         cx.notify();
       }
     });
+  }
+
+  // A newer upstream head, or a merge done meanwhile (an agent's): what was read is stale, read it again.
+  dropStale(r, prev) {
+    if (this.details[r.name] && (this.details[r.name].head !== r.head || this.details[r.name].base !== r.base || !r.update)) delete this.details[r.name];
+    if (this.results[r.name] && !this.results[r.name].ok && (!r.update || prev.base !== r.base)) delete this.results[r.name];
   }
 
   // After an update, every row's local half (base, our patches) is read again; the origins were just fetched.
@@ -331,13 +363,10 @@ export default class ModUpdates extends View {
     return g;
   }
 
-  // Up to date mods fold into one line while anything else is listed.
-  folded(g) { return !this.unfold && g.todo.length + g.failed.length + g.done.length > 0; }
-
   order() {
     if (!this.publisher) return [];
     const g = this.groups();
-    return [...g.todo, ...g.failed, ...g.done, ...(this.folded(g) ? [] : g.ok)];
+    return [...g.todo, ...g.failed, ...g.done, ...g.ok];
   }
 
   // The first mod to handle is shown until the person picks one; a picked mod stays while it is listed.
@@ -421,8 +450,8 @@ export default class ModUpdates extends View {
   }
 
   // The agent starts on this computer's core (never the focused space's machine: space.new/tab.new go there) in the
-  // app folder, in a window over this one, which stays open to check again once the merge is done. The window's
-  // bar sends the prompt as the first message once the agent is ready (after a trust dialog too).
+  // app folder, in a terminal of its own in the background: no window. Its pane here shows what it prints, takes an
+  // answer when it asks, and Updates checks again once its terminal ends (it ends its session when done).
   // key "setup": files the setup's update staged in .merge/_setup; a mod's name: that mod from its origin.
   resolveWith(agent, key, cx) {
     if (this.starting) return;
@@ -430,8 +459,10 @@ export default class ModUpdates extends View {
     cx.spawn(async (cx) => {
       const task = await this.taskFor(key);
       let term = null, error = null;
+      // Claude Code and Codex take the first message as an argument: it starts at once, nothing to paste.
+      const direct = ["claude", "codex"].includes(agent.key);
       try {
-        const r = await hc(["run", "--bg", "--json", "--no-parent", "--cwd", appHome(), ...agent.run]);
+        const r = await hc(["run", "--bg", "--json", "--no-parent", "--cwd", appHome(), ...agent.run, ...(direct ? [task] : [])]);
         term = r.code === 0 ? JSON.parse(r.stdout).address : null;
         if (!term) { try { error = JSON.parse(r.stderr).error.message; } catch { error = lastLine(r); } }
       } catch (e) { error = String(e?.message ?? e); }
@@ -440,39 +471,107 @@ export default class ModUpdates extends View {
         notify({ title: t("resolve.startFailed", { agent: agent.name }), body: error, level: "error" });
         return;
       }
-      this.agentRun = { key, term, agent: agent.name, what: key === "setup" ? HERD : key, task };
+      this.agentRun = { key, term, agent: agent.name, what: key === "setup" ? HERD : key, task, sent: direct };
       setShared(AGENT_KEY, this.agentRun);
-      // The window knows a terminal a moment after the core started it: open it once it is listed.
-      for (let i = 0; i < 30 && !terminals().some((x) => x.address === term); i++) await cx.sleep(100);
-      this.showAgent();
+      if (key !== "setup") this.select(key, cx);
       this.watchAgent(cx);
       cx.notify();
     });
   }
 
-  // Brings the agent's window back (closed with its x, the agent keeps running), or to the front.
-  showAgent() {
-    const r = shared(AGENT_KEY);
-    if (!r || !terminals().some((x) => x.address === r.term)) return;
-    if (!r.shown) openOverlay({ kind: "window", width: 0.85, height: 0.85, layout: agentLayout(r) });
-    run("pane.focus", { terminal: r.term });
+  // The agent's own terminal, over the current tab (keep it as a tab or close it there): Updates steps aside.
+  openTerminal() {
+    const r = this.agentRun;
+    if (!r) return;
+    closeModal();
+    run("terminal.peek", { terminal: r.term });
   }
 
-  // Each time the agent stops working (and once it ends), Updates checks again: its merge shows without a click.
+  stopAgent() {
+    const r = this.agentRun;
+    if (r) hc(["kill", r.term]).catch(() => null);
+  }
+
+  sendAnswer(cx) {
+    const r = this.agentRun, text = this.answer.value().trim();
+    if (!r || !text) return;
+    this.answer.set_value("");
+    r.asking = false; r.output = [...(r.output ?? []), `> ${text}`];
+    cx.notify();
+    hc(["send", r.term, text]).catch(() => null);
+  }
+
+  // The end of what the agent printed, without the input box and status lines its screen draws around it.
+  async readOutput(term) {
+    const r = await hc(["read", term, "--lines", "400"]).catch(() => null);
+    if (r?.code !== 0) return null;
+    // hc's own notes ("[hc] only its screen: it is working…") aren't the agent's output.
+    const chrome = /^\s*([│╭╰╮╯─━▔▁]|⏵⏵|\? for shortcuts|❯\s*$|\[hc\] )/;
+    return r.stdout.split(/\r?\n/).map((l) => l.replace(/\s+$/, "")).filter((l) => l && !chrome.test(l) && !/^[─━\s]+$/.test(l)).slice(-400);
+  }
+
+  // The view follows the output until it's scrolled up, and again once it's back at the end.
+  followLog(n) {
+    const sc = this.logScroll, y = sc.offset().y;
+    if (y < (this.logY ?? 0) - 2) this.follow = false;
+    if (y + sc.viewport_size().height >= sc.content_size().height - 24) this.follow = true;
+    this.logY = y;
+    if (this.follow !== false && n) sc.scroll_to_item(n - 1);
+  }
+
+  // Follows the agent: its output, its questions, and one check once its terminal ends.
   watchAgent(cx) {
     const ar = this.agentRun;
+    const upPath = `${appHome()}/upstream.json`;
     cx.spawn(async (cx) => {
-      for (let was = null; this.agentRun === ar;) {
-        const st = terminals().find((x) => x.address === ar.term)?.status ?? "gone";
-        if (st !== ar.status) { ar.status = st; cx.notify(); }
-        if (was === "working" && st !== "working") {
-          if (!ar.worked) { ar.worked = true; setShared(AGENT_KEY, { ...shared(AGENT_KEY), worked: true }); }
-          // A check already running read the files before the agent's last change: the next one waits for it.
-          cx.spawn(async (cx) => { while (this.checking()) await cx.sleep(500); this.recheck(cx); cx.notify(); });
+      // A merge ends with upstream.json moving to the new base: that, read every second, shows it whatever the
+      // agent's status says or whichever check is still running.
+      let up = await readTextFile(upPath).catch(() => null);
+      // A terminal the window doesn't list yet is starting (slower on Windows), not gone.
+      const since = Date.now();
+      for (let was = null, seen = false, tick = 0; this.agentRun === ar;) {
+        const now = await readTextFile(upPath).catch(() => null);
+        if (now !== up) {
+          up = now;
+          const known = await this.readKnown(this.names);
+          for (const r of known) {
+            const prev = this.rows[r.name];
+            if (r.error || !prev) continue;
+            this.rows[r.name] = { ...r, fresh: true, failed: null, checking: prev.checking };
+            this.dropStale(r, prev);
+          }
+          this.ensureSel(cx);
+          cx.notify();
         }
+        const term = terminals().find((x) => x.address === ar.term);
+        seen ||= Boolean(term);
+        // Listed without a status yet (Windows, before the agent draws): starting, not gone.
+        const live = term && (term.state ?? "live") === "live";
+        const st = live ? term.status ?? "starting" : seen || Date.now() - since > 60000 ? "gone" : "starting";
+        if (st !== ar.status) { ar.status = st; cx.notify(); }
+        if (was === "working" && st !== "working" && !ar.worked) { ar.worked = true; setShared(AGENT_KEY, { ...shared(AGENT_KEY), worked: true }); }
+        // An agent without a first-message argument gets the prompt pasted once ready; a long paste can swallow the
+        // Enter sent with it (Claude Code on Windows), so one more Enter if it isn't working 3 s later.
+        if (!ar.sent && (st === "idle" || st === "done")) {
+          ar.sent = (await hc(["send", ar.term, ar.task]).catch(() => null))?.code === 0;
+          if (ar.sent) {
+            setShared(AGENT_KEY, { ...shared(AGENT_KEY), sent: true });
+            await cx.sleep(3000);
+            if (terminals().find((x) => x.address === ar.term)?.status !== "working") await hc(["keys", ar.term, "enter"]).catch(() => null);
+          }
+        }
+        // Done or blocked while its terminal still runs: it asks something (it ends its session once finished).
+        const asking = ar.sent && ar.worked && (st === "done" || st === "idle" || st === "blocked");
+        if (asking !== Boolean(ar.asking)) { ar.asking = asking; cx.notify(); }
+        if (st !== "gone" && (tick++ % 2 === 0 || asking)) {
+          const out = await this.readOutput(ar.term);
+          if (out && out.join("\n") !== (ar.output ?? []).join("\n")) { ar.output = out; this.followLog(out.length); cx.notify(); }
+        }
+        // One check once its terminal has ended (after a check already running, which read the files before).
         if (st === "gone") {
           this.agentRun = null;
           if (shared(AGENT_KEY)?.term === ar.term) setShared(AGENT_KEY, null);
+          cx.spawn(async (cx) => { while (this.checking()) await cx.sleep(500); this.recheck(cx); cx.notify(); });
           cx.notify();
           return;
         }
@@ -482,59 +581,10 @@ export default class ModUpdates extends View {
     });
   }
 
-  // Merging until the agent has worked and stopped; it counts again as soon as it works again (after a question).
+  // Merging while the agent's terminal runs: it ends its session once done.
   resolving(key) {
     const ar = this.agentRun;
-    return Boolean(ar) && ar.key === key && (ar.status === "working" || !ar.worked);
-  }
-
-  // The agent window's bar: the prompt goes in once the agent is idle or done (a trust dialog answered first).
-  // It tries for as long as the window is open; the window closes itself when the agent ends.
-  async deliver(cx) {
-    const { terminal, task } = props();
-    const done = () => { const r = shared(AGENT_KEY); return r?.term === terminal && r.sent; };
-    this.sent = done();
-    while (!this.sent) {
-      const st = terminals().find((x) => x.address === terminal)?.status ?? null;
-      if (st !== this.agentStatus) { this.agentStatus = st; cx.notify(); }
-      if (st === "idle" || st === "done") this.sent = (await hc(["send", terminal, task]).catch(() => null))?.code === 0;
-      if (!this.sent) await cx.sleep(500);
-    }
-    const r = shared(AGENT_KEY);
-    if (r?.term === terminal && !r.sent) setShared(AGENT_KEY, { ...r, sent: true });
-    cx.notify();
-  }
-
-  // Herdr calls it when the bar's window closes: "Show the agent" opens it again.
-  close() {
-    if (!props()?.bar) return;
-    const r = shared(AGENT_KEY);
-    if (r?.term === props().terminal) setShared(AGENT_KEY, { ...r, shown: false });
-  }
-
-  renderBar() {
-    const th = theme(), { terminal, agent, overlay, what } = props();
-    const k = terminals().find((x) => x.address === terminal);
-    const all = spaces(), home = [all.find((x) => x.active), ...all].find((x) => x && !x.machine);
-    const [state, text] = this.sent ? ["success", t("agent.sent")] : this.agentStatus === "blocked" ? ["warning", t("agent.blocked", { agent })] : ["refreshing", t("agent.waiting", { agent })];
-    const tone = { success: th.ansi2, warning: th.ansi3, refreshing: th.dim }[state];
-    const ghost = (id, child, tip, onClick) => h_flex().id(id).h(26).px(8).gap(6).flex_none().items_center().rounded(6).text_size(12).text_color(th.muted).cursor_pointer()
-      .hover((st) => st.bg(th.hover ?? th.foreground + "0d").text_color(th.foreground)).tooltip(tip)
-      .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(onClick).children([child].flat());
-    return h_flex().id("mu-bar").size_full().px(12).gap(10).items_center().bg(th.popover ?? th.surface).border_b(1).border_color(th.border).cursor_grab()
-      .when(Boolean(k?.program?.icon), (el) => el.child(div().size(20).flex_none().flex().items_center().justify_center().rounded(5).bg(th.foreground + "0d").border_1().border_color(th.foreground + "1f")
-        .child(k.program.tint ? svg(k.program.icon).size(12).text_color(th.foreground) : image(k.program.icon).size(12))))
-      .child(div().flex_none().text_size(13).font_semibold().child(agent))
-      .when(Boolean(what), (el) => el.child(div().flex_none().font_family("JetBrainsMono Nerd Font").text_size(10.5).text_color(th.dim).child(t("agent.merging", { what }))))
-      .child(h_flex().flex_1().min_w(0).gap(6).items_center()
-        .child(svg(`state-icons/${state}.svg`).size(12).flex_none().text_color(state === "refreshing" ? th.working : tone))
-        .child(div().min_w(0).truncate().text_size(11.5).text_color(tone).child(text)))
-      .when(this.sent && Boolean(home), (el) => el.child(ghost("mu-bar-keep", [svg("mods/mod-updates/arrow-up-right.svg").size(13).flex_none(), t("agent.keep")], t("agent.keepWhy"), () => {
-        if (!home.active) run("space.select", { id: home.id });
-        run("terminal.keep", { terminal, place: "tab" });
-        closeOverlay(overlay);
-      })))
-      .child(ghost("mu-bar-close", svg("mods/mod-updates/x.svg").size(14), t("agent.close", { agent }), () => closeOverlay(overlay)));
+    return Boolean(ar) && ar.key === key;
   }
 
   async runOne(name) {
@@ -572,7 +622,6 @@ export default class ModUpdates extends View {
   }
 
   render() {
-    if (props()?.bar) return this.renderBar();
     if (props()?.backdrop) return div().id("mu-backdrop").size_full().bg("#00000059").on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); closeModal(); });
     // Opened as a dialog (the rail's button, mod.open): it measures the app and reopens itself as a window.
     if (!props()?.modal && !checking()) {
@@ -603,6 +652,8 @@ export default class ModUpdates extends View {
     const lbl = (text) => div().text_size(11).font_semibold().text_color(th.dim).child(text.toUpperCase());
     const sec = (label, ...children) => v_flex().flex_none().gap(8).child(lbl(label)).children(children.flat().filter(Boolean));
     const rule = () => div().flex_none().h(1).bg(line);
+    // The agent writes its summary in Markdown.
+    const summaryOf = (text) => div().flex_none().text_size(12.5).text_color(th.muted).line_height("18px").child(TextView.markdown(`mu-summary-${this.sel}`, text).selectable(true).raw_html(false));
     const message = (color, state, title, text, ...extra) => h_flex().flex_none().gap(10).items_start().px(12).py(10).rounded(8).bg(color + "14").border_1().border_color(color + "40")
       .child(div().pt(1).child(mark(state, 14)))
       .child(v_flex().flex_1().min_w(0).gap(3)
@@ -626,7 +677,77 @@ export default class ModUpdates extends View {
       .child(icon(ic, 12, th.dim)).child(div().min_w(0).truncate().font_family(mono).text_size(11.5).text_color(color ?? th.muted).child(f))));
     const iconButton = (id, child, tip, onClick) => div().id(id).size(28).flex_none().flex().items_center().justify_center().rounded(6).cursor_pointer()
       .hover((st) => st.bg(th.hover ?? th.foreground + "0d")).tooltip(tip).on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(onClick).child(child);
-    const showAgent = (id) => button(id, t("agent.show"), () => this.showAgent(), { sm: true, icon: "terminal" });
+    // The agent at work in the background: what it prints, the answer it waits for, its terminal, stop.
+    // An output line as colored runs, in Claude Code's colors: hc read gives the screen's text only, so they come
+    // from its marks (message and tool-call dots, results, diff lines, the working line, answers sent from here).
+    const outLine = (l, inResult) => {
+      const fg = th.foreground;
+      if (l.startsWith("> ")) return { bg: th.foreground + "14", runs: [{ text: l, color: fg }] };
+      const m = /^(\s*)([⏺●•])(\s+)(.*)$/.exec(l);
+      if (m) {
+        const call = /^([A-Za-z][\w.-]*)(\(.*)$/.exec(m[4]);
+        return { runs: [{ text: m[1] }, { text: m[2], color: call ? th.ansi2 : fg }, { text: m[3] },
+          ...(call ? [{ text: call[1], color: fg, bold: true }, { text: call[2], color: fg }] : [{ text: m[4], color: fg }])] };
+      }
+      const diff = /^(\s*\d+\s*)([+-])(\s.*)$/.exec(l);
+      if (diff) return { bg: (diff[2] === "+" ? th.ansi2 : th.ansi1) + "2e", runs: [{ text: diff[1], color: th.muted }, { text: diff[2] + diff[3], color: fg }] };
+      // A result, and the lines it carries on with (indented, unmarked).
+      if (/^\s*[⎿└]/.test(l) || (inResult && /^\s{4,}\S/.test(l))) return { result: true, runs: [{ text: l, color: /\berror\b/i.test(l) ? th.ansi1 : th.muted }] };
+      // The working line while it works (its verb ends on "…"); once done it reads "Worked for …", dim.
+      const spin = /^(\s*[✻✽✶✳✢·*]\s+\S+…)(.*)$/.exec(l);
+      if (spin) return { runs: [{ text: spin[1], color: th.ansi3 }, { text: spin[2], color: th.muted }] };
+      if (/^\s*[✻✽✶✳✢·*]\s/.test(l)) return { runs: [{ text: l, color: th.muted }] };
+      if (/^\s*☒/.test(l)) return { runs: [{ text: l, color: th.muted }] };
+      if (/^\s*◼/.test(l)) return { runs: [{ text: l, color: fg, bold: true }] };
+      return { runs: [{ text: l, color: fg }] };
+    };
+    const STATE = { working: [th.accent, "working", "agent.stateWorking"], asking: [th.ansi3, "warning", "agent.stateAsking"], starting: [th.muted, "queued", "agent.stateStarting"] };
+    // The agent at work in the background, shown like the setup's install consoles: its output, colored, the
+    // answer it waits for in a band above it, then its terminal and stop.
+    const agentPanel = (key, fill = true) => {
+      const r = this.agentRun;
+      if (!r || r.key !== key) return [];
+      const out = r.output ?? [], asking = Boolean(r.asking);
+      const [tone, mark, word] = STATE[asking ? "asking" : r.status === "working" ? "working" : "starting"];
+      const copied = this.copied === r.term;
+      const head = h_flex().h(38).flex_none().px(14).gap(14).items_center().border_b(1).border_color(th.foreground + "0f")
+        .child(svg("mods/mod-updates/square-terminal.svg").size(13).flex_none().text_color(th.muted))
+        .child(h_flex().h_full().px(4).gap(7).items_center().border_b_2().border_color(th.accent).text_size(12).font_semibold().text_color(th.foreground)
+          .child(svg(`state-icons/${mark}.svg`).size(11).flex_none().text_color(tone)).child(t("agent.output", { agent: r.agent })))
+        .child(div().flex_1())
+        .child(div().font_family(mono).text_size(11).text_color(th.muted).child(t("agent.lines", { n: out.length })))
+        .child(h_flex().id("mu-copy").flex_none().h(24).px(7).gap(5).items_center().rounded(6).cursor_pointer().text_size(11.5).font_semibold()
+          .text_color(copied ? th.ansi2 : th.muted).hover((st) => st.bg(th.foreground + "12").text_color(th.foreground))
+          .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+          .on_click((_e, cx) => {
+            cx.write_to_clipboard(out.join("\n"));
+            this.copied = r.term; cx.notify();
+            cx.timer.after(1500, (cx) => { this.copied = null; cx.notify(); });
+          })
+          .child(icon(copied ? "check" : "copy", 12, copied ? th.ansi2 : th.dim)).child(copied ? t("agent.copied") : t("agent.copy")))
+        .child(h_flex().gap(5).items_center().px(8).py(1).rounded_full().bg(tone + "1f").text_size(11).font_semibold().text_color(tone)
+          .child(svg(`state-icons/${mark}.svg`).size(11).flex_none().text_color(tone)).child(t(word)));
+      const band = h_flex().flex_none().px(16).py(10).gap(10).items_center().bg(th.ansi3 + "12").border_b(1).border_color(th.foreground + "0f")
+        .child(v_flex().flex_1().min_w(0).text_size(12).line_height("16px")
+          .child(div().font_semibold().text_color(th.ansi3).child(t(r.status === "blocked" ? "agent.blockedTitle" : "agent.askingTitle", { agent: r.agent })))
+          .child(div().whitespace_normal().text_color(th.muted).child(t("agent.askingText"))))
+        .child(div().id("mu-answer").w(240).h(30).flex_none().px(10).flex().items_center().rounded(7).bg(th.foreground + "0d").border_1().border_color(this.typing ? th.accent : th.foreground + "24").cursor_text()
+          .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).child(Input.new(this.answer).flex_1().text_size(12.5).text_color(th.foreground)))
+        .child(button("mu-answer-send", t("agent.send"), (_e, cx) => this.sendAnswer(cx), { kind: "primary", sm: true }));
+      const log = v_flex().id("mu-log").when(fill, (el) => el.flex_1().min_h(0)).when(!fill, (el) => el.h(360)).px(18).on_mouse_down("left", (_e, cx) => cx.stop_propagation()).overflow_y_scrollbar().track_scroll(this.logScroll)
+        .font_family(mono).text_size(11.5).line_height("18px")
+        .children(out.length
+          ? out.reduce((acc, l) => [...acc, outLine(l, Boolean(acc.at(-1)?.result))], []).map((o, i) => h_flex().id(`mu-lg-${i}`).w_full().min_w(0).flex_wrap().when(Boolean(o.bg), (el) => el.bg(o.bg)).children(o.runs.map((g) => div().max_w_full().whitespace_normal()
+            .text_color(g.color ?? th.foreground).when(Boolean(g.bold), (el) => el.font_semibold()).when(Boolean(g.dim), (el) => el.opacity(0.7)).child(g.text))))
+          : [div().text_color(th.dim).child(t("agent.starting", { agent: r.agent }))]);
+      const box = v_flex().id("mu-console").when(fill, (el) => el.flex_1().min_h(240)).when(!fill, (el) => el.flex_none()).rounded(10).border_1().border_color(th.foreground + "14").bg(th.background).overflow_hidden()
+        .child(head).when(asking, (el) => el.child(band)).child(v_flex().flex_1().min_h(0).py(14).child(log));
+      return [box,
+        h_flex().flex_none().gap(8)
+          .child(button(`mu-term-${key}`, t("agent.openTerminal"), () => this.openTerminal(), { sm: true, icon: "terminal" }))
+          .child(button(`mu-stop-${key}`, t("agent.stop"), () => this.stopAgent(), { sm: true, kind: "ghost", icon: "x" }))];
+    };
+    const showAgent = (id) => button(id, t("agent.openTerminal"), () => this.openTerminal(), { sm: true, icon: "terminal" });
     // Resolve with the main agent; the chevron lists the others. One agent: no chevron. None: disabled.
     const agentIcon = (a) => div().size(20).flex_none().flex().items_center().justify_center().rounded(5).bg(a.tile ?? th.foreground + "0d").border_1().border_color(th.foreground + "1f")
       .when(Boolean(a.icon), (el) => el.child(a.tint ? svg(a.icon).size(12).text_color(a.color ?? th.foreground) : image(a.icon).size(12)));
@@ -684,7 +805,7 @@ export default class ModUpdates extends View {
       })
       .on_mouse_down("left", (_e, cx) => { if (!this.headPress) cx.stop_propagation(); this.headPress = false; })
       .child(head).child(body).child(foot ?? div());
-    if (!this.ready) return frame(header("", th.muted), div().flex_1(), footerBar());
+    if (!this.ready) return frame(header(t("chip.checking"), th.working), div().flex_1(), footerBar());
 
     const info = this.setupInfo(), { s, offer } = info;
     const applied = Boolean(this.setupResult?.ok && this.setupResult.updated);
@@ -699,7 +820,7 @@ export default class ModUpdates extends View {
       setShared("volchan-herd.modal", { modal, backdrop: veil, remote: null });
       setShared("ui.modal", { key: "volchan-herd.modal", modal, backdrop: veil });
     };
-    if (!this.publisher) return this.renderInstall({ th, mono, mark, icon, tile, button, sub, para, note, sec, message, seg, fileLines, showAgent, fixButton, footerBar, hintOf, busyHint, header, frame, modIcon, info, applied, cat, catOut, catOthers, openHerd, when });
+    if (!this.publisher) return this.renderInstall({ th, mono, mark, icon, tile, button, sub, para, note, sec, message, seg, fileLines, showAgent, fixButton, footerBar, hintOf, busyHint, header, frame, modIcon, info, applied, cat, catOut, catOthers, openHerd, when, summaryOf, agentPanel });
 
     // ---------- publisher: the external mods, list + detail ----------
     const conflicts = this.conflicting(), keys = this.order();
@@ -766,29 +887,19 @@ export default class ModUpdates extends View {
       const r = rowOf(name) ?? { name, fresh: false }, x = modInfo(r);
       return row(name, x.state, name, x.meta, { tag: x.tag, dim: x.stale });
     };
-    const g = this.groups(), fold = this.folded(g);
+    const g = this.groups();
     let first = true;
-    const groupLabel = (text, onClick) => {
-      const el = h_flex().flex_none().gap(6).items_center().px(10).pt(first ? 4 : 12).pb(4).child(lbl(text))
-        .when(Boolean(onClick), (e) => e.id("mu-fold-up").cursor_pointer().on_click(onClick).child(icon("chevron-down", 12, th.dim)));
+    const groupLabel = (text) => {
+      const el = h_flex().flex_none().gap(6).items_center().px(10).pt(first ? 4 : 12).pb(4).child(lbl(text));
       first = false;
       return el;
     };
-    const group = (names, label, onClick) => (names.length ? [groupLabel(label, onClick), ...names.map(modRow)] : []);
-    const preview = g.ok.length > 4 ? t("list.preview", { names: g.ok.slice(0, 4).join(", "), n: g.ok.length - 4 }) : g.ok.join(", ");
-    const foldRow = () => h_flex().id("mu-fold").flex_none().mt(6).px(10).py(8).gap(10).items_center().rounded(8).border_1().border_dashed().border_color(th.foreground + "24")
-      .cursor_pointer().hover((st) => st.bg(th.hover ?? th.foreground + "0d")).on_click((_e, cx) => { this.unfold = true; cx.notify(); })
-      .child(icon("chevron-right", 13, th.dim))
-      .child(v_flex().flex_1().min_w(0)
-        .child(div().text_size(13).font_semibold().text_color(th.muted).child(t("list.upToDate", { n: g.ok.length })))
-        .child(sub(preview).truncate()));
-    const others = g.todo.length + g.failed.length + g.done.length > 0;
+    const group = (names, label) => (names.length ? [groupLabel(label), ...names.map(modRow)] : []);
     const list = v_flex().flex_none().gap(2).pt(10)
       .children(group(g.todo, t("list.todo", { n: g.todo.length })))
       .children(group(g.failed, t("list.failed", { n: g.failed.length })))
       .children(group(g.done, t("list.done", { n: g.done.length })))
-      .when(g.ok.length > 0 && fold, (el) => el.child(foldRow()))
-      .when(g.ok.length > 0 && !fold, (el) => el.children(group(g.ok, t("list.upToDate", { n: g.ok.length }), others ? (_e, cx) => { this.unfold = false; cx.notify(); } : null)));
+      .children(group(g.ok, t("list.upToDate", { n: g.ok.length })));
 
     // ---------- detail ----------
     const originLine = (r) => {
@@ -844,10 +955,7 @@ export default class ModUpdates extends View {
           ...(known ? [sec(t("mod.lastKnown"), h_flex().gap(8).items_center().child(mark(r.update ? "refresh" : "success", 13)).child(para(t("mod.lastKnownKept", { known }))))] : []),
           ...originSecs(r)];
       }
-      if (x.resolving) {
-        return [paneHead(r.name, para(x.meta, th.ansi3), null, "working"),
-          message(th.ansi3, "working", t("mod.inAgentWindow"), t("mod.inAgentWindowText", { mod: r.name, agent: ar.agent }), h_flex().child(showAgent(`mu-show-${r.name}`)))];
-      }
+      if (x.resolving) return [paneHead(r.name, para(t("mod.agentMerging", { agent: ar.agent }), th.working), null, "working"), ...agentPanel(r.name)];
       if (x.stale) {
         return [paneHead(r.name, para(t("mod.checkingOrigin"), th.working), null, "refreshing"),
           ...(r.patched != null ? [message(th.working, "refreshing", t("mod.lastKnownShown"), [knownMeta(r), t("mod.lastKnownShownText")].filter(Boolean).join(". "))] : []), ...originSecs(r)];
@@ -867,7 +975,7 @@ export default class ModUpdates extends View {
             : h_flex().gap(8).items_center().child(mark("info", 13)).child(sub(t("resolve.noAgentWhy")).text_size(12.5)),
           h_flex().flex_none().gap(8).items_center()
             .child(fixButton(r.name, (agent) => t("resolve.merge", { mod: r.name, agent }), t("resolve.mergeWithAgent", { mod: r.name })))
-            .when(ar?.key === r.name, (el) => el.child(showAgent(`mu-show-${r.name}`)))];
+];
         if (res) items.push(sub(t("mod.setAsideIn", { path: `~/.config/herdr-app/.merge/${r.name}` })).font_family(mono));
         if (!det?.diff) return items;
         return [...items, originLine(r), changes(det), diffBlock(det, t("mod.originCode"), false, t("mod.conflictFootnote"))];
@@ -884,8 +992,12 @@ export default class ModUpdates extends View {
       return [paneHead(r.name, parts, go), originLine(r), changes(det), diffBlock(det, t("mod.codeToMerge"), x.reviewed, t("mod.mergeFootnote"))];
     };
     const items = sel ? modPane(selRow ?? { name: sel, fresh: false }) : [];
+    if (sel && this.summaries[sel] && !this.resolving(sel)) items.push(rule(), sec(t("mod.agentSummary"), summaryOf(this.summaries[sel])));
     if (this.error) items.unshift(message(th.ansi1, "failed", t("error.cannotReadState"), this.error));
-    const detail = v_flex().id(`mu-detail-${sel}`).flex_1().min_w(0).h_full().overflow_y_scrollbar().child(v_flex().flex_none().px(24).py(20).gap(18).children(items));
+    // With the agent's console, the pane is the window's height and the console takes what's left, scrolling itself.
+    const consoleHere = this.agentRun?.key === sel;
+    const detail = v_flex().id(`mu-detail-${sel}`).flex_1().min_w(0).h_full().when(consoleHere, (el) => el.overflow_hidden()).when(!consoleHere, (el) => el.overflow_y_scrollbar())
+      .child(v_flex().flex_none().px(24).py(20).gap(18).when(consoleHere, (el) => el.h_full()).children(items));
 
     // ---------- header ----------
     const okN = Object.values(this.results).filter((r) => r?.ok).length;
@@ -934,7 +1046,7 @@ export default class ModUpdates extends View {
 
   // ---------- install: Volchan's Herd only, one column read like a release note ----------
   renderInstall(k) {
-    const { th, mono, icon, tile, button, sub, para, note, sec, message, seg, fileLines, showAgent, fixButton, footerBar, hintOf, busyHint, header, frame, modIcon, info, applied, cat, catOut, catOthers, openHerd, when } = k;
+    const { th, mono, icon, tile, button, sub, para, note, sec, message, seg, fileLines, showAgent, fixButton, footerBar, hintOf, busyHint, header, frame, modIcon, info, applied, cat, catOut, catOthers, openHerd, when, summaryOf, agentPanel } = k;
     const { s, offer } = info, res = this.setupResult, close = () => closeModal();
     // While checking, the last answer of this session (same installed version) keeps the files changed here on screen.
     const lastKnown = shared("setup.update");
@@ -996,11 +1108,12 @@ export default class ModUpdates extends View {
         blocks: [...(mine.length ? [sec(t("setup.addedByVersion"), mine.map(addedCard))] : []), ...editsSec("inst.editsKept")], actions: [closeBtn()] };
     } else if (files.length && this.resolving("setup")) {
       v = { headline: t("inst.merging", { agent, n: files.length }), tone: th.ansi3, main: jump(), line: t("inst.mergingShort", { agent }), lineTone: th.ansi3,
-        blocks: [message(th.ansi3, "working", t("inst.mergingFiles", { agent, files: files.join(", ") }), t("inst.mergingText", { agent }), h_flex().child(showAgent("mu-show-setup"))), ...notesSec()],
+        blocks: [message(th.ansi3, "working", t("inst.mergingFiles", { agent, files: files.join(", ") }), t("inst.mergingText", { agent })), ...agentPanel("setup", false), ...notesSec()],
         actions: [updateTo({ off: true, why: t("inst.working", { agent }) })], hint: [t("inst.working", { agent }), "working"] };
     } else if (files.length && s?.merged) {
       v = { headline: t("inst.mergeReadyHead"), tone: th.accent, main: jump(), line: t("inst.mergeReady"), lineTone: th.ansi2,
-        blocks: [message(th.ansi2, "success", t("inst.mergeReady"), t("inst.mergedText", { files: files.join(", ") })), ...notesSec()],
+        blocks: [message(th.ansi2, "success", t("inst.mergeReady"), t("inst.mergedText", { files: files.join(", ") })),
+          ...(this.summaries.setup ? [sec(t("mod.agentSummary"), summaryOf(this.summaries.setup))] : []), ...notesSec()],
         actions: [updateTo()], hint: [t("inst.takesMerge")] };
     } else if (files.length) {
       v = { headline: t("inst.conflictHead", { n: files.length }), tone: th.ansi3, main: jump(), line: t("inst.mergeFirst", { n: files.length }), lineTone: th.ansi3,

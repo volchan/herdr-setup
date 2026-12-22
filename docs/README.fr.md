@@ -33,6 +33,6 @@ connus. Pour l'installation elle-même, voir le [README principal](../README.fr.
 | [Calendrier du jour](calendar-day.fr.md) | Événements du jour, résumé du matin et alertes |
 | [Saisie des temps Atiméüs](timesheet.fr.md) | La feuille de temps du mois, avec des commentaires rédigés par Claude |
 | [Titres automatiques](auto-title.fr.md) | Titres d'onglets d'après la tâche de l'agent |
-| [Revive](revive.fr.md) | Sessions d'agents rouvertes après un redémarrage |
+| [Revive](revive.fr.md) | Sessions d'agents rouvertes après un redémarrage ; instantanés, dérivations, messages de redémarrage |
 
 Les captures d'écran utilisent des données inventées.

@@ -1,5 +1,12 @@
 # Journal des modifications
 
+## 2026.12.22.10
+- - Mises à jour : la fusion par agent tourne en arrière-plan ; sa sortie s'affiche dans une console colorée, avec un champ pour répondre à ses questions et son résumé à la fin
+- Mises à jour : la fenêtre s'ouvre tout de suite sur le dernier état connu et liste tous les mods
+- Revive : mise à jour 0.20.0 (tableau de reprise, instantanés de sessions, messages de redémarrage, fork dans un worktree Git, nouveaux agents, Windows)
+- Revive : le cadre « Autres sessions » prend le même fond que les autres panneaux
+- Doc de Mises à jour et de Revive refaite, avec de nouvelles captures
+
 ## 2026.12.22.9
 - Revive : les messages de son moteur (erreurs, raisons, état des worktrees) s'affichent aussi en français
 - Revive : une erreur survenue dès l'ouverture de la fenêtre n'est plus vide

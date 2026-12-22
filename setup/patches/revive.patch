@@ -182,7 +182,7 @@ index 0000000000000000000000000000000000000000..a68a19f6e600485f3e97058c6723d1e1
 +}
 diff --git a/i18n/en.json b/i18n/en.json
 new file mode 100644
-index 0000000000000000000000000000000000000000..de18b4511feb9de3be79fea9cd259c2e0a7ad342
+index 0000000000000000000000000000000000000000..baefb43a03caa3fe2968adcdd827ef791fb9d401
 --- /dev/null
 +++ b/i18n/en.json
 @@ -0,0 +1,238 @@
@@ -200,10 +200,10 @@ index 0000000000000000000000000000000000000000..de18b4511feb9de3be79fea9cd259c2e
 +  "cameBack.more": " and {n} more",
 +  "cameBack.dismiss": "Dismiss",
 +  "update.title": "Revive {tag} is out",
-+  "update.have": "you have {version}",
++  "update.have": "installed: {version}",
 +  "update.stop": "Stop checking",
 +  "update.copy": "Copy",
-+  "update.paste": "Paste it to your agent.",
++  "update.paste": "Paste it to an agent.",
 +  "update.notes": "What changed",
 +  "update.later": "Later",
 +  "copied": "Copied",
@@ -235,7 +235,7 @@ index 0000000000000000000000000000000000000000..de18b4511feb9de3be79fea9cd259c2e
 +  "row.resumed": "resumed {ago}",
 +  "row.notRemembered": "not remembered",
 +  "empty.title": "No sessions yet",
-+  "empty.text": "Start an agent in a local terminal and send a message. Your sessions will appear here for recovery, snapshots and forks.",
++  "empty.text": "Start an agent in a local terminal and send a message. Sessions appear here for recovery, snapshots and forks.",
 +  "empty.more": "+{n} more",
 +  "missing.extension": "{agent} extension missing",
 +  "missing.hooks": "{agent} hooks missing",
@@ -313,17 +313,17 @@ index 0000000000000000000000000000000000000000..de18b4511feb9de3be79fea9cd259c2e
 +  "snapshot.title": "Session snapshots",
 +  "snapshot.subtitle": "Save a group of sessions and reopen them later.",
 +  "snapshot.new": "New snapshot",
-+  "snapshot.newSubtitle": "Keep these sessions together so you can reopen them later.",
++  "snapshot.newSubtitle": "Keeps these sessions together, to reopen them later.",
 +  "snapshot.namePlaceholder": "Snapshot name",
 +  "snapshot.nameLabel": "SNAPSHOT NAME",
 +  "snapshot.currentSessions": "CURRENT SESSIONS",
 +  "snapshot.loading": "Loading snapshots…",
 +  "snapshot.none": "No snapshots yet",
-+  "snapshot.noneText": "Save a snapshot before switching tasks to keep your place.",
++  "snapshot.noneText": "Save a snapshot before switching tasks: the sessions reopen from it later.",
 +  "snapshot.damaged": "Damaged snapshot",
 +  "snapshot.noneAvailable": "Start or remember a local session to save a snapshot.",
 +  "snapshot.savedHere": "Saved on this computer",
-+  "snapshot.saveHint": "Revive checks sessions again when you save. Conversation text stays with each agent.",
++  "snapshot.saveHint": "Revive checks sessions again on save. Conversation text stays with each agent.",
 +  "snapshot.save": "Save snapshot",
 +  "snapshot.saving": "Saving…",
 +  "snapshot.restore": "Restore snapshot",
@@ -331,7 +331,7 @@ index 0000000000000000000000000000000000000000..de18b4511feb9de3be79fea9cd259c2e
 +  "snapshot.remoteSpace": "Switch to a local space to restore.",
 +  "snapshot.delete": "Delete snapshot",
 +  "snapshot.deleteNamed": "Delete {name}",
-+  "snapshot.deleteConfirm": "Delete this snapshot? Your sessions will stay intact.",
++  "snapshot.deleteConfirm": "Delete this snapshot? The sessions stay intact.",
 +  "snapshot.clearPending": "Clear pending request",
 +  "snapshot.clearHint": "Clear only if startup failed. This won't stop a starting agent.",
 +  "snapshot.worktree": "Worktree {path}",
@@ -403,7 +403,7 @@ index 0000000000000000000000000000000000000000..de18b4511feb9de3be79fea9cd259c2e
 +  "messages.title": "Reboot messages",
 +  "messages.before": "BEFORE A REBOOT",
 +  "messages.after": "AFTER A REBOOT",
-+  "messages.beforeHint": "Typed into every agent running on this computer when you send it, as if you had. Agents Herdr sees waiting on a question are skipped.",
++  "messages.beforeHint": "Typed into every agent running on this computer on send, as if typed by hand. Agents Herdr sees waiting on a question are skipped.",
 +  "messages.afterHint": "Only on automatic resumes after a machine reboot. Claude Code, Codex, Cursor and Antigravity CLI receive it as the first prompt.",
 +  "messages.on": "Sends after a reboot",
 +  "messages.off": "Off",
@@ -707,7 +707,7 @@ index 0000000000000000000000000000000000000000..f1319591afd115b82dbbcd1b197286c0
 +  }
 +}
 diff --git a/main.js b/main.js
-index 984907b3775f251fa0e02196b36e1744632e394f..c0d9e93814007beb706eae331b02a7202b245c94 100644
+index 984907b3775f251fa0e02196b36e1744632e394f..16286d2929f28ec4eb9da4f8fc13a2aa5fb87718 100644
 --- a/main.js
 +++ b/main.js
 @@ -10,9 +10,11 @@ import { View, div, image, svg } from "gpui-kit";
@@ -1641,7 +1641,7 @@ index 984907b3775f251fa0e02196b36e1744632e394f..c0d9e93814007beb706eae331b02a720
            { icon: "branch", hint: worktreeDisabled ? null : "W", disabled: worktreeDisabled }).px(10).gap(7)));
    }
  
-@@ -1451,25 +1466,25 @@ export default class Revive extends View {
+@@ -1451,38 +1466,38 @@ export default class Revive extends View {
    unrecordedCard(t, entry) {
      const agent = AGENTS[entry.live];
      const why = entry.live === "codex"
@@ -1673,7 +1673,13 @@ index 984907b3775f251fa0e02196b36e1744632e394f..c0d9e93814007beb706eae331b02a720
        .when(!!where, row => row.child(div().flex_1().min_w(0).text_right().truncate()
          .text_size(11.5).text_color(t.muted).tooltip(where).child(where)));
    }
-@@ -1482,7 +1497,7 @@ export default class Revive extends View {
+ 
+   sessionGroup(t, entries, needs, continueCol) {
+     const list = v_flex().flex_none().rounded(11).border_1().border_color(needs ? alpha(t.ansi3, "55") : t.border)
+-      .bg(needs ? alpha(t.ansi3, "0b") : t.raised);
++      .bg(needs ? alpha(t.ansi3, "0b") : alpha(t.foreground, "0d"));
+     for (const [i, entry] of entries.entries()) {
+       if (i) list.child(divider(t).mx(12));
        list.child(this.row(t, entry, (needs ? "n" : "r") + i, continueCol));
      }
      return v_flex().flex_none()

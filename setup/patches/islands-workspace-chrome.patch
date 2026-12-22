@@ -338,7 +338,7 @@ index 5eaf658e72a0dda6d69ccdcac36b45b5333dbec3..00000000000000000000000000000000
 -  <path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17" />
 -</svg>
 diff --git a/main.js b/main.js
-index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..6a4366a5ce89ae0942ad914b27287094c58a4d24 100644
+index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..0c1cbeb0b9dd4f239de9015d192bdb035a1090e9 100644
 --- a/main.js
 +++ b/main.js
 @@ -1,13 +1,26 @@
@@ -707,7 +707,7 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..6a4366a5ce89ae0942ad914b27287094
 +        })
 +        .child(btn("volchan-herd", "package-check", "Volchan's Herd", () => openSettings("volchan-herd", 780, 760), herdTodo ? t.accent : null,
 +          herdTodo ? svg("state-icons/info.svg").absolute().top(4).right(7).size(10).text_color(t.accent) : null))
-+        .child(btn("mod-updates", "refresh", tr("rail.modUpdates"), () => openSettings("mod-updates", 900, 780), n > 0 ? t.accent : null,
++        .child(btn("mod-updates", "refresh", tr("rail.modUpdates"), () => openSettings("mod-updates", 0.8, 0.85), n > 0 ? t.accent : null,
 +          n > 0 ? div().absolute().top(1).right(4).min_w(15).h(15).px(3).rounded(8).bg(t.accent).text_color(t.background).text_size(10).font_bold().flex().items_center().justify_center().child(String(n)) : null))
 +        .child(btn("machine", "monitor", tr("rail.addMachine"), () => run("mod.open", { name: "machine-add" })))
 +        .child(btn("background", "image", tr("rail.wallpaper"), () => openSettings("background-settings", 480, 300)))
