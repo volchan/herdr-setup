@@ -8,12 +8,14 @@ $M = " $env:SP_M "
 $cpu0 = Get-CimInstance Win32_PerfRawData_PerfOS_Processor -Filter "Name='_Total'"
 $pp0 = @{}; if ($M.Contains(' procs ')) { Get-CimInstance Win32_PerfRawData_PerfProc_Process | ForEach-Object { $pp0[$_.IDProcess] = $_ } }
 $o = Get-CimInstance Win32_OperatingSystem
-$d = Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='$env:SystemDrive'"
+$ds = @(Get-CimInstance Win32_LogicalDisk -Filter "DriveType=3" | Where-Object Size | Sort-Object { $_.DeviceID -ne $env:SystemDrive }, DeviceID)
+$d = $ds | Where-Object DeviceID -eq $env:SystemDrive
 "os=windows"; "osv=$($o.Caption)"; "cores=$env:NUMBER_OF_PROCESSORS"; "up=$([int]((Get-Date) - $o.LastBootUpTime).TotalSeconds)"
 "mem=$([int](100 * (1 - $o.FreePhysicalMemory / $o.TotalVisibleMemorySize)))"; "memtotal=$($o.TotalVisibleMemorySize)"; "memused=$($o.TotalVisibleMemorySize - $o.FreePhysicalMemory)"
 $pf = Get-CimInstance Win32_PageFileUsage
 "swapused=$(($pf | Measure-Object CurrentUsage -Sum).Sum)M"; "swaptotal=$(($pf | Measure-Object AllocatedBaseSize -Sum).Sum)M"
 "disk=$([int](100 * (1 - $d.FreeSpace / $d.Size)))"; "disktotal=$([long]($d.Size / 1024))"; "diskfree=$([long]($d.FreeSpace / 1024))"
+$ds | ForEach-Object { "vol=$([int](100 * (1 - $_.FreeSpace / $_.Size))) $([long]($_.Size / 1024)) $([long]($_.FreeSpace / 1024)) $($_.DeviceID)" }
 $n = if ($M.Contains(' net ')) { [System.Net.NetworkInformation.NetworkInterface]::GetAllNetworkInterfaces() | Where-Object { $_.OperationalStatus -eq 'Up' -and $_.GetIPProperties().GatewayAddresses.Count } | Select-Object -First 1 }
 if ($n) { $s = $n.GetIPStatistics(); "netdev=$($n.Name)"; "ip=$(($n.GetIPProperties().UnicastAddresses | Where-Object { $_.Address.AddressFamily -eq 'InterNetwork' } | Select-Object -First 1).Address)"; "rx=$($s.BytesReceived)"; "tx=$($s.BytesSent)"; "nettype=$($n.NetworkInterfaceType)" }
 if ($M.Contains(' ping ')) { $p = Test-Connection 1.1.1.1 -Count 1; if ($p) { "ping=$($p.ResponseTime)" } }
@@ -56,6 +58,15 @@ if [ "$(uname -s)" = Darwin ]; then
   vm_stat | awk -v total="$(sysctl -n hw.memsize)" '/page size of/ {ps=$8} /Pages active/ {a=$3} /Pages wired/ {w=$4} /occupied by compressor/ {c=$5} END {u=(a+w+c)*ps; printf "mem=%d\nmemused=%.0f\nmemtotal=%.0f\n", u*100/total, u/1024, total/1024}'
   sysctl -n vm.swapusage | awk '{print "swaptotal=" $3 "\nswapused=" $6}'
   df -k /System/Volumes/Data | awk 'NR==2 {print "disk=" $5+0 "\ndisktotal=" $2 "\ndiskfree=" $4}'
+  # Every disk: the data volume (named like "/"), then the writable volumes under /Volumes that aren't disk images or backups.
+  root=$(for v in /Volumes/*; do [ -L "$v" ] && [ "$(readlink "$v")" = / ] && basename "$v"; done | head -1)
+  skip=$({ hdiutil info 2>/dev/null | awk '/^\/dev\/disk/ {print $1}'; mount | awk '/read-only/ {print $1}'; } | tr '\n' ' ')
+  df -kP | awk -v skip="$skip" -v root="$root" '
+    BEGIN { n = split(skip, s, " "); for (i = 1; i <= n; i++) bad[s[i]] = 1; if (root == "") root = "Macintosh HD" }
+    NR > 1 && $1 ~ /^\/dev\/disk/ && !($1 in bad) && $2 > 0 { m = $6; for (i = 7; i <= NF; i++) m = m " " $i
+      if (m == "/System/Volumes/Data") print "vol=" $5+0 " " $2 " " $4 " " root
+      else if (m ~ /^\/Volumes\/[^.]/ && m !~ /TimeMachine|Backups of|Simulator|com\.apple/) { sub(/^\/Volumes\//, "", m); o = o "vol=" $5+0 " " $2 " " $4 " " m "\n" } }
+    END { printf "%s", o }'
   dev=$(route -n get default 2>/dev/null | awk '/interface:/ {print $2}')
   if want net && [ -n "$dev" ]; then
     echo "netdev=$dev"; echo "ip=$(ipconfig getifaddr "$dev")"
@@ -85,6 +96,9 @@ else
   echo "up=$(cut -d. -f1 /proc/uptime)"; echo "cores=$(nproc)"; echo "load=$(cut -d' ' -f1 /proc/loadavg)"
   awk '/^MemTotal/ {t=$2} /^MemAvailable/ {a=$2} /^SwapTotal/ {st=$2} /^SwapFree/ {sf=$2} END {printf "mem=%d\nmemused=%d\nmemtotal=%d\nswapused=%dK\nswaptotal=%dK\n", (t-a)*100/t, t-a, t, st-sf, st}' /proc/meminfo
   df -Pk / | awk 'NR==2 {print "disk=" $5+0 "\ndisktotal=" $2 "\ndiskfree=" $4}'
+  # Every disk: block devices once each ("/" first), without boot, snaps, container files and virtual file systems.
+  df -Pk 2>/dev/null | awk 'NR > 1' | sort -k6 | awk '$1 ~ /^\/dev\// && $1 !~ /^\/dev\/(loop|sr|ram|zram)/ && $2 > 0 { m = $6; for (i = 7; i <= NF; i++) m = m " " $i
+    if (m !~ /^\/(snap|efi|etc|proc|sys|run|dev)(\/|$)/ && m !~ /^\/boot/ && !seen[$1]++) print "vol=" $5+0 " " $2 " " $4 " " m }'
   dev=$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for (i=1; i<NF; i++) if ($i == "dev") print $(i+1)}')
   if want net && [ -n "$dev" ]; then
     echo "netdev=$dev"; echo "ip=$(ip -4 route get 1.1.1.1 | awk '{for (i=1; i<NF; i++) if ($i == "src") print $(i+1)}')"
@@ -171,7 +185,7 @@ function pmset(line, cycles) {
 }
 
 export function parseStats(stdout) {
-  const kv = {}, multi = { proc: [], zone: [] };
+  const kv = {}, multi = { proc: [], zone: [], vol: [] };
   for (const line of stdout.split("\n")) {
     const i = line.indexOf("=");
     if (i < 1) continue;
@@ -200,6 +214,8 @@ export function parseStats(stdout) {
     fanUnread: lm.fan === 0 || num(kv.fanin) === 0,
     gpu, memUsed: num(kv.memused), memTotal: num(kv.memtotal), swapUsed: mib(kv.swapused), swapTotal: mib(kv.swaptotal),
     diskTotal: num(kv.disktotal), diskFree: num(kv.diskfree),
+    // Every local disk, the system one first: { name, pct, total, free } (KiB).
+    disks: multi.vol.map((v) => { const [p, total, free, ...name] = v.split(" "); return { name: name.join(" "), pct: num(p), total: num(total), free: num(free) }; }).filter((d) => d.pct !== null && d.total && d.name),
     net: kv.netdev ? { dev: kv.netdev, type: /wi-?fi|802\.11|wireless|airport/i.test(kv.nettype ?? "") ? "Wi-Fi" : /ethernet|802\.3|lan|thunderbolt/i.test(kv.nettype ?? "") ? "Ethernet" : kv.netdev, ip: kv.ip || null, rx: num(kv.rx), tx: num(kv.tx) } : null,
     ping: num(kv.ping), batt,
     procs: multi.proc.map((p) => { const [c, r, ...name] = p.split(" "); return { cpu: num(c), rss: num(r), name: name.join(" ").replace(/ \(.*\)$/, "") }; }).filter((p) => p.cpu !== null && p.name),

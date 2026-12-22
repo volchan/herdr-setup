@@ -1,5 +1,8 @@
 # Journal des modifications
 
+## 2026.12.22.3
+- Stats : une ligne par disque dans la carte (C:, D:…), l'IP locale dans une pastille qui la copie d'un clic
+
 ## 2026.12.22.2
 - Mises à jour : le panneau de détail défile, le code d'origine s'affiche en entier
 - Mises à jour : « Résoudre avec » ouvre l'agent dans une fenêtre au-dessus de l'onglet, sur l'ordinateur où tourne Herdr

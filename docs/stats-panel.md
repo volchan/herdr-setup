@@ -42,7 +42,7 @@ sensors** window runs these commands (see below).
 ### The stats bar
 
 - Up to three meters, each an icon, a thin bar and a percentage: **CPU** (green), **Memory** (accent),
-  **Disk**. A metric turned off in the settings disappears from the bar.
+  **Disk** (the system disk). A metric turned off in the settings disappears from the bar.
 - Colours warn: amber from 80%, red from 95% (the value turns red too).
 - A server icon on the left means the active space is on a remote machine.
 - While the first reading comes in, the meters are dimmed with a light sweeping across them.
@@ -59,13 +59,16 @@ sensors** window runs these commands (see below).
 - **GPU**: name ("unified memory" on Apple chips; video memory "3.1 / 12 GB" and temperature on NVIDIA), usage and a
   bar.
 - **Memory**: "21.8 / 32 GB", swap ("swap 1.6 GB") and a bar.
-- **Disk**: "706 / 994 GB", "288 GB free" and a bar.
-- **Network**: connection type (Wi-Fi, Ethernet or interface name), local IP, download and upload rates with a
-  curve, and a line with the public IP and the ping time when those metrics are on ("Public IP 203.0.113.7 · ping
-  17 ms").
+- **Disk**: "706 / 994 GB", "288 GB free" and a bar. A machine with several disks gets one line per disk, named
+  after it ("C:", "D:" on Windows, the volume name on macOS, the mount point on Linux), the system disk first.
+  Read: Windows' fixed drives, the Mac's data volume and the drives under /Volumes (no disk images or backups), the
+  Linux block devices (no boot partition, snaps or virtual file systems).
+- **Network**: connection type (Wi-Fi, Ethernet or interface name), the local IP in an accent chip (click it to copy
+  it), download and upload rates with a curve, and a line with the public IP and the ping time when those metrics
+  are on ("Public IP 203.0.113.7 · ping 17 ms").
 - **Battery**: "on battery · 7 h 32 · 246 cycles", "charging" or "on power", and the level.
 - **Processes**: the top 3 by CPU, with their CPU percentage and memory.
-- On a narrow column the card switches to a compact form ("of 32 GB", "7 h 32 left").
+- On a narrow column the card switches to a compact form ("of 32 GB", "7 h 32 left", and only the free space for each disk when there are several).
 - Numbers follow the language (decimal comma in French).
 
 ![Hover card: full and compact on a Mac, a Linux server above the thresholds, a Windows PC, and a machine that does not answer](images/stats-panel-cards.png)
@@ -84,7 +87,7 @@ machine, its system and how many of the 12 metrics are on.
   | **Fans** | read by the same tools |
   | **Memory** | used / total |
   | **Swap** | next to the memory |
-  | **Disk** | used / total, free |
+  | **Disk** | per disk: used / total, free |
   | **Network** | throughput, interface, local IP |
   | **Public IP** | calls api.ipify.org (at most every 10 minutes) |
   | **Latency** | ping to 1.1.1.1 |

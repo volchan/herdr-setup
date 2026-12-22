@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026.12.22.3
+- Stats: one line per disk in the card (C:, D:…), the local IP in a chip that copies it on click
+
 ## 2026.12.22.2
 - Updates: the detail pane scrolls, the origin code shows in full
 - Updates: "Resolve with" opens the agent in a window over the tab, on the computer where Herdr runs

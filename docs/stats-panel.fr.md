@@ -45,7 +45,7 @@ Sous macOS, les outils viennent de Homebrew : l'installer d'abord depuis [brew.
 ### La barre de stats
 
 - Jusqu'à trois jauges, chacune une icône, une fine barre et un pourcentage : **CPU** (vert), **Mémoire** (accent),
-  **Disque**. Une métrique désactivée dans les réglages disparaît de la barre.
+  **Disque** (le disque système). Une métrique désactivée dans les réglages disparaît de la barre.
 - Les couleurs avertissent : ambre à partir de 80 %, rouge à partir de 95 % (la valeur devient rouge aussi).
 - Une icône de serveur à gauche signifie que le space actif est sur une machine distante.
 - Pendant l'arrivée de la première lecture, les jauges sont estompées avec un reflet lumineux qui les parcourt.
@@ -64,13 +64,17 @@ Sous macOS, les outils viennent de Homebrew : l'installer d'abord depuis [brew.
 - **GPU** : nom (« mémoire unifiée » sur les puces Apple ; mémoire vidéo « 3,1 / 12 Go » et température sur NVIDIA),
   usage et une barre.
 - **Mémoire** : « 21,8 / 32 Go », swap (« swap 1,6 Go »), une barre.
-- **Disque** : « 706 / 994 Go », « 288 Go libres », une barre.
-- **Réseau** : type de connexion (Wi-Fi, Ethernet ou nom d'interface), IP locale, débits descendant et montant avec
-  une courbe, et une ligne avec l'IP publique et le temps de ping quand ces métriques sont actives (« IP publique
-  203.0.113.7 · ping 17 ms »).
+- **Disque** : « 706 / 994 Go », « 288 Go libres », une barre. Une machine à plusieurs disques a une ligne
+  par disque, à son nom (« C: », « D: » sous Windows, le nom du volume sur macOS, le point de montage sous Linux),
+  le disque système en premier. Sont lus : les disques fixes de Windows, le volume de données du Mac et les disques
+  sous /Volumes (sans images disque ni sauvegardes), les périphériques de bloc Linux (sans partition de démarrage,
+  snaps ni systèmes de fichiers virtuels).
+- **Réseau** : type de connexion (Wi-Fi, Ethernet ou nom d'interface), l'IP locale dans une pastille de couleur
+  d'accent (un clic la copie), débits descendant et montant avec une courbe, et une ligne avec l'IP publique et le
+  temps de ping quand ces métriques sont actives (« IP publique 203.0.113.7 · ping 17 ms »).
 - **Batterie** : « sur batterie · 7 h 32 · 246 cycles », « en charge » ou « sur secteur », et le niveau.
 - **Processus** : les 3 premiers par CPU, avec leur % CPU et leur mémoire.
-- Sur une colonne étroite, la carte passe à une forme compacte (« sur 32 Go », « reste 7 h 32 »).
+- Sur une colonne étroite, la carte passe à une forme compacte (« sur 32 Go », « reste 7 h 32 », et seulement l'espace libre de chaque disque quand il y en a plusieurs).
 - Les nombres suivent la langue (virgule décimale en français).
 
 ![Carte de survol : complète et compacte sur un Mac, un serveur Linux au-dessus des seuils, un PC Windows, et une machine qui ne répond pas](images/stats-panel-cards.png)
@@ -89,7 +93,7 @@ machine, son système et combien des 12 métriques sont actives.
   | **Ventilateurs** | lus par les mêmes outils |
   | **Mémoire** | utilisée / totale |
   | **Swap** | à côté de la mémoire |
-  | **Disque** | utilisé / total, libre |
+  | **Disque** | par disque : utilisé / total, libre |
   | **Réseau** | débit, interface, IP locale |
   | **IP publique** | appelle api.ipify.org (au plus toutes les 10 minutes) |
   | **Latence** | ping vers 1.1.1.1 |

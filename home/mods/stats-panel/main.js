@@ -81,15 +81,19 @@ function model(o, cfg, n, now = Date.now()) {
     c.mem = { p: s.mem, d: n ? t("card.memOf", { total: gb(of) }) : swap, v: n ? gb(fr(used)) : `${fr(used)} / ${gb(of)}` };
   }
   if (cfg.disk && s.diskTotal) {
-    // macOS counts a disk in billions of bytes, the others in GiB.
-    const unit = s.os === "macos" ? 1e9 / 1024 : GIB, total = s.diskTotal / unit, free = s.diskFree / unit, used = Math.round(total - free);
-    c.disk = { p: s.disk, d: t("card.diskFree", { size: gb(Math.round(free)) }), v: n ? gb(used) : `${used} / ${gb(Math.round(total))}` };
+    // One line per disk, named when there are several. macOS counts a disk in billions of bytes, the others in GiB.
+    const unit = s.os === "macos" ? 1e9 / 1024 : GIB;
+    const list = s.disks?.length > 1 ? s.disks : [{ name: t("metric.disk"), pct: s.disk, total: s.diskTotal, free: s.diskFree }];
+    c.disks = list.map((k) => {
+      const total = k.total / unit, free = k.free / unit, used = Math.round(total - free);
+      return { name: k.name, p: k.pct, d: n && list.length > 1 ? gb(Math.round(free)) : t("card.diskFree", { size: gb(Math.round(free)) }), v: n ? gb(used) : `${used} / ${gb(Math.round(total))}` };
+    });
   }
   if (cfg.net && s.net) {
     const top = Math.max(1, ...o.down.map((p) => p[1]), ...o.up.map((p) => p[1])), scale = (list) => list.map(([x, v]) => [x, v / top]);
     const last = (list) => (list.length ? rate(list[list.length - 1][1]) : "–");
     const ping = cfg.ping && s.ping !== null ? `${n ? "" : "ping "}${s.ping < 1 ? "<1" : Math.round(s.ping)} ms` : "";
-    c.net = { d: s.net.type, ip: s.net.ip ?? "", down: last(o.down), up: last(o.up), pub: cfg.pubip && o.pub ? (n ? o.pub : t("card.publicIp", { ip: o.pub })) : "", ping, dl: scale(o.down), ul: scale(o.up) };
+    c.net = { d: n ? "" : s.net.type, ip: s.net.ip ?? "", down: last(o.down), up: last(o.up), pub: cfg.pubip && o.pub ? (n ? o.pub : t("card.publicIp", { ip: o.pub })) : "", ping, dl: scale(o.down), ul: scale(o.up) };
   }
   if (cfg.batt && s.batt) {
     const b = s.batt, time = b.min ? hm(b.min) : null, cycles = b.cycles === null ? null : `${b.cycles} cycles`;
@@ -210,7 +214,8 @@ const sample = (machine, label, stats, cpu, down, up) => ({ machine, label, stat
 const proc = (name, cpu, mib) => ({ name, cpu, rss: mib * 1024 });
 const SAMPLES = [
   sample(null, "mac", { os: "macos", osv: "macOS 15.2", up: 205200, cpu: 28, mem: 68, disk: 71, cores: 12, load: 2.29, temp: 52, fan: 1850, gpu: { pct: 20, name: "Apple M3 Pro", mem: null, temp: null },
-    memUsed: 21.8 * GIB, memTotal: 32 * GIB, swapUsed: 1.6 * 1024, diskTotal: 994e9 / 1024, diskFree: 288e9 / 1024, net: { type: "Wi-Fi", ip: "192.168.1.24" }, ping: 17, pub: "203.0.113.7",
+    memUsed: 21.8 * GIB, memTotal: 32 * GIB, swapUsed: 1.6 * 1024, diskTotal: 994e9 / 1024, diskFree: 288e9 / 1024,
+    disks: [{ name: "Macintosh HD", pct: 71, total: 994e9 / 1024, free: 288e9 / 1024 }, { name: "Photos SSD", pct: 42, total: 2000e9 / 1024, free: 1160e9 / 1024 }], net: { type: "Wi-Fi", ip: "192.168.1.24" }, ping: 17, pub: "203.0.113.7",
     batt: { pct: 78, state: "discharging", min: 452, cycles: 246 }, procs: [proc("Google Chrome Helper", 26.3, 317), proc("claude", 8.9, 407), proc("WindowServer", 8.7, 64)] },
   [12, 14, 11, 15, 13, 18, 22, 19, 16, 14, 17, 21, 34, 52, 61, 58, 47, 39, 31, 26, 24, 29, 33, 27, 22, 19, 23, 26, 30, 28],
   [2, 3, 2, 4, 3, 2, 5, 9, 14, 22, 31, 28, 19, 12, 8, 6, 5, 7, 9, 12, 16, 13, 10, 8, 9, 11, 13, 12, 11, 12], [1, 1, 2, 1, 1, 2, 1, 2, 3, 2, 2, 3, 2, 1, 1, 2, 1, 1, 2, 1, 1, 2, 1, 1, 1, 2, 1, 1, 1, 0.84]),
@@ -220,7 +225,8 @@ const SAMPLES = [
   [38, 41, 36, 44, 47, 52, 49, 55, 61, 58, 63, 67, 72, 69, 74, 78, 81, 77, 83, 86, 82, 79, 85, 88, 84, 81, 86, 83, 87, 84],
   [3, 4, 3, 5, 4, 3, 4, 5, 4, 3, 4, 5, 6, 4, 3, 4, 5, 4, 3, 4, 4, 5, 3, 4, 3, 4, 5, 4, 3, 3.4], [6, 8, 7, 9, 11, 10, 12, 9, 8, 10, 13, 12, 10, 9, 11, 12, 14, 11, 10, 9, 12, 13, 11, 10, 12, 11, 10, 12, 11, 11]),
   sample("pc-windows", "pc-windows", { os: "windows", osv: "Windows 11", up: 3 * 86400 + 7200, cpu: 14, mem: 47, disk: 58, cores: 16, gpu: { pct: 9, name: "RTX 4070", mem: [3174, 12288], temp: 54 },
-    memUsed: 15 * GIB, memTotal: 32 * GIB, swapUsed: 0.8 * 1024, diskTotal: 931 * GIB, diskFree: 391 * GIB, net: { type: "Ethernet", ip: "192.168.1.50" }, ping: 14, pub: "203.0.113.7",
+    memUsed: 15 * GIB, memTotal: 32 * GIB, swapUsed: 0.8 * 1024, diskTotal: 931 * GIB, diskFree: 391 * GIB,
+    disks: [{ name: "C:", pct: 58, total: 931 * GIB, free: 391 * GIB }, { name: "D:", pct: 34, total: 931 * GIB, free: 614 * GIB }], net: { type: "Ethernet", ip: "192.168.1.50" }, ping: 14, pub: "203.0.113.7",
     procs: [proc("chrome", 5.1, 1229), proc("MsMpEng", 3.4, 280), proc("Code", 2.2, 640)] },
   [9, 8, 11, 10, 9, 12, 14, 11, 9, 8, 10, 13, 12, 10, 9, 11, 15, 18, 14, 12, 10, 9, 11, 12, 10, 13, 16, 14, 15, 14],
   [1, 1, 2, 1, 1, 1, 3, 2, 1, 1, 1, 2, 1, 1, 4, 2, 1, 1, 1, 2, 1, 1, 1, 3, 1, 1, 2, 1, 1, 0.12], [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0.04]),
@@ -538,9 +544,9 @@ export default class StatsPanel extends View {
     const n = w < 280, tone = (v, base) => (v >= 95 ? th.ansi9 : v >= 80 ? th.ansi3 : base), ink = (v) => (v >= 95 ? th.ansi9 : th.foreground);
     const mono = (text, color = th.foreground) => div().flex_none().font_family(MONO).text_size(12).text_color(color).child(text);
     const line = (icon, label, detail, value, color, extras = []) => h_flex().h(20).flex_none().gap(6).items_center()
-      .child(this.icon(icon, th.dim)).child(div().flex_none().font_semibold().child(label))
+      .child(this.icon(icon, th.dim)).child(div().flex_none().max_w(n ? 96 : 150).truncate().font_semibold().child(label))
       .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(th.muted).child(detail))
-      .children(extras).child(mono(value, color));
+      .children(extras).child(typeof value === "string" ? mono(value, color) : value);
     const track = (v, color) => div().mt(4).w_full().h(4).flex_none().rounded(2).bg(th.foreground + "14").child(div().h(4).rounded(2).bg(color).w(`${Math.max(0, Math.min(v, 100))}%`));
     const section = (...children) => v_flex().flex_none().px(8).py(4).children(children);
     const head = h_flex().h(30).flex_none().px(8).gap(8).items_center()
@@ -570,10 +576,19 @@ export default class StatsPanel extends View {
     }
     if (c.gpu) body.push(section(line("gpu", "GPU", c.gpu.d, `${c.gpu.p} %`), track(c.gpu.p, th.foreground + "8c")));
     if (c.mem) body.push(section(line("memory-stick", t("metric.mem"), c.mem.d, c.mem.v, ink(c.mem.p)), track(c.mem.p, tone(c.mem.p, th.accent))));
-    if (c.disk) body.push(section(line("hard-drive", t("metric.disk"), c.disk.d, c.disk.v, ink(c.disk.p)), track(c.disk.p, tone(c.disk.p, th.done))));
+    c.disks?.forEach((k) => body.push(section(line("hard-drive", k.name, k.d, k.v, ink(k.p)), track(k.p, tone(k.p, th.done)))));
     if (c.net) {
-      const { dl, ul } = c.net;
-      body.push(section(line("network", t("metric.net"), c.net.d, c.net.ip),
+      const { dl, ul } = c.net, copied = this.copied === "ip";
+      // The local IP as an accent chip: a click copies it.
+      const ip = !c.net.ip ? "" : h_flex().id("stats-ip").flex_none().h(20).px(7).gap(5).items_center().rounded_full().cursor_pointer()
+        .bg(th.accent + "26").hover((st) => st.bg(th.accent + "40")).tooltip(copied ? t("card.ipCopied") : t("card.copyIp"))
+        .on_click((_e, cx) => {
+          cx.write_to_clipboard(c.net.ip);
+          this.copied = "ip"; cx.notify();
+          cx.timer.after(1500, (cx) => { this.copied = null; cx.notify(); });
+        })
+        .child(mono(c.net.ip).font_semibold()).child(this.icon(copied ? "check" : "copy", copied ? th.ansi2 : th.accent, 12));
+      body.push(section(line("network", t("metric.net"), c.net.d, ip),
         h_flex().h(20).mt(4).flex_none().gap(5).items_center()
           .child(this.icon("arrow-down", th.dim)).child(mono(c.net.down))
           .child(div().relative().flex_1().min_w(20).mx(4).h(20)
