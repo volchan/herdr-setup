@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026.12.22.8
+- Updates: redesigned, bigger window; one page for installs, a grouped list on the publishing computer
+- Updates: one merge button per mod, with the mod's context for the agent
+- Updates: a merge done by the agent shows without reopening the window
+- Revive: moves to its origin's version 0.20.0, still in English and French
+
 ## 2026.12.22.7
 - Updates: only the computer holding the setup's signing key merges external mods; other copies get them with the setup's updates
 - Updates: files changed locally, external mods included, are listed even before a new version, then merged at the update (with an agent on conflicts)

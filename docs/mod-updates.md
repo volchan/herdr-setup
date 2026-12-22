@@ -9,10 +9,15 @@ agent. Every update is applied without restarting Herdr, after a backup.
 
 External mods are merged only on the computer that publishes the setup, recognised by the private key its versions
 are signed with (a setting or a file can't stand in for it). Every other copy gets them with the
-setup's updates: there, the window shows the setup alone, and the files changed locally, external mods
-included, are kept and merged at each update, with an agent for the lines both sides changed.
+setup's updates. So the window has two views:
 
-![The Updates window: a setup update, mods to review and one conflict](images/mod-updates-review.png)
+- **Install view** (every installed copy): one column about Volchan's Herd alone, read like a release note: the
+  version jump, what changes, the offered mods, and the files changed locally (external mods included), which are kept
+  and merged at each update, with an agent for the lines both sides changed.
+- **Publisher view** (the computer that holds the signing key): the list of external mods and the details of the
+  selected one, with a **Publisher** chip next to the title.
+
+![The install view: a new setup version with its notes, an offered mod and the files changed here](images/mod-updates-setup.png)
 
 ## Where to find it
 
@@ -24,7 +29,8 @@ included, are kept and merged at each update, with an agent for the lines both s
 
 ![The Updates button with its badge, and the update notification](images/mod-updates-rail-badge.png)
 
-It opens as a movable window over the dimmed app. **Esc**, the **x** button or a click on the dimmed area closes it.
+It opens as a movable window over the dimmed app, 80 % of the app window wide and 85 % high, so it grows with
+the app. **Esc**, the **x** button or a click on the dimmed area closes it.
 
 ## Requirements
 
@@ -45,64 +51,81 @@ It opens as a movable window over the dimmed app. **Esc**, the **x** button or a
 - **External mods** (on the computer that publishes the setup): checked when this window opens (and with **Check again**). Each mod is checked separately,
   so an origin that does not respond does not block the others.
 
-### Layout
-
-Two panes: the list on the left, the details of the selected item on the right. **↑** and **↓** move the selection.
-
 ### Header
 
-- The title **Updates** and a headline coloured by state, for example **Everything is up to date**, **3 updates
-  available, 1 check failed**, **1 conflict, 2 updates ready**, **Checking 9 items, each on its own**,
-  **New mods are offered**, **Setup applied, already active**, **The check failed**.
-- On the right: "3 of 9" while checking, then "checked just now" or "checked 5 min ago".
+- The title **Updates** (with the **Publisher** chip and its key icon on the publishing computer; tooltip: "This
+  computer signs Volchan's Herd: it publishes the setup, it doesn't update it") and a headline coloured by state, for
+  example **Everything is up to date**, **Version 2026.12.21.1 is available**, **1 conflict to merge before updating**,
+  **3 updates available, 1 check failed**, **1 conflict, 2 updates ready**, **Claude Code is resolving kanban**,
+  **Setup applied, already active**, **The check failed**.
+- On the right: "checking…" (or "3 of 9" in the publisher view) while checking, then "checked just now" or "checked 5 min ago".
 - **Check again** (circular arrows) runs the checks again. **x** closes.
 
-### The list
+### Install view
 
-- **Volchan's Herd** card, first: its state and a short line, for example "2026.12.20.22 · checking…",
-  "to 2026.12.21.1", "2 versions", "1 mod offered", "{version}, up to date", **Updating…**,
-  "{version}, applied, already active" with a **done** chip, **Check failed**. It has an accent border when it needs
-  attention.
-- **Setup catalogue** (tooltip **Open Volchan's Herd**): how many setup mods exist and how many are not installed,
-  with a "N new" chip when a version brings new mods. Clicking it opens the [Volchan's Herd window](volchan-herd.md).
-- Mods added during this session, indented under an accent line, with a **new** chip.
-- **Tracked mods (N)**: one row per external mod. Each row shows a state mark, the name, a short line and sometimes
-  a chip:
-  - **checking…** chip: the row is greyed and shows the last known state until the origin answers;
-  - up to date: a green mark, "Same as the origin" or "N setup changes";
-  - update available: "N commits, N files", with a **To review** chip (amber) that turns **Reviewed** (green) once
-    its code has been viewed;
-  - **Looking for conflicts…**, then **Conflict in {files}**;
-  - **Queued**, **Running**, **Applied, already active**, **Failed, nothing was applied**, **Check failed**.
+One centred column, from top to bottom: what needs a decision first, then what happens by itself. The main button
+is in the footer.
 
-The setup card is selected when the window opens.
-
-### Setup update
-
-Select the **Volchan's Herd** card.
-
-![A new setup version with its changelog and an offered mod](images/mod-updates-setup.png)
-
-- **Checking the published version…** during the check, with an explanation of the order (the setup installs
-  before the mods, then each mod checks itself from its new version).
-- **Up to date**: "{version}, up to date", when it was checked, how many setup mods are installed and how many
-  others are in the catalogue, and **Open the catalogue**.
-- **Update available**: the jump "{current} to {latest}", an **Update** button, and **What changes**: the changelog
-  of every version in between, in the setup's language. A note that starts with an area ("Docker: …") shows the area as
-  a small label.
-- **Changes made here**: the list of setup files edited locally, external mods included, if any, shown even before
-  a new version is out. They are kept and merged with the new version.
-- **Local conflicts**: when local edits and the new version touch the same lines, an amber card
-  "N files changed here conflict with the new version". Nothing was changed. The files to merge are listed, and
-  **Resolve with {agent}** opens the agent to merge both; **Update** then takes its merge.
-- **Offered mods** / **New with this version**: a card per optional mod with **Install** / **Later** / **Never**
+- **Volchan's Herd**, with the version: "{current} → {latest}" when a new version is out, "{version}, up to date",
+  "{version}, installed" while checking, "{version}, applied" after an update, and a short line under it ("2 versions,
+  1 mod offered", **Checking the published version…**, "Checked just now").
+- **What changes**: the changelog of every version in between, in the setup's language. A note that starts with an
+  area ("Docker: …") shows the area as a small label.
+- **New with this version** / **Offered mods**: a card per optional mod with **Install** / **Later** / **Never**
   (Install by default). **Later** offers it again with the next version; **Never** stops offering it (it stays
-  installable from the catalogue). When there is no new version but mods are offered, **Apply my choices** applies
-  these choices on their own.
-- **Updating…**: "Backup, then apply. Nothing restarts".
-- **Applied**: "Applied, already active, without restarting Herdr. Backup kept"; the mods added by this version
-  are listed (clicking one selects it) and join the list with a **new** chip.
-- **Failed**: **Failed, nothing was applied**, a **Retry** button and the error.
+  installable from the catalogue). When there is no new version but mods are offered, the main button is **Apply my
+  choices**.
+- **Changes made here**: the setup files edited locally, external mods included, shown even before a new version is
+  out (also while checking, from the last check). They are kept and merged with the new version.
+- Footer: **Update to {latest}** ("Backup first, nothing restarts"), and **Open the catalogue**, which opens the
+  [Volchan's Herd window](volchan-herd.md). When everything is up to date, the button is **Close** and a line
+  "The N other setup mods are in the catalogue." opens the catalogue too.
+- **Updating…**: "Backup, then apply. Nothing restarts". **Applied**: "Applied, already active, without restarting
+  Herdr. Backup kept", the mods added by this version under **Added by this version**, and the files changed here
+  that were kept and merged.
+- **The check failed**: a red card **The setup can't be checked** with the error and **Check again**. A failed
+  update shows **Failed, nothing was applied**, the error and **Retry**.
+
+#### Local conflicts
+
+When the files changed here and the new version touch the same lines:
+
+![A local conflict: the conflict card comes first and Update waits for the merge](images/mod-updates-install-conflict.png)
+
+- An amber card comes first: "N files changed here conflict with the new version". Nothing was changed. The files to
+  merge are listed, and **Resolve with {agent}** becomes the action. **Update** is disabled ("Merge the file changed
+  here first").
+- While the agent works: **{agent} is merging {files}**, "In the agent window over Updates", and **Show the agent**
+  to bring its window back if it was closed (the agent keeps running).
+- When the agent stops, the window checks again by itself. Once no conflict marker is left: a green card **Merge
+  ready** and **Update to {latest}** is the main button again ("Takes the merge"). If a file is still in conflict,
+  the amber card comes back.
+
+### Publisher view
+
+![The publisher view: the mods to handle first, up to date mods folded](images/mod-updates-review.png)
+
+Two panes: the list on the left, the details of the selected mod on the right. **↑** and **↓** move the selection.
+
+The list is grouped by what the mod needs:
+
+- **To handle (N)**: updates to review, conflicts, mods being checked or updated.
+- **Check failed (N)**: origins that did not answer; the last known state is kept.
+- **Done (N)**: mods updated during this session.
+- **Up to date (N)**: folded into one line ("filetree, file-icons, git-graph, auto-title and 5 others") while
+  anything else is listed; a click unfolds it, the chevron of its label folds it again.
+
+Each row shows a state mark, the name, a short line and sometimes a chip:
+
+- **checking…** chip: the row is greyed and shows the last known state until the origin answers;
+- up to date: a green mark, "Same as the origin" or "N setup changes";
+- update available: "N commits, N files", with a **To review** chip (amber) that turns **Reviewed** (green) once its
+  code has been viewed;
+- **Looking for conflicts…**, then **Conflict in {files}**, and **{agent} is resolving {files}** while an agent
+  merges it;
+- **Queued**, **Running**, **Applied, already active**, **Failed, nothing was applied**, **Check failed**.
+
+The first mod to handle is selected when the window opens.
 
 ### Reviewing an external mod
 
@@ -110,40 +133,55 @@ Select a mod with an update.
 
 ![A mod's incoming code, shown and marked Reviewed](images/mod-updates-diff.png)
 
-- The subtitle sums it up: "N files changed at the origin, N setup changes kept, N touched on both sides".
-- A mod that is up to date (or being checked, or whose check failed) shows instead **Origin** (repository and path), **Copied version** (the commit the installed copy comes from) and **Setup
-  changes** ("N files changed by the setup, kept at every update", or **None: the mod is the same as the origin**).
-- **What changes (N commits)**: up to 6 commits (short hash, subject, date), then "and N others".
-- **Files**: up to 12 files, each labelled **new**, **merged**, **same**, **removed** or **conflict**.
+- The subtitle sums it up: "N files changed at the origin, N setup changes kept, N touched on both sides", and the
+  **Update** button.
+- The origin line: repository · path, and "copied from {commit}" (the commit the installed copy comes from; the full
+  address in the tooltip).
+- **What changes (N commits)** and **Files** side by side: up to 6 commits (short hash, subject, date), then "and N
+  others"; up to 12 files, each labelled **new**, **merged**, **same**, **removed** or **conflict**.
 - **Origin code that will be merged**: the incoming diff in colour (up to 400 lines), at full length: the pane
   scrolls to read it all. Once it has been shown, an eye mark shows **Reviewed** and the row's chip turns green.
 - **Update** is disabled until the code has been shown (tooltip **The origin code must be shown first**). It backs
   up the mod and merges the origin with the setup's changes; the mod then reloads by itself. Then:
   "N files updated. Applied, already active, without restarting Herdr", with the backup path.
-- A mod whose origin has not changed: **Up to date: the origin has changed nothing since the last update**.
+- A mod that is up to date (or being checked, or whose check failed) shows **Origin** and **Setup changes** ("N files
+  changed by the setup, kept at every update", or **None: the mod is the same as the origin**); one whose origin has
+  not changed says **Up to date: the origin has changed nothing since the last update**.
 
 ### Conflicts
 
 When the origin and the setup's changes touched the same lines of a mod:
 
-![A conflict, with the Resolve with Claude Code button](images/mod-updates-conflict.png)
+![A conflict, with the Merge kanban with Claude Code button](images/mod-updates-conflict.png)
 
 - Amber state **Conflict in {files}. Nothing will be applied for this mod**. The other mods can still be updated.
-- **Resolve with {agent}** (the main agent): the agent opens in a window on top of this one, on the computer where
-  Herdr runs (never the machine of the space on screen), in the setup's folder. The Updates window stays open
-  underneath and checks again by itself each time the agent stops working. The agent window's bar shows its first message on its way:
-  **The prompt goes in once {agent} is ready**, **{agent} asks something first: the prompt follows** while a question
-  (trusting the folder) waits for an answer, then **Prompt sent**. That message asks it to resolve the conflict; it sees
-  both versions and suggests a merge to approve. **Keep as tab** moves the agent to a tab; the x closes the window and
-  leaves the agent running. The arrow next to the button opens **Resolve with another agent** with the other chosen
-  agents. If the agent can't start, a notification says why.
-- No agent installed: **Resolve with an agent** is disabled: **No coding agent installed: the merge is done by hand**.
+- **Merge {mod} with {agent}** (the main agent): the agent opens in a window on top of this one, on the computer where
+  Herdr runs (never the machine of the space on screen), in the setup's folder. It gets this mod only: its name, the
+  files in conflict, its origin (repository and path), the copied commit and the new one, the upstream commits
+  (subject and hash), and the mod's **merge note** (below). The Updates window stays open underneath: the row and the
+  pane read **{agent} is resolving {files}**, with **Show the agent** to bring its window back if it was closed. The
+  window checks again by itself each time the agent stops working, so its merge shows without a click.
+- The agent window's bar shows the agent, what it merges, and its first message on its way: **The prompt goes in once
+  {agent} is ready**, **{agent} asks something first: the prompt follows** while a question (trusting the folder)
+  waits for an answer, then **Prompt sent**. **Keep as tab** moves the agent to a tab; the x closes the window and
+  leaves the agent running.
+- The arrow next to the button opens **Resolve with another agent** with the other chosen agents. If the agent can't
+  start, a notification says why.
+- No agent installed: the button is disabled: **No coding agent installed: the merge is done by hand**.
 - After a failed update, the files are set aside in `~/.config/herdr-app/.merge/<mod>`.
+
+#### Merge notes
+
+Each external mod has a short note in `~/.config/herdr-app/merge-notes/<mod>.md` (`layout-islands.md` for the
+islands layout): what the setup changed in it and why (English and French texts, theme and glass fixes, icons,
+behaviour changes), and what must never be taken from the origin as is. The agent gets it with the conflict so it
+keeps those changes, and updates it at the end when the merge changed what the setup's patch does (it writes one when
+a mod has none). The notes stay on the publishing computers: they are not part of the published setup.
 
 ### Update all
 
-The footer's main button **Update all (N)** updates the setup first (if a new version is out), then every reviewed
-mod without conflict, one after the other. Rows move from **Queued** to **Running** to **Applied, already active**.
+In the publisher view, the footer's main button **Update all (N)** updates every reviewed mod without conflict, one
+after the other. Rows move from **Queued** to **Running** to **Applied, already active**.
 
 - Disabled while something runs (**An update is running**) or when no mod has been reviewed yet (**Review a mod's
   code to update it**).
@@ -173,9 +211,10 @@ The same checks are available from the command line: `python3 setup/configure.py
   Run the installer again from the clone.
 
 <!-- IMAGES:
-mod-updates-review.png: the whole window, English. Left: Volchan's Herd card "2 versions", Setup catalogue row "12 mods, all installed", Tracked mods (11): filetree and auto-title "To review", git-graph in conflict, the rest up to date. Right: the setup update (versions, one changed file, changelog). Footer: "git-graph is set aside, the rest can go ahead", "Update all (1)".
-mod-updates-setup.png: Volchan's Herd card selected with an update: "2026.12.20.22 to 2026.12.21.1", Update button, What changes with notes for two versions (area labels), "Changes made here" listing one file, and a "New with this version" card (port-forward) with Install / Later / Never.
-mod-updates-diff.png: the whole window, English, with fictive external mods (origins acme-tools/herdr-notes and acme-tools/herdr-kanban). "notes" selected with an update: subtitle "3 files changed at the origin, 2 setup changes kept, 1 touched on both sides", 3 commits, Files icons/pin.svg new / main.js merged / search.js new, the coloured diff block with the "Reviewed" eye mark (row chip Reviewed; the pane scrolls to the rest of the diff), Update enabled. Header "1 conflict, 2 updates ready"; left: Volchan's Herd card "2 versions", Setup catalogue "12 mods, all installed", Tracked mods (11) with kanban in conflict; footer "kanban is set aside, the rest can go ahead", "Update all (2)".
-mod-updates-conflict.png: the detail pane of a tracked mod in conflict (fictive "kanban"): amber "Conflict in main.js. Nothing will be applied for this mod", the Resolve with Claude Code button (one agent chosen, so no menu arrow), the explanation, What changes (2 commits), Files main.js conflict / move.js new, and the start of the Origin code block (the pane scrolls to the rest).
+mod-updates-setup.png: install view, whole window (1200x799, app 1500x940), English: Volchan's Herd 2026.12.20.22 -> 2026.12.21.1, "2 versions, 1 mod offered", What changes with notes for two versions (area labels), New with this version: port-forward with Install / Later / Never, Changes made here listing one file; footer "Backup first, nothing restarts", Open the catalogue, Update to 2026.12.21.1.
+mod-updates-install-conflict.png: install view with a local conflict: header "1 conflict to merge before updating", "1 file to merge first", the amber conflict card first (file, Resolve with Claude Code), What changes below; footer "Merge the file changed here first" and Update to ... disabled.
+mod-updates-review.png: publisher view, whole window: Publisher chip, "1 conflict, 1 update ready", list To handle (2): kanban (conflict in main.js), notes (Reviewed), Up to date (9) folded; notes selected: origin line acme-tools/herdr-notes, commits | files side by side, the diff marked Reviewed; footer "kanban is set aside, the rest can go ahead", "Update all (1)".
+mod-updates-diff.png: the detail pane of notes (publisher view): subtitle "3 files changed at the origin, 2 setup changes kept, 1 touched on both sides", Update, origin line, What changes (3 commits) | Files icons/pin.svg new / main.js merged / search.js new, the coloured diff with the Reviewed eye mark.
+mod-updates-conflict.png: the detail pane of kanban in conflict: amber "Conflict in main.js. Nothing will be applied for this mod", the explanation, Merge kanban with Claude Code (one agent chosen, no menu arrow), origin line, What changes (2 commits) | Files main.js conflict / move.js new, the start of the Origin code block.
 mod-updates-rail-badge.png: two crops side by side: the rail foot with the Updates icon and a number badge, and the "Volchan's Herd update" notification with its Open button.
 -->

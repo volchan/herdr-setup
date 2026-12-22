@@ -1,5 +1,11 @@
 # Journal des modifications
 
+## 2026.12.22.8
+- Mises à jour : refonte de la fenêtre, plus grande ; une seule page pour les installations, liste groupée pour l'ordinateur qui publie
+- Mises à jour : un bouton de fusion par mod, avec le contexte du mod pour l'agent
+- Mises à jour : une fusion faite par l'agent s'affiche sans rouvrir la fenêtre
+- Revive : passe à la version 0.20.0 de son origine, toujours en français et en anglais
+
 ## 2026.12.22.7
 - Mises à jour : seul l'ordinateur qui a la clé de signature du setup fusionne les mods externes ; les autres copies les reçoivent avec les mises à jour du setup
 - Mises à jour : les fichiers modifiés localement, mods externes compris, sont listés même avant une nouvelle version, puis fusionnés à la mise à jour (avec un agent en cas de conflit)

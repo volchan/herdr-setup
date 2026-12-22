@@ -147,8 +147,8 @@ la première sauvegarde et que se fait la désinstallation. Voir [docs/volchan-h
 ## Mises à jour
 
 Chaque copie installée interroge ce dépôt toutes les 10 minutes. Quand une nouvelle version sort, Herdr affiche une
-notification et un badge sur le bouton **Mises à jour** du rail. Dans la fenêtre Mises à jour, la ligne
-**Volchan's Herd** liste ce qui a changé (dans la langue du setup) et propose **Mettre à jour**, qui s'applique sans
+notification et un badge sur le bouton **Mises à jour** du rail. La fenêtre Mises à jour
+montre ce qui a changé (dans la langue du setup) et propose **Mettre à jour vers {version}**, qui s'applique sans
 redémarrer Herdr. Les mods écartés le restent ; les nouveaux mods sont proposés.
 
 Chaque version est signée : une mise à jour dont le tag ne correspond pas à la clé de signature du setup est refusée.

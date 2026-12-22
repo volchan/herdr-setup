@@ -141,8 +141,8 @@ See [docs/volchan-herd.md](docs/volchan-herd.md).
 ## Updates
 
 Every installed copy checks this repository every 10 minutes. When a new version is out, Herdr shows a
-notification and a badge on the **Updates** button of the rail. In the Updates window, the **Volchan's Herd** row
-lists what changed (in the setup's language) and offers **Update**, which applies without restarting Herdr. Skipped
+notification and a badge on the **Updates** button of the rail. The Updates window
+shows what changed (in the setup's language) and offers **Update to {version}**, which applies without restarting Herdr. Skipped
 mods stay skipped; new mods are offered.
 
 Every version is signed: an update whose tag does not match the setup's signing key is refused.
