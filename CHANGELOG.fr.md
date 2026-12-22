@@ -1,5 +1,9 @@
 # Journal des modifications
 
+## 2026.12.22.4
+- Stats : la carte prend la hauteur de son contenu, les processus restent visibles avec plusieurs disques
+- Documentation : captures des stats et de la fenêtre Mises à jour refaites, texte de la fenêtre Mises à jour corrigé
+
 ## 2026.12.22.3
 - Stats : une ligne par disque dans la carte (C:, D:…), l'IP locale dans une pastille qui la copie d'un clic
 

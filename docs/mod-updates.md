@@ -106,7 +106,7 @@ Select a mod with an update.
 ![A mod's incoming code, shown and marked Reviewed](images/mod-updates-diff.png)
 
 - The subtitle sums it up: "N files changed at the origin, N setup changes kept, N touched on both sides".
-- **Origin** (repository and path), **Copied version** (the commit the installed copy comes from) and **Setup
+- A mod that is up to date (or being checked, or whose check failed) shows instead **Origin** (repository and path), **Copied version** (the commit the installed copy comes from) and **Setup
   changes** ("N files changed by the setup, kept at every update", or **None: the mod is the same as the origin**).
 - **What changes (N commits)**: up to 6 commits (short hash, subject, date), then "and N others".
 - **Files**: up to 12 files, each labelled **new**, **merged**, **same**, **removed** or **conflict**.
@@ -121,7 +121,7 @@ Select a mod with an update.
 
 When the origin and the setup's changes touched the same lines of a mod:
 
-![A conflict, with the agent menu open](images/mod-updates-conflict.png)
+![A conflict, with the Resolve with Claude Code button](images/mod-updates-conflict.png)
 
 - Amber state **Conflict in {files}. Nothing will be applied for this mod**. The other mods can still be updated.
 - **Resolve with {agent}** (the main agent): the window closes and the agent opens in front of the current tab,
@@ -167,7 +167,7 @@ The same checks are available from the command line: `python3 setup/configure.py
 <!-- IMAGES:
 mod-updates-review.png: the whole window, English. Left: Volchan's Herd card "2 versions", Setup catalogue row "12 mods, all installed", Tracked mods (11): filetree and auto-title "To review", git-graph in conflict, the rest up to date. Right: the setup update (versions, one changed file, changelog). Footer: "git-graph is set aside, the rest can go ahead", "Update all (1)".
 mod-updates-setup.png: Volchan's Herd card selected with an update: "2026.12.20.22 to 2026.12.21.1", Update button, What changes with notes for two versions (area labels), "Changes made here" listing one file, and a "New with this version" card (port-forward) with Install / Later / Never.
-mod-updates-diff.png: filetree selected with an update: subtitle with two counts, 3 commits, Files list with merged / new labels, the coloured diff block with the "Reviewed" eye mark (row chip Reviewed), Update enabled, footer "Update all (2)".
-mod-updates-conflict.png: a tracked mod in conflict: amber "Conflict in main.js. Nothing will be applied for this mod", the Resolve with Claude Code split button with its menu open listing Codex, the Origin code block.
+mod-updates-diff.png: the whole window, English, with fictive external mods (origins acme-tools/herdr-notes and acme-tools/herdr-kanban). "notes" selected with an update: subtitle "3 files changed at the origin, 2 setup changes kept, 1 touched on both sides", 3 commits, Files icons/pin.svg new / main.js merged / search.js new, the coloured diff block with the "Reviewed" eye mark (row chip Reviewed; the pane scrolls to the rest of the diff), Update enabled. Header "1 conflict, 2 updates ready"; left: Volchan's Herd card "2 versions", Setup catalogue "12 mods, all installed", Tracked mods (11) with kanban in conflict; footer "kanban is set aside, the rest can go ahead", "Update all (2)".
+mod-updates-conflict.png: the detail pane of a tracked mod in conflict (fictive "kanban"): amber "Conflict in main.js. Nothing will be applied for this mod", the Resolve with Claude Code button (one agent chosen, so no menu arrow), the explanation, What changes (2 commits), Files main.js conflict / move.js new, and the start of the Origin code block (the pane scrolls to the rest).
 mod-updates-rail-badge.png: two crops side by side: the rail foot with the Updates icon and a number badge, and the "Volchan's Herd update" notification with its Open button.
 -->

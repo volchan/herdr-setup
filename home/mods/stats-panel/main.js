@@ -431,8 +431,8 @@ export default class StatsPanel extends View {
     if (c === "settings") return this.openSettings(key);
     if (c === "sensors" && info) return this.openSensors(key);
     if (c === "demo") { this.demo = ((this.demo ?? 0) + 1) % (SAMPLES.length + 1); return cx.notify(); }
-    if (c === "card") return openOverlay({ mod: MOD, kind: "dialog", width: 640, height: 520, props: { cards: [[this.view(activeMachine()), 336], [this.view(activeMachine()), 240]], cfg: metricsOf(key) } });
-    if (c === "demo-cards") return openOverlay({ mod: MOD, kind: "dialog", width: 1680, height: 520, props: { cards: [[SAMPLES[0], 336], [SAMPLES[0], 240], [SAMPLES[1], 336], [SAMPLES[2], 336], [SAMPLES[3], 336]], cfg: DEMO_CFG } });
+    if (c === "card") return openOverlay({ mod: MOD, kind: "dialog", width: 640, height: 620, props: { cards: [[this.view(activeMachine()), 336], [this.view(activeMachine()), 240]], cfg: metricsOf(key) } });
+    if (c === "demo-cards") return openOverlay({ mod: MOD, kind: "dialog", width: 1680, height: 620, props: { cards: [[SAMPLES[0], 336], [SAMPLES[0], 240], [SAMPLES[1], 336], [SAMPLES[2], 336], [SAMPLES[3], 336]], cfg: DEMO_CFG } });
     if (c === "demo-settings") { this.demoSettings = !this.demoSettings; return this.openSettings(this.demoSettings ? "local" : "vps-ubuntu", true); }
     if (c !== "demo-sensors") return;
     this.demoSensors = ((this.demoSensors ?? -1) + 1) % DEMO_SENSORS.length;
@@ -556,7 +556,7 @@ export default class StatsPanel extends View {
       .child(div().flex_none().text_size(12).text_color(c.mute ? th.ansi3 : th.muted).child(c.mute ? t("card.noAnswer") : c.up))
       .child(div().id("stats-gear").size(22).mr(-4).flex_none().rounded(6).flex().items_center().justify_center().cursor_pointer().hover((s) => s.bg(th.foreground + "14"))
         .on_click(() => onSettings?.()).child(this.icon("settings", th.dim)));
-    const root = v_flex().w(w).max_h(420).p(8).rounded(14).border_1().border_color(th.border).bg(th.popover).shadow_lg().text_size(13).text_color(th.foreground).child(head);
+    const root = v_flex().w(w).p(8).rounded(14).border_1().border_color(th.border).bg(th.popover).shadow_lg().text_size(13).text_color(th.foreground).child(head);
     if (c.mute) return root.child(v_flex().flex_none().px(8).pt(22).pb(20).gap(6).items_center()
       .child(this.icon("server", th.dim, 24))
       .child(div().line_height("18px").font_semibold().child(t("card.notResponding")))
@@ -604,7 +604,7 @@ export default class StatsPanel extends View {
       c.procs.forEach((p) => body.push(h_flex().h(24).flex_none().px(8).gap(8).items_center().rounded(8)
         .child(div().flex_1().min_w(0).truncate().child(p.n)).child(col(p.c, 48, th.foreground)).child(col(p.m, 52, th.muted))));
     }
-    return root.child(v_flex().id("stats-card-body").flex_1().min_h(0).overflow_y_scrollbar().children(body));
+    return root.child(v_flex().id("stats-card-body").children(body));
   }
 
   button(th, id, label, kind, onClick, sm = false) {

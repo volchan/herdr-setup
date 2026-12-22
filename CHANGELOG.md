@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026.12.22.4
+- Stats: the card grows with its content, processes stay visible with several disks
+- Documentation: stats and Updates window screenshots re-shot, Updates window text corrected
+
 ## 2026.12.22.3
 - Stats: one line per disk in the card (C:, D:…), the local IP in a chip that copies it on click
 
