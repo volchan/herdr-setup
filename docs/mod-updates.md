@@ -110,8 +110,8 @@ Select a mod with an update.
   changes** ("N files changed by the setup, kept at every update", or **None: the mod is the same as the origin**).
 - **What changes (N commits)**: up to 6 commits (short hash, subject, date), then "and N others".
 - **Files**: up to 12 files, each labelled **new**, **merged**, **same**, **removed** or **conflict**.
-- **Origin code that will be merged**: the incoming diff in colour (up to 400 lines). Once it has been shown,
-  an eye mark shows **Reviewed** and the row's chip turns green.
+- **Origin code that will be merged**: the incoming diff in colour (up to 400 lines), at full length: the pane
+  scrolls to read it all. Once it has been shown, an eye mark shows **Reviewed** and the row's chip turns green.
 - **Update** is disabled until the code has been shown (tooltip **The origin code must be shown first**). It backs
   up the mod and merges the origin with the setup's changes; the mod then reloads by itself. Then:
   "N files updated. Applied, already active, without restarting Herdr", with the backup path.
@@ -124,9 +124,11 @@ When the origin and the setup's changes touched the same lines of a mod:
 ![A conflict, with the agent menu open](images/mod-updates-conflict.png)
 
 - Amber state **Conflict in {files}. Nothing will be applied for this mod**. The other mods can still be updated.
-- **Resolve with {agent}** (the main agent): opens a tab, in a space named "Mod updates", where the agent sees
-  both versions and suggests a merge to approve. The arrow next to it opens **Resolve with another agent**
-  with the other chosen agents. The window closes.
+- **Resolve with {agent}** (the main agent): the window closes and the agent opens in front of the current tab,
+  on the computer where Herdr runs (never the machine of the space on screen), in the setup's folder. Its first
+  message asks it to resolve the conflict; it sees both versions and suggests a merge to approve. **keep** turns it
+  into a tab; closing it leaves the agent running. The arrow next to the button opens **Resolve with another agent**
+  with the other chosen agents. If the agent can't start, a notification says why and the window stays open.
 - No agent installed: **Resolve with an agent** is disabled: **No coding agent installed: the merge is done by hand**.
 - After a failed update, the files are set aside in `~/.config/herdr-app/.merge/<mod>`.
 

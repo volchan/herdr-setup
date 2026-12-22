@@ -118,8 +118,9 @@ Sélectionner un mod qui a une mise à jour.
 - **Ce qui change (N commits)** : jusqu'à 6 commits (hash court, sujet, date), puis « et N autres ».
 - **Fichiers** : jusqu'à 12 fichiers, chacun étiqueté **nouveau**, **fusionné**, **identique**, **retiré** ou
   **conflit**.
-- **Code d'origine qui sera fusionné** : le diff entrant en couleur (jusqu'à 400 lignes). Une fois affiché, une marque
-  en forme d'œil indique **Relu** et la pastille de la ligne devient verte.
+- **Code d'origine qui sera fusionné** : le diff entrant en couleur (jusqu'à 400 lignes), en entier : le panneau
+  défile pour tout lire. Une fois affiché, une marque en forme d'œil indique **Relu** et la pastille de la ligne
+  devient verte.
 - **Mettre à jour** est désactivé tant que le code n'a pas été affiché (infobulle **Le code d'origine doit s'afficher
   d'abord**). Il sauvegarde le mod et fusionne l'origine avec les modifications du setup ; le mod se recharge ensuite
   tout seul. Puis : « N fichiers mis à jour. Appliqué, déjà actif, sans redémarrer Herdr », avec le chemin de la
@@ -134,9 +135,12 @@ Quand l'origine et les modifications du setup ont touché les mêmes lignes d'un
 
 - État ambre **Conflit sur {fichiers}. Rien ne sera appliqué pour ce mod**. Les autres mods peuvent toujours être mis
   à jour.
-- **Résoudre avec {agent}** (l'agent principal) : ouvre un onglet, dans un space nommé « Mises à jour des mods », où
-  l'agent voit les deux versions et propose une fusion à valider. La flèche à côté ouvre **Résoudre avec un autre
-  agent** avec les autres agents choisis. La fenêtre se ferme.
+- **Résoudre avec {agent}** (l'agent principal) : la fenêtre se ferme et l'agent s'ouvre au premier plan, par-dessus
+  l'onglet affiché, sur l'ordinateur où tourne Herdr (jamais la machine du space à l'écran), dans le dossier du setup.
+  Son premier message lui demande de résoudre le conflit ; il voit les deux versions et propose une fusion à valider.
+  **keep** le garde en onglet ; le fermer laisse l'agent tourner. La flèche à côté du bouton ouvre **Résoudre avec un
+  autre agent** avec les autres agents choisis. Si l'agent ne peut pas démarrer, une notification dit pourquoi et la
+  fenêtre reste ouverte.
 - Aucun agent installé : **Résoudre avec un agent** est désactivé (**Aucun agent de code installé : la fusion se fait
   à la main**).
 - Après une mise à jour en échec, les fichiers sont mis de côté dans `~/.config/herdr-app/.merge/<mod>`.

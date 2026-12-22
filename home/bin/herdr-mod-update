@@ -85,12 +85,17 @@ def head_of(d):
     return r.stdout.strip()
 
 
+def rel(p, root):
+    """A path inside root, with "/" on every system (Windows' relpath gives "\\")."""
+    return os.path.relpath(p, root).replace(os.sep, "/")
+
+
 def tree_at(d, rev, path):
     """{relpath: blob sha} of path at rev (a file path gives one entry)."""
     out = {}
     for line in git(d, "ls-tree", "-r", rev, "--", path).stdout.splitlines():
         meta, p = line.split("\t", 1)
-        out[os.path.relpath(p, path) if p != path else os.path.basename(p)] = meta.split()[2]
+        out[rel(p, path) if p != path else os.path.basename(p)] = meta.split()[2]
     return out
 
 
@@ -109,7 +114,7 @@ def local_files(name):
             if f == ".DS_Store":
                 continue
             p = os.path.join(dp, f)
-            out[os.path.relpath(p, root)] = p
+            out[rel(p, root)] = p
     return out
 
 
@@ -270,7 +275,7 @@ def do_apply(name):
     for dp, _, fs in os.walk(stage):
         for f in fs:
             if f == ".meta.json": continue
-            p = os.path.join(dp, f); staged[os.path.relpath(p, stage)] = p
+            p = os.path.join(dp, f); staged[rel(p, stage)] = p
     bad = [k for k, p in staged.items() if k.endswith(".CONFLICT") or any(x in open(p, errors="ignore").read() for x in MARK)]
     if bad:
         raise SystemExit("conflict markers left in: " + ", ".join(bad))

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026.12.22.2
+- Updates: the detail pane scrolls, the origin code shows in full
+- Updates: "Resolve with" opens the agent in a window over the tab, on the computer where Herdr runs
+- Updates on Windows: file paths with /, the guard against paths outside the mod works
+
 ## 2026.12.22.1
 - Full documentation in English and French: README with the whole install, one page per mod, screenshots and a setup overview image
 - Windows and Linux: Herdr's default shortcuts (Ctrl+Shift…), Ctrl+Shift+R for Revive, Ctrl+Shift+A for automatic titles; Ctrl+Enter saves the timesheet

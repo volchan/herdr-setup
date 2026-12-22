@@ -1,6 +1,6 @@
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, Popup } from "gpui-base";
-import { exec, theme, props, appHome, openOverlay, closeOverlay, checking, run, spaces, window, shared, setShared, readTextFile, knownAgents } from "herdr";
+import { exec, hc, theme, props, appHome, openOverlay, closeOverlay, checking, run, terminals, notify, window, shared, setShared, readTextFile, knownAgents } from "herdr";
 import { t, loadStrings, lang } from "./i18n.js";
 
 const PATHENV = "PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin";
@@ -347,19 +347,34 @@ export default class ModUpdates extends View {
     return main ? [main, ...list.filter((x) => x !== main)] : [];
   }
 
-  // The agent starts in a tab of the app folder (appHome, custom homes included), the neutral prompt as its first message.
+  // The agent starts on this computer's core (never the focused space's machine: space.new/tab.new go there) in the
+  // app folder, and its terminal is peeked over the current tab once this window closes. The neutral prompt is its
+  // first message, sent by a process that outlives this window as soon as the agent is idle (after a trust dialog too).
   // kind "setup": files the setup's update staged in .merge/_setup; "update": mods from their origin.
-  resolveWith(agent, names, cx, kind = "update") {
-    cx.spawn(async () => {
+  resolveWith(agent, names, cx, kind = "update", key) {
+    if (this.starting) return;
+    this.starting = key; cx.notify();
+    cx.spawn(async (cx) => {
       const dir = `${appHome()}/prompts`;
       const en = lang() === "en" ? await readTextFile(`${dir}/resolve-${kind}-conflicts.en.md`).catch(() => null) : null;
       const prompt = en ?? (await readTextFile(`${dir}/resolve-${kind}-conflicts.md`).catch(() => null)) ?? "";
       const list = kind === "setup" ? t("prompt.conflictingFiles", { files: names.join(", ") }) : t("prompt.conflictingMods", { mods: names.join(", ") });
       const task = `${prompt.trim()}\n\n${list}\n`;
-      const folder = appHome(), name = kind === "setup" ? HERD : names.length === 1 ? names[0] : t("conflicts.tab"), space = t("conflicts.space");
-      const home = spaces().find((x) => x.name === space && !x.machine);
-      if (home) run("tab.new", { space: home.id, folder, argv: agent.run, task, name, focus: true });
-      else run("space.new", { name: space, folder, argv: agent.run, task, focus: true });
+      let term = null, error = null;
+      try {
+        const r = await hc(["run", "--bg", "--json", "--no-parent", "--cwd", appHome(), ...agent.run]);
+        term = r.code === 0 ? JSON.parse(r.stdout).address : null;
+        if (!term) { try { error = JSON.parse(r.stderr).error.message; } catch { error = lastLine(r); } }
+      } catch (e) { error = String(e?.message ?? e); }
+      if (!term) {
+        this.starting = null; cx.notify();
+        notify({ title: t("resolve.startFailed", { agent: agent.name }), body: error, level: "error" });
+        return;
+      }
+      exec("sh", ["-c", 'i=0; while [ $i -lt 300 ]; do hc send --if idle "$1" "$2" >/dev/null 2>&1 && exit 0; r=$?; [ $r -eq 3 ] || [ $r -eq 11 ] && exit $r; hc wait "$1" --timeout 5 >/dev/null 2>&1; sleep 1; i=$((i+1)); done', "sh", term, task], { timeout: 600000 }).catch(() => null);
+      // The window knows a terminal a moment after the core started it: peek once it is listed.
+      for (let i = 0; i < 30 && !terminals().some((x) => x.address === term); i++) await cx.sleep(100);
+      run("terminal.peek", { terminal: term });
       closeModal();
     });
   }
@@ -669,10 +684,10 @@ export default class ModUpdates extends View {
       const [text, color] = f.action.startsWith("CONFLICT") ? [t("mod.action.conflict"), th.ansi1] : (ACTION[f.action] ?? [f.action, th.dim]);
       return h_flex().gap(6).items_center().child(div().font_family(mono).text_size(12).child(f.file)).child(div().text_size(11).font_semibold().text_color(color).child(text));
     })).when(d.files.length > 12, (el) => el.child(sub(t("mod.andOthers", { n: d.files.length - 12 }))));
-    const diffBlock = (r, d, label, reviewed, footnote) => v_flex().flex_1().min_h(0).gap(8)
+    const diffBlock = (d, label, reviewed, footnote) => v_flex().flex_none().gap(8)
       .child(h_flex().flex_none().gap(8).items_center().child(lbl(label).flex_1())
         .when(reviewed, (el) => el.child(h_flex().gap(5).items_center().text_size(11.5).text_color(th.ansi2).child(icon("eye", 13, th.ansi2)).child(t("mod.reviewed")))))
-      .child(v_flex().id(`mu-diff-${r.name}`).flex_1().min_h(0).px(10).py(8).rounded(8).bg(th.background).overflow_y_scrollbar()
+      .child(v_flex().flex_none().px(10).py(8).rounded(8).bg(th.background)
         .child(v_flex().flex_none().font_family(mono).text_size(11).line_height("16px")
           .children((d.diff ?? []).map((l) => div().whitespace_normal().text_color(diffTone(l)).child(l || " ")))
           .when(!d.diff?.length, (el) => el.child(sub(t("mod.noCodeChange"))))
@@ -690,8 +705,8 @@ export default class ModUpdates extends View {
     const fixButton = (key, agents, names) => {
       const [main, ...others] = agents;
       if (!main) return button(`mu-fix-${key}`, t("resolve.withAgent"), () => {}, { kind: "soft", icon: "sparkles", off: true, why: t("resolve.noAgentWhy") });
-      const go = (a) => (_e, cx) => { this.fixMenu = null; this.resolveWith(a, names, cx, key === "setup" ? "setup" : "update"); };
-      const one = button(`mu-fix-${key}`, t("resolve.with", { agent: main.name }), go(main), { kind: "soft", icon: "sparkles" });
+      const go = (a) => (_e, cx) => { this.fixMenu = null; this.resolveWith(a, names, cx, key === "setup" ? "setup" : "update", key); };
+      const one = button(`mu-fix-${key}`, t("resolve.with", { agent: main.name }), go(main), { kind: "soft", icon: "sparkles", busy: this.starting === key });
       if (!others.length) return one;
       const open = this.fixMenu === key;
       const menu = v_flex().w(260).p(4).rounded(10).bg(th.popover ?? th.surface).border_1().border_color(th.foreground + "24").shadow_lg()
@@ -706,7 +721,7 @@ export default class ModUpdates extends View {
       return Popup.new(`mu-fix-pop-${key}`, h_flex().flex_none().items_center().child(one.rounded_l(8).rounded_r(0)).child(chevron))
         .anchor("top_right").when(open, (el) => el.content(div().pt(4).child(menu)));
     };
-    // A mod's pane: { fill } when its diff takes the rest of the height, so the pane itself doesn't scroll.
+    // A mod's pane: it scrolls with the rest of the detail, its diff at full length.
     const modPane = (r) => {
       const x = modInfo(r), { res, det } = x;
       const recheck = (_e, cx) => this.checkMods(cx, this.names.filter((n) => this.cacheOf(n) === this.cacheOf(r.name) && (n === r.name || this.rows[n]?.failed)));
@@ -739,8 +754,8 @@ export default class ModUpdates extends View {
             : h_flex().gap(8).items_center().child(mark("info", 13)).child(sub(t("resolve.noAgentWhy")).text_size(12.5))];
         if (res) items.push(sub(t("mod.setAsideIn", { path: `~/.config/herdr-app/.merge/${r.name}` })).font_family(mono));
         if (!det?.diff) return { items };
-        return { fill: true, items: [...items, sec(t("mod.whatChangesCount", { commits: t("meta.commits", { n: det.commits.length }) }), commitsOf(det)), sec(t("mod.files"), filesOf(det)),
-          diffBlock(r, det, t("mod.originCode"), false, t("mod.conflictFootnote"))] };
+        return { items: [...items, sec(t("mod.whatChangesCount", { commits: t("meta.commits", { n: det.commits.length }) }), commitsOf(det)), sec(t("mod.files"), filesOf(det)),
+          diffBlock(det, t("mod.originCode"), false, t("mod.conflictFootnote"))] };
       }
       if (res) {
         const retry = button(`mu-retry-${r.name}`, t("mod.retry"), (_e, cx) => { delete this.results[r.name]; if (x.reviewed) this.update([r.name], cx); else this.fetchFor(r.name, cx); cx.notify(); }, { kind: "soft", icon: "rotate-ccw", off: Boolean(this.busy), why: t("footer.busyWhy") });
@@ -751,10 +766,10 @@ export default class ModUpdates extends View {
       if (!det || det.loading) return { items: [paneHead(r.name, parts, button(`mu-${r.name}`, t("mod.readingCode"), () => {}, { busy: true })), sub(t("mod.readingOriginCode"))] };
       if (det.error) return { items: [paneHead(r.name, parts, null, "failed"), message(th.ansi1, "failed", t("mod.cannotReadCode"), det.error)] };
       const go = button(`mu-${r.name}`, t("mod.update"), (_e, cx) => this.update([r.name], cx), { kind: "soft", off: Boolean(this.busy) || !x.reviewed, why: this.busy ? t("footer.busyWhy") : t("mod.codeFirstWhy") });
-      return { fill: true, items: [paneHead(r.name, parts, go),
+      return { items: [paneHead(r.name, parts, go),
         sec(det.commits.length ? t("mod.whatChangesCount", { commits: t("meta.commits", { n: det.commits.length }) }) : t("mod.whatChanges"), det.commits.length ? commitsOf(det) : [sub(t("mod.noCommit"))]),
         sec(t("mod.files"), filesOf(det)),
-        diffBlock(r, det, t("mod.codeToMerge"), x.reviewed, t("mod.mergeFootnote"))] };
+        diffBlock(det, t("mod.codeToMerge"), x.reviewed, t("mod.mergeFootnote"))] };
     };
     // A setup mod installed in this session without an origin of its own.
     const installedPane = (name) => {
@@ -769,9 +784,7 @@ export default class ModUpdates extends View {
     else if (sel) pane = { items: installedPane(sel) };
     else pane = { items: [] };
     if (this.error) pane.items.unshift(message(th.ansi1, "failed", t("error.cannotReadState"), this.error));
-    const detail = pane.fill
-      ? v_flex().flex_1().min_w(0).h_full().px(24).py(20).gap(18).children(pane.items)
-      : v_flex().id("mu-detail").flex_1().min_w(0).h_full().overflow_y_scrollbar().child(v_flex().flex_none().px(24).py(20).gap(18).children(pane.items));
+    const detail = v_flex().id(`mu-detail-${sel}`).flex_1().min_w(0).h_full().overflow_y_scrollbar().child(v_flex().flex_none().px(24).py(20).gap(18).children(pane.items));
 
     // ---------- header ----------
     const fromAll = this.setupResult?.all ? this.setupResult : null;

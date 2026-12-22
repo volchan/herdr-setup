@@ -204,10 +204,11 @@
   "error.cannotReadState": "Impossible de lire l'état des mods",
   "error.upstreamUnreadable": "upstream.json est illisible",
   "resolve.with": "Résoudre avec {agent}",
-  "resolve.text": "Les modifications du setup et l'origine ont changé les mêmes lignes. {agent} ouvre un onglet avec les deux versions et propose une fusion à valider.",
+  "resolve.text": "Les modifications du setup et l'origine ont changé les mêmes lignes. {agent} s'ouvre au premier plan, sur cet ordinateur, avec les deux versions et propose une fusion à valider.",
   "setup.to": "vers",
   "resolve.withAgent": "Résoudre avec un agent",
   "resolve.otherAgent": "Résoudre avec un autre agent",
+  "resolve.startFailed": "Impossible de lancer {agent}",
   "resolve.noAgentWhy": "Aucun agent de code installé : la fusion se fait à la main",
   "prompt.conflictingMods": "Mods en conflit : {mods}",
   "setup.openHerd": "Ouvrir Volchan's Herd",
@@ -220,8 +221,6 @@
   "setup.localEditsText.one": "1 fichier du setup a été modifié ici : il est gardé et fusionné avec la nouvelle version.",
   "setup.localEditsText.other": "{n} fichiers du setup ont été modifiés ici : ils sont gardés et fusionnés avec la nouvelle version.",
   "prompt.conflictingFiles": "Fichiers à résoudre : {files}",
-  "conflicts.space": "Mises à jour des mods",
-  "conflicts.tab": "conflits",
   "helper.originTimeout": "l'origine n'a pas répondu en 30 s",
   "helper.fetchFailed": "git fetch a échoué"
 }

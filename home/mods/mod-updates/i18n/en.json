@@ -204,10 +204,11 @@
   "error.cannotReadState": "The mods' state can't be read",
   "error.upstreamUnreadable": "upstream.json can't be read",
   "resolve.with": "Resolve with {agent}",
-  "resolve.text": "The setup's changes and the origin changed the same lines. {agent} opens a tab with both versions and suggests a merge to approve.",
+  "resolve.text": "The setup's changes and the origin changed the same lines. {agent} opens in front, on this computer, with both versions and suggests a merge to approve.",
   "setup.to": "to",
   "resolve.withAgent": "Resolve with an agent",
   "resolve.otherAgent": "Resolve with another agent",
+  "resolve.startFailed": "Could not start {agent}",
   "resolve.noAgentWhy": "No coding agent installed: the merge is done by hand",
   "prompt.conflictingMods": "Mods in conflict: {mods}",
   "setup.openHerd": "Open Volchan's Herd",
@@ -220,8 +221,6 @@
   "setup.localEditsText.one": "1 setup file was changed here: it is kept and merged with the new version.",
   "setup.localEditsText.other": "{n} setup files were changed here: they are kept and merged with the new version.",
   "prompt.conflictingFiles": "Files to resolve: {files}",
-  "conflicts.space": "Mod updates",
-  "conflicts.tab": "conflicts",
   "helper.originTimeout": "the origin did not answer within 30 s",
   "helper.fetchFailed": "git fetch failed"
 }

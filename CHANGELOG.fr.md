@@ -1,5 +1,10 @@
 # Journal des modifications
 
+## 2026.12.22.2
+- Mises à jour : le panneau de détail défile, le code d'origine s'affiche en entier
+- Mises à jour : « Résoudre avec » ouvre l'agent dans une fenêtre au-dessus de l'onglet, sur l'ordinateur où tourne Herdr
+- Mises à jour sous Windows : chemins de fichiers avec /, la protection contre les chemins hors du mod fonctionne
+
 ## 2026.12.22.1
 - Documentation complète en anglais et en français : README avec toute l'installation, une page par mod, captures et image du setup
 - Windows et Linux : raccourcis par défaut de Herdr (Ctrl+Maj…), Ctrl+Maj+R pour Revive, Ctrl+Maj+A pour les titres automatiques ; Ctrl+Entrée enregistre la feuille de temps
