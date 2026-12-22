@@ -1,5 +1,9 @@
 # Journal des modifications
 
+## 2026.12.22.7
+- Mises à jour : seul l'ordinateur qui a la clé de signature du setup fusionne les mods externes ; les autres copies les reçoivent avec les mises à jour du setup
+- Mises à jour : les fichiers modifiés localement, mods externes compris, sont listés même avant une nouvelle version, puis fusionnés à la mise à jour (avec un agent en cas de conflit)
+
 ## 2026.12.22.6
 - Mises à jour : la fenêtre de l'agent qui résout un conflit prend 85 % de la fenêtre Herdr
 - Mises à jour : la liste vérifie à nouveau d'elle-même chaque fois que l'agent s'arrête de travailler

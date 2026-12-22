@@ -226,6 +226,8 @@
   "setup.localEdits": "Changes made here",
   "setup.localEditsText.one": "1 setup file was changed here: it is kept and merged with the new version.",
   "setup.localEditsText.other": "{n} setup files were changed here: they are kept and merged with the new version.",
+  "setup.localEditsLater.one": "1 setup file was changed here: it will be kept and merged with the next version.",
+  "setup.localEditsLater.other": "{n} setup files were changed here: they will be kept and merged with the next version.",
   "prompt.conflictingFiles": "Files to resolve: {files}",
   "helper.originTimeout": "the origin did not answer within 30 s",
   "helper.fetchFailed": "git fetch failed"

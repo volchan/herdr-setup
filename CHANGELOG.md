@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026.12.22.7
+- Updates: only the computer holding the setup's signing key merges external mods; other copies get them with the setup's updates
+- Updates: files changed locally, external mods included, are listed even before a new version, then merged at the update (with an agent on conflicts)
+
 ## 2026.12.22.6
 - Updates: the window of the agent resolving a conflict takes 85% of the Herdr window
 - Updates: the list checks again by itself each time the agent stops working

@@ -226,6 +226,8 @@
   "setup.localEdits": "Modifications d'ici",
   "setup.localEditsText.one": "1 fichier du setup a été modifié ici : il est gardé et fusionné avec la nouvelle version.",
   "setup.localEditsText.other": "{n} fichiers du setup ont été modifiés ici : ils sont gardés et fusionnés avec la nouvelle version.",
+  "setup.localEditsLater.one": "1 fichier du setup a été modifié ici : il sera gardé et fusionné avec la prochaine version.",
+  "setup.localEditsLater.other": "{n} fichiers du setup ont été modifiés ici : ils seront gardés et fusionnés avec la prochaine version.",
   "prompt.conflictingFiles": "Fichiers à résoudre : {files}",
   "helper.originTimeout": "l'origine n'a pas répondu en 30 s",
   "helper.fetchFailed": "git fetch a échoué"

@@ -7,12 +7,18 @@ version de Volchan's Herd et ce qui a changé, liste chaque mod externe suivi pa
 origine, permet de relire le code entrant avant sa fusion avec les modifications du setup, et confie les conflits à un
 agent de code. Chaque mise à jour est appliquée sans redémarrer Herdr, après une sauvegarde.
 
+Les mods externes ne sont fusionnés que sur l'ordinateur qui publie le setup, reconnu à la clé privée qui signe ses
+versions (aucun réglage ni fichier ne la remplace). Toutes les autres copies les reçoivent
+avec les mises à jour du setup : la fenêtre n'y montre que le setup, et les fichiers modifiés localement, mods
+externes compris, sont gardés et fusionnés à chaque mise à jour, avec un agent pour les lignes modifiées des deux
+côtés.
+
 ![La fenêtre Mises à jour : une mise à jour du setup, des mods à relire et un conflit](images/mod-updates-review.png)
 
 ## Où la trouver
 
 - **Bouton du rail** : **Mises à jour** (icône de flèches circulaires), en bas du rail. Quand quelque chose attend,
-  l'icône prend la couleur d'accent et affiche un **badge numérique** : le nombre de mods externes ayant une mise à jour, plus
+  l'icône prend la couleur d'accent et affiche un **badge numérique** : le nombre de mods externes ayant une mise à jour (sur l'ordinateur qui publie le setup), plus
   un si une nouvelle version du setup ou de nouveaux mods optionnels sont sortis.
 - **Notification** : quand une nouvelle version du setup est publiée, une notification **Mise à jour de
   Volchan's Herd** / « Version {latest} disponible (installée : {current}) » apparaît pendant 15 secondes. **Ouvrir** ouvre cette
@@ -39,7 +45,7 @@ sur la zone assombrie la ferme.
 
 - **Version du setup** : chaque copie installée interroge le dépôt du setup toutes les 10 minutes (2 minutes après une
   vérification en échec). Une nouvelle version fait apparaître le badge et la notification, une fois par version.
-- **Mods externes** : vérifiés à l'ouverture de cette fenêtre (et avec **Vérifier à nouveau**). Chaque mod est
+- **Mods externes** (sur l'ordinateur qui publie le setup) : vérifiés à l'ouverture de cette fenêtre (et avec **Vérifier à nouveau**). Chaque mod est
   vérifié séparément : une origine qui ne répond pas ne bloque pas les autres.
 
 ### Disposition
@@ -89,8 +95,8 @@ Sélectionner la carte **Volchan's Herd**.
 - **Mise à jour disponible** : le saut « {current} vers {latest} », un bouton **Mettre à jour**, et **Ce qui change** :
   le journal des modifications de chaque version intermédiaire, dans la langue du setup. Une note qui commence par un domaine
   (« Docker : … ») affiche ce domaine comme une petite étiquette.
-- **Modifications d'ici** : la liste des fichiers du setup modifiés localement, s'il y en a. Ils sont gardés et
-  fusionnés avec la nouvelle version.
+- **Modifications d'ici** : la liste des fichiers du setup modifiés localement, mods externes compris, s'il y en a,
+  affichée même avant la sortie d'une nouvelle version. Ils sont gardés et fusionnés avec la nouvelle version.
 - **Conflits locaux** : quand les modifications locales et la nouvelle version touchent les mêmes lignes, une carte
   ambre « N fichiers modifiés ici entrent en conflit avec la nouvelle version ». Rien n'a été modifié. Les fichiers à
   fusionner sont listés, et **Résoudre avec {agent}** ouvre l'agent pour fusionner les deux ; **Mettre à jour** reprend

@@ -35,6 +35,7 @@ External mods (home/upstream.json) are not shipped as files: each is downloaded 
 commit (into the repository cache bin/herdr-mod-update uses), then setup/patches/<name>.patch is applied.
 """
 import base64
+import contextlib
 import filecmp
 import io
 import json
@@ -483,8 +484,8 @@ def shipped_at(rev, work):
 
 
 def local_edits(home, version):
-    """For Mises à jour: the setup's files changed here since version (its own files; ponytail: external mods only
-    show at the update, add their rebuild here if they matter), and the ones waiting for an agent in .merge/_setup."""
+    """For Mises à jour: the setup's files changed here since version (external mods compared with that version's
+    origin + patch), and the ones waiting for an agent in .merge/_setup."""
     plan = home / MERGE / "merge.json"
     staged = json.loads(plan.read_text(encoding="utf-8")) if plan.is_file() else {}
     skip = {*USER_FILES, *ONCE, "upstream.json", "setup.json", "setup-signers"}
@@ -494,6 +495,20 @@ def local_edits(home, version):
         tree = {}
     edited = sorted(rel for rel, data in tree.items() if rel not in skip and not rel.startswith("layouts/") and not NOT_MERGED.search(rel)
                     and (home / rel).is_file() and b"\0" not in data and norm((home / rel).read_bytes()) != norm(data))
+    external = [n for n in json.loads(tree.get("upstream.json") or b"{}").get("mods", {}) if not n.startswith("layout:")]
+    if external:
+        try:
+            # --check prints JSON: the download lines go to stderr.
+            with tempfile.TemporaryDirectory() as work, contextlib.redirect_stdout(sys.stderr):
+                read = shipped_at(f"v{version}", Path(work))
+                for name in external:
+                    for f in sorted((home / "mods" / name).rglob("*")):
+                        rel = f.relative_to(home).as_posix()
+                        old = read(rel) if f.is_file() and not NOT_MERGED.search(rel) else None
+                        if old is not None and b"\0" not in old and norm(f.read_bytes()) != norm(old):
+                            edited.append(rel)
+        except (SystemExit, subprocess.SubprocessError, OSError):
+            pass
     return {"edited": edited, "conflicts": staged.get("files", []) if staged.get("from") == version else [], "merge_dir": str(home / MERGE)}
 
 

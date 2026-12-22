@@ -8,6 +8,9 @@
   herdr-mod-update apply <mod>                   copy the staged result in, after a backup
   herdr-mod-update update <mod> [--json]         merge then apply; stops with the files in conflict if any
 
+  herdr-mod-update publisher                     exit 0 on a computer that holds the setup's signing key
+
+Only a computer holding the setup's signing key merges; elsewhere status lists nothing and the rest refuses.
 Bases and sources live in upstream.json. A mod is "mods/<name>"; "layout:<name>" is layouts/<name>.json.
 """
 import hashlib, json, os, shutil, subprocess, sys, tarfile, tempfile, time
@@ -136,6 +139,31 @@ def analyse(name, m, head):
 
 
 PENDING = f"{CFG}/data/mod-update/pending.json"
+SIGNING_KEY = f"{HOME}/.ssh/herdr-setup-signing"
+
+
+def is_publisher():
+    """Only a computer holding the private key the setup's versions are signed with merges external mods; every other
+    copy gets them with the setup's updates (which it accepts only signed by that key). A file can't fake it."""
+    try:
+        pub = subprocess.run(["ssh-keygen", "-y", "-P", "", "-f", SIGNING_KEY], capture_output=True, text=True, timeout=10).stdout.split()[:2]
+    except (OSError, subprocess.SubprocessError):
+        return False
+    trusted = [f"{CFG}/setup-signers"]
+    try:
+        trusted.append(f"{open(f'{CFG}/.publish-repo').read().strip()}/setup/allowed_signers")
+    except OSError:
+        pass
+    for f in trusted:
+        try:
+            if len(pub) == 2 and any(l.split()[-2:] == pub for l in open(f) if l.strip()):
+                return True
+        except OSError:
+            pass
+    return False
+
+
+PUBLISHER = is_publisher()
 
 
 def fetch_cache(m):
@@ -156,7 +184,7 @@ def fetch_cache(m):
 
 
 def gather(fetch, names=None):
-    cfg = load(); rows = []; fetched = {}
+    cfg = load() if PUBLISHER else {"mods": {}}; rows = []; fetched = {}
     for name, m in cfg["mods"].items():
         if names and name not in names:
             continue
@@ -336,8 +364,12 @@ def cmd_details(args):
 
 
 def main():
+    if len(sys.argv) > 1 and sys.argv[1] == "publisher":
+        raise SystemExit(0 if PUBLISHER else 1)
     if len(sys.argv) < 2 or sys.argv[1] not in ("status", "merge", "apply", "update", "details"):
         print(__doc__); raise SystemExit(1)
+    if not PUBLISHER and sys.argv[1] != "status":
+        raise SystemExit("External mods come with the setup's updates here: only the computer that publishes the setup merges them.")
     {"status": cmd_status, "merge": cmd_merge, "apply": cmd_apply, "update": cmd_update, "details": cmd_details}[sys.argv[1]](sys.argv[2:])
 
 

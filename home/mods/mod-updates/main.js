@@ -91,10 +91,15 @@ export default class ModUpdates extends View {
     const up = await readJson(`${home}/upstream.json`);
     const answers = await readJson(`${home}/setup.json`);
     const publish = answers ? null : ((await readTextFile(`${home}/.publish-repo`).catch(() => null)) ?? "").trim() || null;
+    // The proof is the setup's signing key, checked by the helper: a .publish-repo file alone doesn't make a publisher.
+    const publisher = (await sh(["publisher"]).catch(() => null))?.code === 0;
     const clone = answers?.source ?? publish;
     const catalogue = clone ? await readJson(`${clone}/setup/mods.json`) : null;
     const version = answers?.version ?? (clone ? ((await readTextFile(`${clone}/VERSION`).catch(() => null)) ?? "").trim() : null);
-    return { mods: up?.mods ?? null, catalogue: catalogue?.optional ?? [], local: { role: answers ? "install" : publish ? "source" : null, clone, version, answers } };
+    // Only a computer with that key merges external mods; elsewhere they come with the setup's updates, and a
+    // quiet status empties the sidebar's list an older version left.
+    if (!publisher) sh(["status"]).catch(() => null);
+    return { mods: publisher ? up?.mods ?? null : {}, catalogue: catalogue?.optional ?? [], local: { role: answers ? "install" : publish ? "source" : null, clone, version, answers } };
   }
 
   async readDoctor() {
@@ -663,7 +668,7 @@ export default class ModUpdates extends View {
     const localSec = () => {
       if (s?.conflicts?.length) return [message(th.ansi3, "warning", t("setup.localConflicts", { n: s.conflicts.length }), t("setup.localConflictsText")),
         sec(t("setup.localConflictFiles"), [fileList(s.conflicts), div().flex().child(fixButton("setup", this.resolvers(), s.conflicts))])];
-      if (s?.update && s?.edited?.length) return [sec(t("setup.localEdits"), [para(t("setup.localEditsText", { n: s.edited.length })), fileList(s.edited)])];
+      if (s?.edited?.length) return [sec(t("setup.localEdits"), [para(t(s.update ? "setup.localEditsText" : "setup.localEditsLater", { n: s.edited.length })), fileList(s.edited)])];
       return [];
     };
     // A note "Area: what changed" (French "Area : …") shows its area as a small label, the change beside it.

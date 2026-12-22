@@ -7,12 +7,17 @@ Volchan's Herd is out and what changed, lists every external mod the setup follo
 origin, shows the incoming code before it is merged with the setup's own changes, and hands conflicts to a coding
 agent. Every update is applied without restarting Herdr, after a backup.
 
+External mods are merged only on the computer that publishes the setup, recognised by the private key its versions
+are signed with (a setting or a file can't stand in for it). Every other copy gets them with the
+setup's updates: there, the window shows the setup alone, and the files changed locally, external mods
+included, are kept and merged at each update, with an agent for the lines both sides changed.
+
 ![The Updates window: a setup update, mods to review and one conflict](images/mod-updates-review.png)
 
 ## Where to find it
 
 - **Rail button**: **Updates** (circular arrows icon), at the bottom of the rail. When something is waiting, the
-  icon turns the accent colour and shows a **number badge**: the number of external mods with an update, plus one
+  icon turns the accent colour and shows a **number badge**: the number of external mods with an update (on the computer that publishes the setup), plus one
   when a new setup version or new optional mods are out.
 - **Notification**: when a new setup version is published, a notification **Volchan's Herd update** /
   "Version {latest} available (installed: {current})" appears for 15 seconds. **Open** opens this window.
@@ -37,7 +42,7 @@ It opens as a movable window over the dimmed app. **Esc**, the **x** button or a
 
 - **Setup version**: every installed copy checks the setup repository every 10 minutes (2 minutes after a failed
   check). A new version raises the badge and the notification once per version.
-- **External mods**: checked when this window opens (and with **Check again**). Each mod is checked separately,
+- **External mods** (on the computer that publishes the setup): checked when this window opens (and with **Check again**). Each mod is checked separately,
   so an origin that does not respond does not block the others.
 
 ### Layout
@@ -85,8 +90,8 @@ Select the **Volchan's Herd** card.
 - **Update available**: the jump "{current} to {latest}", an **Update** button, and **What changes**: the changelog
   of every version in between, in the setup's language. A note that starts with an area ("Docker: …") shows the area as
   a small label.
-- **Changes made here**: the list of setup files edited locally, if any. They are kept and merged with the
-  new version.
+- **Changes made here**: the list of setup files edited locally, external mods included, if any, shown even before
+  a new version is out. They are kept and merged with the new version.
 - **Local conflicts**: when local edits and the new version touch the same lines, an amber card
   "N files changed here conflict with the new version". Nothing was changed. The files to merge are listed, and
   **Resolve with {agent}** opens the agent to merge both; **Update** then takes its merge.
