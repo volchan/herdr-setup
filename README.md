@@ -82,7 +82,8 @@ git clone <repository url> ~/herdr-setup
 git clone <repository url> $HOME\herdr-setup; powershell -ExecutionPolicy Bypass -File $HOME\herdr-setup\install.ps1
 ```
 
-No git on Windows? Run `winget install Git.Git`, then open a new PowerShell window.
+No git on Windows? Run `winget install Git.Git`, then open a new PowerShell window. On a PC that runs an SSH server,
+Windows asks once for permission during the install: it adds the core guard (step 6 below).
 
 Keep the clone where it is: updates go through it.
 
@@ -102,6 +103,14 @@ It sets the language of the installer and of every mod in the setup, and is kept
 4. Copies the base of the setup, installs the JetBrainsMono Nerd Font and switches Herdr to the islands layout.
 5. Lists the coding agents it finds (Claude Code, Codex, Copilot, Cursor, Gemini, OpenCode, Pi). Which ones the
    setup works with is chosen in Herdr.
+6. Windows, on a PC that runs an SSH server (OpenSSH, service `sshd`): adds the core guard, with one Windows
+   permission prompt (UAC). After a reboot, Herdr on another machine can reconnect over SSH before anyone logs in and
+   start Herdr's core there, elevated and outside the desktop session; the desktop Herdr then cannot reach it ("cannot
+   access its pipe"). At each logon the guard (`bin/herdr-core-guard.ps1`, Task Scheduler tasks **Herdr core guard**
+   and **Herdr core start**) stops such a core and starts it again in the desktop session; when the core already runs
+   there, or doesn't run, it does nothing. One line per run in `%LOCALAPPDATA%\herdr-core\guard.log`. Updates ask
+   nothing once the tasks are there. Permission refused: the install goes on without the guard (see
+   [Troubleshooting](#troubleshooting)).
 
 It needs a network connection. Offline, it stops before changing anything.
 
@@ -146,7 +155,8 @@ In the Volchan's Herd window, under **Previous setup backup**, click **Uninstall
 
 1. puts back the Herdr folder from before the setup (`~/.config/herdr-app.backup-before-volchan-herd`),
 2. keeps the current one next to it, in `~/.config/herdr-app.removed-<date>`: nothing is deleted,
-3. removes what the setup added to Claude Code (hooks, environment, the session-bar plugin),
+3. removes what the setup added to Claude Code (hooks, environment, the session-bar plugin) and, on Windows, the core
+   guard's tasks (one permission prompt),
 4. restarts Herdr.
 
 By hand: `python3 setup/configure.py --uninstall --restart`.
@@ -198,6 +208,10 @@ Other options: `--lang en|fr`, `--no-font`, `--home <dir>` (default `$HERDR_APP_
 - **Windows, Claude Code session bar stays empty**: the original plugin `session-bar@herdr-mods` writes to
   `C:\c\Users\<name>\…`. The setup installs a fixed copy, `session-bar@herdr-setup`. If the original was installed by
   hand, run `claude plugin uninstall session-bar@herdr-mods`. Pass Windows paths to `claude` with `/`, not `\`.
+- **Windows, after a reboot Herdr says the core exists but it "cannot access its pipe"**: Herdr on another machine
+  started the core over SSH before the logon. Without the core guard (permission refused at install): run
+  `hc server stop` in an administrator terminal, then **Retry** in Herdr. To add the guard, run the installer again and
+  accept the prompt. With the guard, see what it did in `%LOCALAPPDATA%\herdr-core\guard.log`.
 - **`~/.local/bin` not in PATH** (macOS, Linux): the installer says so; add it to the shell profile. On Windows,
   open a new terminal after the install.
 

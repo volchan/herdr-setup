@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026.12.22.5
+- Windows: a logon task restarts the Herdr core in the desktop session when an SSH connection started it first (installed with one UAC prompt, removed on uninstall)
+- Updates: "Resolve with…" opens the agent in a window over Updates, which stays open; a bar shows when the prompt is sent
+
 ## 2026.12.22.4
 - Stats: the card grows with its content, processes stay visible with several disks
 - Documentation: stats and Updates window screenshots re-shot, Updates window text corrected

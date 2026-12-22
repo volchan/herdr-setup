@@ -25,4 +25,6 @@ Some mods here are copies of external projects with local patches (see `upstream
 - The setup's documentation lives at the root of the setup repository (the clone `bin/herdr-setup-export` publishes to): `README.md` / `README.fr.md`, and `docs/<mod>.md` / `docs/<mod>.fr.md` with screenshots in `docs/images/`.
 - Any change that affects what the docs say or show (a feature, a behaviour, a label, a shortcut, a setting, an install step, a screen) updates the docs in the same change: the text in English and French, and every screenshot that no longer matches.
 - Screenshots use fictive data only (no real names, repos, paths or accounts), the setup's own wallpaper, the app in English (both languages share them), and are cropped to the window or island they show.
+- Make them with `showcase/docs/herdr-doc-shots` (demo Herdr in /tmp/hdemo, never the real one): `which <mod>` lists the images a mod change affects, `up` builds the demo, `shot <name...>` (or `--mod <mod>`) re-shoots, crops and writes them to the clone with a contact sheet to check, `down` removes the demo.
+- A new doc image needs an entry in `showcase/docs/shots.json` (scene steps, crop, radius); demo-only mod changes go in `showcase/docs/patches/`, fictive data in `showcase/docs/world/`. See `showcase/docs/README.md`.
 - When you hand work to another agent, its prompt must include this rule.

@@ -158,9 +158,10 @@ Affichée quand la sauvegarde faite avant la première installation existe
   jamais effacée », et **Ouvrir le dossier** (l'ouvre dans le Finder, l'Explorateur ou le gestionnaire de fichiers).
 - **Désinstaller le setup** (rouge) ouvre une carte de confirmation, **Revenir à la config d'avant le setup ?** : le
   dossier d'avant est remis en place, puis Herdr redémarre ; le dossier actuel est gardé à côté, dans
-  `herdr-app.removed-<date>` (rien n'est supprimé) ; les ajouts du setup à Claude Code sont retirés. Choisir
-  **Annuler** ou **Désinstaller et redémarrer** (**Désinstallation…** pendant l'opération). Une erreur s'affiche en
-  rouge à côté du bouton. Le bouton est désactivé pendant une installation.
+  `herdr-app.removed-<date>` (rien n'est supprimé) ; les ajouts du setup à Claude Code sont retirés (sur Windows, aussi
+  les tâches de la garde du core, voir la section installeur du README). Choisir **Annuler** ou
+  **Désinstaller et redémarrer** (**Désinstallation…** pendant l'opération). Une erreur s'affiche en rouge à côté du
+  bouton. Le bouton est désactivé pendant une installation.
 
 ![La section Sauvegarde du setup précédent avec la confirmation de désinstallation](images/volchan-herd-uninstall.png)
 

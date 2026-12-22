@@ -149,9 +149,10 @@ Shown when the backup made before the first install exists (`~/.config/herdr-app
   deleted", and **Open folder** (opens it in Finder, Explorer or the file manager).
 - **Uninstall the setup** (red) opens a confirmation card, **Go back to the config from before the setup?**: the
   old folder is put back, then Herdr restarts; the current one is kept next to it in
-  `herdr-app.removed-<date>` (nothing is deleted); the setup's Claude Code additions are removed. Choose
-  **Cancel** or **Uninstall and restart** (**Uninstalling…** while it runs). An error shows in red next to the button.
-  The button is disabled while an install runs.
+  `herdr-app.removed-<date>` (nothing is deleted); the setup's Claude Code additions are removed (on Windows, also the
+  core guard's tasks, see the README's installer section). Choose **Cancel** or **Uninstall and restart**
+  (**Uninstalling…** while it runs). An error shows in red next to the button. The button is disabled while an
+  install runs.
 
 ![The Previous setup backup section with the uninstall confirmation](images/volchan-herd-uninstall.png)
 

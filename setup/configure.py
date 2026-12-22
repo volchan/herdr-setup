@@ -17,6 +17,7 @@ configure.py --doctor        prints as JSON what is installed and what each mod 
 configure.py --uninstall [--restart]
                              back to the config from before the setup (<home>.backup-before-volchan-herd); the current
                              one is kept in <home>.removed-<date>, the setup's Claude Code additions are taken out
+                             (and on Windows the core guard's tasks)
 configure.py --agents a,b [--main a]
                              the coding agents the setup works with (ids of setup/agents.json), the main one first by
                              default; records them in setup.json and applies what the setup adds for each, no reinstall
@@ -33,6 +34,7 @@ unless it is a copy of one the setup shipped (it used to be replaced on every up
 External mods (home/upstream.json) are not shipped as files: each is downloaded from its origin at the recorded
 commit (into the repository cache bin/herdr-mod-update uses), then setup/patches/<name>.patch is applied.
 """
+import base64
 import filecmp
 import io
 import json
@@ -735,6 +737,55 @@ def install_claude_plugin():
         print(msg("py.pluginFailed", error=((r.stderr or r.stdout).strip().splitlines() or [""])[-1]))
 
 
+# A Windows PC that runs an SSH server: a core started over SSH before logon locks the desktop Herdr out of its pipe.
+# bin/herdr-core-guard.ps1 sets that right at logon; these tasks run it (elevated) and start the core (unelevated).
+CORE_TASKS = ("Herdr core guard", "Herdr core start")
+
+
+def powershell(script, elevated=False):
+    """True when the script succeeded. elevated: through one UAC prompt, unless this process already is."""
+    enc = lambda s: base64.b64encode(s.encode("utf-16-le")).decode()
+    if elevated and not __import__("ctypes").windll.shell32.IsUserAnAdmin():
+        script = ("try { exit (Start-Process powershell -Verb RunAs -Wait -PassThru -WindowStyle Hidden -ArgumentList "
+                  f"'-NoProfile','-EncodedCommand','{enc(script)}').ExitCode }} catch {{ exit 1 }}")
+    return subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-EncodedCommand", enc(script)], capture_output=True).returncode == 0
+
+
+def psq(s):
+    return "'" + str(s).replace("'", "''") + "'"
+
+
+def core_tasks_ps(guard, user):
+    run = f'--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "{guard}"'
+    task = lambda name, level, arg, trigger="": (
+        f"Register-ScheduledTask {psq(name)} -Force -Settings $s{trigger} -Principal (New-ScheduledTaskPrincipal -UserId $u "
+        f"-LogonType Interactive -RunLevel {level}) -Action (New-ScheduledTaskAction -Execute conhost.exe -Argument {psq(arg)}) | Out-Null")
+    return "\n".join([
+        "$ErrorActionPreference = 'Stop'", f"$u = {psq(user)}",
+        "$s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit 0",
+        task(CORE_TASKS[0], "Highest", run, " -Trigger (New-ScheduledTaskTrigger -AtLogOn -User $u)"),
+        task(CORE_TASKS[1], "Limited", run + " -Start")])
+
+
+def core_guard(home):
+    guard = home / "bin" / "herdr-core-guard.ps1"
+    if OS != "windows" or not guard.exists() or subprocess.run(["sc", "query", "sshd"], capture_output=True).returncode:
+        return
+    there = "; ".join(f'if (-not "$((Get-ScheduledTask {psq(t)} -ErrorAction SilentlyContinue).Actions.Arguments)".Contains({psq(guard)})) {{ exit 1 }}'
+                      for t in CORE_TASKS)
+    if powershell(there):
+        return
+    print(msg("py.coreGuard"))
+    if not powershell(core_tasks_ps(guard, os.environ["USERNAME"]), elevated=True):
+        print(msg("py.coreGuardRefused", guard=guard))
+
+
+def uncore_guard():
+    names = ",".join(map(psq, CORE_TASKS))
+    if OS == "windows" and powershell(f"if (-not (Get-ScheduledTask {names} -ErrorAction SilentlyContinue)) {{ exit 1 }}") \
+            and not powershell(f"Unregister-ScheduledTask {names} -Confirm:$false -ErrorAction Stop", elevated=True):
+        print(msg("py.coreGuardKept"))
+
 # Pages opened by Claude Code on this machine (artifacts, Plannotator's review) open where the person looks: on the
 # machine whose Herdr app shows the terminal (bin/herdr-open-url decides, the port-forward mod there opens them).
 OPEN_HOOK_MATCHER = "Artifact|mcp__.*artifacts.*__(publish_version|publish_files|edit_version|create_from_type)"
@@ -787,6 +838,7 @@ def uninstall(home, restart=False):
             pass
     shutil.copytree(first, home, symlinks=True, dirs_exist_ok=True, ignore=shutil.ignore_patterns("*.sock"))
     unclaude(home)
+    uncore_guard()
     print(msg("py.uninstalled", path=removed))
     if restart:
         subprocess.run(["herdr-app", "do", "app.restart"], capture_output=True, timeout=30)
@@ -997,6 +1049,7 @@ def main(argv):
     keep, never, later = keep | moved, set(never) - moved, set(later) - moved
     keep &= {m["id"] for m in mods}
     install(home, keep, known, never, later, "--no-backup" in argv)
+    core_guard(home)
     if "--no-font" not in argv:
         install_font()
     if agents is not None:
@@ -1023,6 +1076,8 @@ def demo():
     base = b"a\nb\nc\nd\ne\n"
     assert merge3(b"A\nb\nc\nd\ne\n", base, b"a\nb\nc\nd\nE\n") == (b"A\nb\nc\nd\nE\n", 0)
     assert merge3(b"a\r\nX\r\nc\r\nd\r\ne\r\n", base, b"a\nY\nc\nd\ne\n")[1] == 1
+    ps = core_tasks_ps(Path("/x/o'k/g.ps1"), "PC\\o'k").splitlines()
+    assert ps[1] == "$u = 'PC\\o''k'" and "-RunLevel Highest" in ps[3] and ps[4].endswith("""-File "/x/o''k/g.ps1" -Start') | Out-Null"""), ps
     assert newer("2026.12.11.2", "2026.12.11.1") and not newer("2026.12.9.1", "2026.12.11.1")
     blk = lambda i, **kw: {"id": i, "type": "block", "content": {"mod": i}, **kw}
     mine = {"id": "root", "type": "row", "gap": 4, "children": [

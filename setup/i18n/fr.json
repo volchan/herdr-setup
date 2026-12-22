@@ -47,5 +47,8 @@
   "py.downloading": "Téléchargement de {name} depuis {repo}…",
   "py.fromCache": "{name} : pris dans {repo}, déjà téléchargé",
   "py.repoDenied": "Accès au dépôt du setup refusé (dépôt privé, pas de connexion GitHub sur cette machine). Dans un terminal : gh auth login, puis gh auth setup-git",
-  "py.checkFailed": "Vérification impossible : {why}"
+  "py.checkFailed": "Vérification impossible : {why}",
+  "py.coreGuard": "Ce PC fait tourner un serveur SSH : Windows demande une fois l'autorisation d'ajouter la garde du core (deux tâches qui gardent Herdr accessible sur le bureau après un redémarrage)",
+  "py.coreGuardRefused": "Garde du core non ajoutée (autorisation refusée). Si Herdr indique ne pas pouvoir accéder à son core après un redémarrage : lancer hc server stop dans un terminal administrateur, puis « Retry » dans Herdr. Pour l'ajouter plus tard, relancer l'installation et accepter la demande ({guard})",
+  "py.coreGuardKept": "Les tâches de la garde du core restent (autorisation refusée) : supprimer « Herdr core guard » et « Herdr core start » dans le Planificateur de tâches"
 }

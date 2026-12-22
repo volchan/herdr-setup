@@ -135,12 +135,15 @@ Quand l'origine et les modifications du setup ont touché les mêmes lignes d'un
 
 - État ambre **Conflit sur {fichiers}. Rien ne sera appliqué pour ce mod**. Les autres mods peuvent toujours être mis
   à jour.
-- **Résoudre avec {agent}** (l'agent principal) : la fenêtre se ferme et l'agent s'ouvre au premier plan, par-dessus
-  l'onglet affiché, sur l'ordinateur où tourne Herdr (jamais la machine du space à l'écran), dans le dossier du setup.
-  Son premier message lui demande de résoudre le conflit ; il voit les deux versions et propose une fusion à valider.
-  **keep** le garde en onglet ; le fermer laisse l'agent tourner. La flèche à côté du bouton ouvre **Résoudre avec un
-  autre agent** avec les autres agents choisis. Si l'agent ne peut pas démarrer, une notification dit pourquoi et la
-  fenêtre reste ouverte.
+- **Résoudre avec {agent}** (l'agent principal) : l'agent s'ouvre dans une fenêtre par-dessus celle-ci, sur
+  l'ordinateur où tourne Herdr (jamais la machine du space à l'écran), dans le dossier du setup. La fenêtre des mises à
+  jour reste ouverte dessous, pour vérifier à nouveau une fois la fusion faite. La barre de la fenêtre de l'agent suit
+  son premier message : **La consigne part dès que {agent} est prêt**, **{agent} pose d'abord une question : la
+  consigne suit** tant qu'une question (faire confiance au dossier) attend une réponse, puis **Consigne envoyée**. Ce
+  message lui demande de résoudre le conflit ; il voit les deux versions et propose une fusion à valider. **Garder en
+  onglet** déplace l'agent dans un onglet ; la croix ferme la fenêtre et laisse l'agent tourner. La flèche à côté du
+  bouton ouvre **Résoudre avec un autre agent** avec les autres agents choisis. Si l'agent ne peut pas démarrer, une
+  notification dit pourquoi.
 - Aucun agent installé : **Résoudre avec un agent** est désactivé (**Aucun agent de code installé : la fusion se fait
   à la main**).
 - Après une mise à jour en échec, les fichiers sont mis de côté dans `~/.config/herdr-app/.merge/<mod>`.

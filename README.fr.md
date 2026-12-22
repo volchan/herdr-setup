@@ -83,7 +83,9 @@ git clone <url du dépôt> ~/herdr-setup
 git clone <url du dépôt> $HOME\herdr-setup; powershell -ExecutionPolicy Bypass -File $HOME\herdr-setup\install.ps1
 ```
 
-Pas de git sur Windows ? Lancer `winget install Git.Git`, puis ouvrir une nouvelle fenêtre PowerShell.
+Pas de git sur Windows ? Lancer `winget install Git.Git`, puis ouvrir une nouvelle fenêtre PowerShell. Sur un PC
+qui fait tourner un serveur SSH, Windows demande une fois une autorisation pendant l'installation, pour ajouter
+la garde du core (étape 6 ci-dessous).
 
 Garder le clone là où il est : les mises à jour passent par lui.
 
@@ -104,6 +106,15 @@ Ce choix fixe la langue de l'installeur et de chaque mod du setup, et il est con
 4. Il copie la base du setup, installe la police JetBrainsMono Nerd Font et passe Herdr sur la disposition islands.
 5. Il liste les agents de code trouvés (Claude Code, Codex, Copilot, Cursor, Gemini, OpenCode, Pi). Le choix des
    agents avec lesquels le setup travaille se fait dans Herdr.
+6. Sur Windows, sur un PC qui fait tourner un serveur SSH (OpenSSH, service `sshd`) : il ajoute la garde du core,
+   avec une demande d'autorisation de Windows (UAC). Après un redémarrage, Herdr sur une autre machine peut se
+   reconnecter en SSH avant toute ouverture de session et y démarrer le core de Herdr, élevé et hors de la session du
+   bureau ; Herdr sur le bureau ne peut alors plus l'atteindre (« cannot access its pipe »). À chaque ouverture de
+   session, la garde (`bin/herdr-core-guard.ps1`, tâches planifiées **Herdr core guard** et **Herdr core start**)
+   arrête ce core et le redémarre dans la session du bureau ; si le core tourne déjà là, ou ne tourne pas, elle ne
+   fait rien. Une ligne par passage dans `%LOCALAPPDATA%\herdr-core\guard.log`. Les mises à jour ne demandent rien
+   une fois les tâches en place. Autorisation refusée : l'installation continue sans la garde (voir
+   [Dépannage](#dépannage)).
 
 Il a besoin d'une connexion réseau. Hors ligne, il s'arrête avant de modifier quoi que ce soit.
 
@@ -151,7 +162,8 @@ Après confirmation, le setup :
 
 1. remet en place le dossier Herdr d'avant le setup (`~/.config/herdr-app.backup-before-volchan-herd`),
 2. garde le dossier actuel à côté, dans `~/.config/herdr-app.removed-<date>` : rien n'est supprimé,
-3. retire ce que le setup avait ajouté à Claude Code (hooks, environnement, plugin de la barre de session),
+3. retire ce que le setup avait ajouté à Claude Code (hooks, environnement, plugin de la barre de session) et, sur
+   Windows, les tâches de la garde du core (une demande d'autorisation),
 4. redémarre Herdr.
 
 À la main : `python3 setup/configure.py --uninstall --restart`.
@@ -205,6 +217,11 @@ Autres options : `--lang en|fr`, `--no-font`, `--home <dir>` (par défaut `$HER
   `C:\c\Users\<nom>\…`. Le setup installe une copie corrigée, `session-bar@herdr-setup`. Si le plugin d'origine a été
   installé à la main, lancer `claude plugin uninstall session-bar@herdr-mods`. Donner à `claude` des chemins Windows avec
   `/`, pas `\`.
+- **Windows, après un redémarrage, Herdr indique que le core existe mais « cannot access its pipe »** : Herdr sur
+  une autre machine a démarré le core en SSH avant l'ouverture de session. Sans la garde du core (autorisation
+  refusée à l'installation) : lancer `hc server stop` dans un terminal administrateur, puis **Retry** dans Herdr. Pour
+  ajouter la garde, relancer l'installeur et accepter la demande. Avec la garde, ce qu'elle a fait est dans
+  `%LOCALAPPDATA%\herdr-core\guard.log`.
 - **`~/.local/bin` absent du PATH** (macOS, Linux) : l'installeur le signale ; l'ajouter au profil du shell. Sur
   Windows, ouvrir un nouveau terminal après l'installation.
 

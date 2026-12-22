@@ -47,5 +47,8 @@
   "py.downloading": "Downloading {name} from {repo}…",
   "py.fromCache": "{name}: taken from {repo}, already downloaded",
   "py.repoDenied": "Access to the setup repository denied (private repository, no GitHub login on this machine). In a terminal: gh auth login, then gh auth setup-git",
-  "py.checkFailed": "Check failed: {why}"
+  "py.checkFailed": "Check failed: {why}",
+  "py.coreGuard": "This PC runs an SSH server: Windows asks once for permission to add the core guard (two tasks that keep the desktop Herdr reachable after a reboot)",
+  "py.coreGuardRefused": "Core guard not added (permission refused). If Herdr says it cannot access its core after a reboot: run hc server stop in an administrator terminal, then Retry in Herdr. To add it later, run the installer again and accept the prompt ({guard})",
+  "py.coreGuardKept": "The core guard tasks stay (permission refused): delete \"Herdr core guard\" and \"Herdr core start\" in the Task Scheduler"
 }

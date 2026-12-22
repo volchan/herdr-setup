@@ -124,11 +124,14 @@ When the origin and the setup's changes touched the same lines of a mod:
 ![A conflict, with the Resolve with Claude Code button](images/mod-updates-conflict.png)
 
 - Amber state **Conflict in {files}. Nothing will be applied for this mod**. The other mods can still be updated.
-- **Resolve with {agent}** (the main agent): the window closes and the agent opens in front of the current tab,
-  on the computer where Herdr runs (never the machine of the space on screen), in the setup's folder. Its first
-  message asks it to resolve the conflict; it sees both versions and suggests a merge to approve. **keep** turns it
-  into a tab; closing it leaves the agent running. The arrow next to the button opens **Resolve with another agent**
-  with the other chosen agents. If the agent can't start, a notification says why and the window stays open.
+- **Resolve with {agent}** (the main agent): the agent opens in a window on top of this one, on the computer where
+  Herdr runs (never the machine of the space on screen), in the setup's folder. The Updates window stays open
+  underneath, to check again once the merge is done. The agent window's bar shows its first message on its way:
+  **The prompt goes in once {agent} is ready**, **{agent} asks something first: the prompt follows** while a question
+  (trusting the folder) waits for an answer, then **Prompt sent**. That message asks it to resolve the conflict; it sees
+  both versions and suggests a merge to approve. **Keep as tab** moves the agent to a tab; the x closes the window and
+  leaves the agent running. The arrow next to the button opens **Resolve with another agent** with the other chosen
+  agents. If the agent can't start, a notification says why.
 - No agent installed: **Resolve with an agent** is disabled: **No coding agent installed: the merge is done by hand**.
 - After a failed update, the files are set aside in `~/.config/herdr-app/.merge/<mod>`.
 

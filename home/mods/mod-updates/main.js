@@ -1,6 +1,6 @@
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, Popup } from "gpui-base";
-import { exec, hc, theme, props, appHome, openOverlay, closeOverlay, checking, run, terminals, notify, window, shared, setShared, readTextFile, knownAgents } from "herdr";
+import { exec, hc, theme, props, appHome, openOverlay, closeOverlay, checking, run, terminals, spaces, notify, window, shared, setShared, readTextFile, knownAgents } from "herdr";
 import { t, loadStrings, lang } from "./i18n.js";
 
 const PATHENV = "PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin";
@@ -68,7 +68,8 @@ export default class ModUpdates extends View {
     });
     this.keys = cx.focus_handle();
     if (!checking() && !props()?.backdrop) cx.spawn(async (cx) => { await loadStrings(); cx.notify(); });
-    if (props()?.backdrop || (!props()?.modal && !checking())) return;
+    if (props()?.bar && !checking()) cx.spawn((cx) => this.deliver(cx));
+    if (props()?.backdrop || props()?.bar || (!props()?.modal && !checking())) return;
     if (props()?.modal) this.keys.focus();
     // rows: name -> last known status, then the fresh one ({ fresh }), or the failure kept beside it ({ failed }).
     this.names = []; this.rows = {}; this.upstream = {}; this.local = null; this.catalogue = []; this.doctor = null;
@@ -348,8 +349,8 @@ export default class ModUpdates extends View {
   }
 
   // The agent starts on this computer's core (never the focused space's machine: space.new/tab.new go there) in the
-  // app folder, and its terminal is peeked over the current tab once this window closes. The neutral prompt is its
-  // first message, sent by a process that outlives this window as soon as the agent is idle (after a trust dialog too).
+  // app folder, in a window over this one, which stays open to check again once the merge is done. The window's
+  // bar sends the neutral prompt as the first message once the agent is ready (after a trust dialog too).
   // kind "setup": files the setup's update staged in .merge/_setup; "update": mods from their origin.
   resolveWith(agent, names, cx, kind = "update", key) {
     if (this.starting) return;
@@ -366,17 +367,55 @@ export default class ModUpdates extends View {
         term = r.code === 0 ? JSON.parse(r.stdout).address : null;
         if (!term) { try { error = JSON.parse(r.stderr).error.message; } catch { error = lastLine(r); } }
       } catch (e) { error = String(e?.message ?? e); }
+      this.starting = null; cx.notify();
       if (!term) {
-        this.starting = null; cx.notify();
         notify({ title: t("resolve.startFailed", { agent: agent.name }), body: error, level: "error" });
         return;
       }
-      exec("sh", ["-c", 'i=0; while [ $i -lt 300 ]; do hc send --if idle "$1" "$2" >/dev/null 2>&1 && exit 0; r=$?; [ $r -eq 3 ] || [ $r -eq 11 ] && exit $r; hc wait "$1" --timeout 5 >/dev/null 2>&1; sleep 1; i=$((i+1)); done', "sh", term, task], { timeout: 600000 }).catch(() => null);
-      // The window knows a terminal a moment after the core started it: peek once it is listed.
+      // The window knows a terminal a moment after the core started it: open it once it is listed.
       for (let i = 0; i < 30 && !terminals().some((x) => x.address === term); i++) await cx.sleep(100);
-      run("terminal.peek", { terminal: term });
-      closeModal();
+      openOverlay({ kind: "window", width: 860, height: 600, layout: { type: "column", children: [
+        { type: "block", size: { px: 44 }, content: { mod: "mod-updates", props: { bar: true, terminal: term, task, agent: agent.name } } },
+        { type: "block", content: { terminal: term } }] } });
+      run("pane.focus", { terminal: term });
     });
+  }
+
+  // The agent window's bar: the prompt goes in once the agent is idle or done (a trust dialog answered first).
+  // It tries for as long as the window is open; the window closes itself when the agent ends.
+  async deliver(cx) {
+    const { terminal, task } = props();
+    while (!this.sent) {
+      const st = terminals().find((x) => x.address === terminal)?.status ?? null;
+      if (st !== this.agentStatus) { this.agentStatus = st; cx.notify(); }
+      if (st === "idle" || st === "done") this.sent = (await hc(["send", terminal, task]).catch(() => null))?.code === 0;
+      if (!this.sent) await cx.sleep(500);
+    }
+    cx.notify();
+  }
+
+  renderBar() {
+    const th = theme(), { terminal, agent, overlay } = props();
+    const k = terminals().find((x) => x.address === terminal);
+    const all = spaces(), home = [all.find((x) => x.active), ...all].find((x) => x && !x.machine);
+    const [state, text] = this.sent ? ["success", t("agent.sent")] : this.agentStatus === "blocked" ? ["warning", t("agent.blocked", { agent })] : ["refreshing", t("agent.waiting", { agent })];
+    const tone = { success: th.ansi2, warning: th.ansi3, refreshing: th.dim }[state];
+    const ghost = (id, child, tip, onClick) => h_flex().id(id).h(26).px(8).gap(6).flex_none().items_center().rounded(6).text_size(12).text_color(th.muted).cursor_pointer()
+      .hover((st) => st.bg(th.hover ?? th.foreground + "0d").text_color(th.foreground)).tooltip(tip)
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(onClick).children([child].flat());
+    return h_flex().id("mu-bar").size_full().px(12).gap(10).items_center().bg(th.popover ?? th.surface).border_b(1).border_color(th.border).cursor_grab()
+      .when(Boolean(k?.program?.icon), (el) => el.child(div().size(20).flex_none().flex().items_center().justify_center().rounded(5).bg(th.foreground + "0d").border_1().border_color(th.foreground + "1f")
+        .child(k.program.tint ? svg(k.program.icon).size(12).text_color(th.foreground) : image(k.program.icon).size(12))))
+      .child(div().flex_none().text_size(13).font_semibold().child(t("resolve.with", { agent })))
+      .child(h_flex().flex_1().min_w(0).gap(6).items_center()
+        .child(svg(`state-icons/${state}.svg`).size(12).flex_none().text_color(state === "refreshing" ? th.working : tone))
+        .child(div().min_w(0).truncate().text_size(11.5).text_color(tone).child(text)))
+      .when(this.sent && Boolean(home), (el) => el.child(ghost("mu-bar-keep", [svg("mods/mod-updates/arrow-up-right.svg").size(13).flex_none(), t("agent.keep")], t("agent.keepWhy"), () => {
+        if (!home.active) run("space.select", { id: home.id });
+        run("terminal.keep", { terminal, place: "tab" });
+        closeOverlay(overlay);
+      })))
+      .child(ghost("mu-bar-close", svg("mods/mod-updates/x.svg").size(14), t("agent.close", { agent }), () => closeOverlay(overlay)));
   }
 
   async runOne(name) {
@@ -415,6 +454,7 @@ export default class ModUpdates extends View {
   }
 
   render() {
+    if (props()?.bar) return this.renderBar();
     if (props()?.backdrop) return div().id("mu-backdrop").size_full().bg("#00000059").on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); closeModal(); });
     // Opened as a dialog (the rail's button, mod.open): it measures the app and reopens itself as a window.
     if (!props()?.modal && !checking()) {

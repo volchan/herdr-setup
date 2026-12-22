@@ -1,5 +1,9 @@
 # Journal des modifications
 
+## 2026.12.22.5
+- Windows : une tâche à l'ouverture de session relance le core Herdr dans la session du bureau quand une connexion SSH l'a démarré avant (installée avec une seule demande d'autorisation, retirée à la désinstallation)
+- Mises à jour : « Résoudre avec… » ouvre l'agent dans une fenêtre au-dessus de Mises à jour, qui reste ouverte ; une barre indique quand la consigne est envoyée
+
 ## 2026.12.22.4
 - Stats : la carte prend la hauteur de son contenu, les processus restent visibles avec plusieurs disques
 - Documentation : captures des stats et de la fenêtre Mises à jour refaites, texte de la fenêtre Mises à jour corrigé
