@@ -1,5 +1,10 @@
 # Journal des modifications
 
+## 2026.12.22.9
+- Revive : les messages de son moteur (erreurs, raisons, état des worktrees) s'affichent aussi en français
+- Revive : une erreur survenue dès l'ouverture de la fenêtre n'est plus vide
+- Mises à jour : la liste s'affiche dès que son dernier état connu est lu
+
 ## 2026.12.22.8
 - Mises à jour : refonte de la fenêtre, plus grande ; une seule page pour les installations, liste groupée pour l'ordinateur qui publie
 - Mises à jour : un bouton de fusion par mod, avec le contexte du mod pour l'agent

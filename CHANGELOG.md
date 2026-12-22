@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026.12.22.9
+- Revive: its engine's messages (errors, reasons, worktree status) now show in French too
+- Revive: an error raised as the window opens is no longer blank
+- Updates: the list shows as soon as its last known state is read
+
 ## 2026.12.22.8
 - Updates: redesigned, bigger window; one page for installs, a grouped list on the publishing computer
 - Updates: one merge button per mod, with the mod's context for the agent

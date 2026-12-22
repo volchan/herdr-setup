@@ -1,3 +1,144 @@
+diff --git a/engine-fr.js b/engine-fr.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..5c8fc284bb56d662b9081e477ca7fe1c580a5dde
+--- /dev/null
++++ b/engine-fr.js
+@@ -0,0 +1,135 @@
++import { lang } from "./i18n.js";
++
++const FR = [
++  ["Couldn't run Revive: {error}", "Impossible de lancer Revive : {error}"],
++  ["Could not run Revive.", "Impossible de lancer Revive."],
++  ["Couldn't resolve Revive's folder inside WSL.", "Impossible de trouver le dossier de Revive dans WSL."],
++  ["revive.mjs exited {code}", "revive.mjs s'est arrêté (code {code})"],
++  ["Couldn't verify the local terminal inventory. Try again.", "Impossible de vérifier la liste des terminaux locaux. Réessayer."],
++  ["Switch to a local space.", "Passer sur un espace local."],
++
++  ["Active in this terminal · Herdr Core", "Active dans ce terminal · Herdr Core"],
++  ["Active in this terminal", "Active dans ce terminal"],
++  ["Remembered here. Codex {session} is active and takes this terminal's place in new snapshots.", "Retenue ici. Codex {session} est active et prend la place de ce terminal dans les nouveaux instantanés."],
++  ["Terminal busy with another {agent} session.", "Terminal occupé par une autre session {agent}."],
++  ["Unknown agent or invalid session ID.", "Agent inconnu ou identifiant de session invalide."],
++  ["Already running in another terminal.", "Déjà en cours dans un autre terminal."],
++  ["Resume sent. Waiting for the agent to start.", "Reprise envoyée. En attente du démarrage de l'agent."],
++  ["No idle shell. Check the terminal first.", "Aucun shell libre. Vérifier d'abord le terminal."],
++  ["Requires {needs}. Resume from its own shell.", "Demande {needs}. La reprendre depuis son propre shell."],
++  ["Working folder is missing.", "Le dossier de travail est absent."],
++  ["Working folder could not be verified.", "Impossible de vérifier le dossier de travail."],
++  ["Local session data is missing.", "Les données locales de la session sont absentes."],
++  ["Could not check the folder or session data. Check access and refresh.", "Impossible de vérifier le dossier ou les données de la session. Vérifier les accès et actualiser."],
++  ["Continue may run unfinished tools again. {next}", "Poursuivre peut relancer des outils inachevés. {next}"],
++  ["Continue may run unfinished tools again.", "Poursuivre peut relancer des outils inachevés."],
++  ["Resume keeps the original permission flags.", "La reprise garde les options d'autorisation d'origine."],
++  ["The last resume failed. Check the terminal for details.", "La dernière reprise a échoué. Voir les détails dans le terminal."],
++  ["Terminal restarted", "Terminal redémarré"],
++  ["Agent interrupted", "Agent interrompu"],
++  ["Invalid recovery action.", "Action de reprise invalide."],
++  ["Session or recovery status changed. Refresh and try again.", "La session ou son état a changé. Actualiser et réessayer."],
++
++  ["{terminal} has no remembered session.", "{terminal} n'a aucune session retenue."],
++  ["The terminal changed. Refresh and try again.", "Le terminal a changé. Actualiser et réessayer."],
++  ["{agent} is already running in {terminal}.", "{agent} tourne déjà dans {terminal}."],
++  ["{terminal} is busy with {program}. Quit it first.", "{terminal} est occupé par {program}. Le quitter d'abord."],
++  ["another program", "un autre programme"],
++  ["Can't build a resume command for {terminal}.", "Impossible de construire la commande de reprise pour {terminal}."],
++  ["Won't resume: its folder {folder} is missing, not yours, or writable by others.", "Pas de reprise : son dossier {folder} est absent, appartient à un autre compte ou est modifiable par d'autres."],
++  ["Won't resume here: it ran with {needs}, which Revive doesn't carry. {hint}", "Pas de reprise ici : elle tournait avec {needs}, que Revive ne reprend pas. {hint}"],
++  ["Set {vars} and fill in {flags}, then run: {command}", "Définir {vars} et compléter {flags}, puis lancer : {command}"],
++  ["Set {vars}, then run: {command}", "Définir {vars}, puis lancer : {command}"],
++  ["Fill in {flags}, then run: {command}", "Compléter {flags}, puis lancer : {command}"],
++  ["Session data is unavailable. Refresh to check the record.", "Les données de la session sont indisponibles. Actualiser pour vérifier l'enregistrement."],
++  ["That session never got a message, so there is nothing to resume. Forgot it.", "Cette session n'a jamais reçu de message : il n'y a rien à reprendre. Elle est oubliée."],
++  ["Could not confirm delivery. Check the terminal before retrying.", "Impossible de confirmer l'envoi. Vérifier le terminal avant de réessayer."],
++  ["Resume sent, but recording it failed. Check the terminal.", "Reprise envoyée, mais son enregistrement a échoué. Vérifier le terminal."],
++  ["{agent} can't go on with an interrupted turn; only omp can.", "{agent} ne peut pas poursuivre un tour interrompu, seul omp le peut."],
++
++  ["this terminal already remembers another session", "ce terminal retient déjà une autre session"],
++  ["its session is already remembered in another terminal", "sa session est déjà retenue dans un autre terminal"],
++  ["another terminal holds the same session", "un autre terminal contient la même session"],
++  ["a one-shot run, with no session to bring back", "exécution unique, sans session à reprendre"],
++  ["only a running Claude Code, Codex or Grok session can be remembered; start it again to record it", "seule une session Claude Code, Codex ou Grok en cours peut être retenue, la relancer pour l'enregistrer"],
++  ["Revive couldn't verify this Codex session through Herdr Core or match its first message or explicit resume id on the command line", "Revive n'a pas pu vérifier cette session Codex avec Herdr Core, ni la reconnaître à son premier message ou à l'identifiant de reprise de sa ligne de commande"],
++  ["Revive can't find its session from its files", "Revive ne trouve pas sa session dans ses fichiers"],
++  ["its folder {folder} is missing, not yours, or writable by others", "son dossier {folder} est absent, appartient à un autre compte ou est modifiable par d'autres"],
++  ["its session id is malformed", "son identifiant de session est mal formé"],
++  ["it has no message yet, so there is nothing to resume", "elle n'a encore aucun message, il n'y a rien à reprendre"],
++  ["its transcript doesn't say which folder it started in", "sa transcription n'indique pas son dossier de départ"],
++  ["hc label failed: {error}", "échec de hc label : {error}"],
++  ["{terminal} is not a live terminal on this computer.", "{terminal} n'est pas un terminal actif de cet ordinateur."],
++  ["{terminal} already has a remembered session.", "{terminal} a déjà une session retenue."],
++  ["No agent session in {terminal}.", "Aucune session d'agent dans {terminal}."],
++  ["Won't remember {agent} in {terminal}: {why}.", "{agent} n'est pas retenu dans {terminal} : {why}."],
++
++  ["The pre-reboot message is empty.", "Le message d'avant redémarrage est vide."],
++  ["no longer in front", "n'est plus au premier plan"],
++
++  ["The source terminal is no longer active.", "Le terminal source n'est plus actif."],
++  ["Revive couldn't verify the active source session.", "Revive n'a pas pu vérifier la session source active."],
++  ["Worktree fork is disabled for {agent} until conversation history, session isolation and the destination are verified in Herdr.", "Dériver dans un worktree est désactivé pour {agent} tant que l'historique, l'isolation de la session et la destination ne sont pas vérifiés dans Herdr."],
++  ["This session's launch requirements prevent a worktree fork.", "Les conditions de lancement de cette session empêchent de la dériver dans un worktree."],
++  ["No recorded Codex conversation with a message is available in this session store.", "Aucune conversation Codex enregistrée avec un message n'est disponible ici."],
++  ["The active folder is missing, inaccessible or writable by others.", "Le dossier actif est absent, inaccessible ou modifiable par d'autres."],
++  ["The worktree's parent directory failed the ownership check.", "Le dossier parent du worktree n'appartient pas à ce compte ou est modifiable par d'autres."],
++  ["Codex isn't available on the app's PATH.", "Codex est absent du PATH de l'application."],
++  ["Worktree fork has been verified with Codex {version}. Revive couldn't verify that executable here.", "Dériver dans un worktree est vérifié avec Codex {version}. Revive n'a pas pu vérifier cet exécutable ici."],
++  ["Select a local source terminal.", "Choisir un terminal source local."],
++  ["Open a new worktree preview.", "Ouvrir un nouvel aperçu du worktree."],
++  ["Select a worktree request.", "Choisir une demande de worktree."],
++  ["The worktree request was not found.", "Demande de worktree introuvable."],
++  ["Unsafe snapshot file.", "Fichier d'état non sûr."],
++  ["The snapshot directory is not private.", "Le dossier d'état de Revive n'est pas privé."],
++  ["Invalid worktree journal.", "Journal des worktrees invalide."],
++  ["Invalid worktree request.", "Demande de worktree invalide."],
++  ["Git is unavailable on PATH.", "Git est absent du PATH."],
++  ["Git timed out. The operation may have left partial state.", "Git n'a pas répondu à temps. L'opération a pu rester incomplète."],
++  ["The session folder is outside the Git worktree.", "Le dossier de la session est hors du worktree Git."],
++  ["The repository needs a committed HEAD.", "Le dépôt doit avoir au moins un commit."],
++  ["There is no sibling directory for this repository.", "Aucun dossier voisin n'est possible pour ce dépôt."],
++  ["Enter a valid Git branch name.", "Saisir un nom de branche Git valide."],
++  ["Git branch {branch} conflicts with {existing}.", "La branche Git {branch} est en conflit avec {existing}."],
++  ["This request already has a destination. Inspect {folder} before retrying.", "Cette demande a déjà une destination. Vérifier {folder} avant de réessayer."],
++  ["Couldn't reserve {folder}: {error}", "Impossible de réserver {folder} : {error}"],
++  ["Couldn't create branch {branch} at {folder}. {error}", "Impossible de créer la branche {branch} dans {folder}. {error}"],
++  ["The source session changed. Open a new preview.", "La session source a changé. Ouvrir un nouvel aperçu."],
++  ["The source session changed during checkout.", "La session source a changé pendant la création de la copie de travail."],
++  ["The approved checkout could not be confirmed.", "Impossible de confirmer la copie de travail approuvée."],
++  ["The approved checkout is registered.", "La copie de travail approuvée est enregistrée."],
++  ["The destination branch or HEAD differs from the approved checkout.", "La branche ou le HEAD de destination diffère de la copie de travail approuvée."],
++  ["Request {id}. {git} No tab request was issued. · {where}", "Demande {id}. {git} Aucun onglet n'a été demandé. · {where}"],
++  ["Request {id}. {git} Herdr may have opened a tab. Check for the fork before taking further action. · {where}", "Demande {id}. {git} Herdr a pu ouvrir un onglet. Chercher la session dérivée avant toute autre action. · {where}"],
++  ["Request {id}. {git} Codex fork verified ({session}). · {where}", "Demande {id}. {git} Session Codex dérivée vérifiée ({session}). · {where}"],
++  ["Switch back to a local space to launch. · {where}", "Revenir sur un espace local pour lancer. · {where}"],
++  ["Couldn't confirm the Herdr tab request. Inspect Herdr before retrying. · {where}", "Impossible de confirmer l'ouverture de l'onglet. Vérifier Herdr avant de réessayer. · {where}"],
++  ["Tab requested. Waiting for Codex to record the fork. · {where}", "Onglet demandé. En attente de l'enregistrement de la session dérivée par Codex. · {where}"],
++  ["Codex startup is unverified. Check the new tab and its first message. · {where}", "Démarrage de Codex non vérifié. Vérifier le nouvel onglet et son premier message. · {where}"],
++
++  ["Updated:", "Mis à jour :"],
++  ["Nothing to change.", "Rien à changer."],
++  ["Codex asks to trust new hooks the next time it starts.", "Codex demandera d'approuver les nouveaux hooks à son prochain démarrage."],
++  ["Skipped {agent}: {file} is not valid JSON; fix it and run install again.", "{agent} ignoré : {file} n'est pas du JSON valide. Le corriger et relancer l'installation."],
++  ["{agent} loads the extension the next time it starts (or at /reload).", "{agent} chargera l'extension à son prochain démarrage (ou avec /reload)."],
++  ["{agent} loads the extension the next time it starts.", "{agent} chargera l'extension à son prochain démarrage."],
++  ["Muse loads the plugin the next time a session starts.", "Muse chargera le plugin au démarrage de la prochaine session."],
++  ["OpenCode loads the plugin the next time it starts.", "OpenCode chargera le plugin à son prochain démarrage."],
++  ["{n} running session isn't remembered yet: revive.mjs adopt --dry-run lists it, and revive.mjs adopt remembers it.", "{n} session en cours n'est pas encore retenue : revive.mjs adopt --dry-run l'affiche, revive.mjs adopt la retient."],
++  ["{n} running sessions aren't remembered yet: revive.mjs adopt --dry-run lists them, and revive.mjs adopt remembers them.", "{n} sessions en cours ne sont pas encore retenues : revive.mjs adopt --dry-run les affiche, revive.mjs adopt les retient."],
++];
++
++const RULES = FR.map(([en, fr]) => ({
++  pattern: new RegExp(`^${en.replace(/[.*+?^$()|[\]\\]/g, "\\$&").replace(/\{(\w+)\}/g, "(?<$1>.+?)")}$`),
++  fr,
++}));
++
++function translateLine(line) {
++  for (const { pattern, fr } of RULES) {
++    const match = pattern.exec(line);
++    if (match) return fr.replace(/\{(\w+)\}/g, (_, name) => translateLine(match.groups[name]));
++  }
++  return line;
++}
++
++export const engineText = (text) => (text && lang() === "fr" ? text.split("\n").map(translateLine).join("\n") : text);
 diff --git a/i18n.js b/i18n.js
 new file mode 100644
 index 0000000000000000000000000000000000000000..a68a19f6e600485f3e97058c6723d1e136ff6bf6
@@ -41,10 +182,10 @@ index 0000000000000000000000000000000000000000..a68a19f6e600485f3e97058c6723d1e1
 +}
 diff --git a/i18n/en.json b/i18n/en.json
 new file mode 100644
-index 0000000000000000000000000000000000000000..64540dba7d54b39421903f48fcf26362f0251241
+index 0000000000000000000000000000000000000000..de18b4511feb9de3be79fea9cd259c2e0a7ad342
 --- /dev/null
 +++ b/i18n/en.json
-@@ -0,0 +1,240 @@
+@@ -0,0 +1,238 @@
 +{
 +  "state.running": "Running",
 +  "state.lost": "Lost to a restart",
@@ -106,8 +247,6 @@ index 0000000000000000000000000000000000000000..64540dba7d54b39421903f48fcf26362
 +  "ago.minutes": "{n}m ago",
 +  "ago.hours": "{n}h ago",
 +  "ago.days": "{n}d ago",
-+  "error.node": "Couldn't run Revive: {error}",
-+  "error.exit": "revive.mjs exited {code}",
 +  "error.json": "revive.mjs answered something that isn't JSON.",
 +  "summary.checking": "Checking sessions…",
 +  "summary.idle": "Agent sessions",
@@ -287,10 +426,10 @@ index 0000000000000000000000000000000000000000..64540dba7d54b39421903f48fcf26362
 +}
 diff --git a/i18n/fr.json b/i18n/fr.json
 new file mode 100644
-index 0000000000000000000000000000000000000000..6e88712fde0dfbb8df914b93dee6a9dc04e76ff7
+index 0000000000000000000000000000000000000000..fc46cc445594ca9dec5831e4b74d6bb479579a77
 --- /dev/null
 +++ b/i18n/fr.json
-@@ -0,0 +1,240 @@
+@@ -0,0 +1,238 @@
 +{
 +  "state.running": "En cours",
 +  "state.lost": "Perdue au redémarrage",
@@ -352,8 +491,6 @@ index 0000000000000000000000000000000000000000..6e88712fde0dfbb8df914b93dee6a9dc
 +  "ago.minutes": "il y a {n} min",
 +  "ago.hours": "il y a {n} h",
 +  "ago.days": "il y a {n} j",
-+  "error.node": "Impossible de lancer Revive : {error}",
-+  "error.exit": "revive.mjs s'est arrêté (code {code})",
 +  "error.json": "revive.mjs a répondu autre chose que du JSON.",
 +  "summary.checking": "Vérification des sessions…",
 +  "summary.idle": "Sessions d'agents",
@@ -451,7 +588,7 @@ index 0000000000000000000000000000000000000000..6e88712fde0dfbb8df914b93dee6a9dc
 +  "snapshot.clearFailed": "Impossible d'effacer la demande en attente. Réessayer.",
 +  "snapshot.newerPending": "Une demande plus récente est en attente. Restaurer à nouveau pour vérifier son état.",
 +  "snapshot.restoreFailed": "Impossible de restaurer l'instantané.",
-+  "snapshot.label.ready": "Prête à vérifier",
++  "snapshot.label.ready": "À vérifier",
 +  "snapshot.label.skipped": "Ignorée",
 +  "snapshot.label.running": "En cours",
 +  "snapshot.label.requested": "Ouverture demandée",
@@ -570,23 +707,24 @@ index 0000000000000000000000000000000000000000..f1319591afd115b82dbbcd1b197286c0
 +  }
 +}
 diff --git a/main.js b/main.js
-index 984907b3775f251fa0e02196b36e1744632e394f..b32948412c9ad1a206cc55c0ae5e83fa00a3e707 100644
+index 984907b3775f251fa0e02196b36e1744632e394f..c0d9e93814007beb706eae331b02a7202b245c94 100644
 --- a/main.js
 +++ b/main.js
-@@ -10,9 +10,10 @@ import { View, div, image, svg } from "gpui-kit";
+@@ -10,9 +10,11 @@ import { View, div, image, svg } from "gpui-kit";
  import { v_flex, h_flex, Scrollbar, Input, InputState, TextareaState, Textarea } from "gpui-base";
  import { run, theme, focused, home, props, closeOverlay, notify, shared, setShared } from "herdr";
  import * as herdr from "herdr";
 -import { AGENTS, canFork, canRestore, command, shortId, ago, unresumable, needsCommand, cameBack } from "./lib/core.js";
 +import { AGENTS, canFork, canRestore, command, shortId, unresumable, needsCommand, cameBack } from "./lib/core.js";
 +import { t as tr, loadStrings } from "./i18n.js";
++import { engineText } from "./engine-fr.js";
  import { updater, VERSION, PROMPT, RELEASES } from "./lib/update.js";
 -import { engineRunner, nativeSessionNote, openWorktreeFork, recoveryBatch, runRecovery, restoreSnapshot, onWindows as runtimeWindows } from "./lib/runtime.js";
 +import { engineRunner, openWorktreeFork, recoveryBatch, runRecovery, restoreSnapshot, onWindows as runtimeWindows } from "./lib/runtime.js";
  
  /**
   * Whether `herdr-app check` is loading the dialog: `init()` runs for real
-@@ -38,8 +39,18 @@ const onWindows = () => runtimeWindows(herdr);
+@@ -38,8 +40,17 @@ const onWindows = () => runtimeWindows(herdr);
   * needs a variable or flag Revive doesn't carry, or whose folder failed the
   * check, would start without it, or elsewhere.
   */
@@ -595,7 +733,6 @@ index 984907b3775f251fa0e02196b36e1744632e394f..b32948412c9ad1a206cc55c0ae5e83fa
 +const unforkable = (rec) => (rec?.needs?.length ? tr("note.unforkableNeeds", { needs: rec.needs.join(", ") })
 +  : rec?.cwdRefused ? tr("note.unforkableFolder") : null);
 +
-+/** "3m ago", for a timestamp in ms, in the dialog's language (lib/core.js ago, which the engine shares). */
 +function ago(ms, now = Date.now()) {
 +  if (!ms) return "";
 +  const s = Math.max(0, Math.round((now - ms) / 1000));
@@ -622,7 +759,7 @@ index 984907b3775f251fa0e02196b36e1744632e394f..b32948412c9ad1a206cc55c0ae5e83fa
  };
  const NEEDS_YOU = new Set(["lost", "interrupted", "failed"]);
  /**
-@@ -106,42 +117,45 @@ const canForkFromCard = (entry) => {
+@@ -106,42 +117,42 @@ const canForkFromCard = (entry) => {
      Boolean(rec.cwd) && entry.forkable === true && localSpace();
  };
  const GROUPS = {
@@ -669,16 +806,13 @@ index 984907b3775f251fa0e02196b36e1744632e394f..b32948412c9ad1a206cc55c0ae5e83fa
 -  "check-failed": ["Failed", "Couldn't verify the snapshot or terminal inventory"],
 +
 +const runEngine = engineRunner(herdr);
++let strings;
 +async function engine(args) {
 +  const r = await runEngine(args);
-+  if (r.ok) return r;
-+  const [, error] = /^Couldn't run Revive: ([^]*)$/.exec(r.error) ?? [];
-+  const [, code] = /^revive\.mjs exited (-?\d+)$/.exec(r.error) ?? [];
-+  if (error !== undefined) return { ...r, error: tr("error.node", { error }) };
-+  return code === undefined ? r : { ...r, error: tr("error.exit", { code }) };
++  await strings;
++  return r.ok ? r : { ...r, error: engineText(r.error) };
 +}
 +
-+// Each result's label; its explanation is snapshot.msg.<result>.
 +const snapshotLabels = {
 +  "invalid-session": "skipped",
 +  "unsafe-folder": "skipped",
@@ -703,7 +837,7 @@ index 984907b3775f251fa0e02196b36e1744632e394f..b32948412c9ad1a206cc55c0ae5e83fa
  };
  const localSpace = () => {
    const focus = focused();
-@@ -217,7 +231,7 @@ function status(t, state) {
+@@ -217,7 +228,7 @@ function status(t, state) {
    return h_flex().flex_none().gap(6).items_center().text_size(11.5).font_medium().text_color(color)
      .h(23).px(9).rounded(7).bg(alpha(color, "1b"))
      .child(div().size(6).rounded(3).bg(color))
@@ -712,7 +846,7 @@ index 984907b3775f251fa0e02196b36e1744632e394f..b32948412c9ad1a206cc55c0ae5e83fa
  }
  
  /** Carried flags as chips: each flag with its values. */
-@@ -253,11 +267,11 @@ const badge = (color, text) => div().flex_none().px(8).py(3).rounded(6).text_siz
+@@ -253,11 +264,11 @@ const badge = (color, text) => div().flex_none().px(8).py(3).rounded(6).text_siz
  const divider = t => div().h(1).flex_none().bg(t.border);
  const panelLayout = (t, title, body, footer) => v_flex().text_color(t.foreground)
    .child(title).child(divider(t)).child(body).child(divider(t)).child(footer);
@@ -726,7 +860,7 @@ index 984907b3775f251fa0e02196b36e1744632e394f..b32948412c9ad1a206cc55c0ae5e83fa
    const time = [d.getHours(), d.getMinutes()].map(n => String(n).padStart(2, "0")).join(":");
    return `${d.getDate()} ${month} ${d.getFullYear()}  ·  ${time}`;
  }
-@@ -308,12 +322,13 @@ export default class Revive extends View {
+@@ -308,12 +319,14 @@ export default class Revive extends View {
      // Under `herdr-app check`: draw, but run nothing (no engine, no refresh, no GitHub).
      if (checking()) {
        this.loading = false;
@@ -738,11 +872,12 @@ index 984907b3775f251fa0e02196b36e1744632e394f..b32948412c9ad1a206cc55c0ae5e83fa
      }
      // An overlay may not take focus while it is still opening; ask again once it is up.
      cx.timer.after(120, () => this.handle.focus());
-+    cx.spawn(async (cx) => { await loadStrings(); cx.notify(); });
++    strings = loadStrings();
++    cx.spawn(async (cx) => { await strings; cx.notify(); });
      this.load(cx, { setup: true });
      // For the footer's dot: whether the post-reboot message is on.
      this.loadMessages(cx);
-@@ -377,7 +392,7 @@ export default class Revive extends View {
+@@ -377,7 +390,7 @@ export default class Revive extends View {
            const data = JSON.parse(r.out);
            this.entries = data.entries ?? [];
            if (data.setup) this.setup = data.setup;
@@ -751,7 +886,7 @@ index 984907b3775f251fa0e02196b36e1744632e394f..b32948412c9ad1a206cc55c0ae5e83fa
        }
        if (failure) this.note = { level: "error", text: failure, from: "list" };
        else if (this.note?.from === "list") this.note = null;
-@@ -416,21 +431,21 @@ export default class Revive extends View {
+@@ -416,21 +429,21 @@ export default class Revive extends View {
          const fresh = entries.find(e => e.address === entry.address);
          if (entry.native) {
            if (!fresh?.native || !fresh.forkable || fresh.pid !== entry.pid || fresh.rec.session !== entry.rec.session ||
@@ -777,7 +912,13 @@ index 984907b3775f251fa0e02196b36e1744632e394f..b32948412c9ad1a206cc55c0ae5e83fa
        } finally {
          if (this.checking === request) this.checking = null;
          cx.notify();
-@@ -448,7 +463,7 @@ export default class Revive extends View {
+@@ -443,12 +456,12 @@ export default class Revive extends View {
+     if (!entry?.worktree) return;
+     const { review: saved, ...preview } = entry.worktree;
+     if (review && saved) {
+-      this.worktreeView = { preview: saved.preview, done: true, note: saved.text };
++      this.worktreeView = { preview: saved.preview, done: true, note: engineText(saved.text) };
+       cx.notify();
        return;
      }
      if (!preview.id || entry.state !== "running") return;
@@ -786,7 +927,7 @@ index 984907b3775f251fa0e02196b36e1744632e394f..b32948412c9ad1a206cc55c0ae5e83fa
      branch.set_value(preview.suggestedBranch);
      branch.on("submit", (_e, cx) => this.confirmWorktree(cx));
      this.worktreeView = { address: entry.address, preview, branch };
-@@ -469,7 +484,7 @@ export default class Revive extends View {
+@@ -469,7 +482,7 @@ export default class Revive extends View {
      if (!view || view.busy || view.done || !hasChangeCounts(view.preview) || !localSpace()) return;
      const branch = view.branch.value();
      view.busy = true;
@@ -795,7 +936,7 @@ index 984907b3775f251fa0e02196b36e1744632e394f..b32948412c9ad1a206cc55c0ae5e83fa
      cx.notify();
      cx.spawn(async (cx) => {
        try {
-@@ -478,7 +493,7 @@ export default class Revive extends View {
+@@ -478,25 +491,25 @@ export default class Revive extends View {
            view.note = `${request.error} · ${branch} · ${view.preview.target}`;
          } else if (request.changed) {
            view.preview = request.changed;
@@ -804,7 +945,10 @@ index 984907b3775f251fa0e02196b36e1744632e394f..b32948412c9ad1a206cc55c0ae5e83fa
          } else if (request.pending) {
            view.preview = request.pending.preview;
            view.done = true;
-@@ -488,7 +503,7 @@ export default class Revive extends View {
+-          view.note = request.pending.text;
++          view.note = engineText(request.pending.text);
+         } else {
+           view.done = true;
            const result = await openWorktreeFork(request, {
              local: localSpace,
              open: async (options) => {
@@ -813,16 +957,18 @@ index 984907b3775f251fa0e02196b36e1744632e394f..b32948412c9ad1a206cc55c0ae5e83fa
                await run("terminal.open", options);
              },
              status: () => snapshotEngine("worktree-status", view.address, view.preview.id),
-@@ -496,7 +511,7 @@ export default class Revive extends View {
-             report: (note) => { view.note = note; cx.notify(); },
+             wait: (ms) => new Promise(resolve => cx.timer.after(ms, resolve)),
+-            report: (note) => { view.note = note; cx.notify(); },
++            report: (note) => { view.note = engineText(note); cx.notify(); },
            });
-           view.note = result.text;
+-          view.note = result.text;
 -          notify({ title: "Revive worktree fork", body: result.text, level: result.ok ? "success" : "error" });
-+          notify({ title: tr("worktree.forkResult"), body: result.text, level: result.ok ? "success" : "error" });
++          view.note = engineText(result.text);
++          notify({ title: tr("worktree.forkResult"), body: view.note, level: result.ok ? "success" : "error" });
          }
        } catch (err) {
          view.note = `${err.message} · ${branch} · ${view.preview.target}`;
-@@ -516,14 +531,14 @@ export default class Revive extends View {
+@@ -516,14 +529,14 @@ export default class Revive extends View {
        .child(div().size(6).rounded(3).bg(n ? color : t.dim))
        .child(div().text_size(12).font_semibold().child(String(n)))
        .child(div().text_size(12).text_color(t.muted).child(label));
@@ -841,7 +987,7 @@ index 984907b3775f251fa0e02196b36e1744632e394f..b32948412c9ad1a206cc55c0ae5e83fa
        return panelLayout(t, title, body, footer);
      }
      const known = hasChangeCounts(preview);
-@@ -531,32 +546,32 @@ export default class Revive extends View {
+@@ -531,32 +544,32 @@ export default class Revive extends View {
        .child(h_flex().items_center().gap(9)
          .child(icon("branch", 16, t.accent))
          .child(div().flex_1().min_w(0).truncate().font_family(MONO).text_size(13).font_semibold()
@@ -886,7 +1032,7 @@ index 984907b3775f251fa0e02196b36e1744632e394f..b32948412c9ad1a206cc55c0ae5e83fa
          (_e, cx) => this.confirmWorktree(cx), { kind: "solid", icon: "fork-tab", disabled: busy || !known || !localSpace() })));
      return panelLayout(t, title, body, footer);
    }
-@@ -608,7 +623,7 @@ export default class Revive extends View {
+@@ -608,7 +621,7 @@ export default class Revive extends View {
      cx.spawn(async (cx) => {
        const r = await engine(["restore", entry.address, on ? "on" : "off"]);
        if (!r.ok) this.note = { level: "error", text: r.error };
@@ -895,16 +1041,18 @@ index 984907b3775f251fa0e02196b36e1744632e394f..b32948412c9ad1a206cc55c0ae5e83fa
        this.load(cx);
      });
    }
-@@ -621,7 +636,7 @@ export default class Revive extends View {
+@@ -620,8 +633,8 @@ export default class Revive extends View {
+     cx.spawn(async (cx) => {
        const r = await engine(["install"]);
        this.action = null;
-       this.note = r.ok ? { level: "info", text: r.out.trim() } : { level: "error", text: r.error };
+-      this.note = r.ok ? { level: "info", text: r.out.trim() } : { level: "error", text: r.error };
 -      if (r.ok) notify({ title: "Revive", body: "Installed. New agent sessions are remembered from now on.", level: "success" });
++      this.note = r.ok ? { level: "info", text: engineText(r.out.trim()) } : { level: "error", text: r.error };
 +      if (r.ok) notify({ title: "Revive", body: tr("installed"), level: "success" });
        this.load(cx, { setup: true });
      });
    }
-@@ -644,7 +659,7 @@ export default class Revive extends View {
+@@ -644,7 +657,7 @@ export default class Revive extends View {
      this.deleteId = null;
      this.snapshotView = "list";
      this.snapshots = [];
@@ -913,7 +1061,7 @@ index 984907b3775f251fa0e02196b36e1744632e394f..b32948412c9ad1a206cc55c0ae5e83fa
        this.snapshots = await snapshotList();
      });
    }
-@@ -661,7 +676,7 @@ export default class Revive extends View {
+@@ -661,7 +674,7 @@ export default class Revive extends View {
      this.snapshotView = "name";
      this.snapshotNote = null;
      if (!this.snapshotName) {
@@ -922,7 +1070,7 @@ index 984907b3775f251fa0e02196b36e1744632e394f..b32948412c9ad1a206cc55c0ae5e83fa
        this.snapshotName.on("submit", (_e, cx) => { if (this.snapshotView === "name" && this.entries.some(snapshotCandidate)) this.saveSnapshot(cx); });
      }
      this.snapshotName.set_value("");
-@@ -674,11 +689,11 @@ export default class Revive extends View {
+@@ -674,11 +687,11 @@ export default class Revive extends View {
    saveSnapshot(cx) {
      const name = this.snapshotName.value().trim();
      if (!name || name.length > 80 || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(name)) {
@@ -936,7 +1084,7 @@ index 984907b3775f251fa0e02196b36e1744632e394f..b32948412c9ad1a206cc55c0ae5e83fa
        this.openSnapshot(await snapshotEngine("snapshot-save", name));
      });
    }
-@@ -686,7 +701,7 @@ export default class Revive extends View {
+@@ -686,7 +699,7 @@ export default class Revive extends View {
    showSnapshot(id, cx) {
      if (this.snapshotBusy) return;
      this.deleteId = null;
@@ -945,7 +1093,7 @@ index 984907b3775f251fa0e02196b36e1744632e394f..b32948412c9ad1a206cc55c0ae5e83fa
        try {
          this.openSnapshot(await snapshotEngine("snapshot-show", id));
        } catch (error) {
-@@ -710,24 +725,24 @@ export default class Revive extends View {
+@@ -710,24 +723,24 @@ export default class Revive extends View {
    }
  
    deleteSnapshot(id, cx) {
@@ -974,7 +1122,7 @@ index 984907b3775f251fa0e02196b36e1744632e394f..b32948412c9ad1a206cc55c0ae5e83fa
        } else this.snapshotResults[index] = "cleared";
      });
    }
-@@ -736,7 +751,7 @@ export default class Revive extends View {
+@@ -736,7 +749,7 @@ export default class Revive extends View {
      if (this.snapshotBusy) return;
      this.snapshotResults = [];
      this.snapshotTokens = [];
@@ -983,7 +1131,7 @@ index 984907b3775f251fa0e02196b36e1744632e394f..b32948412c9ad1a206cc55c0ae5e83fa
        await restoreSnapshot(this.snapshot, {
          prepare: (id, index) => snapshotEngine("snapshot-prepare", id, String(index), "--reserve"),
          canSubmit: (id, index, token) => snapshotEngine("snapshot-can-submit", id, String(index), token),
-@@ -791,7 +806,7 @@ export default class Revive extends View {
+@@ -791,7 +804,7 @@ export default class Revive extends View {
        }
        if (this.page === "messages") {
          if (this.msgs) this.makeAreas();
@@ -992,7 +1140,7 @@ index 984907b3775f251fa0e02196b36e1744632e394f..b32948412c9ad1a206cc55c0ae5e83fa
        }
        cx.notify();
      });
-@@ -853,7 +868,7 @@ export default class Revive extends View {
+@@ -853,7 +866,7 @@ export default class Revive extends View {
    saveMessages(cx) {
      cx.spawn(async (cx) => {
        const r = await this.flush();
@@ -1001,7 +1149,7 @@ index 984907b3775f251fa0e02196b36e1744632e394f..b32948412c9ad1a206cc55c0ae5e83fa
        cx.notify();
      });
    }
-@@ -868,7 +883,7 @@ export default class Revive extends View {
+@@ -868,7 +881,7 @@ export default class Revive extends View {
      cx.spawn(async (cx) => {
        const r = await this.queue(async () => {
          const saved = await this.writePending();
@@ -1010,7 +1158,7 @@ index 984907b3775f251fa0e02196b36e1744632e394f..b32948412c9ad1a206cc55c0ae5e83fa
          // Overtaken by the person while it waited its turn: do nothing.
          if (stale()) return { ok: true, skipped: true };
          return engine(["messages", "set", ...args]);
-@@ -886,7 +901,7 @@ export default class Revive extends View {
+@@ -886,7 +899,7 @@ export default class Revive extends View {
            for (const k of ["pre", "post"]) {
              if (this.areas[k].value() !== next[k]) this.areas[k].set_value(next[k]);
            }
@@ -1019,7 +1167,7 @@ index 984907b3775f251fa0e02196b36e1744632e394f..b32948412c9ad1a206cc55c0ae5e83fa
        }
        cx.notify();
      });
-@@ -921,16 +936,16 @@ export default class Revive extends View {
+@@ -921,16 +934,16 @@ export default class Revive extends View {
          // After the saves before it, with the text as last typed.
          r = await this.queue(async () => {
            const saved = await this.writePending();
@@ -1036,11 +1184,11 @@ index 984907b3775f251fa0e02196b36e1744632e394f..b32948412c9ad1a206cc55c0ae5e83fa
 -      const parts = [sent.length === 0 ? "No running agent got it." : `Sent to ${sent.length === 1 ? "1 agent" : `${sent.length} agents`}: ${sent.map(where).join(", ")}.`];
 -      if (failed.length) parts.push(`Not sent to ${failed.map((x) => `${where(x)} (${AGENTS[x.agent]?.name ?? x.agent}: ${x.error})`).join(", ")}.`);
 +      const parts = [sent.length === 0 ? tr("messages.noneGot") : tr("messages.sentTo", { n: sent.length, list: sent.map(where).join(", ") })];
-+      if (failed.length) parts.push(tr("messages.notSentTo", { list: failed.map((x) => `${where(x)} (${AGENTS[x.agent]?.name ?? x.agent}: ${x.error})`).join(", ") }));
++      if (failed.length) parts.push(tr("messages.notSentTo", { list: failed.map((x) => `${where(x)} (${AGENTS[x.agent]?.name ?? x.agent}: ${engineText(x.error)})`).join(", ") }));
        this.note = { level: failed.length || !sent.length ? "error" : "info", text: parts.join(" ") };
        if (sent.length && !failed.length) notify({ title: "Revive", body: parts[0], level: "success", timeout: 3000 });
        cx.notify();
-@@ -954,20 +969,20 @@ export default class Revive extends View {
+@@ -954,20 +967,20 @@ export default class Revive extends View {
      const confirming = this.snapshotView === "detail" && this.deleteId === this.snapshot.id;
      const body = panelBody("revive-snapshots-" + this.snapshotView, HEADER_H + (confirming ? NOTE_H : 0));
      const footer = panelFooter(t)
@@ -1067,7 +1215,7 @@ index 984907b3775f251fa0e02196b36e1744632e394f..b32948412c9ad1a206cc55c0ae5e83fa
        }
        for (const item of this.snapshots) {
          const { id, name, invalid, count, created } = item;
-@@ -975,33 +990,33 @@ export default class Revive extends View {
+@@ -975,33 +988,33 @@ export default class Revive extends View {
            .child(h_flex().items_center().gap(12)
              .child(icon(invalid ? "alert" : "layers", 17, invalid ? t.ansi3 : t.muted))
              .child(v_flex().flex_1().min_w(0).gap(4)
@@ -1111,7 +1259,7 @@ index 984907b3775f251fa0e02196b36e1744632e394f..b32948412c9ad1a206cc55c0ae5e83fa
          { kind: "solid", icon: "layers", disabled: busy || !candidates.length }));
        return panelLayout(t, title, body, footer);
      }
-@@ -1010,16 +1025,16 @@ export default class Revive extends View {
+@@ -1010,16 +1023,16 @@ export default class Revive extends View {
        .child(panelTitle(t, "layers", name, `${snapshotDate(created)}  ·  ${sessionCount(entries.length)}`)
          .child(this.snapshotTrash(t, id, name)))
        .when(confirming, el => el.child(this.confirmDelete(t, id).px(20).pb(14)));
@@ -1131,7 +1279,7 @@ index 984907b3775f251fa0e02196b36e1744632e394f..b32948412c9ad1a206cc55c0ae5e83fa
        .when(!this.snapshotBusy, el => el.cursor_pointer().hover(s => s.bg(alpha(t.ansi1, "20"))))
        .on_click((_e, cx) => {
          if (this.snapshotBusy) return;
-@@ -1031,10 +1046,10 @@ export default class Revive extends View {
+@@ -1031,10 +1044,10 @@ export default class Revive extends View {
  
    confirmDelete(t, id) {
      return h_flex().flex_none().items_center().gap(8).flex_wrap()
@@ -1145,7 +1293,7 @@ index 984907b3775f251fa0e02196b36e1744632e394f..b32948412c9ad1a206cc55c0ae5e83fa
          (_e, cx) => this.deleteSnapshot(id, cx), { kind: "solid", small: true, disabled: this.snapshotBusy }));
    }
  
-@@ -1043,7 +1058,10 @@ export default class Revive extends View {
+@@ -1043,7 +1056,10 @@ export default class Revive extends View {
      const modelAt = flags.indexOf("--model");
      const context = [workspace, terminal, git?.ref, modelAt >= 0 && flags[modelAt + 1]].filter(Boolean).join("  ·  ");
      const result = this.snapshotResults[index];
@@ -1157,7 +1305,7 @@ index 984907b3775f251fa0e02196b36e1744632e394f..b32948412c9ad1a206cc55c0ae5e83fa
      const pending = result && this.snapshotTokens?.[index];
      const color = !message ? t.muted : result === "requested" ? t.accent : result === "already-running" ? t.ansi2
        : result === "open-failed" || result === "check-failed" ? t.ansi1 : t.ansi3;
-@@ -1052,15 +1070,15 @@ export default class Revive extends View {
+@@ -1052,15 +1068,15 @@ export default class Revive extends View {
          .child(this.agentTile(t, agent, 32))
          .child(v_flex().flex_1().min_w(0).gap(3)
            .child(h_flex().items_center().gap(8)
@@ -1177,7 +1325,7 @@ index 984907b3775f251fa0e02196b36e1744632e394f..b32948412c9ad1a206cc55c0ae5e83fa
            { small: true, disabled: this.snapshotBusy })));
    }
  
-@@ -1097,7 +1115,7 @@ export default class Revive extends View {
+@@ -1097,7 +1113,7 @@ export default class Revive extends View {
        try {
          if (!result.ok) throw new Error(result.error);
          const { entries } = JSON.parse(result.out);
@@ -1186,16 +1334,16 @@ index 984907b3775f251fa0e02196b36e1744632e394f..b32948412c9ad1a206cc55c0ae5e83fa
          view.rows = entries;
          view.error = null;
          view.loaded = true;
-@@ -1123,7 +1141,7 @@ export default class Revive extends View {
+@@ -1123,7 +1139,7 @@ export default class Revive extends View {
      cx.notify();
      cx.spawn(async (cx) => {
        await runRecovery(rows, engine, localSpace, (row, text, ok) => {
 -        view.results.push({ address: row.address, text, ok });
-+        view.results.push({ address: row.address, text: ok ? tr(row.action === "forget" ? "recovery.forgotten" : "recovery.sent") : text, ok });
++        view.results.push({ address: row.address, text: ok ? tr(row.action === "forget" ? "recovery.forgotten" : "recovery.sent") : engineText(text), ok });
          cx.notify();
        });
        view.busy = false;
-@@ -1138,49 +1156,49 @@ export default class Revive extends View {
+@@ -1138,49 +1154,49 @@ export default class Revive extends View {
      const view = this.dashboard;
      const { rows, filter, busy, pending, results } = view;
      const disabled = busy || !!view.error || !localSpace();
@@ -1259,7 +1407,7 @@ index 984907b3775f251fa0e02196b36e1744632e394f..b32948412c9ad1a206cc55c0ae5e83fa
        }
      }
      return v_flex().child(top).child(div().h(1).bg(t.border))
-@@ -1198,13 +1216,13 @@ export default class Revive extends View {
+@@ -1198,16 +1214,16 @@ export default class Revive extends View {
          .child(this.agentTile(t, rec.agent, 28))
          .child(v_flex().flex_1().min_w(0).gap(2)
            .child(div().truncate().font_medium().text_size(12.5).text_color(t.foreground)
@@ -1274,9 +1422,14 @@ index 984907b3775f251fa0e02196b36e1744632e394f..b32948412c9ad1a206cc55c0ae5e83fa
 -        .when(!confirming && !!action, el => el.child(button(t, `recover-${address}`, GROUPS[group].verb,
 +        .when(!confirming && !!action, el => el.child(button(t, `recover-${address}`, tr(GROUPS[group].verb),
            (_e, cx) => this.recover([row], cx), { small: true, disabled, kind: action === "forget" ? "outline" : "solid" }))))
-       .child(hint(t, reason, GROUPS[group].color(t)))
-       .when(!!warning, el => el.child(hint(t, warning, t.ansi3)))
-@@ -1259,20 +1277,20 @@ export default class Revive extends View {
+-      .child(hint(t, reason, GROUPS[group].color(t)))
+-      .when(!!warning, el => el.child(hint(t, warning, t.ansi3)))
++      .child(hint(t, engineText(reason), GROUPS[group].color(t)))
++      .when(!!warning, el => el.child(hint(t, engineText(warning), t.ansi3)))
+       .when(confirming && action === "resume" && rec.flags.length > 0, el => el.child(flagChips(t, rec.flags)));
+   }
+ 
+@@ -1259,20 +1275,20 @@ export default class Revive extends View {
    sessionSummary(t) {
      const running = this.entries.filter(e => e.state === "running" || (!e.rec && e.live)).length;
      const attention = this.entries.filter(e => NEEDS_YOU.has(e.state)).length;
@@ -1303,7 +1456,7 @@ index 984907b3775f251fa0e02196b36e1744632e394f..b32948412c9ad1a206cc55c0ae5e83fa
      const canClose = !this.dashboard?.busy && !this.snapshotBusy;
      return h_flex().flex_none().items_center().gap(12).px(20).py(18)
        .child(div().size(38).flex_none().rounded(11).bg(alpha(t.accent, "20")).flex().items_center().justify_center()
-@@ -1284,12 +1302,12 @@ export default class Revive extends View {
+@@ -1284,12 +1300,12 @@ export default class Revive extends View {
              .font_family(MONO).text_size(10.5).text_color(t.muted).child("v" + VERSION)))
          .child(this.sessionSummary(t)))
        .when(!this.dashboard, row => row.child(h_flex().items_center().gap(8)
@@ -1319,7 +1472,7 @@ index 984907b3775f251fa0e02196b36e1744632e394f..b32948412c9ad1a206cc55c0ae5e83fa
          .when(canClose, el => el.cursor_pointer().hover(s => s.bg(t.hover)))
          .on_click(() => { if (canClose) this.close(); })
          .child(icon("close", 16, t.muted)));
-@@ -1303,8 +1321,8 @@ export default class Revive extends View {
+@@ -1303,8 +1319,8 @@ export default class Revive extends View {
     */
    cameBackStrip(t, back) {
      const n = back.list.length;
@@ -1330,7 +1483,7 @@ index 984907b3775f251fa0e02196b36e1744632e394f..b32948412c9ad1a206cc55c0ae5e83fa
      return h_flex().flex_none().mx(20).mb(14).px(14).py(12).gap(12).items_center().rounded(12)
        .bg(alpha(t.ansi2, "1f")).border_1().border_color(alpha(t.ansi2, "59"))
        .child(div().size(28).flex_none().rounded(8).bg(alpha(t.ansi2, "24")).flex().items_center().justify_center()
-@@ -1312,10 +1330,10 @@ export default class Revive extends View {
+@@ -1312,10 +1328,10 @@ export default class Revive extends View {
        .child(v_flex().flex_1().min_w(0).gap(2)
          .child(h_flex().gap(8).items_center()
            .child(div().text_size(13).font_semibold().text_color(t.foreground)
@@ -1343,7 +1496,7 @@ index 984907b3775f251fa0e02196b36e1744632e394f..b32948412c9ad1a206cc55c0ae5e83fa
    }
  
    /**
-@@ -1327,21 +1345,21 @@ export default class Revive extends View {
+@@ -1327,21 +1343,21 @@ export default class Revive extends View {
        .bg(alpha(t.accent, "12")).border_1().border_color(alpha(t.accent, "47"))
        .child(h_flex().gap(10).items_center()
          .child(icon("download", 16, t.accent))
@@ -1373,7 +1526,7 @@ index 984907b3775f251fa0e02196b36e1744632e394f..b32948412c9ad1a206cc55c0ae5e83fa
    }
  
    /** A dashed card for a terminal with nothing to show. */
-@@ -1355,11 +1373,11 @@ export default class Revive extends View {
+@@ -1355,11 +1371,11 @@ export default class Revive extends View {
  
    focusedCard(t) {
      const entry = this.current();
@@ -1388,7 +1541,7 @@ index 984907b3775f251fa0e02196b36e1744632e394f..b32948412c9ad1a206cc55c0ae5e83fa
      }
      const { rec, state } = entry;
      const agent = AGENTS[rec.agent];
-@@ -1372,29 +1390,30 @@ export default class Revive extends View {
+@@ -1372,29 +1388,29 @@ export default class Revive extends View {
      // Resume by hand that the engine would refuse: why, and what to run instead.
      const stuck = NEEDS_YOU.has(state) ? unresumable(rec) : null;
      const forkNote = !showForks || running ? null
@@ -1408,10 +1561,11 @@ index 984907b3775f251fa0e02196b36e1744632e394f..b32948412c9ad1a206cc55c0ae5e83fa
      const rememberable = remembers && entry.rememberable && entry.forkable !== false;
 -    const worktreeReason = !running ? "Fork into Worktree requires a running session."
 -      : !localSpace() ? "Switch to a local space to fork into a worktree."
+-      : entry.worktree?.reason ?? (!entry.worktree?.id && !entry.worktree?.review
+-        ? "Worktree preview unavailable. Refresh to check again." : null);
 +    const worktreeReason = !running ? tr("worktree.needsRunning")
 +      : !localSpace() ? tr("worktree.remoteSpace")
-       : entry.worktree?.reason ?? (!entry.worktree?.id && !entry.worktree?.review
--        ? "Worktree preview unavailable. Refresh to check again." : null);
++      : engineText(entry.worktree?.reason) ?? (!entry.worktree?.id && !entry.worktree?.review
 +        ? tr("worktree.unavailableRefresh") : null);
      const notes = [
 -      entry.unrecorded && !remembers ? "This session isn't remembered for automatic recovery." : null,
@@ -1424,15 +1578,14 @@ index 984907b3775f251fa0e02196b36e1744632e394f..b32948412c9ad1a206cc55c0ae5e83fa
 -      remembers && !entry.rememberable && entry.forkable !== false ? `Revive can't remember it: ${entry.rememberWhy}.` : null,
 -      stuck?.folder ? `Its folder ${tilde(stuck.folder)} is missing, not yours, or writable by others, so it isn't resumed here.` : null,
 -      stuck?.needs ? `It ran with ${stuck.needs.join(", ")}, which Revive doesn't carry. ${stuck.needs.some((n) => !n.startsWith("-")) ? "Set it in a shell" : "Fill in the folder"} and run:` : null,
-+      // Claude Code and pi write a session down only once it has a message; until then a resume finds nothing.
 +      forks && empty ? blocked ?? tr(remembers ? "note.noMessageUnrecorded" : "note.noMessage") : null,
-+      remembers && !entry.rememberable && entry.forkable !== false ? tr("note.cantRemember", { why: entry.rememberWhy }) : null,
++      remembers && !entry.rememberable && entry.forkable !== false ? tr("note.cantRemember", { why: engineText(entry.rememberWhy) }) : null,
 +      stuck?.folder ? tr("note.folder", { folder: tilde(stuck.folder) }) : null,
 +      stuck?.needs ? tr(stuck.needs.some((n) => !n.startsWith("-")) ? "note.needsShell" : "note.needsFolder", { needs: stuck.needs.join(", ") }) : null,
      ].filter(Boolean);
      const branch = entry.worktree?.branch;
      return v_flex().gap(13).p(16).rounded(12).bg(t.raised).border_1().border_color(alpha(t.accent, "66"))
-@@ -1407,7 +1426,7 @@ export default class Revive extends View {
+@@ -1407,7 +1423,7 @@ export default class Revive extends View {
              .when(!!branch, row => row.child(h_flex().min_w(0).items_center().gap(6).rounded(6).px(8).py(2).bg(alpha(t.accent, "16"))
                .child(icon("branch", 13, t.accent))
                .child(div().truncate().font_family(MONO).text_size(11).text_color(t.accent).tooltip(branch)
@@ -1441,7 +1594,7 @@ index 984907b3775f251fa0e02196b36e1744632e394f..b32948412c9ad1a206cc55c0ae5e83fa
            .when(!!rec.cwd, el => el.child(pathLine(t, rec.cwd))))
          .child(status(t, state)))
        .when(!!rec.flags?.length, el => el.child(flagChips(t, rec.flags)))
-@@ -1415,35 +1434,34 @@ export default class Revive extends View {
+@@ -1415,35 +1431,34 @@ export default class Revive extends View {
        .when(Boolean(byHand), el => el.child(div().px(10).py(8).rounded(8).bg(t.background).border_1().border_color(t.border)
          .font_family(MONO).text_size(10.5).text_color(t.foreground).child(byHand)))
        .when(NEEDS_YOU.has(state), el => el.child(h_flex().gap(8).flex_wrap()
@@ -1488,7 +1641,7 @@ index 984907b3775f251fa0e02196b36e1744632e394f..b32948412c9ad1a206cc55c0ae5e83fa
            { icon: "branch", hint: worktreeDisabled ? null : "W", disabled: worktreeDisabled }).px(10).gap(7)));
    }
  
-@@ -1451,25 +1469,25 @@ export default class Revive extends View {
+@@ -1451,25 +1466,25 @@ export default class Revive extends View {
    unrecordedCard(t, entry) {
      const agent = AGENTS[entry.live];
      const why = entry.live === "codex"
@@ -1520,7 +1673,7 @@ index 984907b3775f251fa0e02196b36e1744632e394f..b32948412c9ad1a206cc55c0ae5e83fa
        .when(!!where, row => row.child(div().flex_1().min_w(0).text_right().truncate()
          .text_size(11.5).text_color(t.muted).tooltip(where).child(where)));
    }
-@@ -1482,7 +1500,7 @@ export default class Revive extends View {
+@@ -1482,7 +1497,7 @@ export default class Revive extends View {
        list.child(this.row(t, entry, (needs ? "n" : "r") + i, continueCol));
      }
      return v_flex().flex_none()
@@ -1529,7 +1682,7 @@ index 984907b3775f251fa0e02196b36e1744632e394f..b32948412c9ad1a206cc55c0ae5e83fa
        .child(list);
    }
  
-@@ -1500,21 +1518,21 @@ export default class Revive extends View {
+@@ -1500,21 +1515,21 @@ export default class Revive extends View {
            .child(div().text_size(13).font_semibold().text_color(t.foreground).child(agent?.name ?? rec.agent))
            .child(div().text_size(10.5).font_family(MONO).text_color(t.dim).child(shortId(rec.session))))
          .child(div().truncate().text_size(11.5).text_color(t.muted)
@@ -1557,7 +1710,7 @@ index 984907b3775f251fa0e02196b36e1744632e394f..b32948412c9ad1a206cc55c0ae5e83fa
    }
  
    /** Nothing remembered anywhere and no agent in the focused terminal. */
-@@ -1526,13 +1544,13 @@ export default class Revive extends View {
+@@ -1526,13 +1541,13 @@ export default class Revive extends View {
        .child(div().size(52).rounded(16).bg(alpha(t.accent, "18")).border_1().border_color(alpha(t.accent, "30")).flex().items_center().justify_center()
          .child(icon("terminal", 24, t.accent)))
        .child(v_flex().items_center().gap(6)
@@ -1574,7 +1727,7 @@ index 984907b3775f251fa0e02196b36e1744632e394f..b32948412c9ad1a206cc55c0ae5e83fa
    }
  
    /** Setup status and a refresh action that also works before any sessions exist. */
-@@ -1540,10 +1558,10 @@ export default class Revive extends View {
+@@ -1540,10 +1555,10 @@ export default class Revive extends View {
      const s = this.setup;
      // Reboot messages are for every agent, not one session: the way there stays in the footer,
      // with a dot while the post-reboot message is on.
@@ -1587,7 +1740,7 @@ index 984907b3775f251fa0e02196b36e1744632e394f..b32948412c9ad1a206cc55c0ae5e83fa
        { kind: "ghost", small: true, icon: "refresh", hint: "R", disabled: this.busy || this.loading });
      const bar = h_flex().flex_none().gap(12).items_center().px(20).py(11).border_t_1().border_color(t.border);
      if (!s) return bar.child(div().flex_1()).child(messagesKey).child(refresh);
-@@ -1552,26 +1570,26 @@ export default class Revive extends View {
+@@ -1552,26 +1567,26 @@ export default class Revive extends View {
      // One entry per agent: true, false, or null when that agent isn't installed.
      const agents = Object.keys(AGENTS).filter((k) => s[k] !== null && s[k] !== undefined);
      const missing = [
@@ -1620,7 +1773,7 @@ index 984907b3775f251fa0e02196b36e1744632e394f..b32948412c9ad1a206cc55c0ae5e83fa
    }
  
    /** A message's text area, in a frame that shows when it has the keyboard. */
-@@ -1587,17 +1605,17 @@ export default class Revive extends View {
+@@ -1587,17 +1602,17 @@ export default class Revive extends View {
    messagesPage(t) {
      const m = this.msgs;
      const differs = (k) => Boolean(m) && m[k] !== m.defaults?.[k];
@@ -1642,7 +1795,7 @@ index 984907b3775f251fa0e02196b36e1744632e394f..b32948412c9ad1a206cc55c0ae5e83fa
        .child(div().mt(10).child(this.messageBox(t, "pre")))
        .child(h_flex().mt(10).gap(12).items_center()
          .when(differs("pre"), (el) => el.child(resetLink("pre")))
-@@ -1605,10 +1623,10 @@ export default class Revive extends View {
+@@ -1605,10 +1620,10 @@ export default class Revive extends View {
          .child(button(t, "send-pre", label, (_e, cx) => this.sendPre(cx), { kind: "solid", small: true, hint: "S", disabled: this.busy || !canSend })))
        // The switch turns the whole section on, so it sits on the section's title, as Auto does on a session's row.
        .child(h_flex().items_center().gap(8)
@@ -1656,7 +1809,7 @@ index 984907b3775f251fa0e02196b36e1744632e394f..b32948412c9ad1a206cc55c0ae5e83fa
        .child(div().mt(10).child(this.messageBox(t, "post", !m?.postOn)))
        .when(differs("post"), (el) => el.child(h_flex().mt(10).child(resetLink("post"))))
        .when(Boolean(this.note), (el) => el.child(div().flex_none().mt(14).px(10).py(8).rounded(8).text_size(11.5)
-@@ -1683,7 +1701,7 @@ export default class Revive extends View {
+@@ -1683,7 +1698,7 @@ export default class Revive extends View {
          .when(!nothing, (el) => el.child(v_flex().px(20).pt(2).pb(14)
            .child(this.focusedHeading(t, mine))
            .child(this.focusedCard(t))

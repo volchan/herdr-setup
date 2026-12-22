@@ -1,5 +1,5 @@
 diff --git a/islands.json b/islands.json
-index f2539b97b298b69530f484f4229cc0a55ef5b35a..079717d8b4973b17199b974ec6b0bbd35527a4c5 100644
+index f2539b97b298b69530f484f4229cc0a55ef5b35a..83481223d09b3e6fdb62c8faa0085a9c881775ed 100644
 --- a/islands.json
 +++ b/islands.json
 @@ -7,59 +7,32 @@
@@ -413,25 +413,10 @@ index f2539b97b298b69530f484f4229cc0a55ef5b35a..079717d8b4973b17199b974ec6b0bbd3
                    "children": [
                      {
 -                      "id": "files",
-+                      "id": "timesheet",
-                       "type": "block",
-                       "content": {
--                        "mod": "files"
--                      }
-+                        "mod": "timesheet"
-+                      },
-+                      "size": {
-+                        "px": 88
-+                      },
-+                      "min": 120,
-+                      "max": 340
-                     },
-                     {
--                      "id": "changes",
 +                      "id": "pull-requests",
                        "type": "block",
                        "content": {
--                        "mod": "changes"
+-                        "mod": "files"
 -                      }
 +                        "mod": "pull-requests"
 +                      },
@@ -439,6 +424,21 @@ index f2539b97b298b69530f484f4229cc0a55ef5b35a..079717d8b4973b17199b974ec6b0bbd3
 +                        "weight": 1.2999999523162842
 +                      },
 +                      "min": 200
+                     },
+                     {
+-                      "id": "changes",
++                      "id": "temps",
+                       "type": "block",
+                       "content": {
+-                        "mod": "changes"
+-                      }
++                        "mod": "temps"
++                      },
++                      "size": {
++                        "px": 88
++                      },
++                      "min": 120,
++                      "max": 340
 +                    },
 +                    {
 +                      "id": "gh-project",
@@ -462,7 +462,7 @@ index f2539b97b298b69530f484f4229cc0a55ef5b35a..079717d8b4973b17199b974ec6b0bbd3
                ],
                "size": {
 -                "px": 368
-+                "px": 336
++                "px": 355
                },
 -              "min": 280,
 -              "max": 900,

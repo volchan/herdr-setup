@@ -168,16 +168,15 @@ export default class ModUpdates extends View {
       const ar = shared(AGENT_KEY);
       if (ar && terminals().some((x) => x.address === ar.term)) { this.agentRun = ar; this.watchAgent(cx); }
       const applyKnown = (known) => { for (const r of known ?? []) if (!r.error && this.rows[r.name] && !this.rows[r.name].fresh && !this.rows[r.name].failed) this.rows[r.name] = { ...r, fresh: false, checking: true }; };
-      // The list shows once, with the last known state, rather than empty, then bare, then known: that read is
-      // local (well under a second); past 1 s the list shows without it and it fills in when it comes.
+      // The list shows once, with the last known state: shown before it, up to date mods would be listed, then fold
+      // away a moment later. That read is local (over a second on Windows); a failed one shows the list bare.
       const known = this.status(this.names, false).catch(() => []);
-      const first = await Promise.race([known, cx.sleep(1000).then(() => null)]);
+      const first = await known;
       applyKnown(first);
       this.ready = true;
       this.ensureSel(cx);
       this.recheck(cx);
       cx.notify();
-      if (!first) cx.spawn(async (cx) => { applyKnown(await known); cx.notify(); });
       cx.spawn(async (cx) => { const doctor = await this.readDoctor(); this.doctor = doctor; cx.notify(); });
       cx.spawn(async (cx) => { const agents = await knownAgents().catch(() => null); if (agents) this.agents = agents; cx.notify(); });
     });
