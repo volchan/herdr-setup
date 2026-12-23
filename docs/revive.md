@@ -6,13 +6,17 @@ Revive remembers which coding-agent session runs in which Herdr terminal and bri
 restart of herdr-core: the terminal's new shell resumes the same session by itself. Its window lists the sessions that
 need attention, resumes lost ones, forks a running or stopped session into a new pane or tab (or, for Codex, into a
 separate Git worktree), keeps named snapshots of a group of sessions, and sends a message to every agent before a
-reboot.
+reboot. Its settings (install, reboot messages, version) are a section of the [Volchan's Herd window](volchan-herd.md).
 
 ![The Revive window](images/revive-window.png)
 
 ## Where to find it
 
 - **Cmd+Shift+R** on macOS, **Ctrl+Shift+R** on Windows and Linux: opens the Revive window.
+- The **Revive** button at the foot of the rail ([islands](islands.md)), shown while Revive is installed. Its icon,
+  an arrow turning back around a clock, is Revive's.
+- Its settings: the **Revive** section of the Volchan's Herd window, **Revive settings** in the command palette, or **M**
+  and the settings button in the Revive window.
 - Optional mod: install it from the [Volchan's Herd window](volchan-herd.md) (**Revive**).
 
 The resume itself works in the background, even when the window is closed. **Esc** goes back one view, or closes the
@@ -46,9 +50,13 @@ the next merge. The **Other sessions** list also sits on the window's glass, lik
 grey. The setup offers Revive as an optional mod and binds **Cmd+Shift+R** to open it (**Ctrl+Shift+R** on Windows and
 Linux).
 
-New Revive releases show in the **Updates** window like the other external mods ([mod-updates](mod-updates.md)),
-which merges them with the setup's changes. Copying Revive's own update prompt to an agent instead would replace the
-whole folder and lose the translations.
+The setup also moves Revive's settings out of its window, into a Revive section of the Volchan's Herd window: the
+install check and **Install**, the after-reboot and before-reboot messages, and the version (see
+[Revive settings](#revive-settings)). The window keeps the sessions and the actions on them, including **Warn the
+agents**, which now asks for a confirmation that shows the message and the agents it reaches. Revive's own
+"new release" strip, whose prompt had an agent replace the whole folder (and lose the setup's changes), is removed:
+new Revive releases show in the **Updates** window like the other external mods ([mod-updates](mod-updates.md)),
+which merges them with the setup's changes.
 
 ## Features
 
@@ -64,21 +72,19 @@ The window's footer says whether Revive is set up:
   CLI, Antigravity CLI and Grok, extensions for Pi and oh-my-pi, plugins for Muse and OpenCode, and the startup block
   of zsh, bash or PowerShell. A notification confirms: "Installed. New agent sessions are remembered from now on."
 
-The footer also has **Reboot messages** (**M**, with a green dot while the after-reboot message is on) and **Refresh**
-(**R**). From then on, a session is remembered at its first message.
+The footer also has **Warn the agents** (**P**, see [Warn the agents](#warn-the-agents)) and **Refresh** (**R**). From
+then on, a session is remembered at its first message. The same check, agent by agent, with its own **Install**, is on
+the [Revive settings](#revive-settings) section.
 
 ![Setup isn't complete](images/revive-setup.png)
 
 ### Header and strips
 
 - **Revive**, the version, and a summary such as "3 running · 2 need attention", with **Recovery** and **Snapshots**
-  on the right and a close button.
+  on the right, a settings button (**M**: "Revive settings in Volchan's Herd") and a close button.
 - **Came back** (green): "2 sessions came back", how long ago, and where ("Claude Code in billing-api · webhook
   retries, Claude Code in infra · autoscaling review"), with **Dismiss**. Shown for sessions resumed in the last 15
   minutes, after a reboot, a core restart or a **Resume**.
-- **New release** (accent): "Revive {version} is out", the installed version, a prompt to give to an agent with
-  **Copy**, **What changed**, **Later** and **Stop checking**. Checked at most once a day. In this setup, update from
-  the **Updates** window instead (see above).
 
 ### Focused terminal
 
@@ -174,19 +180,33 @@ don't offer it yet.
 - Back on the same terminal, **Review worktree fork** shows the saved branch, path and result, even after an
   interruption.
 
-### Reboot messages
+### Warn the agents
 
-**Reboot messages** (**M**, in the footer) holds two messages, each with a default text that can be edited (saved as
-it is typed) or put back with **Reset to default**.
+**Warn the agents** (**P**, in the footer) types the before-reboot message into every agent running on this computer,
+as if it were typed by hand. A confirmation above the footer shows it first: "Send this message to 3 running agents?",
+the message as it will be typed, and the agents it reaches ("Claude Code in acme-web · wishlist, …"), with **Cancel**
+(**Esc**) and **Send**; opening **Snapshots** or **Recovery** closes it too. Agents waiting on a question are skipped.
+The result lists the agents reached, and the ones not reached with why. The message itself is written on the [Revive
+settings](#revive-settings) section.
 
-![Reboot messages](images/revive-messages.png)
+![Warn the agents](images/revive-warn.png)
 
-- **BEFORE A REBOOT**: **Send to all agents** (**S**) types it into every agent running on this computer, as if it
-  were typed by hand. It asks for a second click (**Again to send**). Agents waiting on a question are skipped. The
-  result lists the agents reached, and the ones not reached with why.
-- **AFTER A REBOOT**: off by default, the switch turns it on (**Sends after a reboot**). Sent only on an automatic
-  resume after a machine reboot (not a core restart, not a **Resume** in the window), as the first prompt of Claude
-  Code, Codex, Cursor and Antigravity CLI.
+### Revive settings
+
+The settings are a section of the [Volchan's Herd window](volchan-herd.md#revive): its **Revive** sidebar entry, **Revive settings**
+in the command palette, or **M** and the settings button here open it (this window closes). The section says **Ready,
+already active** or **Incomplete**, and holds:
+
+- **AGENTS AND SHELL**: each agent Revive found with "Hooks in place", "Extension in place" or "Plugin in place" (or
+  missing, in amber), the shells with "Startup block in place", and **Install** while something is missing ("Sets up
+  what is missing, no Herdr restart").
+- **AFTER A REBOOT**: **Send a message after a reboot** (off by default) and its text. Sent only on an automatic resume
+  after a machine reboot (not a core restart, not a **Resume** in the window), as the first prompt of Claude Code,
+  Codex, Cursor and Antigravity CLI.
+- **BEFORE A REBOOT**: the text **Warn the agents** sends.
+- Each text is saved as it is typed, and **Reset to default** puts the default back.
+
+![Revive settings in Volchan's Herd](images/volchan-herd-revive.png)
 
 ### Empty state
 
@@ -196,19 +216,21 @@ snapshots and forks.", with the agents installed here.
 ### Keyboard
 
 **Esc** back or close · **R** refresh · **Enter** resume · **F** / **D** / **T** fork right, below or in a new tab ·
-**W** fork into a worktree (Codex) · **M** reboot messages · **S** send the before-reboot message (twice). The window
+**W** fork into a worktree (Codex) · **P** warn the agents · **M** Revive settings (in Volchan's Herd). The window
 refreshes every 4 seconds while open.
 
 ## Settings
 
 - **Auto** per terminal, and **Continue** for oh-my-pi, in the window.
+- Install and the reboot messages in the [Revive settings](#revive-settings) section of Volchan's Herd.
 - `REVIVE_AUTO=0` in the environment turns the automatic resume off everywhere.
 - Reboot messages are kept in `~/.local/state/herdr-revive/messages.json` (only what differs from the defaults);
   snapshots in the same `herdr-revive` folder.
 
 ## Troubleshooting
 
-- **"Setup isn't complete"**: click **Install**. Run it again after installing a new agent.
+- **"Setup isn't complete"**: click **Install** (in the footer or in the Revive settings section). Run it again after
+  installing a new agent.
 - **"Couldn't run Revive"** (red note): Node.js is not installed or not on the `PATH` Herdr sees. Install Node.js 22
   or later and restart the terminal.
 - **A session does not come back after a reboot**: it must have been remembered first (it needs one message), the
@@ -220,12 +242,13 @@ refreshes every 4 seconds while open.
 - **Nothing for a remote space**: Revive works on this computer only for now.
 
 <!-- IMAGES:
-revive-window.png: the window with the green "2 sessions came back" strip, a focused Claude Code session Running (chips --model opus, buttons Fork right / Below / New tab), NEEDS ATTENTION with 2 sessions (Codex lost, Claude Code interrupted, Resume buttons), OTHER SESSIONS with 2 rows and Auto switches, footer "Ready 3 agents · zsh". Neutral folder and space names.
+revive-window.png: the window with the green "2 sessions came back" strip, a focused Claude Code session Running (chips --model opus, buttons Fork right / Below / New tab), NEEDS ATTENTION with 2 sessions (Codex lost, Claude Code interrupted, Resume buttons), OTHER SESSIONS with 2 rows and Auto switches, footer "Ready 3 agents · zsh" with Warn the agents and Refresh, settings button in the header. Neutral folder and space names.
 revive-setup.png: footer "Setup isn't complete" with "Claude Code hooks missing · shell block missing" and the Install button, and the green "2 sessions came back" strip under the header.
 revive-lost.png: the focused terminal card, Codex "Lost to a restart", with Resume and the fork buttons of a stopped session.
 revive-recovery.png: the recovery board: filters with counts, Recoverable (2, Resume 2…), Missing (OpenCode, Forget), Running.
 revive-snapshots.png: the snapshot list with two snapshots and New snapshot.
 revive-snapshot.png: the "Billing release" snapshot opened, three sessions Ready to check, Restore snapshot.
 revive-worktree.png: Fork into Worktree for a Codex session: branch, HEAD, change counts, new branch, destination, Create and fork.
-revive-messages.png: the reboot messages page, before and after a reboot.
+revive-warn.png: the Warn the agents confirmation above the footer: the before-reboot message, the 3 running agents, Cancel and Send.
+volchan-herd-revive.png: the Revive section of the Volchan's Herd window (sidebar on the left): agents and shell, after-reboot switch and text, before-reboot text.
 -->

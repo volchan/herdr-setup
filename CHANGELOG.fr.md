@@ -1,5 +1,10 @@
 # Journal des modifications
 
+## 2026.12.23.1
+- Volchan's Herd : nouvelle fenêtre en volets (Aperçu, Agents, Connexions, Apparence, Revive, Mods, Machines), fond d'écran et opacité dans Apparence (aperçus légers, opacité gardée par les mises à jour), réglages de Revive, bouton Revive dans le rail
+- Arborescence : déplacer un fichier en le glissant sur un dossier (un dossier survolé 1 s s'ouvre), dépôt vers une machine distante depuis Windows, « Modifier avec Neovim »
+- Calendrier : « Plus de réunion aujourd'hui » au lieu de « Journée terminée », les événements sur la journée (congé) affichés dans la barre avec leur nombre
+
 ## 2026.12.22.10
 - - Mises à jour : la fusion par agent tourne en arrière-plan ; sa sortie s'affiche dans une console colorée, avec un champ pour répondre à ses questions et son résumé à la fin
 - Mises à jour : la fenêtre s'ouvre tout de suite sur le dernier état connu et liste tous les mods

@@ -27,9 +27,9 @@ sur macOS (Apple silicon), Linux (x86_64, arm64) et Windows (x86_64), en anglais
 
 | Mod | Ce qu'il fait |
 |-----|---------------|
-| [Volchan's Herd](docs/volchan-herd.fr.md) | L'accueil du setup : agents, mods optionnels, réglages restants, sauvegarde et désinstallation |
+| [Volchan's Herd](docs/volchan-herd.fr.md) | L'accueil du setup : agents, connexions, apparence, Revive, mods optionnels, machines, sauvegarde et désinstallation |
 | [Mises à jour](docs/mod-updates.fr.md) | Mises à jour du setup et de chaque mod externe qu'il suit, avec ce qui a changé |
-| [Fond d'écran](docs/background-settings.fr.md) | L'image de fond de la fenêtre et son ajustement |
+| [Fond d'écran](docs/wallpaper.fr.md) | L'image de fond de la fenêtre, son ajustement et l'opacité des îlots |
 | [Islands](docs/islands.fr.md) | L'apparence en îlots : barre latérale, rail, onglets, spaces, liste des agents, panes, menus, notifications |
 
 **Optionnels, proposés dans la fenêtre Volchan's Herd**
@@ -63,7 +63,7 @@ gh auth login      # connexion à GitHub dans le navigateur
 gh auth setup-git  # git utilise cette connexion pour ce dépôt
 ```
 
-Pas encore de `gh` ? macOS : `brew install gh` ; Windows : `winget install GitHub.cli` ; Linux : voir
+Pas encore de `gh` ? macOS : `brew install gh` ; Windows : `winget install GitHub.cli` ; Linux : voir
 [cli.github.com](https://cli.github.com). Sans lui, git demande les identifiants GitHub au moment du clonage.
 
 ### 2. Cloner et lancer l'installeur
@@ -126,18 +126,23 @@ lui-même.
 
 ## Premier lancement, la fenêtre Volchan's Herd
 
-Après l'installation, Herdr ouvre la fenêtre **Volchan's Herd** (par la suite, l'ouvrir avec l'icône de paquet du
-rail).
+Après l'installation, ouvrir la fenêtre **Volchan's Herd** avec l'icône de paquet en bas du rail. L'icône porte une
+petite marque tant qu'il reste quelque chose à faire (agents à choisir, réglages, mods optionnels à décider ; les mods
+réglés sur **Jamais** ne comptent pas ; agents et mods même avant la première ouverture de la fenêtre). La fenêtre
+s'ouvre sur **Aperçu**, qui liste ce qui reste sous **À faire**, puis ce qui est déjà en place ; une barre latérale
+mène à chaque volet (Agents, Connexions, Apparence, Revive, Mods, Machines, Sauvegarde). La fenêtre ne s'ouvre pas
+d'elle-même, sauf pour suivre une installation qui tourne encore après un rechargement, ou pour demander les agents
+d'une nouvelle machine distante.
 
 ![La fenêtre Volchan's Herd](docs/images/volchan-herd-welcome.png)
 
 1. **Agents** : cocher les agents de code avec lesquels le setup doit travailler, et choisir l'agent principal.
-2. **Mods optionnels** : chaque carte indique ce que fait le mod et ce dont il a besoin. Choisir **Installer**,
+2. **Mods** : chaque carte indique ce que fait le mod et ce dont il a besoin. Choisir **Installer**,
    **Plus tard** ou **Jamais** pour chacun ; les mods dont les prérequis manquent démarrent sur Plus tard.
 3. Cliquer sur **Installer N mods**. Les agents cochés sont enregistrés avec eux. La liste suit l'installation au fur
    et à mesure : d'abord les mods fournis avec le setup, puis chaque téléchargement, puis la copie. Rien ne redémarre.
-4. Une fois tout installé, cliquer sur **Suivant** : la fenêtre montre ce qui reste à régler (connecter GitHub,
-   choisir les agendas, le connecteur Atiméüs…), chaque point avec son bouton.
+4. Une fois tout installé, le pied de fenêtre l'indique. Ouvrir **Aperçu** depuis la barre latérale : il
+   montre ce qui reste à régler (connecter GitHub, choisir les agendas…), chaque point avec son bouton.
 
 ![Installation des mods](docs/images/volchan-herd-install.png)
 
@@ -157,11 +162,11 @@ Chaque version est signée : une mise à jour dont le tag ne correspond pas à 
 
 ## Désinstallation
 
-Dans la fenêtre Volchan's Herd, section **Sauvegarde du setup précédent**, cliquer sur **Désinstaller le setup**.
+Dans la fenêtre Volchan's Herd, volet **Sauvegarde**, cliquer sur **Désinstaller le setup**.
 Après confirmation, le setup :
 
 1. remet en place le dossier Herdr d'avant le setup (`~/.config/herdr-app.backup-before-volchan-herd`),
-2. garde le dossier actuel à côté, dans `~/.config/herdr-app.removed-<date>` : rien n'est supprimé,
+2. garde le dossier actuel à côté, dans `~/.config/herdr-app.removed-<date>` : rien n'est supprimé,
 3. retire ce que le setup avait ajouté à Claude Code (hooks, environnement, plugin de la barre de session) et, sur
    Windows, les tâches de la garde du core (une demande d'autorisation),
 4. redémarre Herdr.
@@ -173,7 +178,7 @@ Pour revenir au setup, relancer la commande d'installation.
 
 - Avant la première installation, le dossier Herdr est copié dans `~/.config/herdr-app.backup-before-volchan-herd`.
   Cette copie est conservée définitivement : c'est elle que la désinstallation remet en place.
-- Chaque installation ou mise à jour ultérieure crée `~/.config/herdr-app.backup-<date>` ; les 5 dernières sont
+- Chaque installation ou mise à jour ultérieure crée `~/.config/herdr-app.backup-<date>` ; les 5 dernières sont
   conservées. Plusieurs mods installés d'un coup ne font qu'une seule copie.
 - Les fichiers personnels survivent aux mises à jour : réglages des mods (`mods/*/config.json`), `data/`, état des
   mods, et le fond d'écran (le choix dans la disposition et son image dans `backgrounds/`). Les modifications locales

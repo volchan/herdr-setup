@@ -16,7 +16,7 @@
   "island.configure": "Set up the calendar",
   "island.unavailable": "Calendar unavailable",
   "island.reading": "Reading…",
-  "island.dayOver": "Day over",
+  "island.noMore": "No more meetings today",
   "island.nothing": "Nothing planned",
   "island.noSourceConfigure": "No source · Set up",
   "island.noEvent": "No event",

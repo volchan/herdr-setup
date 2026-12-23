@@ -396,7 +396,7 @@ export default class CalendarDay extends View {
     }) : [];
     return div().id(`fr-${key}`).relative().w_full().h(h).flex_none().rounded(3).bg(th.foreground + "14")
       .on_size_change((size, cx) => { const v = Math.floor(size.width); if (v !== this.fw[key]) { this.fw[key] = v; cx.notify(); } })
-      .when(!list.length && events.some((e) => e.allDay), (el) => el.child(div().absolute().top(0).left(0).w_full().h(h).rounded(3).bg(th.ansi10 + "80")))
+      .when(events.some((e) => e.allDay), (el) => el.child(div().absolute().top(0).left(0).w_full().h(h).rounded(3).bg(th.ansi10 + "80")))
       .children(blocks)
       .when(w > 0 && hours(now) >= from && hours(now) <= to, (el) => el.child(div().absolute().top(-3).left(x(now) - 1).w(2).h(h + 6).rounded(1).bg(th.foreground)));
   }
@@ -443,13 +443,17 @@ export default class CalendarDay extends View {
   bar(th) {
     const { events, now, next } = this.view(), d = this.demo ? { events } : this.data;
     const f = focus(events, now), soon = f && !f.live && f.ms <= 10 * MIN;
-    let title, word = null, value = null;
+    let title, word = null, value = null, more = 0;
     if (d?.none) title = t("island.configure");
     else if (this.failed || d?.error) title = d?.error === t("err.denied") ? d.error : t("island.unavailable");
     else if (!d) title = t("island.reading");
     else if (f) { title = f.e.title; word = f.word; value = span(f.ms); }
-    else if (timed(events).length) title = t("island.dayOver");
-    else title = events.find((e) => e.allDay)?.title ?? t("island.nothing");
+    else {
+      // A day off says so; the other all-day events are counted after it, all listed in the card on hover.
+      const all = events.filter((e) => e.allDay);
+      title = all[0]?.title ?? (timed(events).length ? t("island.noMore") : t("island.nothing"));
+      more = Math.max(0, all.length - 1);
+    }
     if (!f && next && d && !d.error) value = `${names("date.days", new Date(next.start).getDay())} ${hhmm(new Date(next.start))}`;
     const ready = Boolean(d) && !d.error && !d.none, setup = !this.demo && (d?.none || this.failed || Boolean(d?.error));
     const island = v_flex().id("cal-bar").w_full().h(this.bh ?? 44).px(12).gap(6).justify_center().rounded(14).border_1().border_color(th.border).bg(islandFill(th.chrome))
@@ -457,7 +461,9 @@ export default class CalendarDay extends View {
       .when(Boolean(f), (el) => el.cursor_pointer().on_click(() => this.open(f.e)))
       .when(setup, (el) => el.cursor_pointer().hover((s) => s.border_color(th.accent + "8c")).on_click(() => this.openSetup()))
       .child(h_flex().gap(10).items_center()
-        .child(div().flex_1().min_w(0).truncate().text_size(13).line_height("16px").font_semibold().text_color(th.foreground).child(title))
+        .child(h_flex().flex_1().min_w(0).gap(6).items_baseline()
+          .child(div().min_w(0).truncate().text_size(13).line_height("16px").font_semibold().text_color(th.foreground).child(title))
+          .when(more > 0, (el) => el.child(div().flex_none().font_family(MONO).text_size(12).text_color(th.muted).child(`+${more}`))))
         .when(Boolean(value), (el) => el.child(h_flex().flex_none().gap(5).items_baseline()
           .when(Boolean(word), (el) => el.child(div().text_size(12).text_color(th.muted).child(word)))
           .child(div().font_family(MONO).text_size(13).line_height("16px").font_medium().text_color(soon ? th.ansi3 : f ? th.foreground : th.muted).child(value)))))

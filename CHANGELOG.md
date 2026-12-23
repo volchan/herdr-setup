@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026.12.23.1
+- Volchan's Herd: new window with sections (Overview, Agents, Connections, Appearance, Revive, Mods, Machines), wallpaper and opacity in Appearance (light previews, opacity kept by updates), Revive settings, Revive button in the rail
+- File tree: move a file by dragging it onto a folder (a folder held 1 s opens), drop onto a remote machine from Windows, "Edit with Neovim"
+- Calendar: "No more meetings today" instead of "Day over", all-day events (day off) shown in the bar with their count
+
 ## 2026.12.22.10
 - - Updates: the agent merge runs in the background; its output shows in a colored console, with a field to answer its questions and its summary at the end
 - Updates: the window opens at once on the last known state and lists every mod

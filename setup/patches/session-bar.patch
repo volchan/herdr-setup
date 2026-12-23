@@ -209,10 +209,10 @@ index 0000000000000000000000000000000000000000..f1319591afd115b82dbbcd1b197286c0
 +  }
 +}
 diff --git a/main.js b/main.js
-index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..eea4b4e4dbdd769cf610e917c05d5ec14823e1a2 100644
+index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..85a46ad9d611438d43aa026d9f5a7be79186df32 100644
 --- a/main.js
 +++ b/main.js
-@@ -6,13 +6,23 @@
+@@ -6,13 +6,30 @@
  // Chips act: changed opens filetree's Changed view, ↑ ↓ open a push / pull menu, the
  // Claude chips open a card with every number. Colors come from theme().
  import { View, div, svg } from "gpui-kit";
@@ -221,6 +221,13 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..eea4b4e4dbdd769cf610e917c05d5ec1
 +import { v_flex, h_flex, HoverCard } from "gpui-base";
 +import { agents, spaces, panes, focused, exec, readTextFile, watchFolder, theme, home, layout, props, run, notify, openOverlay, closeOverlay, shared, setShared, window, checking } from "herdr";
 +import { t as tr, loadStrings } from "./i18n.js";
++
++// Copy of islands-tabs' helper: the islands' fill at islands-workspace-chrome's opacity (`islands.opacity`, 1 when unset).
++const islandFill = (c) => {
++  const o = shared("islands.opacity");
++  if (typeof o !== "number" || o >= 1 || !/^#[0-9a-f]{6}$/i.test(c)) return c;
++  return c + Math.round(Math.max(0, o) * 255).toString(16).padStart(2, "0");
++};
  
  const NAME = "session-bar";
  const ICON = (name) => `mods/${NAME}/${name}.svg`;
@@ -238,7 +245,7 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..eea4b4e4dbdd769cf610e917c05d5ec1
  const infoDir = () => `${home()}/.local/state/herdr-session-bar`;
  // cc-model-router (a Claude Code plugin) writes its switch here, one file per terminal.
  const routerDir = () => `${home()}/.local/state/herdr-model-router`;
-@@ -27,6 +37,8 @@ function where() {
+@@ -27,6 +44,8 @@ function where() {
  const folderName = (cwd) => (!cwd ? null : cwd === home() ? "~" : cwd.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || "/");
  
  // "claude-opus-4-8[1m]" → "Opus 4.8"; anything else as given.
@@ -247,7 +254,7 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..eea4b4e4dbdd769cf610e917c05d5ec1
  function modelName(id) {
    const m = /(opus|sonnet|haiku|fable)[-_ ]?(\d+)?(?:[-.](\d+))?/i.exec(id ?? "");
    if (!m) return id ?? "";
-@@ -94,9 +106,15 @@ function revealMod(mod) {
+@@ -94,9 +113,15 @@ function revealMod(mod) {
  export default class SessionBar extends View {
    init(_props, cx) {
      this.popup = props()?.popup ?? null;
@@ -264,7 +271,7 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..eea4b4e4dbdd769cf610e917c05d5ec1
      this.watchInfo(cx);
    }
  
-@@ -106,24 +124,35 @@ export default class SessionBar extends View {
+@@ -106,24 +131,35 @@ export default class SessionBar extends View {
      if (!cwd) { this.git = null; return; }
      if (this.loading) { this.again = true; return; }
      const key = JSON.stringify([cwd, on]);
@@ -311,7 +318,7 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..eea4b4e4dbdd769cf610e917c05d5ec1
        }
      });
    }
-@@ -150,6 +179,8 @@ export default class SessionBar extends View {
+@@ -150,6 +186,8 @@ export default class SessionBar extends View {
      });
      // Whether the plugin is enabled at all lives in Claude Code's settings.
      cx.timer.every(30000, (cx) => this.readPlugin(cx));
@@ -320,7 +327,7 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..eea4b4e4dbdd769cf610e917c05d5ec1
      this.readPlugin(cx);
    }
  
-@@ -167,13 +198,25 @@ export default class SessionBar extends View {
+@@ -167,13 +205,25 @@ export default class SessionBar extends View {
  
    readInfo(cx) {
      const { terminal, pane } = where();
@@ -351,7 +358,7 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..eea4b4e4dbdd769cf610e917c05d5ec1
        cx.notify();
      });
    }
-@@ -192,11 +235,12 @@ export default class SessionBar extends View {
+@@ -192,11 +242,12 @@ export default class SessionBar extends View {
    // settings, then that session's own /router on|off. Null when the plugin isn't installed.
    routerState() {
      if (this.routerPlugin === null || this.routerPlugin === undefined) return null;
@@ -368,7 +375,7 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..eea4b4e4dbdd769cf610e917c05d5ec1
    }
  
    // ── actions ──────────────────────────────────────────────────────────────────────────
-@@ -210,8 +254,9 @@ export default class SessionBar extends View {
+@@ -210,8 +261,9 @@ export default class SessionBar extends View {
    }
  
    // ── drawing ──────────────────────────────────────────────────────────────────────────
@@ -380,7 +387,7 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..eea4b4e4dbdd769cf610e917c05d5ec1
        .text_size(11.5).text_color(color ?? t.muted)
        .when(Boolean(tip), (el) => el.tooltip(tip))
        .when(Boolean(onClick), (el) => el.cursor_pointer().hover((s) => s.bg(t.hover)).on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => { onClick(cx); cx.notify(); }))
-@@ -219,31 +264,57 @@ export default class SessionBar extends View {
+@@ -219,31 +271,59 @@ export default class SessionBar extends View {
        .children(kids.filter((k) => k !== null && k !== undefined && k !== ""));
    }
  
@@ -397,7 +404,9 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..eea4b4e4dbdd769cf610e917c05d5ec1
 +    const chips = shown.map((a) => this.chip(`sb-ag-${a.address}`, t, R, { color: t[a.status], onClick: () => focusAgent(a) },
 +      this.agentIcon(t, a), div().max_w(140).truncate().child(a.status === "blocked" ? tr("agent.waiting", { space: a.space_name }) : a.space_name)).bg(t[a.status] + "1f").rounded(999));
 +    if (rest > 0) chips.push(this.chip("sb-ag-more", t, R, { pill: true }, `+${rest}`));
-+    const list = v_flex().w(340).max_h(360).p(5).overflow_y_scrollbar().rounded(10).border_1().border_color(t.border).bg(t.popover ?? t.surface).shadow_lg()
++    // The same card as the stats and calendar ones, 6 px off the bar's island (the 20 px chips sit 6 px inside its 32 px):
++    // a margin under the card is lost above the bar, so a clear frame carries the gap.
++    const list = v_flex().w(340).max_h(360).p(8).overflow_y_scrollbar().rounded(14).border_1().border_color(t.border).bg(t.popover ?? t.surface).shadow_lg()
 +      .children(all.map((a) => h_flex().id(`sb-agl-${a.address}`).h(30).flex_none().px(8).gap(8).items_center().rounded(R).cursor_pointer().hover((s) => s.bg(t.hover)).text_size(12)
 +        .on_click(() => focusAgent(a))
 +        .child(h_flex().w(12).flex_none().justify_center().child(this.agentIcon(t, a)))
@@ -407,7 +416,7 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..eea4b4e4dbdd769cf610e917c05d5ec1
 +    const row = h_flex().flex_none().gap(6).items_center().children(chips);
 +    if (shared("drag")) return [row]; // no agents card mid-drag
 +    return [HoverCard.new("sb-agents").anchor("bottom_left").open_delay(150).close_delay(250)
-+      .trigger(row).content(list)];
++      .trigger(row).content(div().pb(12).child(list))];
 +  }
 +
    meterColor(t, label, pct) {
@@ -447,7 +456,7 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..eea4b4e4dbdd769cf610e917c05d5ec1
        ].filter(Boolean));
      }
      const i = p.info ?? {};
-@@ -252,13 +323,13 @@ export default class SessionBar extends View {
+@@ -252,13 +332,13 @@ export default class SessionBar extends View {
        .child(h_flex().gap(8).items_center()
          .child(svg(ICON("sparkles")).size(13).text_color(t.ansi3))
          .child(div().text_color(t.foreground).font_medium().child(modelName(i.model)))
@@ -464,7 +473,7 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..eea4b4e4dbdd769cf610e917c05d5ec1
    }
  
    render(cx) {
-@@ -272,31 +343,37 @@ export default class SessionBar extends View {
+@@ -272,31 +352,37 @@ export default class SessionBar extends View {
      const branch = g?.branch ?? w.pane?.branch ?? w.space?.branch ?? null;
      const chip = (id, opts, ...kids) => this.chip(id, t, R, opts, ...kids);
      const left = [
@@ -511,7 +520,7 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..eea4b4e4dbdd769cf610e917c05d5ec1
 +          div().child(label), this.track(t, m.percent, this.meterColor(t, m.label, m.percent), 54), div().child(`${m.percent}%`));
 +      }),
 +    ].filter(Boolean) : [accountChip, routerChip].filter(Boolean);
-+    return h_flex().id(NAME).size_full().px(14).gap(8).items_center().overflow_hidden().bg(t.chrome).font_family("JetBrainsMono Nerd Font").text_size(11.5).text_color(t.dim)
++    return h_flex().id(NAME).size_full().px(14).gap(8).items_center().overflow_hidden().bg(islandFill(t.chrome)).font_family("JetBrainsMono Nerd Font").text_size(11.5).text_color(t.dim)
        .on_size_change((size, cx) => { if (Math.abs(size.width - this.width) > 8) { this.width = size.width; cx.notify(); } })
        .children(left)
 +      .children(this.agentChips(t, R, wide ? 3 : mid ? 2 : 1))

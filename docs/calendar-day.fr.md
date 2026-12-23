@@ -50,13 +50,14 @@ sudo apt install pulseaudio-utils         # ou paplay
 - **Première ligne** : la réunion en cours avec le temps restant (par exemple « Revue de sprint  reste 18 min »), ou
   la prochaine réunion du jour avec le temps avant son début (« Démo client  dans 1 h 30 »). Les durées s'écrivent
   « 8 min », « 1 h », « 1 h 30 ». À moins de 10 minutes d'une réunion, la durée passe en ambre.
-- Quand les réunions du jour sont terminées : **Journée terminée**, avec la première réunion du prochain jour ouvré
-  à droite (par exemple « jeu. 10:00 »). Sans aucune réunion : le titre de l'événement sur la journée, ou **Rien de
-  prévu**.
+- Sans réunion en cours ni à venir : le titre de l'événement sur la journée (un congé, par exemple ;
+  s'il y en a plusieurs, le premier et le nombre des autres, « Congé +1 »), sinon **Plus de
+  réunion aujourd'hui** une fois les réunions du jour passées, ou **Rien de prévu** ; la première réunion du
+  prochain jour ouvré est à droite (par exemple « jeu. 10:00 »).
 - **Seconde ligne, la frise de la journée** : une fine piste de 08:00 à 19:00 (plus large quand une réunion commence
   plus tôt ou finit plus tard), un bloc par réunion. Les réunions passées sont grises ; la réunion mise en avant
   est de la couleur d'accent quand elle est en cours, ambre quand elle commence dans les 10 minutes ; un trait
-  vertical marque l'heure actuelle. Une journée avec seulement un événement sur la journée remplit la piste en vert.
+  vertical marque l'heure actuelle. Une journée avec un événement sur la journée remplit la piste en vert, sous les réunions.
 - La bordure s'allume au survol. Un clic ouvre les détails de la réunion affichée.
 - États :
   - **Lecture…** : premier chargement.
@@ -263,7 +264,7 @@ adresse iCal est téléchargée au plus toutes les 10 minutes.
 
 <!-- IMAGES:
 calendar-day-card.png: the calendar bar at the top of the right column with the day card open under it, at about 14:42: "AI workshop" in progress (left 48 min) in the bar, timeline with past blocks grey and current in accent; card header "Today · Mon, Dec 21 · 2 done", a green "Day off" all-day chip, four rows (Team check-in 10:00 and Sprint review 11:30 struck through, AI workshop highlighted "48 min left", Client demo 17:00). Demo data: `herdr-app do calendar-day.demo`, first step.
-calendar-day-bar-states.png: four crops of the bar stacked: in progress (AI workshop left 48 min), soon in amber ("Client demo in 8 min"), "Day over" with "Thu 10:00" on the right, all-day only (green timeline). Demo steps 1 to 4 of `calendar-day.demo`.
+calendar-day-bar-states.png: four crops of the bar stacked: in progress (AI workshop left 48 min), soon in amber ("Client demo in 8 min"), "No more meetings today" with "Thu 10:00" on the right, all-day only (green timeline). Demo steps 1 to 4 of `calendar-day.demo`.
 calendar-day-details.png: event details window for "Sprint review": When, Calendar "Work", Location, Organiser, Attendees (4) with accepted / declined / tentative marks, Notes with a Meet link, footer Close + Open the meeting. Fictive names only (Alex Martin, Sam Lee…).
 calendar-day-morning.png: Today's schedule window (`herdr-app do calendar-day.morning-demo`): "Monday, December 21 · 4 meetings · 3 h 45 in meetings", two all-day chips, four rows, the Team check-in row highlighted "Next · in 1 h 12 · video call" with a primary Join button, footer Open the calendar / Close.
 calendar-day-alert.png: two alerts side by side: "Client demo is starting" (45 min, video call; Join and Remind in 5 min) and the red overrun alert "Sprint review is running over" (Join the next one, Ignore).

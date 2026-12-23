@@ -45,12 +45,14 @@ sudo apt install pulseaudio-utils         # or paplay
 - **First line**: the meeting in progress with the time left (for example "Sprint review  left 18 min"), or the
   next meeting today with the time until it starts ("Client demo  in 1 h 30"). Times read "8 min", "1 h", "1 h 30".
   Within 10 minutes of a meeting, the time turns amber.
-- When the day's meetings are over: **Day over**, with the next working-day meeting on the right (for example
-  "Thu 10:00"). With no meeting at all: the all-day event's title, or **Nothing planned**.
+- With no meeting in progress or still to come: the all-day event's title (a day off, for example;
+  with several, the first one and the count of the others, "Day off +1"), else **No more
+  meetings today** once the day's meetings are over, or **Nothing planned**; the next working-day meeting is on the
+  right (for example "Thu 10:00").
 - **Second line, the day's timeline**: a thin track from 08:00 to 19:00 (wider when a meeting starts earlier or
   ends later), one block per meeting. Past meetings are grey; the meeting in focus is in the accent colour when it
-  is in progress, amber when it starts within 10 minutes; a vertical line marks the current time. A day with only
-  an all-day event fills the track in green.
+  is in progress, amber when it starts within 10 minutes; a vertical line marks the current time. A day with an
+  all-day event fills the track in green, under the meetings.
 - The border lights up on hover. A click opens the details of the meeting shown.
 - States:
   - **Reading…**: first load.
@@ -244,7 +246,7 @@ is downloaded at most every 10 minutes.
 
 <!-- IMAGES:
 calendar-day-card.png: the calendar bar at the top of the right column with the day card open under it, at about 14:42: "AI workshop" in progress (left 48 min) in the bar, timeline with past blocks grey and current in accent; card header "Today · Mon, Dec 21 · 2 done", a green "Day off" all-day chip, four rows (Team check-in 10:00 and Sprint review 11:30 struck through, AI workshop highlighted "48 min left", Client demo 17:00). Demo data: `herdr-app do calendar-day.demo`, first step.
-calendar-day-bar-states.png: four crops of the bar stacked: in progress (AI workshop left 48 min), soon in amber ("Client demo in 8 min"), "Day over" with "Thu 10:00" on the right, all-day only (green timeline). Demo steps 1 to 4 of `calendar-day.demo`.
+calendar-day-bar-states.png: four crops of the bar stacked: in progress (AI workshop left 48 min), soon in amber ("Client demo in 8 min"), "No more meetings today" with "Thu 10:00" on the right, all-day only (green timeline). Demo steps 1 to 4 of `calendar-day.demo`.
 calendar-day-details.png: event details window for "Sprint review": When, Calendar "Work", Location, Organiser, Attendees (4) with accepted / declined / tentative marks, Notes with a Meet link, footer Close + Open the meeting. Fictive names only (Alex Martin, Sam Lee…).
 calendar-day-morning.png: Today's schedule window (`herdr-app do calendar-day.morning-demo`): "Monday, December 21 · 4 meetings · 3 h 45 in meetings", two all-day chips, four rows, the Team check-in row highlighted "Next · in 1 h 12 · video call" with a primary Join button, footer Open the calendar / Close.
 calendar-day-alert.png: two alerts side by side: "Client demo is starting" (45 min, video call; Join and Remind in 5 min) and the red overrun alert "Sprint review is running over" (Join the next one, Ignore).

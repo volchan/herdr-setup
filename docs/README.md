@@ -11,9 +11,9 @@ For the install itself, see the [main README](../README.md).
 
 | Page | What it covers |
 |------|----------------|
-| [Volchan's Herd window](volchan-herd.md) | Agents, optional mods, install progress, things to set up, backup, uninstall |
+| [Volchan's Herd window](volchan-herd.md) | Agents, optional mods, install progress, connections, Appearance (wallpaper) and Revive sections, machines, backup, uninstall |
 | [Updates](mod-updates.md) | Setup updates and the external mods the setup follows |
-| [Wallpaper](background-settings.md) | The window's background image |
+| [Wallpaper](wallpaper.md) | The window's background image and the islands' opacity |
 | [Islands](islands.md) | The layout: rail, spaces, top bar, tabs, pane headers, Files / Changes / Git island, menus, notifications, moving side blocks |
 | [File viewer](file-viewer.md) | Code, Markdown and images in a pane next to the terminal |
 | [Docker](docker.md) | Containers, images, volumes, networks and the engine, in one window |

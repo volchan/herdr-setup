@@ -74,6 +74,10 @@ total of added and removed lines; or **clean**; or **not a git repository**.
   (`?:N`), modified (`M:N`) and deleted (`D:N`) files inside; the status letter.
 - Folders over 2,000 entries are cut, with a note.
 - Drag a row out of the tree to drop the file in another app.
+- Drag a row onto a folder of the same tree to move it there (onto a file: into that file's folder). A name already
+  in that folder is left alone; a folder can't go inside itself. A notification "Moved" or "Move incomplete" says
+  what happened. The folder under the drag is lit; resting on a closed folder for 1 s opens it, to go further
+  down.
 - Footer: the selected path, and when the Claude Code hook is on, the agent's last git action ("committed 3f9a2c1
   Add checkout validation", "pushing…", "push failed").
 - Empty states: **No folder**, **Empty folder**, **Loading files…**, **Cannot open this folder**.
@@ -98,10 +102,14 @@ spaces open here instead.
 
 ![The right-click menu and the delete dialog](images/filetree-menu.png)
 
-On a file or folder: **Formatted preview** (Markdown files, in a file viewer pane), **Preview** (in the panel),
-**Open with the default app**, **Show in Finder** (**Show in folder** elsewhere), **Copy relative path**, **Copy
-absolute path**, **Send to the agent**; then **New file…**, **New folder…**; then **Delete…** (red). Opening with the
-default app and showing in Finder are only offered on this computer.
+On a file or folder: **Formatted preview** (Markdown files, in a file viewer pane), **Edit with Neovim**, **Preview**
+(in the panel), **Open with the default app**, **Show in Finder** (**Show in folder** elsewhere), **Copy relative
+path**, **Copy absolute path**, **Send to the agent**; then **New file…**, **New folder…**; then **Delete…** (red).
+Opening with the default app and showing in Finder are only offered on this computer.
+
+**Edit with Neovim** is offered on every file but pictures, on this computer or a remote machine, whatever the
+`open` setting: it opens the file in Neovim, in a new pane to the right of the focused one. Neovim is found on
+Windows too (on the `PATH`, or where the install dialog put it); when it is missing, the same install dialog shows.
 
 ### Create, delete, drop
 
@@ -113,7 +121,7 @@ These open as small movable windows over the dimmed app (**Esc** or a click outs
   Bin on Windows); a folder goes with everything inside. On a remote machine there is no Trash: the dialog warns in
   red that it is permanent. A notification then says "Moved to the Trash" or "Deleted".
 - **Drop files** from Finder or Explorer onto the tree: a window lists the dropped files and shows a folder tree to
-  choose where they go (the selected folder is suggested). Existing files are never overwritten. A notification "Dropped" or
+  choose where they go (the folder under the pointer is suggested, else the selected one). Existing files are never overwritten. A notification "Dropped" or
   "Drop incomplete" says what was copied, what was already there and what failed. On a remote machine the files are
   copied over `scp`.
 

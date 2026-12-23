@@ -82,6 +82,10 @@ supprimés, et le total des lignes ajoutées et retirées ; ou **propre** ; ou
   l'intérieur ; la lettre d'état.
 - Les dossiers de plus de 2 000 entrées sont tronqués, avec une note.
 - Faire glisser une ligne hors de l'arbre dépose le fichier dans une autre application.
+- Faire glisser une ligne sur un dossier du même arbre l'y déplace (sur un fichier : dans le dossier de ce fichier).
+  Un nom déjà présent dans ce dossier n'est pas touché ; un dossier ne peut pas aller dans lui-même. Une notification
+  « Déplacé » ou « Déplacement incomplet » dit ce qui s'est passé. Le dossier sous le glissement est
+  surligné ; rester 1 s sur un dossier fermé l'ouvre, pour descendre plus loin.
 - Pied du panneau : le chemin sélectionné, et quand le hook Claude Code est actif, la dernière action git de l'agent (« commité
   3f9a2c1 Add checkout validation », « push en cours… », « échec : push »).
 - États vides : **Aucun dossier**, **Dossier vide**, **Chargement des fichiers…**, **Impossible d'ouvrir ce dossier**.
@@ -90,7 +94,7 @@ supprimés, et le total des lignes ajoutées et retirées ; ou **propre** ; ou
 
 Double-clic sur un fichier ou **Entrée** : par défaut, il s'ouvre dans un pane de
 [visionneuse de fichiers](file-viewer.fr.md) à droite du pane actif (une visionneuse déjà ouverte dans cet onglet est
-remplacée). Les images s'y ouvrent toujours. Les autres choix se règlent dans [Réglages](#réglages) : Neovim dans un
+remplacée). Les images s'y ouvrent toujours. Les autres choix se règlent dans [Réglages](#réglages) : Neovim dans un
 nouveau pane, l'aperçu dans le panneau, l'application par défaut, ou une commande personnelle.
 
 Si Neovim est choisi mais pas installé, une boîte de dialogue (**Neovim n'est pas installé**) propose de l'installer dans un nouveau pane (Homebrew, apt, dnf ou
@@ -107,11 +111,16 @@ personnelle, les fichiers des spaces distants s'ouvrent ici à la place.
 
 ![Le menu du clic droit et la boîte de dialogue de suppression](images/filetree-menu.png)
 
-Sur un fichier ou un dossier : **Aperçu formaté** (fichiers Markdown, dans un pane de visionneuse), **Aperçu** (dans le
-panneau), **Ouvrir avec l'app par défaut**, **Afficher dans le Finder** (**Afficher dans le dossier** ailleurs que sous
-macOS), **Copier le chemin relatif**, **Copier le chemin absolu**, **Envoyer à l'agent** ; puis **Nouveau fichier…**,
-**Nouveau dossier…** ; puis **Supprimer…** (en rouge). L'ouverture avec l'application par défaut et l'affichage dans le
-Finder ne sont proposés que sur cet ordinateur.
+Sur un fichier ou un dossier : **Aperçu formaté** (fichiers Markdown, dans un pane de visionneuse), **Modifier avec
+Neovim**, **Aperçu** (dans le panneau), **Ouvrir avec l'app par défaut**, **Afficher dans le Finder** (**Afficher dans
+le dossier** ailleurs que sous macOS), **Copier le chemin relatif**, **Copier le chemin absolu**, **Envoyer à
+l'agent** ; puis **Nouveau fichier…**, **Nouveau dossier…** ; puis **Supprimer…** (en rouge). L'ouverture avec
+l'application par défaut et l'affichage dans le Finder ne sont proposés que sur cet ordinateur.
+
+**Modifier avec Neovim** est proposé sur tous les fichiers sauf les images, sur cet ordinateur comme sur une machine
+distante, quel que soit le réglage `open` : le fichier s'ouvre dans Neovim, dans un nouveau pane à droite du pane
+actif. Neovim est aussi trouvé sur Windows (dans le `PATH`, ou là où la boîte de dialogue d'installation l'a mis) ;
+quand il manque, la même boîte de dialogue d'installation s'affiche.
 
 ### Créer, supprimer, déposer
 
@@ -125,7 +134,7 @@ l'extérieur les ferme).
   corbeille : la boîte de dialogue prévient en rouge que c'est définitif. Une notification indique ensuite « Mis à la
   corbeille » ou « Supprimé ».
 - **Déposer des fichiers** depuis le Finder ou l'Explorateur sur l'arbre : une fenêtre (**Déposer dans…**) liste les
-  fichiers déposés et affiche une arborescence de dossiers pour choisir où ils vont (le dossier sélectionné est proposé). Les fichiers existants
+  fichiers déposés et affiche une arborescence de dossiers pour choisir où ils vont (le dossier sous le pointeur est proposé, sinon le dossier sélectionné). Les fichiers existants
   ne sont jamais écrasés. Une notification « Déposé » ou « Dépôt incomplet » dit ce qui a été copié, ce qui était déjà
   là et ce qui a échoué. Sur une machine distante, les fichiers sont copiés avec `scp`.
 
@@ -184,10 +193,10 @@ valeurs par défaut s'appliquent :
 
 | Clé | Valeurs | Par défaut |
 |-----|---------|------------|
-| `open` | `"pane"` : visionneuse de fichiers à côté du terminal ; `"nvim"` : Neovim dans un nouveau pane ; `"preview"` : dans le panneau ; `""` : l'application par défaut ; tout autre texte : une commande, avec `{path}` et `{dir}` remplacés | `"pane"` |
-| `column` | `"date"` ou `"size"` : la colonne affichée en premier | `"date"` |
-| `activity` | `"reads and writes"`, `"reads"`, `"writes"` : quelle activité de Claude Code est affichée ; toute autre valeur la désactive | `"reads and writes"` |
-| `follow` | `true` : les dossiers s'ouvrent d'eux-mêmes pour montrer l'activité de Claude | `true` |
+| `open` | `"pane"` : visionneuse de fichiers à côté du terminal ; `"nvim"` : Neovim dans un nouveau pane ; `"preview"` : dans le panneau ; `""` : l'application par défaut ; tout autre texte : une commande, avec `{path}` et `{dir}` remplacés | `"pane"` |
+| `column` | `"date"` ou `"size"` : la colonne affichée en premier | `"date"` |
+| `activity` | `"reads and writes"`, `"reads"`, `"writes"` : quelle activité de Claude Code est affichée ; toute autre valeur la désactive | `"reads and writes"` |
+| `follow` | `true` : les dossiers s'ouvrent d'eux-mêmes pour montrer l'activité de Claude | `true` |
 
 Un fichier invalide affiche une notification « filetree : config.json n'est pas valide » et les valeurs par défaut
 s'appliquent.

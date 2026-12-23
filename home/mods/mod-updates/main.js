@@ -811,11 +811,13 @@ export default class ModUpdates extends View {
     const applied = Boolean(this.setupResult?.ok && this.setupResult.updated);
     const cat = this.catalogueEntries(), catOut = cat.filter((m) => !m.installed);
     const catOthers = catOut.filter((m) => !m.offered).length;
-    // Straight to Volchan's Herd's window and its backdrop, opened before this one closes: no dialog step, no flash.
+    // Straight to Volchan's Herd's window (its Mods section, the catalogue) and its backdrop, opened before this one closes: no dialog step, no flash.
     const openHerd = () => {
       // This window's veil stays up for Volchan's Herd: one veil the whole time.
       const veil = shared("ui.modal")?.backdrop ?? openOverlay({ mod: "volchan-herd", kind: "window", frame: "none", width: 1, height: 1, at: { x: 0, y: 0 }, props: { backdrop: true } });
-      const modal = openOverlay({ mod: "volchan-herd", kind: "window", width: 780, height: 760, props: { modal: true, backdropId: veil } });
+      // 960 x 720, smaller only when the app is: its size from the rail's foot (islands-workspace-chrome), as the rail opens it.
+      const v = shared("app.viewport") ?? { width: 1440, height: 900 }, width = Math.min(960, v.width - 40);
+      const modal = openOverlay({ mod: "volchan-herd", kind: "window", width, height: Math.min(720, v.height - 40), props: { modal: true, page: "mods", backdropId: veil, width } });
       closeModal(true);
       setShared("volchan-herd.modal", { modal, backdrop: veil, remote: null });
       setShared("ui.modal", { key: "volchan-herd.modal", modal, backdrop: veil });

@@ -63,15 +63,18 @@ Replié (par défaut), le rail montre une tuile par space :
 
 - la première lettre du nom du space ; le space affiché est teinté avec la couleur d'accent et entouré ;
 - une petite marque en haut à droite quand un agent du space travaille, attend une réponse ou a terminé ;
-- infobulle : « nom · branche » ;
-- un clic affiche le space, un clic droit ouvre le [menu du space](#menus-du-clic-droit) ;
+- pas d'infobulle : quand le pointeur reste sur une tuile, le tiroir s'ouvre. Quand le rail reste replié (par
+  exemple avec le pointeur tout au bord de la fenêtre), une carte à côté de la tuile montre le nom du space, sa
+  branche ou son dossier, et l'état de son agent ;
+- un clic affiche le space, un clic droit ouvre le [menu du space](#menus-du-clic-droit) ;
 - une tuile **+** en pointillés à la fin crée un space dans le dossier personnel (infobulle **Nouveau space**) ;
 - avec des machines distantes, les tuiles sont groupées par machine sous une petite étiquette (« mac », « pc » ou
   « local » pour ce poste, le nom de la machine sinon) ; cliquer sur l'étiquette replie ou déplie les tuiles de cette
   machine.
 
-**Tiroir** : quand le pointeur reste un instant sur le rail, celui-ci glisse et s'ouvre sur la liste complète ; il se
-replie quand le pointeur le quitte. Le tiroir montre :
+**Tiroir** : quand le pointeur reste un instant sur le rail (une tuile de space ou un bouton du pied), celui-ci glisse
+et s'ouvre sur la liste complète ; un passage rapide vers le bord de la fenêtre ne l'ouvre pas. Il se replie quand le
+pointeur le quitte. Le tiroir montre :
 
 - **Spaces** et un bouton **+** ;
 - avec des machines distantes, un groupe par machine : **Ce poste** ou le nom de la machine, son état quand elle n'est
@@ -95,21 +98,21 @@ Clavier (touches du setup, macOS) : **Cmd+N** nouveau space, **Ctrl+1…9** aff
 
 ### Pied du rail
 
-Des boutons d'icônes en bas du rail. Quand le rail est replié, chacun a une infobulle avec son nom ; dans le tiroir ouvert, le nom est
-écrit à côté de l'icône.
+Des boutons d'icônes en bas du rail. Quand le rail est replié, chacun a une infobulle avec son nom ; dans le tiroir
+ouvert, le nom est écrit à côté de l'icône. Quand le pointeur reste sur eux, le tiroir s'ouvre, comme sur les spaces.
 
 | Bouton | Ouvre | Marques |
 |--------|-------|---------|
 | **Docker** | La [fenêtre Docker](docker.fr.md) de la machine du space affiché. Affiché seulement quand cette machine a Docker. | Point d'accent et « Docker · mise à jour {version} disponible » quand une mise à jour de Docker est sortie |
-| **Volchan's Herd** | La [fenêtre Volchan's Herd](volchan-herd.fr.md) | Icône d'accent et point quand quelque chose demande encore une action |
+| **Volchan's Herd** | La [fenêtre Volchan's Herd](volchan-herd.fr.md) ; son volet Apparence contient les réglages du [fond d'écran](wallpaper.fr.md) | Icône d'accent et petite marque tant que quelque chose reste : agents pas encore choisis, réglages à faire, mods optionnels à décider (**Jamais** ne compte pas), même si la fenêtre n'a jamais été ouverte |
+| **Revive** | La [fenêtre Revive](revive.fr.md). Affiché seulement quand Revive est installé. | |
 | **Mises à jour** | La [fenêtre Mises à jour](mod-updates.fr.md) | Icône d'accent et badge numérique quand des mises à jour attendent |
 | **Ajouter une machine** | Le dialogue de Herdr pour ajouter une machine distante via SSH | |
-| **Fond d'écran** | La [fenêtre Fond d'écran](background-settings.fr.md) | |
 | **Réglages** | Les réglages de Herdr (aussi **Cmd+,**) | Point d'accent quand une mise à jour de Herdr est prête |
 
 ![Le pied du rail dans le tiroir ouvert, avec ses marques](images/islands-rail-foot.png)
 
-Docker, Volchan's Herd, Mises à jour et Fond d'écran s'ouvrent comme des fenêtres déplaçables au-dessus de
+Docker, Volchan's Herd et Mises à jour s'ouvrent comme des fenêtres déplaçables au-dessus de
 l'application assombrie ; en ouvrir une ferme les autres.
 
 ## Barre du haut
@@ -255,7 +258,10 @@ Les barres Stats machine et Calendrier du jour en haut des colonnes restent où 
 
 ## Réglages
 
-- **Opacité des îlots** : `~/.config/herdr-app/mods/islands-workspace-chrome/settings.json` :
+- **Opacité des îlots** : la valeur par défaut du setup dans
+  `~/.config/herdr-app/mods/islands-workspace-chrome/settings.json`, la valeur réglée dans Herdr (gardée par les mises à jour du setup, une seule pour toute l'app, machines distantes
+  comprises) dans
+  `~/.config/herdr-app/data/islands-workspace-chrome/opacity.json` (mêmes clés, il l'emporte) :
 
   ```json
   { "opacity": 0.95, "main_opacity": 0.95 }
@@ -263,8 +269,10 @@ Les barres Stats machine et Calendrier du jour en haut des colonnes restent où 
 
   `opacity` est le remplissage des îlots et des panneaux latéraux, `main_opacity` le fond des panes de terminal et de
   leurs en-têtes, de 0 (totalement transparent) à 1 (opaque). La valeur par défaut du setup est 0,95 : le fond d'écran
-  transparaît légèrement. Les changements s'appliquent dès l'enregistrement du fichier.
-- **Fond d'écran** : voir [Fond d'écran](background-settings.fr.md).
+  transparaît légèrement. Les changements s'appliquent dès l'enregistrement du fichier. `opacity` et `main_opacity`
+  partagent un curseur dans le [volet Apparence](wallpaper.fr.md) de Volchan's Herd, qui règle les deux à la même valeur
+  dans `opacity.json`.
+- **Fond d'écran** : voir [Fond d'écran](wallpaper.fr.md).
 - **Thème** : la disposition suit le thème choisi dans les réglages de Herdr.
 - **Langue** : les libellés du setup suivent le sélecteur de la [fenêtre Volchan's Herd](volchan-herd.fr.md).
 - **Raccourcis clavier** : `~/.config/herdr-app/keys.json`.
@@ -277,7 +285,7 @@ de la barre du haut, la liste des spaces, la bande d'onglets, l'en-tête de pane
 commit enregistré et applique les modifications du setup. Ce que le setup y change de visible :
 
 - un rail de tuiles à lettre à la place d'une large barre latérale, qui s'ouvre en tiroir au survol, avec les boutons
-  du pied du rail (Docker, Volchan's Herd, Mises à jour, Fond d'écran sont nouveaux) et leurs badges ;
+  du pied du rail (Docker, Volchan's Herd, Revive, Mises à jour sont nouveaux) et leurs badges ;
 - trois colonnes au lieu d'une seule zone de travail : l'îlot Fichiers toujours ouvert (avec Modifications et Git), des
   panneaux latéraux, et la barre de session en bas ;
 - la case **Commandes** dans la barre du haut, et des boutons de fenêtre dessinés sous Windows et Linux ;
@@ -308,7 +316,7 @@ jour des parties externes apparaissent dans la [fenêtre Mises à jour](mod-upda
 <!-- IMAGES:
 islands-overview.png: the whole Herdr window on macOS, dark theme, with the wallpaper, English. Rail folded with 7 space tiles, left column (Machine stats bar, Files island on the tree of a demo repo "acme-shop", DevPod and Forwarded ports cards), centre with the top bar (space "acme-shop", tabs "auth refactor" active, "server") and two panes side by side (Claude Code and zsh) with their headers, right column (calendar bar, Timesheet, Pull requests with 2 PRs, GitHub project), session bar at the bottom. Neutral demo names only.
 islands-rail-drawer.png: two shots side by side: the rail folded (tiles with state marks, dashed +) and the drawer open: rows "acme-shop" (shown), a worktree row "feat-billing" nested under it, "acme-web" with a yellow pill "feat/wishlist ↑2 ↓1", "billing-api", "infra", "docs-site", a home space "~"; no remote machine group; the rail foot labels at the bottom.
-islands-rail-foot.png: the drawer open on the rail foot, labels visible (Docker, Volchan's Herd, Updates, Add a machine, Wallpaper, Settings), with the Docker dot, Volchan's Herd in accent with its dot, Updates with a number badge.
+islands-rail-foot.png: the drawer open on the rail foot, labels visible (Docker, Volchan's Herd, Revive, Updates, Add a machine, Settings), with the Docker dot, Volchan's Herd in accent with its mark, Updates with a number badge.
 islands-topbar.png: the top bar alone: space name "acme-shop", tabs "auth refactor" (active, with x), "release notes" (waiting mark), "flaky tests" (done mark), "server", then +, and on the right the Commands box with ⇧⌘P.
 islands-pane-headers.png: a tab split in two: left Claude Code pane header "Claude Code · Refactor auth middleware", ~/code/acme-shop, working mark; right zsh pane in ~/code/acme-shop/packages/server, hovered so the four buttons show; the left pane focused with its outline.
 islands-changes.png: the Files island on the Changes tab for a demo repo: 5 files (one A new, three M, one D), +/- counts, the first file's diff shown, commit message typed in the field, Commit enabled. The segment shows "Changes 5".

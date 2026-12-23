@@ -27,9 +27,9 @@ for git, pull requests, calendars, machines, containers and more. It runs on mac
 
 | Mod | What it does |
 |-----|--------------|
-| [Volchan's Herd](docs/volchan-herd.md) | The setup's home: agents, optional mods, things left to set up, backup and uninstall |
+| [Volchan's Herd](docs/volchan-herd.md) | The setup's home: agents, connections, appearance, Revive, optional mods, machines, backup and uninstall |
 | [Updates](docs/mod-updates.md) | Setup updates and every external mod the setup follows, with what changed |
-| [Wallpaper](docs/background-settings.md) | The window's background image and how it fits |
+| [Wallpaper](docs/wallpaper.md) | The window's background image, how it fits, and the islands' opacity |
 | [Islands](docs/islands.md) | The islands look: sidebar, rail, tabs, spaces, agents list, panes, menus, toasts |
 
 **Optional, offered in the Volchan's Herd window**
@@ -121,17 +121,22 @@ Give this repository to a coding agent (such as Claude Code) and ask it to "inst
 
 ## First launch: the Volchan's Herd window
 
-After the install, Herdr opens the **Volchan's Herd** window (later, open it from the package icon in the rail).
+After the install, open the **Volchan's Herd** window with the package icon at the bottom of the rail. The icon
+carries a small mark while something is left to do (agents to choose, settings, optional mods to decide; mods set to
+**Never** don't count; agents and mods even before the window was ever opened). The window opens on **Overview**,
+which lists what is left under **To do**, then what is already in place; a sidebar leads to each section (Agents,
+Connections, Appearance, Revive, Mods, Machines, Backup). The window doesn't open by itself, except to follow an
+install still running after a reload, or to ask a new remote machine's agents.
 
 ![The Volchan's Herd window](docs/images/volchan-herd-welcome.png)
 
 1. **Agents**: check the coding agents the setup should work with, and pick the main one.
-2. **Optional mods**: each card says what the mod does and what it needs. Choose **Install**, **Later** or
+2. **Mods**: each card says what the mod does and what it needs. Choose **Install**, **Later** or
    **Never** for each one; mods whose requirements are missing start on Later.
 3. Click **Install N mods**. The checked agents are recorded with them. The list tracks the install as it goes:
    mods that come with the setup first, then each download, then the copy. Nothing restarts.
-4. When everything is installed, click **Next**: the window shows what is left to set up (connect GitHub, choose
-   calendars, the Atiméüs connector…), each with its button.
+4. When everything is installed, the footer says so. Open **Overview** from the sidebar: it shows what is
+   left to set up (connect GitHub, choose calendars…), each with its button.
 
 ![Installing mods](docs/images/volchan-herd-install.png)
 
@@ -151,7 +156,7 @@ By hand: `python3 setup/configure.py --check`, then `--update` (Windows: `python
 
 ## Uninstall
 
-In the Volchan's Herd window, under **Previous setup backup**, click **Uninstall the setup**. After confirmation, it:
+In the Volchan's Herd window, in the **Backup** section, click **Uninstall the setup**. After confirmation, it:
 
 1. puts back the Herdr folder from before the setup (`~/.config/herdr-app.backup-before-volchan-herd`),
 2. keeps the current one next to it, in `~/.config/herdr-app.removed-<date>`: nothing is deleted,

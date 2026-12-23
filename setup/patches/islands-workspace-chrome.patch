@@ -238,7 +238,7 @@ index 0000000000000000000000000000000000000000..97943dcaa10c5360014d22310fcf83f1
 +}
 diff --git a/i18n/en.json b/i18n/en.json
 new file mode 100644
-index 0000000000000000000000000000000000000000..175f4fbcf95aba7d0a51fdf0814876783719eea4
+index 0000000000000000000000000000000000000000..37947ccc00a79edbbc362b359320791447cc143e
 --- /dev/null
 +++ b/i18n/en.json
 @@ -0,0 +1,11 @@
@@ -247,15 +247,15 @@ index 0000000000000000000000000000000000000000..175f4fbcf95aba7d0a51fdf081487678
 +  "rail.dockerUpdate": "Docker · update {version} available",
 +  "rail.modUpdates": "Updates",
 +  "rail.addMachine": "Add a machine",
-+  "rail.wallpaper": "Wallpaper",
 +  "rail.settings": "Settings",
 +  "top.commands": "Commands",
 +  "notify.setupUpdate.title": "Volchan's Herd update",
-+  "notify.setupUpdate.body": "Version {latest} available (installed: {current})"
++  "notify.setupUpdate.body": "Version {latest} available (installed: {current})",
++  "rail.revive": "Revive"
 +}
 diff --git a/i18n/fr.json b/i18n/fr.json
 new file mode 100644
-index 0000000000000000000000000000000000000000..18cbd9413a0e4fa2b2196757e838d9a1ef654c41
+index 0000000000000000000000000000000000000000..9dd53e5fda8f0ddfdad138eae681e53588a88252
 --- /dev/null
 +++ b/i18n/fr.json
 @@ -0,0 +1,11 @@
@@ -264,19 +264,12 @@ index 0000000000000000000000000000000000000000..18cbd9413a0e4fa2b2196757e838d9a1
 +  "rail.dockerUpdate": "Docker · mise à jour {version} disponible",
 +  "rail.modUpdates": "Mises à jour",
 +  "rail.addMachine": "Ajouter une machine",
-+  "rail.wallpaper": "Fond d'écran",
 +  "rail.settings": "Réglages",
 +  "top.commands": "Commandes",
 +  "notify.setupUpdate.title": "Mise à jour de Volchan's Herd",
-+  "notify.setupUpdate.body": "Version {latest} disponible (installée : {current})"
++  "notify.setupUpdate.body": "Version {latest} disponible (installée : {current})",
++  "rail.revive": "Revive"
 +}
-diff --git a/image.svg b/image.svg
-new file mode 100644
-index 0000000000000000000000000000000000000000..0c5f94e339d635cee510dbe52228f353edff8a9e
---- /dev/null
-+++ b/image.svg
-@@ -0,0 +1 @@
-+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.09-3.09a2 2 0 0 0-2.82 0L6 21"/></svg>
 diff --git a/jsconfig.json b/jsconfig.json
 new file mode 100644
 index 0000000000000000000000000000000000000000..f1319591afd115b82dbbcd1b197286c0ce40655b
@@ -338,15 +331,15 @@ index 5eaf658e72a0dda6d69ccdcac36b45b5333dbec3..00000000000000000000000000000000
 -  <path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17" />
 -</svg>
 diff --git a/main.js b/main.js
-index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..0c1cbeb0b9dd4f239de9015d192bdb035a1090e9 100644
+index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..06221e50b090b4d49f0d3be51663a61b8d48f04f 100644
 --- a/main.js
 +++ b/main.js
-@@ -1,13 +1,26 @@
+@@ -1,43 +1,98 @@
 -import { View, div, image, svg } from "gpui-kit";
 +import { View, div, svg } from "gpui-kit";
  import { h_flex, v_flex } from "gpui-base";
 -import { theme, run, props, window, shared, setShared, updates, layout, appHome, readTextFile, watchFolder } from "herdr";
-+import { theme, run, props, window, shared, setShared, updates, layout, appHome, openOverlay, closeOverlay, readTextFile, watchFolder, exec, notify, spaces, checking } from "herdr";
++import { theme, run, props, window, shared, setShared, updates, layout, appHome, openOverlay, closeOverlay, readTextFile, watchFolder, exec, notify, spaces, checking, nextCommand } from "herdr";
 +import { t as tr, loadStrings } from "./i18n.js";
 +
 +// A setup mod's settings window, opened straight with its veil (through a dialog first, Herdr would dim the app
@@ -361,6 +354,16 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..0c1cbeb0b9dd4f239de9015d192bdb03
 +  setShared(`${mod}.modal`, { modal, backdrop, remote: p.remote ?? null });
 +  setShared("ui.modal", { key: `${mod}.modal`, modal, backdrop });
 +}
++// Volchan's Herd: 960 x 720 (sidebar and sections), smaller only when the window is. The rail's foot shares the app's
++// size as "app.viewport" for the mods that open it from a window of their own (Revive, Updates).
++const viewport = () => globalThis.window?.viewport_size?.() ?? { width: 1440, height: 900 };
++const openHerd = (p) => {
++  const v = viewport(), width = Math.min(960, v.width - 40);
++  openSettings("volchan-herd", width, Math.min(720, v.height - 40), { ...p, width });
++};
++
++// setup/configure.py's RENAMED: an install may still hold a renamed mod under its old folder, and setup.json its old id.
++const RENAMED = { temps: "timesheet" };
  
  // A #rrggbb color at an opacity (0..1), as #rrggbbaa. Other colors stay as they are.
  const fade = (c, o) => typeof o !== "number" || o >= 1 || !/^#[0-9a-f]{6}$/i.test(c)
@@ -369,44 +372,95 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..0c1cbeb0b9dd4f239de9015d192bdb03
 -// With the background picker's see-through panes, at the panes' opacity instead.
 -const islandFill = (c) => fade(c, wallpaperOpacity() ?? shared("islands.opacity"));
 +const islandFill = (c) => fade(c, shared("islands.opacity"));
++
++// The islands the layout draws itself (rail, top bar, files) take the same fill as the mods' islands:
++// the theme's chrome at the islands' opacity, so they look alike and follow the setting.
++const LAYOUT_ISLANDS = ["sidebar", "topbar", "files-island"];
++// The only layout fields this mod owns: the layout islands' fill and the main pane's background.
++const wanted = { islands: null, main: null };
++
++// The nodes of `root` whose background differs from the wanted one, with that value.
++const stale = (root) => [...LAYOUT_ISLANDS.map((id) => [find(root, id), wanted.islands]), [find(root, "main")?.content?.pane, wanted.main]]
++  .filter(([node, want]) => node && want !== null && node.background !== want);
++// A copy of `root` with the wanted backgrounds; null when nothing differs.
++function withWanted(root) {
++  if (!stale(root).length) return null;
++  const next = JSON.parse(JSON.stringify(root));
++  for (const [node, want] of stale(next)) node.background = want;
++  return next;
++}
++
++// The islands layout nests deeper than a host call takes (16 levels): layout.set goes through the herdr-app CLI.
++// One write at a time, from layout() read just before it (never a stale wallpaper or rail width), for the latest
++// wanted fields; a failed one waits 30 s before the same wish is tried again. layout.set saves the file, so runtime
++// hides are put back after, not saved.
++// Volchan's Herd writes the whole layout too (the wallpaper): both take the shared "layout.lock". While it holds it,
++// this waits for the render its release causes; this one keeps it 1.5 s after its write, for layout() to show it.
++const LAYOUT_LOCK = "layout.lock", LOCK_ID = "islands-workspace-chrome";
++let writing = false, failed = { key: null, at: 0 };
++async function writeLayout() {
++  if (writing) return;
++  writing = true;
++  try {
++    for (;;) {
++      const lock = shared(LAYOUT_LOCK);
++      if (lock && lock.id !== LOCK_ID && lock.until > Date.now()) return;
++      const key = JSON.stringify(wanted), root = layout();
++      const next = root && withWanted(root);
++      if (!next || (failed.key === key && Date.now() - failed.at < 30000)) return;
++      setShared(LAYOUT_LOCK, { id: LOCK_ID, until: Date.now() + 35000 });
++      const hidden = [];
++      const walk = (n) => { if (n.hidden) { hidden.push(n.id); delete n.hidden; } (n.children ?? []).forEach(walk); };
++      walk(next);
++      let ok = false;
++      try { ok = (await exec("herdr-app", ["do", "layout.set", JSON.stringify({ layout: next })], { timeout: 30000 })).code === 0; } catch {}
++      if (shared(LAYOUT_LOCK)?.id === LOCK_ID) setShared(LAYOUT_LOCK, { id: LOCK_ID, until: Date.now() + 1500 });
++      if (ok) for (const block of hidden) run("layout.hide", { id: block });
++      failed = ok ? { key: null, at: 0 } : { key, at: Date.now() };
++      if (!ok || JSON.stringify(wanted) === key) return; // else a newer wish came while writing: one more round
++    }
++  } finally { writing = false; }
++}
  
  // The main panel's fill comes from the layout, not a mod, so "main_opacity" rewrites
  // the main pane's background there: the theme's background, faded. At 1 it goes back
-@@ -16,9 +29,6 @@ function applyMainOpacity() {
-   const root = layout();
-   const pane = find(root, "main")?.content?.pane;
-   if (!pane) return;
+-// to the plain theme color. Only writes when the value differs.
++// to the plain theme color.
+ function applyMainOpacity() {
+-  const root = layout();
+-  const pane = find(root, "main")?.content?.pane;
+-  if (!pane) return;
 -  // The background picker made the panes see-through: their frame is the theme's background at
 -  // that opacity, written as a color, so it is written again when the theme changes (render).
 -  if (seeThroughOpacity() !== null) { syncSeeThrough(); return; }
    const o = shared("islands.mainOpacity");
-   const want = typeof o === "number" && o < 1 ? fade(theme().background, o) : "background";
-   if (pane.background === want) return;
-@@ -27,16 +37,15 @@ function applyMainOpacity() {
-   run("layout.set", { layout: next });
+-  const want = typeof o === "number" && o < 1 ? fade(theme().background, o) : "background";
+-  if (pane.background === want) return;
+-  const next = JSON.parse(JSON.stringify(root));
+-  find(next, "main").content.pane.background = want;
+-  run("layout.set", { layout: next });
++  wanted.main = typeof o === "number" && o < 1 ? fade(theme().background, o) : "background";
++  writeLayout();
  }
  
 -/** See-through panes: the main pane frame at the theme's background and the panes' opacity. */
 -function syncSeeThrough() {
-+// The islands the layout draws itself (rail, top bar, files) take the same fill as the mods' islands:
-+// the theme's chrome at the islands' opacity, so they look alike and follow the setting.
-+const LAYOUT_ISLANDS = ["sidebar", "topbar", "files-island"];
-+function syncIslands() {
-   const root = layout();
+-  const root = layout();
 -  const pane = find(root, "main")?.content?.pane;
 -  const o = seeThroughOpacity();
 -  if (!pane || o === null) return;
 -  const want = fade(theme().background, o);
 -  if (pane.background === want) return;
-+  const want = islandFill(theme().chrome);
-+  if (!root || LAYOUT_ISLANDS.every((id) => !find(root, id) || find(root, id).background === want)) return;
-   const next = JSON.parse(JSON.stringify(root));
+-  const next = JSON.parse(JSON.stringify(root));
 -  find(next, "main").content.pane.background = want;
-+  for (const id of LAYOUT_ISLANDS) { const n = find(next, id); if (n) n.background = want; }
-   run("layout.set", { layout: next });
+-  run("layout.set", { layout: next });
++function syncIslands() {
++  wanted.islands = islandFill(theme().chrome);
++  writeLayout();
  }
  
-@@ -49,45 +58,44 @@ function find(node, id) {
+ function find(node, id) {
+@@ -49,98 +104,368 @@ function find(node, id) {
    return null;
  }
  
@@ -445,20 +499,31 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..0c1cbeb0b9dd4f239de9015d192bdb03
 +// The sidebar's rail goes by its width, not a flag: dragging its edge narrows it too.
 +// Slides the rail to `to` px in about 180 ms (ease-out). A newer slide, from either rail mod, stops this one.
 +function slideRail(cx, to) {
-+  const from = find(layout(), "sidebar")?.size?.px ?? to;
-+  if (from === to) return;
++  // Always takes the token, even with nothing to slide: a mod's layout() can lag behind a slide the other rail mod
++  // is running, and that slide must still stop.
 +  const token = Date.now() + Math.random(), start = Date.now(), ms = 180;
 +  setShared("rail.anim", token);
++  const from = find(layout(), "sidebar")?.size?.px ?? to;
 +  const task = cx.timer.every(16, () => {
 +    if (shared("rail.anim") !== token) { task.cancel(); return; }
 +    const k = Math.min(1, (Date.now() - start) / ms), eased = 1 - Math.pow(1 - k, 3);
 +    run("layout.resize", { id: "sidebar", px: Math.round(from + (to - from) * eased) });
-+    if (k >= 1) task.cancel();
++    if (k < 1) return;
++    task.cancel();
++    // The other rail mod's slide, stopped by the shared token only once that mod sees it, may still write a step
++    // after this one ends: the newest slide puts its own width back.
++    cx.timer.after(300, () => {
++      if (shared("rail.anim") === token) run("layout.resize", { id: "sidebar", px: to });
++    });
 +  });
  }
  
 -// The sidebar's rail goes by its width, not a flag: dragging its edge narrows it too.
  const narrow = () => (find(layout(), "sidebar")?.size?.px ?? Infinity) < 100;
++// The folded rail's width: room for the traffic lights on macOS or drawn window buttons.
++const railW = () => (window()?.platform === "macos" || window()?.buttons ? 78 : 64);
++// The rail's part this mod draws: its foot (islands-spaces draws the spaces, under "rail.spaces").
++const MINE = "rail.footer";
  
 -// To the rail (on macOS wide enough for the traffic lights), or back to the width it had.
 -function toggleSidebar() {
@@ -467,20 +532,40 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..0c1cbeb0b9dd4f239de9015d192bdb03
 -  // Mods edited before the rail went by width still read the flag.
 -  setShared("sidebar.collapsed", !narrow());
 -  run("layout.resize", { id: "sidebar", px: narrow() ? (shared("sidebar.width") ?? 268) : window()?.platform === "macos" ? 78 : 44 });
--}
--
++// Folds the drawer back to the rail, whoever unfolded it.
++function foldRail(cx) {
++  setShared("rail.spaces", false); setShared("rail.footer", false);
++  if (!shared("rail.opened")) return;
++  setShared("rail.opened", false);
++  slideRail(cx, railW());
+ }
+ 
  export default class WorkspaceChrome extends View {
    // The header copy reads settings.json and shares both opacities with every islands mod,
    // again whenever the file changes.
    init(p, cx) {
 -    if (p?.footer) return;
+-    const dir = `${appHome()}/mods/islands-workspace-chrome`;
 +    if (!checking() && (p?.footer || props()?.footer || p?.top || props()?.top)) cx.spawn(async (cx) => { await loadStrings(); cx.notify(); });
-+    if (p?.footer || props()?.footer) { this.watchPending(cx); this.watchSetup(cx); this.watchDocker(cx); this.watchHerd(cx); return; }
++    if (p?.footer || props()?.footer) { this.watchPending(cx); this.watchSetup(cx); this.watchDocker(cx); this.watchHerd(cx); this.listen(cx); return; }
 +    if (p?.lights || props()?.lights) return;
-     const dir = `${appHome()}/mods/islands-workspace-chrome`;
++    // This machine's choice (Volchan's Herd's opacity slider) lives in data/, over the shipped settings.json: a write
++    // under mods/ would reload every copy of this mod.
++    const shipped = `${appHome()}/mods/islands-workspace-chrome/settings.json`, mine = `${appHome()}/data/islands-workspace-chrome`;
      const clamp = (v) => (typeof v === "number" ? Math.min(1, Math.max(0, v)) : 1);
-     cx.spawn(async () => {
-@@ -102,45 +110,230 @@ export default class WorkspaceChrome extends View {
+-    cx.spawn(async () => {
++    const read = async (path) => { try { return JSON.parse((await readTextFile(path)) ?? "{}") ?? {}; } catch { return {}; } };
++    cx.spawn(async (cx) => {
+       for (;;) {
+-        let s = {};
+-        try { s = JSON.parse((await readTextFile(`${dir}/settings.json`)) ?? "{}"); } catch {}
++        const s = { ...(await read(shipped)), ...(await read(`${mine}/opacity.json`)) };
+         const o = clamp(s.opacity), main = clamp(s.main_opacity);
+         if (shared("islands.opacity") !== o) setShared("islands.opacity", o);
+         if (shared("islands.mainOpacity") !== main) setShared("islands.mainOpacity", main);
+         applyMainOpacity();
+-        await watchFolder(dir);
++        try { await watchFolder(mine); } catch { await cx.sleep(5000); }
        }
      });
    }
@@ -516,7 +601,7 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..0c1cbeb0b9dd4f239de9015d192bdb03
 +    };
 +    cx.spawn(check);
 +    cx.timer.every(60000, (cx) => cx.spawn(check));
-+  }
+   }
 +  // The Docker button follows the active space: shown when its machine has the docker command, or when
 +  // it is a devcontainer without one whose host (this computer) has it, as the Docker window then
 +  // falls back to the host. this.dockerOn names the machine whose Docker the window shows.
@@ -557,24 +642,67 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..0c1cbeb0b9dd4f239de9015d192bdb03
 +    cx.spawn((cx) => check(cx, true));
 +    cx.timer.every(1000, (cx) => { refit(cx); cx.spawn((cx) => check(cx, false)); });
 +    cx.timer.every(60000, (cx) => cx.spawn((cx) => check(cx, true)));
-   }
-+  // Volchan's Herd: its window opens by itself after a base install (setup.json "welcome", cleared when it closes), and
-+  // its compact dialog at the first launch of a space on a remote machine whose agents aren't chosen yet.
++  }
++  // The palette's Wallpaper and Revive settings entries (mod.json): Volchan's Herd opens on that section. Only the rail's foot listens.
++  listen(cx) {
++    if (checking()) return;
++    const PAGES = { wallpaper: "appearance", "revive-settings": "revive" };
++    cx.spawn(async () => { for (;;) { const page = PAGES[await nextCommand()]; if (page) openHerd({ page }); } });
++  }
++  // Volchan's Herd never opens by itself at launch: what is left to do marks its rail button. Only an install it started,
++  // still running after a reload, brings it back to follow it. Its compact dialog opens at the first launch of a space on a
++  // remote machine whose agents aren't chosen yet.
 +  watchHerd(cx) {
 +    if (checking()) return;
 +    cx.spawn(async () => {
-+      let setup = null;
-+      try { setup = JSON.parse(await readTextFile(`${appHome()}/setup.json`)); } catch {}
 +      // Shared state outlives a quit: a window still marked open at launch is gone.
 +      if (shared("volchan-herd.modal")) setShared("volchan-herd.modal", null);
-+      // An install started from Volchan's Herd that a reload interrupted on screen: its window comes back to follow it.
 +      let install = null;
 +      try { install = JSON.parse(await readTextFile(`${appHome()}/.setup-run.json`)); } catch {}
-+      if (setup?.welcome || install?.state === "running" || (install && !install.seen)) openSettings("volchan-herd", 780, 760);
++      // A run that stopped writing for 15 min died with its process (Volchan's Herd's own rule).
++      if (install?.state === "running" && Date.now() / 1000 - (install.at ?? 0) <= 900) openHerd();
 +    });
++    const has = async (id) => (await readTextFile(`${appHome()}/mods/${id}/mod.json`).catch(() => null)) !== null;
++    // A renamed mod still under its old folder is installed too.
++    const installed = async (id) => {
++      for (const dir of [id, ...Object.keys(RENAMED).filter((old) => RENAMED[old] === id)]) if (await has(dir)) return true;
++      return false;
++    };
++    // Optional mods still to decide (never offered, or put off with Later; never the refused ones), as the setup's
++    // updates offer them.
++    const offers = async (setup) => {
++      let catalogue = null;
++      if (setup?.source) try { catalogue = JSON.parse(await readTextFile(`${setup.source}/setup/mods.json`)); } catch {}
++      const ids = (xs) => (xs ?? []).map((x) => RENAMED[x] ?? x);
++      const never = ids(setup?.never), known = ids(setup?.known ?? setup?.skip), later = ids(setup?.later);
++      const os = window()?.platform;
++      let n = 0;
++      for (const m of catalogue?.optional ?? []) {
++        if (m.os?.length && !m.os.includes(os)) continue;
++        if (never.includes(m.id) || (known.includes(m.id) && !later.includes(m.id))) continue;
++        if (!(await installed(m.id))) n++;
++      }
++      return n;
++    };
++    // Agents found by the installer but none chosen yet: Volchan's Herd's "choose the agents" row, before its window opens.
++    const agentsTodo = (setup) => Boolean(setup && !setup.agents && setup.agents_found?.length && !shared("herd.agents"));
++    // What marks the button (offers, agents) and whether the Revive button shows. Read at launch, then every 30 s.
++    const look = async (cx) => {
++      let setup = null;
++      try { setup = JSON.parse(await readTextFile(`${appHome()}/setup.json`)); } catch {}
++      const herdOffers = await offers(setup), agents = agentsTodo(setup);
++      const revive = await has("revive");
++      if (herdOffers === this.herdOffers && agents === this.agentsTodo && revive === this.revive) return;
++      this.herdOffers = herdOffers; this.agentsTodo = agents; this.revive = revive;
++      cx.notify();
++    };
++    cx.spawn((cx) => look(cx));
++    cx.timer.every(30000, (cx) => cx.spawn((cx) => look(cx)));
 +    // A space opened on a machine never seen: a small window asks which of its agents the setup uses.
 +    const asked = new Set();
 +    cx.timer.every(2000, () => {
++      const v = viewport(), was = shared("app.viewport");
++      if (v.width !== was?.width || v.height !== was?.height) setShared("app.viewport", { width: v.width, height: v.height });
 +      const m = spaces().find((s) => s.active)?.machine;
 +      if (!m || asked.has(m) || (shared("herd.machines") ?? {})[m] || window()?.visible === false) return;
 +      if (shared("volchan-herd.modal")?.modal || shared("mod-updates.modal")?.modal) return;
@@ -635,6 +763,44 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..0c1cbeb0b9dd4f239de9015d192bdb03
 +    cx.spawn(read);
 +    cx.timer.every(20000, () => cx.spawn(read));
 +  }
++  // Hover intent (same in islands-spaces): the rail unfolds once the pointer rests on it for 350 ms, after
++  // being seen moving on it for a while. A sweep through to the left (to another screen) gives one to three moves
++  // in a few ms, often fast and leftward; the window hears nothing once the pointer has left it.
++  rest(e, cx) {
++    const now = Date.now();
++    this.railMoves = [...(this.railMoves ?? []).filter((m) => now - m.t < 600), { x: e.position.x, t: now }];
++    if (!narrow() || shared("rail.opened")) return;
++    // Back on the rail while it folded: the drawer said "left" as it went and the rail, drawn under a
++    // still pointer, never hears "entered". A move here is proof enough.
++    setShared(MINE, true);
++    this.railTask?.cancel();
++    this.railTask = cx.timer.after(350, (cx) => this.open(cx));
++  }
++  intends() {
++    const moves = this.railMoves ?? [];
++    if (moves.length < 3) return false;
++    const last = moves[moves.length - 1], first = moves.find((m) => last.t - m.t <= 150) ?? moves[0];
++    if (last.t - moves[0].t < 80) return false;
++    const vx = (last.x - first.x) / Math.max(1, last.t - first.t);
++    if (vx < -0.15 || last.x < 20) return false;
++    const at = globalThis.window?.mouse_position?.();
++    return !at || at.x >= 14;
++  }
++  open(cx) {
++    if (!shared(MINE) || shared("rail.opened") || !this.intends()) return;
++    setShared("rail.opened", true);
++    slideRail(cx, shared("sidebar.width") ?? 300);
++  }
++  // Leaving folds the drawer after 250 ms unless the pointer went to the rail's other part. Kept beside the
++  // watchdog (islands-spaces), which lets the pointer stay above the rail (window buttons) and 12 px past the drawer.
++  unfold(h, cx) {
++    setShared(MINE, h);
++    this.railTask?.cancel();
++    if (h) return;
++    this.railMoves = [];
++    this.railTask = cx.timer.after(250, (cx) => { if (!shared("rail.spaces") && !shared("rail.footer")) foldRail(cx); });
++  }
++
 +  // Windows and Linux draw no title bar with the islands layout: close, minimize and maximize as macOS's
 +  // traffic lights, where the rail keeps their room; the glyphs show while the pointer is over them.
 +  windowButtons() {
@@ -669,48 +835,32 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..0c1cbeb0b9dd4f239de9015d192bdb03
 -        .child(row("machine", "plus", "Add machine", true, () => run("mod.open", { name: "machine-add" })));
 +      // The rail's foot: 44 × 36 px icon buttons, at the same place folded or unfolded (the drawer only adds the labels).
 +      const n = (this.pending?.length ?? 0) + ((shared("setup.update")?.update || shared("setup.update")?.new > 0) && shared("setup.update")?.role !== "source" ? 1 : 0);
-+      const rail = window()?.platform === "macos" || window()?.buttons ? 78 : 64;
-+      const inset = Math.round((rail - 2) / 2 - 22);
-+      const hover = (h, cx) => {
-+        setShared("rail.footer", h);
-+        this.railTask?.cancel();
-+        if (!h) this.railTask = cx.timer.after(250, (cx) => {
-+          if (shared("rail.spaces") || shared("rail.footer") || !shared("rail.opened")) return;
-+          setShared("rail.opened", false);
-+          slideRail(cx, rail);
-+        });
-+      };
-+      // A dialog covers the drawer, which then never hears the mouse leave: fold it before opening one.
-+      const fold = (cx) => {
-+        setShared("rail.footer", false); setShared("rail.spaces", false);
-+        if (!shared("rail.opened")) return;
-+        setShared("rail.opened", false);
-+        slideRail(cx, rail);
-+      };
++      const inset = Math.round((railW() - 2) / 2 - 22);
 +      // Volchan's Herd: a mark while something still needs setting up (agents, GitHub, calendars…).
-+      const herdTodo = (shared("herd.todo") ?? []).some((r) => !r.optional);
++      const herdTodo = shared("herd.todo") === true || this.herdOffers > 0 || this.agentsTodo;
 +      const btn = (id, icon, tip, action, color, badge) => h_flex().id(id).h(36).gap(4).items_center().rounded(10)
 +        .when(collapsed, (el) => el.w(44)).when(!collapsed, (el) => el.w_full().pr(10))
 +        .text_color(color ?? (collapsed ? t.dim : t.muted)).cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground))
-+        .on_click((e, cx) => { fold(cx); action(e, cx); })
++        // A dialog covers the drawer, which then never hears the mouse leave: fold it before opening one.
++        .on_click((e, cx) => { foldRail(cx); action(e, cx); })
 +        .when(collapsed, (el) => el.tooltip(tip))
 +        .child(h_flex().relative().w(44).h(36).flex_none().items_center().justify_center()
 +          .child(svg(`mods/islands-workspace-chrome/${icon}.svg`).size(18))
 +          .when(Boolean(badge), (el) => el.child(badge)))
 +        .when(!collapsed, (el) => el.child(div().flex_1().min_w(0).truncate().text_size(12.5).child(tip)));
 +      return v_flex().id("rail-foot").size_full().justify_end().gap(2).pb(8).pl(inset).when(!collapsed, (el) => el.pr(8))
-+        .on_hover((h, cx) => hover(h, cx))
++        .on_hover((h, cx) => this.unfold(h, cx)).on_mouse_move((e, cx) => this.rest(e, cx))
 +        .when(Boolean(this.docker), (el) => {
 +          const update = shared("docker.update")?.[this.dockerOn];
 +          return el.child(btn("docker", "docker", update ? tr("rail.dockerUpdate", { version: update.latest.replace(/^\d+:/, "").split("-")[0] }) : tr("rail.docker"), () => openSettings("docker", 1160, 740), null,
 +            update ? svg("state-icons/info.svg").absolute().top(4).right(7).size(10).text_color(t.accent) : null));
 +        })
-+        .child(btn("volchan-herd", "package-check", "Volchan's Herd", () => openSettings("volchan-herd", 780, 760), herdTodo ? t.accent : null,
++        .child(btn("volchan-herd", "package-check", "Volchan's Herd", () => openHerd(), herdTodo ? t.accent : null,
 +          herdTodo ? svg("state-icons/info.svg").absolute().top(4).right(7).size(10).text_color(t.accent) : null))
++        .when(Boolean(this.revive), (el) => el.child(btn("revive", "rotate-ccw-clock", tr("rail.revive"), () => run("mod.open", { name: "revive" }))))
 +        .child(btn("mod-updates", "refresh", tr("rail.modUpdates"), () => openSettings("mod-updates", 0.8, 0.85), n > 0 ? t.accent : null,
 +          n > 0 ? div().absolute().top(1).right(4).min_w(15).h(15).px(3).rounded(8).bg(t.accent).text_color(t.background).text_size(10).font_bold().flex().items_center().justify_center().child(String(n)) : null))
 +        .child(btn("machine", "monitor", tr("rail.addMachine"), () => run("mod.open", { name: "machine-add" })))
-+        .child(btn("background", "image", tr("rail.wallpaper"), () => openSettings("background-settings", 480, 300)))
 +        .child(btn("settings", "settings", tr("rail.settings"), () => run("app.settings"), null,
 +          updates().app.ready ? svg("state-icons/info.svg").absolute().top(4).right(7).size(10).text_color(t.accent) : null));
      }
@@ -766,6 +916,28 @@ index f3fb4e5a42a344c744317c08d166511ab29e7762..00000000000000000000000000000000
 ->
 -  <path d="M5 12h14" />
 -</svg>
+diff --git a/mod.json b/mod.json
+index 3e951e3d2416cbe15387bd5807396bcd3fe53d31..3220cbefd07e4bf852b346e7f300793648ee46ce 100644
+--- a/mod.json
++++ b/mod.json
+@@ -1,4 +1,16 @@
+ {
+   "place": "none",
+-  "title": "undefined"
++  "title": "undefined",
++  "palette": [
++    {
++      "title": "Wallpaper",
++      "command": "islands-workspace-chrome.wallpaper",
++      "words": "fond d'écran image background Volchan's Herd"
++    },
++    {
++      "title": "Revive settings",
++      "command": "islands-workspace-chrome.revive-settings",
++      "words": "Réglages de Revive reboot redémarrage messages hooks install Volchan's Herd"
++    }
++  ]
+ }
 diff --git a/package-check.svg b/package-check.svg
 new file mode 100644
 index 0000000000000000000000000000000000000000..3722cc6eee4c36528b1f7c402116f242873218db
@@ -885,6 +1057,27 @@ index 0000000000000000000000000000000000000000..8154f0fcad89a4641548bc907cb8d481
 +  <path d="M21 3v5h-5" />
 +  <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" />
 +  <path d="M8 16H3v5" />
++</svg>
+diff --git a/rotate-ccw-clock.svg b/rotate-ccw-clock.svg
+new file mode 100644
+index 0000000000000000000000000000000000000000..67152e4fbda9c61602d11985f3f1fa74136f00d7
+--- /dev/null
++++ b/rotate-ccw-clock.svg
+@@ -0,0 +1,15 @@
++<svg
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="currentColor"
++  stroke-width="2"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
++  <path d="M3 3v5h5" />
++  <path d="M12 7v5l4 2" />
 +</svg>
 diff --git a/server.svg b/server.svg
 deleted file mode 100644

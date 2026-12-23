@@ -64,6 +64,8 @@ PATCHES = REPO / "setup" / "patches"
 EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 # Optional mods whose id changed: an install that has the old one gets the new one, with its files and answers.
 RENAMED = {"temps": "timesheet"}
+# Base mods the setup no longer ships: an update takes them away (the backup before it keeps them).
+RETIRED = ["background-settings"]
 
 
 def runs_here(m):
@@ -223,7 +225,9 @@ def prune(node, drop):
 
 
 def remove(path):
-    if path.is_dir():
+    if path.is_symlink():
+        path.unlink()
+    elif path.is_dir():
         # A running Herdr can still write into a mod being removed (Windows: "directory not empty"): try again.
         for attempt in range(10):
             try:
@@ -343,6 +347,18 @@ def renamed_here(home):
 def migrate(home):
     """Renamed mods take their new id in place: folder (with the person's files: config.json, data), layout blocks
     (where they were, at their size). Answers in setup.json are mapped by decisions()."""
+    # The islands' opacity moved from the mod's settings.json (replaced by each update) to data/, which updates keep.
+    opacity = home / "data" / "islands-workspace-chrome" / "opacity.json"
+    old = home / "mods" / "islands-workspace-chrome" / "settings.json"
+    if old.is_file() and not opacity.exists():
+        try:
+            s = json.loads(old.read_text(encoding="utf-8"))
+            kept = {k: s[k] for k in ("opacity", "main_opacity") if isinstance(s.get(k), (int, float))}
+            if kept:
+                opacity.parent.mkdir(parents=True, exist_ok=True)
+                opacity.write_text(json.dumps(kept, indent=2) + "\n", encoding="utf-8")
+        except (OSError, ValueError):
+            pass
     for old, new in RENAMED.items():
         src, dst = home / "mods" / old, home / "mods" / new
         if not src.is_dir():
@@ -625,6 +641,12 @@ def install_from(src, home, keep, known, never, later, no_backup=False):
     if not (no_backup and (home / "setup.json").exists()):
         backup(home)
     migrate(home)
+    # A leftover retired mod is harmless: one that can't be removed must not stop the update.
+    for name in RETIRED:
+        try:
+            remove(home / "mods" / name)
+        except OSError as e:
+            print(f"warning: {home / 'mods' / name} not removed: {e}", file=sys.stderr)
     # Only an update keeps them: a first install over Herdr's own defaults brings the setup's.
     mine = {f: (home / f).read_bytes() for f in USER_FILES if (home / f).is_file()} if (home / "setup.json").exists() else {}
     once = {f: (home / f).read_bytes() for f in ONCE if (home / f).is_file()}
@@ -661,8 +683,8 @@ def install_from(src, home, keep, known, never, later, no_backup=False):
     skip = sorted(m["id"] for m in CATALOGUE["optional"] if m["id"] not in keep)
     known = sorted(known if known is not None else {m["id"] for m in CATALOGUE["optional"]})
     prev = read_setup(home)
-    # The agents chosen in Herdr stay; a first install asks Herdr to open the Volchan's Herd window (it clears "welcome").
-    kept = {k: prev[k] for k in ("agents", "main_agent", "welcome") if k in prev} if prev is not None else {"welcome": True}
+    # The agents chosen in Herdr stay. Nothing opens Volchan's Herd by itself: what is left to do marks its rail button.
+    kept = {k: prev[k] for k in ("agents", "main_agent") if k in prev} if prev is not None else {}
     write_setup(home, {"source": str(REPO), "version": VERSION, "lang": LANG, "skip": skip, "known": known,
                        "never": sorted(set(never) - keep), "later": sorted(set(later) - keep), "agents_found": agents_found(), **kept})
     # The publisher's key, kept from the first install on: later versions must be signed with it.

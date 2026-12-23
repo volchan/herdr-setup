@@ -102,10 +102,10 @@ index 0000000000000000000000000000000000000000..676038bf49ff92fff973f26e7ed96b31
 +}
 diff --git a/i18n/en.json b/i18n/en.json
 new file mode 100644
-index 0000000000000000000000000000000000000000..80f3d89db665ad86dc1d2413ac17c072372fa2db
+index 0000000000000000000000000000000000000000..845c01072b3f0f6e9c1fd84ae9252ecc174cd380
 --- /dev/null
 +++ b/i18n/en.json
-@@ -0,0 +1,230 @@
+@@ -0,0 +1,236 @@
 +{
 +  "filter": "Filter files",
 +  "view.tree": "Tree",
@@ -334,14 +334,20 @@ index 0000000000000000000000000000000000000000..80f3d89db665ad86dc1d2413ac17c072
 +  "act.release create.running": "releasing",
 +  "act.release create.done": "released",
 +  "act.issue create.running": "opening issue",
-+  "act.issue create.done": "opened issue"
++  "act.issue create.done": "opened issue",
++  "menu.nvim": "Edit with Neovim",
++  "move.done": "Moved",
++  "move.incomplete": "Move incomplete",
++  "move.moved.one": "{n} moved to {dest}",
++  "move.moved.other": "{n} moved to {dest}",
++  "move.intoItself": "{name}: a folder can't go inside itself"
 +}
 diff --git a/i18n/fr.json b/i18n/fr.json
 new file mode 100644
-index 0000000000000000000000000000000000000000..3fe615ac1ea3b0a64630e20f747e36fac2803902
+index 0000000000000000000000000000000000000000..c4e93bae898aa7b9f55f577fe44fa6a394f33f76
 --- /dev/null
 +++ b/i18n/fr.json
-@@ -0,0 +1,230 @@
+@@ -0,0 +1,236 @@
 +{
 +  "filter": "Filtrer",
 +  "view.tree": "Arbre",
@@ -570,7 +576,13 @@ index 0000000000000000000000000000000000000000..3fe615ac1ea3b0a64630e20f747e36fa
 +  "act.release create.running": "publication de la release",
 +  "act.release create.done": "release publiée",
 +  "act.issue create.running": "ouverture de l'issue",
-+  "act.issue create.done": "issue ouverte"
++  "act.issue create.done": "issue ouverte",
++  "menu.nvim": "Modifier avec Neovim",
++  "move.done": "Déplacé",
++  "move.incomplete": "Déplacement incomplet",
++  "move.moved.one": "{n} déplacé dans {dest}",
++  "move.moved.other": "{n} déplacés dans {dest}",
++  "move.intoItself": "{name} : un dossier ne peut pas aller dans lui-même"
 +}
 diff --git a/jsconfig.json b/jsconfig.json
 new file mode 100644
@@ -639,7 +651,7 @@ index 0000000000000000000000000000000000000000..ad470a1ca030d57731f59bbb6d27f901
 +  <path d="M7 16h10" />
 +</svg>
 diff --git a/main.js b/main.js
-index 9c2901685c6dc5e37b4b60456f4db76a745af802..53decb58561870eaafd165750683163f3d5552ec 100644
+index 9c2901685c6dc5e37b4b60456f4db76a745af802..8dd9cbebadd112263878f0bb965d031cc88b6506 100644
 --- a/main.js
 +++ b/main.js
 @@ -7,10 +7,12 @@
@@ -806,7 +818,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..53decb58561870eaafd165750683163f
    const cwd = panes().find((p) => p.terminal === address)?.cwd;
    const rel = relTo(cwd, abs), path = rel || abs;
    const text = `@${/\s/.test(path) ? `"${path}"` : path} `;
-@@ -274,9 +302,182 @@ function sendToAgent(cx, abs) {
+@@ -274,9 +302,214 @@ function sendToAgent(cx, abs) {
    cx.timer.after(600, (cx) => { if (before !== undefined) cx.write_to_clipboard(before); });
  }
  
@@ -821,19 +833,21 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..53decb58561870eaafd165750683163f
 +}
 +
 +// Copies files dropped from the Finder into a folder, never over an existing name.
-+// Another machine gets them over scp, through the ssh master the Ports card keeps when it is up.
++// Another machine gets them over scp, through the ssh master the Ports card keeps when it is up (not on Windows).
 +async function copyInto({ root, on }, rel, paths) {
 +  const dest = join(root, rel);
 +  let copied = 0; const skipped = [], failed = [];
 +  try {
 +    const target = on ? await sshTarget(on) : null;
 +    if (on && !target) throw new Error(tr("error.noSshTarget", { machine: on }));
++    // Windows' OpenSSH has no shared connections: scp fails with a ControlPath, so it connects on its own there.
++    const master = windows() ? [] : ["-o", `ControlPath=${home()}/.local/state/herdr-ports/${on}.sock`, "-o", "ControlMaster=no"];
 +    for (const src of paths) {
 +      const name = src.replace(/[\\/]+$/, "").split(/[\\/]/).pop();
 +      const exists = await fsRun(on, "test", ["-e", `${dest}/${name}`]);
 +      if (exists.code === 0) { skipped.push(name); continue; }
 +      const r = on
-+        ? await fsRun(null, "scp", ["-r", "-q", "-o", "BatchMode=yes", "-o", `ControlPath=${home()}/.local/state/herdr-ports/${on}.sock`, "-o", "ControlMaster=no", src, `${target}:${dest}/`])
++        ? await fsRun(null, "scp", ["-r", "-q", "-o", "BatchMode=yes", ...master, src, `${target}:${dest}/`])
 +        : await fsRun(null, "cp", ["-R", "-n", src, `${dest}/`]);
 +      if (r.code === 0) copied++; else failed.push(`${name}: ${r.stderr.trim().split("\n").pop()}`);
 +    }
@@ -872,6 +886,26 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..53decb58561870eaafd165750683163f
 +    : platform === "linux" ? await exec("gio", ["trash", "--", path])
 +    : await fsRun(null, "mv", [path, `${home()}/.Trash/${name} ${new Date().toISOString().replace(/[:.]/g, "-")}`]);
 +  if (r.code !== 0) throw new Error(last(r));
++}
++
++// Tree entries dropped on a folder of the same tree move into it; one already there by that name is left alone.
++async function moveInto({ root, on }, rels, destRel) {
++  let moved = 0; const skipped = [], failed = [];
++  for (const rel of rels) {
++    const name = rel.split("/").pop();
++    if (dirOf(rel) === destRel) continue;
++    if (destRel === rel || destRel.startsWith(`${rel}/`)) { failed.push(tr("move.intoItself", { name })); continue; }
++    const to = `${join(root, destRel)}/${name}`;
++    if ((await fsRun(on, "test", ["-e", to])).code === 0) { skipped.push(name); continue; }
++    const r = await fsRun(on, "mv", [join(root, rel), to]);
++    if (r.code === 0) moved++; else failed.push(`${name}: ${last(r)}`);
++  }
++  if (!moved && !skipped.length && !failed.length) return;
++  const parts = [];
++  if (moved) parts.push(tr("move.moved", { n: moved, dest: destRel || tr("drop.rootFolder") }));
++  if (skipped.length) parts.push(tr("drop.skipped", { n: skipped.length, names: skipped.slice(0, 3).join(", ") }));
++  if (failed.length) parts.push(tr("drop.failed", { errors: failed.slice(0, 2).join("; ") }));
++  notify({ title: tr(failed.length ? "move.incomplete" : "move.done"), body: parts.join(" · "), level: failed.length ? "error" : skipped.length ? "warning" : "info", timeout: failed.length ? 6000 : 3500 });
 +}
 +
 +const asksRefresh = () => setShared(`${NAME}.refresh`, { n: Date.now() });
@@ -927,12 +961,22 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..53decb58561870eaafd165750683163f
 +  if (kept.modal || kept.backdrop) setShared(MODAL_KEY, null);
 +}
 +
++// This Windows computer has no sh: nvim on the PATH, else where installNvim() puts it (%LOCALAPPDATA% under home).
++async function findNvimWindows() {
++  const first = (r) => (r.code === 0 ? r.stdout.trim().split(/\r?\n/)[0] : "");
++  const local = `${home()}\\AppData\\Local\\Programs\\nvim-win64\\bin\\nvim.exe`;
++  try { const found = first(await exec("where", ["nvim"])); if (found) return found; } catch {}
++  try { if ((await exec(local, ["--version"])).code === 0) return local; } catch {}
++  return "";
++}
++
 +async function openNvim(abs, on) {
 +  let nvim = "";
-+  try { const r = await exec("sh", ["-c", FIND_NVIM], { on }); if (r.code === 0) nvim = r.stdout.trim().split("\n")[0]; } catch {}
++  if (windows(on)) nvim = await findNvimWindows();
++  else try { const r = await exec("sh", ["-c", FIND_NVIM], { on }); if (r.code === 0) nvim = r.stdout.trim().split("\n")[0]; } catch {}
 +  if (!nvim) { openModal(430, 160, { install: { on: on ?? null } }); return; }
 +  const all = panes(), cur = all.find((p) => p.focused) ?? all[0];
-+  if (cur) run("pane.split", { direction: "right", pane: cur.pane, argv: [nvim, "--cmd", NVIM_CLEAR, "-c", "doautocmd ColorScheme", abs] });
++  if (cur) run("pane.split", { direction: "right", pane: cur.pane, argv: [nvim, "--cmd", NVIM_CLEAR, "-c", "doautocmd ColorScheme", "--", abs] });
 +}
 +
 +const nvimKeys = () => [
@@ -989,7 +1033,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..53decb58561870eaafd165750683163f
      if (this.menu) return;
      this.handle = cx.focus_handle();
      this.scroll = VirtualListScrollHandle.new();
-@@ -292,23 +493,34 @@ export default class FileTree extends View {
+@@ -292,23 +525,34 @@ export default class FileTree extends View {
      this.saved = new Map(); this.flashes = new Map(); this.bashStarts = new Map(); this.recent = [];
      this.sizes = new Map(); this.sizing = new Set(); this.visible = [];
      this.chip = null; this.branchFlash = null; this.width = 320; this.query = ""; this.hits = null; this.searchSeq = 0;
@@ -1032,7 +1076,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..53decb58561870eaafd165750683163f
      cx.timer.every(1000, (cx) => this.tick(cx));
    }
  
-@@ -329,6 +541,7 @@ export default class FileTree extends View {
+@@ -329,6 +573,7 @@ export default class FileTree extends View {
    // ── the folder shown ─────────────────────────────────────────────────────────────────
    wanted() {
      const loc = location();
@@ -1040,7 +1084,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..53decb58561870eaafd165750683163f
      if (!this.follow && this.pinned) return { root: this.pinned, on: this.pinnedOn };
      return { root: loc.cwd, on: loc.on };
    }
-@@ -340,7 +553,7 @@ export default class FileTree extends View {
+@@ -340,7 +585,7 @@ export default class FileTree extends View {
      this.entries = new Map(); this.folders = new Set(s?.folders); this.pending = new Set();
      this.cursor = s?.cursor ?? ""; this.git = emptyGit(); this.index = null; this.hits = null;
      this.sizes = new Map(); this.sizing = new Set(); this.error = null; this.limited = false;
@@ -1049,7 +1093,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..53decb58561870eaafd165750683163f
      if (this.query) { this.query = ""; this.input?.set_value(""); }
      this.closePreview();
    }
-@@ -354,27 +567,33 @@ export default class FileTree extends View {
+@@ -354,27 +599,33 @@ export default class FileTree extends View {
      this.refresh(cx);
    }
  
@@ -1093,7 +1137,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..53decb58561870eaafd165750683163f
          }
          cx.notify();
        }
-@@ -388,14 +607,36 @@ export default class FileTree extends View {
+@@ -388,14 +639,36 @@ export default class FileTree extends View {
      if (more) this.limited = true;
    }
  
@@ -1133,7 +1177,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..53decb58561870eaafd165750683163f
        if (status.code === 0) parseStatus(status.stdout, git);
        const head = await g(["rev-parse", "--verify", "-q", "HEAD"]);
        if (head.code === 0) {
-@@ -413,7 +654,8 @@ export default class FileTree extends View {
+@@ -413,7 +686,8 @@ export default class FileTree extends View {
      cx.spawn(async (cx) => {
        try {
          while (this.current(ctx)) {
@@ -1143,7 +1187,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..53decb58561870eaafd165750683163f
            if (!this.current(ctx)) return;
            this.changed(paths, cx);
          }
-@@ -425,15 +667,16 @@ export default class FileTree extends View {
+@@ -425,15 +699,16 @@ export default class FileTree extends View {
      const now = Date.now();
      this.recent = this.recent.filter((r) => now - r.at < 15000);
      this.recent.push({ at: now, paths });
@@ -1165,7 +1209,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..53decb58561870eaafd165750683163f
    }
  
    toggle(path, cx) {
-@@ -474,7 +717,9 @@ export default class FileTree extends View {
+@@ -474,7 +749,9 @@ export default class FileTree extends View {
      cx.spawn(async (cx) => {
        try {
          if (!this.index) {
@@ -1176,7 +1220,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..53decb58561870eaafd165750683163f
            if (!this.current(ctx)) return;
            this.index = index;
          }
-@@ -491,7 +736,7 @@ export default class FileTree extends View {
+@@ -491,7 +768,7 @@ export default class FileTree extends View {
  
    clearSearch(cx) {
      this.query = ""; this.hits = null; this.searchSeq++;
@@ -1185,7 +1229,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..53decb58561870eaafd165750683163f
      cx.notify();
    }
  
-@@ -566,12 +811,13 @@ export default class FileTree extends View {
+@@ -566,12 +843,13 @@ export default class FileTree extends View {
      const dir = `${home()}/.local/state/herdr-filetree`;
      cx.spawn(async (cx) => {
        try { await exec("mkdir", ["-p", dir]); } catch {}
@@ -1203,7 +1247,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..53decb58561870eaafd165750683163f
      });
    }
  
-@@ -617,7 +863,7 @@ export default class FileTree extends View {
+@@ -617,7 +895,7 @@ export default class FileTree extends View {
      if (!this.related(e.cwd)) return;
      const a = e.actions?.[e.actions.length - 1];
      if (!a) return;
@@ -1212,7 +1256,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..53decb58561870eaafd165750683163f
      if (e.state !== "running") {
        this.branchFlash = { tone: a.tone, at: Date.now() };
        if (e.paths?.length) this.flash(e.paths, "green", cx, READ_REVEAL);
-@@ -667,6 +913,8 @@ export default class FileTree extends View {
+@@ -667,6 +945,8 @@ export default class FileTree extends View {
    tick(cx) {
      const now = Date.now();
      let dirty = false;
@@ -1221,7 +1265,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..53decb58561870eaafd165750683163f
      for (const [p, v] of this.flashes) {
        const age = now - v.at;
        if (age >= TINT_MS) { this.flashes.delete(p); dirty = true; }
-@@ -707,6 +955,7 @@ export default class FileTree extends View {
+@@ -707,6 +987,7 @@ export default class FileTree extends View {
  
    // inRender: called while drawing (a request from another mod), where notify is refused.
    show(rel, cx, inRender = false) {
@@ -1229,7 +1273,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..53decb58561870eaafd165750683163f
      this.closePreview();
      this.file = rel;
      const ctx = this.ctx;
-@@ -714,25 +963,30 @@ export default class FileTree extends View {
+@@ -714,25 +995,30 @@ export default class FileTree extends View {
        try {
          const text = await readTextFile(join(ctx.root, rel), { on: ctx.on });
          if (this.file !== rel || !this.current(ctx)) return;
@@ -1265,7 +1309,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..53decb58561870eaafd165750683163f
      if (how === "preview" || this.on) { this.show(rel, cx); return; }
      cx.spawn(async (cx) => {
        try {
-@@ -741,16 +995,222 @@ export default class FileTree extends View {
+@@ -741,16 +1027,253 @@ export default class FileTree extends View {
            const argv = words(how), dir = abs.replace(/[\\/][^\\/]*$/, "");
            const filled = argv.map((w) => w.replace(/\{(path|dir)\}/g, (_, k) => (k === "path" ? abs : dir)));
            const r = await exec(filled[0], [...filled.slice(1), ...(argv.some((w) => w.includes("{path}")) ? [] : [abs])], { cwd: dir });
@@ -1419,12 +1463,43 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..53decb58561870eaafd165750683163f
 +    });
 +  }
 +
-+  drop(paths, cx) {
++  // The tree row under a pointer event on the list's area (rows of a virtual list take no drop or move handler).
++  rowAt(ev) {
++    const z = settings().zoom || 1, x = (ev.local_position?.x ?? -1) / z, y = (ev.local_position?.y ?? -1) / z;
++    if (x < 0 || y < 0 || x > this.width || y > (this.scroll.viewport_size?.().height || Infinity)) return undefined;
++    return this.shownRows?.[Math.floor((y + (this.scroll.offset?.().y ?? 0)) / ROW)] ?? null;
++  }
++  // A row dragged within the tree (Herdr gives it no drop: the window's moves and release are followed) moves onto
++  // the folder under the pointer (a file's folder) at release. That folder is lit; a closed one opens after 1 s.
++  dragMove(ev, cx) {
++    if (ev.pressed_button !== "left") { if (this.dragFrom !== undefined) this.dragEnd(cx); return; }
++    const r = this.rowAt(ev);
++    if (this.dragFrom === undefined) { this.dragFrom = r && !r.flat ? r.rel : null; return; } // null: began elsewhere
++    if (this.dragFrom === null) return;
++    const target = r && !r.flat && r.rel !== this.dragFrom ? (r.e?.dir ? r.rel : dirOf(r.rel)) : null;
++    if ((this.spring?.rel ?? null) === target) return;
++    const s = this.spring = target === null ? null : { rel: target };
++    cx.notify();
++    if (s && r.e?.dir && !r.open) cx.timer.after(1000, (cx) => { if (this.spring === s) this.open([target], cx); });
++  }
++  dragEnd(cx) {
++    const from = this.dragFrom, to = this.spring?.rel;
++    this.dragFrom = undefined;
++    if (this.spring) { this.spring = null; cx.notify(); }
++    if (from && to !== undefined) cx.spawn(async () => { await moveInto(this.ctx, [from], to); asksRefresh(); });
++  }
++  // Files dropped from outside: the picker, on the folder under the pointer's last position.
++  dropOut(paths, cx) {
++    const r = this.lastOver;
++    this.drop(paths, cx, r && !r.flat ? (r.e?.dir ? r.rel : dirOf(r.rel)) : undefined);
++  }
++  // `folder`: the folder suggested in the picker.
++  drop(paths, cx, folder) {
 +    if (!paths?.length || !this.root) return;
 +    const at = Date.now();
 +    if (this.lastDrop && at - this.lastDrop < 500) return; // the same drop, seen by two levels
 +    this.lastDrop = at;
-+    openModal(460, 540, { picker: { root: this.root, on: this.on ?? null, paths, current: this.dropTarget() } });
++    openModal(460, 540, { picker: { root: this.root, on: this.on ?? null, paths, current: folder ?? this.dropTarget() } });
 +  }
 +
 +  // The dialog's folders, listed one level at a time as they are opened.
@@ -1491,7 +1566,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..53decb58561870eaafd165750683163f
    }
  
    // A virtual list's rows can't hold handlers, so the list reports the row and
-@@ -805,7 +1265,9 @@ export default class FileTree extends View {
+@@ -805,7 +1328,9 @@ export default class FileTree extends View {
      else if (k === "pagedown") this.move(rows, 10);
      else if (k === "home") this.move(rows, -rows.length);
      else if (k === "end") this.move(rows, rows.length);
@@ -1502,7 +1577,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..53decb58561870eaafd165750683163f
      else if (k === ".") { this.showHidden = !this.showHidden; this.savePrefs(); }
      else if (k === "escape") { if (this.query) this.clearSearch(cx); else this.cursor = ""; }
      else if (/^[1-9]$/.test(k) && VIEWS[Number(k) - 1]) this.setView(VIEWS[Number(k) - 1][0], cx);
-@@ -841,15 +1303,14 @@ export default class FileTree extends View {
+@@ -841,15 +1366,14 @@ export default class FileTree extends View {
    flatRow(r, t, R, now) {
      const { rel, e } = r, tone = tones(t), selected = rel === this.cursor;
      const fl = this.flashOf(rel, true, now), lit = fl ? tone[fl.tone] : null;
@@ -1521,13 +1596,14 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..53decb58561870eaafd165750683163f
        .child(div().flex_none().w(26).text_size(11).text_color(t.dim).text_right().child(ago(h.at)));
    }
  
-@@ -866,14 +1327,14 @@ export default class FileTree extends View {
+@@ -866,14 +1390,15 @@ export default class FileTree extends View {
        ? (e.dir ? (this.sizes.has(rel) ? formatSize(this.sizes.get(rel)) : "…") : formatSize(e.size))
        : (!e.dir && !loc && this.width > 250 ? stamp(e.mtime) : "");
      const selected = rel === this.cursor;
 -    const pulse = (el) => el.loop("opacity", { from: 0.35, to: 1, period: 900 });
      return h_flex().id(`ft-${rel}`).h(ROW).flex_none().pl(6 + depth * 14).pr(10).gap(6).items_center().rounded(R).cursor_pointer()
 +      .drag_paths([join(this.root, rel)], { on: this.on ?? null })
++      .when(this.spring?.rel === rel, (el) => el.bg(alpha(t.accent ?? t.foreground, 0.16)))
        .when(selected, (el) => el.bg(t.selected)).when(!selected, (el) => el.hover((s) => s.bg(t.hover)))
        .when(Boolean(fl?.bright), (el) => el.bg(alpha(lit, 0.13)))
        .child(e.dir ? svg(ICON(`chevron-${open ? "down" : "right"}`)).size(12).flex_none().text_color(t.dim) : div().w(12).flex_none())
@@ -1539,7 +1615,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..53decb58561870eaafd165750683163f
        .when(Boolean(meta), (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child(meta)))
        .when(Boolean(loc?.[0]), (el) => el.child(div().flex_none().text_size(11).text_color(t.ansi2).child(`+${loc[0]}`)))
        .when(Boolean(loc?.[1]), (el) => el.child(div().flex_none().text_size(11).text_color(t.ansi1).child(`−${loc[1]}`)))
-@@ -892,17 +1353,18 @@ export default class FileTree extends View {
+@@ -892,17 +1417,18 @@ export default class FileTree extends View {
  
    // Branch, totals, a bar of modified / new / deleted, and its legend.
    summary(t) {
@@ -1561,7 +1637,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..53decb58561870eaafd165750683163f
          .when(Boolean(b?.ahead), (el) => el.child(div().flex_none().text_color(tone.teal).child(`↑${b.ahead}`)))
          .when(Boolean(b?.behind), (el) => el.child(div().flex_none().text_color(tone.blue).child(`↓${b.behind}`)))
          .child(div().flex_1())
-@@ -912,11 +1374,27 @@ export default class FileTree extends View {
+@@ -912,11 +1438,27 @@ export default class FileTree extends View {
          ? h_flex().h(4).gap(2).children(parts.map(([n, color]) => div().h_full().w(Math.max(3, (room * n) / total)).bg(color)))
          : div().h(4).w_full().bg(t.raised))
        .child(h_flex().gap(12).items_center().text_size(11).text_color(t.dim)
@@ -1591,7 +1667,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..53decb58561870eaafd165750683163f
    footer(t) {
      const c = this.chip, tone = tones(t);
      if (!this.cursor && !c) return null;
-@@ -925,28 +1403,61 @@ export default class FileTree extends View {
+@@ -925,28 +1467,62 @@ export default class FileTree extends View {
      return h_flex().h(24).flex_none().px(10).gap(8).items_center().text_size(11).border_t(1).border_color(t.border)
        .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(this.cursor ? this.cursor : ""))
        .when(Boolean(c), (el) => el.child(h_flex().flex_none().gap(4).items_center().text_color(color)
@@ -1619,6 +1695,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..53decb58561870eaafd165750683163f
 -    items.push(item("m-abs", "Copy absolute path", (cx) => copy(cx, m.abs)));
 -    items.push(item("m-send", "Send to agent", (cx) => sendToAgent(cx, m.abs)));
 +    if (!m.dir && MD_RE.test(m.rel)) items.push(item("m-md", tr("menu.markdown"), () => openViewer(m.abs, m.on), "book-open"));
++    if (!m.dir && !IMG_RE.test(m.rel)) items.push(item("m-nvim", tr("menu.nvim"), () => openNvim(m.abs, m.on), "square-pen"));
 +    if (!m.dir) items.push(item("m-preview", tr("menu.preview"), () => setShared(`${NAME}.preview`, { root: m.root, rel: m.rel, n: Date.now() }), "eye"));
 +    if (!m.dir && m.local) items.push(item("m-open", tr("menu.open"), () => openExternal(m.abs).catch((e) => notify({ title: tr("menu.openFailed"), body: String(e?.message ?? e), level: "error" })), "external-link"));
 +    if (m.local) items.push(item("m-reveal", tr(window()?.platform === "macos" ? "menu.revealFinder" : "menu.revealFolder"), () => revealExternal(m.abs).catch(() => {}), "folder-open"));
@@ -1662,7 +1739,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..53decb58561870eaafd165750683163f
      const req = shared(`${NAME}.preview`);
      if (req && req.n !== this.seenPreview) { this.seenPreview = req.n; if (req.root === this.root) this.show(req.rel, cx, true); }
      // Another mod (session-bar's changed chip) asks for a view.
-@@ -962,18 +1473,18 @@ export default class FileTree extends View {
+@@ -962,18 +1538,18 @@ export default class FileTree extends View {
        if (at >= 0) { this.scroll.scroll_to_item(at, "center"); this.scrollTo = null; }
        else if (!this.pending.size && !this.loading) this.scrollTo = null;
      }
@@ -1688,7 +1765,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..53decb58561870eaafd165750683163f
          return h_flex().id(`ft-tab-${id}`).h(22).px(7).gap(5).flex_none().items_center().rounded(R).cursor_pointer().text_size(11.5)
            .text_color(on ? t.foreground : t.dim).when(on, (el) => el.bg(t.selected)).when(!on, (el) => el.hover((s) => s.bg(t.hover).text_color(t.foreground)))
            .tooltip(`${label} (${i + 1})`).on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => this.setView(id, cx))
-@@ -983,51 +1494,62 @@ export default class FileTree extends View {
+@@ -983,51 +1559,65 @@ export default class FileTree extends View {
  
      // Tools sit beside the filter box and change with the view.
      const tools = this.view === "tree" ? [
@@ -1729,6 +1806,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..53decb58561870eaafd165750683163f
 +        : div().p(12).text_color(t.dim).child(this.fileError || tr("loadingFile")));
      }
  
++    this.shownRows = rows;
      const q = this.query.trim();
 -    const note = this.error || (!this.root ? "No folder"
 -      : this.view === "recent" ? (rows.length ? null : q ? "No matches" : "Files Claude reads and writes here show up in this list")
@@ -1754,13 +1832,15 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..53decb58561870eaafd165750683163f
 +    return root
 +      .when(bare, (el) => el.child(filterRow).when(Boolean(this.showTools), (el) => el.child(toolsRow())).child(this.summary(t)))
 +      .when(!bare, (el) => el.child(this.summary(t)).child(filterRow))
-+      .child(div().flex_1().min_h(0).relative().px(4).on_drop((e, cx) => this.drop(e.paths, cx))
++      .child(div().flex_1().min_h(0).relative().px(4).on_drop((e, cx) => this.dropOut(e.paths, cx))
++        .on_mouse_move((e) => { this.lastOver = this.rowAt(e); })
++        .on_window_mouse_move((e, cx) => this.dragMove(e, cx)).on_window_mouse_up("left", (_e, cx) => { if (this.dragFrom !== undefined) this.dragEnd(cx); })
          .child(v_virtual_list("ft-rows", rows.length, ROW, (i) => rows[i]?.rel ?? String(i), (range) => {
            const shown = rows.slice(range.start, range.end);
            this.visible = shown.filter((r) => !r.flat && r.e?.dir).map((r) => r.rel);
            return shown.map((r) => this.row(r, t, R, now));
 -        }).track_scroll(this.scroll).size_full()
-+        }).track_scroll(this.scroll).size_full().on_drop((e, cx) => this.drop(e.paths, cx))
++        }).track_scroll(this.scroll).size_full().on_drop((e, cx) => this.dropOut(e.paths, cx))
            .on_item_click((rel, cx) => this.press(rel, cx))
            .on_item_secondary_click((rel, _e, cx) => { const r = this.rows().find((x) => x.rel === rel); if (!r) return; this.cursor = rel; this.openMenu(rel, r.e.dir); cx.notify(); }))
          .child(Scrollbar.vertical("ft-rows").viewport_from_layout().absolute().inset_0())
@@ -1779,6 +1859,26 @@ index 0000000000000000000000000000000000000000..f3b38b41616010044d59c3c1659f310f
 +++ b/send.svg
 @@ -0,0 +1 @@
 +<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"/><path d="m21.854 2.147-10.94 10.939"/></svg>
+diff --git a/square-pen.svg b/square-pen.svg
+new file mode 100644
+index 0000000000000000000000000000000000000000..20855d75b93db713da7d5708a7ff1ba1bab944ae
+--- /dev/null
++++ b/square-pen.svg
+@@ -0,0 +1,14 @@
++<svg
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="currentColor"
++  stroke-width="2"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
++  <path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z" />
++</svg>
 diff --git a/trash.svg b/trash.svg
 new file mode 100644
 index 0000000000000000000000000000000000000000..f0edd590a65ebf5056bd92c3a90ff39efd34b98a

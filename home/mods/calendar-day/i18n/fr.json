@@ -16,7 +16,7 @@
   "island.configure": "Configurer le calendrier",
   "island.unavailable": "Calendrier indisponible",
   "island.reading": "Lecture…",
-  "island.dayOver": "Journée terminée",
+  "island.noMore": "Plus de réunion aujourd'hui",
   "island.nothing": "Rien de prévu",
   "island.noSourceConfigure": "Aucune source · Configurer",
   "island.noEvent": "Aucun événement",
