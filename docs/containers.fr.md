@@ -1,30 +1,47 @@
-# Docker
+# Conteneurs
 
-[English](docker.md)
+[English](containers.md)
 
-La fenêtre Docker gère Docker sur la machine du space courant, que ce soit cet ordinateur ou une machine distante : conteneurs
-groupés par projet Compose, leurs logs et détails, images, volumes, réseaux, utilisation du disque et le moteur
-lui-même. Les terminaux et les logs s'ouvrent comme des panes Herdr dans le space courant, sur la même machine. Elle
-fait partie du setup de base.
+La fenêtre Conteneurs gère les conteneurs de la machine du space courant, que ce soit cet ordinateur ou une machine
+distante, quel que soit ce qui les fait tourner : OrbStack, Docker Desktop ou un moteur Docker. Conteneurs groupés par
+projet Compose, leurs logs et détails, images, volumes, réseaux, utilisation du disque et le moteur lui-même. Les
+terminaux et les logs s'ouvrent comme des panes Herdr dans le space courant, sur la même machine. Elle fait partie du
+setup de base (elle s'appelait Docker avant de gérer OrbStack ; une mise à jour la renomme sur place).
 
-![La fenêtre Docker, onglet Conteneurs, avec des projets Compose et leurs conteneurs](images/docker-containers.png)
+![La fenêtre Conteneurs, onglet Conteneurs, avec des projets Compose et leurs conteneurs](images/containers-containers.png)
 
 ## Où la trouver
 
-- **Bouton du rail** : **Docker** (icône de baleine), en bas du rail. Il n'apparaît que si la machine du space affiché a
-  la commande `docker` (ou, pour un devcontainer sans Docker, si cet ordinateur l'a). Il suit le space affiché : après
-  un passage sur un space d'une autre machine, le bouton suit cette machine.
-- Quand une mise à jour de Docker est disponible pour cette machine, le bouton porte un point d'accent et son
-  libellé indique « Docker · mise à jour {version} disponible ».
+- **Bouton du rail** : en bas du rail, avec l'icône du moteur : une orbite pour OrbStack, la marque Docker sinon. Son
+  libellé nomme le moteur et sa version : « OrbStack 2.2.5 », « Docker Desktop 4.37.1 » ou « Docker Engine 29.1.2 ».
+  Il n'apparaît que si la machine du space affiché a la commande `docker` (ou, pour un devcontainer sans Docker, si cet
+  ordinateur l'a). Il suit le space affiché : après un passage sur un space d'une autre machine, le bouton suit cette
+  machine.
+- Quand une mise à jour du moteur est disponible pour cette machine, le bouton porte un point d'accent et son
+  libellé indique « {moteur} {version} disponible », par exemple « OrbStack 2.2.5 disponible ».
+
+### Quel moteur
+
+La fenêtre et le bouton reconnaissent ce qui fait tourner les conteneurs sur chaque machine, sans interroger le moteur :
+
+- **OrbStack** (macOS) : le contexte Docker courant est `orbstack`, ou `/var/run/docker.sock` pointe dans OrbStack, ou
+  le moteur se présente comme OrbStack, ou la commande `orb` est là et aucun autre moteur n'est utilisé.
+- **Docker Desktop** (macOS, Windows, Linux) : le contexte est `desktop-linux`, le socket pointe dans `~/.docker`, ou
+  la commande `docker desktop` répond.
+- **Docker Engine** : tout le reste (serveurs Linux, directement, en rootless ou via `sudo`).
+
+La version vient de l'application OrbStack (ou de `orb version`), de `docker desktop version` ou du moteur.
 
 La fenêtre s'ouvre au-dessus de l'application assombrie et peut être déplacée par son en-tête. **Échap** ferme
 d'abord une confirmation ouverte, puis la fenêtre. Un clic sur la zone assombrie la ferme aussi.
 
 ## Prérequis
 
-- La CLI Docker sur la machine du space : Docker Desktop sous macOS et Windows, Docker Engine sous Linux.
+- La CLI Docker sur la machine du space : OrbStack ou Docker Desktop sous macOS, Docker Desktop sous Windows, Docker
+  Engine sous Linux.
 - Facultatif, pour les fonctionnalités correspondantes : Docker Compose, `buildx` (builds), Docker Model Runner
-  (modèles), la commande `docker desktop` (redémarrage, arrêt et mises à jour de Docker Desktop).
+  (modèles), la commande `docker desktop` (redémarrage, arrêt et mises à jour de Docker Desktop), la commande `orb`
+  d'OrbStack (démarrage, redémarrage, arrêt et mises à jour d'OrbStack).
 - Les machines distantes sont atteintes via Herdr (ajoutées avec **Ajouter une machine**).
 - Le moteur doit être joignable par l'utilisateur courant : par son appartenance au groupe `docker`, par Docker rootless
   ou par `sudo docker` sans mot de passe. La fenêtre détermine seule le cas qui s'applique.
@@ -33,11 +50,12 @@ d'abord une confirmation ouverte, puis la fenêtre. Un clic sur la zone assombri
 
 ### En-tête et pied de fenêtre
 
-- L'icône Docker, **Docker**, une pastille de machine (« mac », **cette machine** ou le nom de la machine) avec
+- L'icône du moteur (orbite pour OrbStack, Docker sinon), **Conteneurs**, une pastille de machine (« mac », **cette machine** ou le nom de la machine) avec
   **locale**, **distante** ou **hôte du devcontainer {nom}**, et une pastille ambre **via sudo** ou **rootless**
   quand le moteur est atteint de cette façon.
 - Une pastille d'état (**Moteur actif** en vert, **Absent**, **Arrêté**, **Accès refusé**, **Injoignable** ou
-  **Recherche…**) et la version du moteur, par exemple « v29.1.2 ».
+  **Recherche…**) et le moteur avec sa version, par exemple « Docker Desktop 4.37.1 », « OrbStack 2.2.5 » ou
+  « Docker Engine 29.1.2 ».
 - **Actualiser** (flèches circulaires) et **Échap** (infobulle **Fermer**).
 - À gauche, cinq sections avec leur compteur : **Conteneurs** (« en cours/total »), **Images**, **Volumes**,
   **Réseaux**, **Système**. Elles sont grisées tant que le moteur ne tourne pas.
@@ -49,11 +67,17 @@ d'abord une confirmation ouverte, puis la fenêtre. Un clic sur la zone assombri
 
 ### Barre de mise à jour
 
-Quand le rail a trouvé une mise à jour de Docker pour cette machine, une barre d'accent sous l'en-tête indique
-« Docker Desktop {version} est disponible. » ou « Docker {version} est disponible (apt). » avec un bouton
-**Mettre à jour** (**Mise à jour…** pendant l'exécution).
+Quand le rail a trouvé une mise à jour du moteur pour cette machine, une barre d'accent sous l'en-tête indique
+« OrbStack {version} est disponible. » (« (Homebrew) » quand Homebrew l'a installé), « Docker Desktop {version} est
+disponible. » ou « Docker {version} est disponible (apt). » avec un bouton **Mettre à jour** (**Mise à jour…**
+pendant l'exécution).
 
-![La fenêtre Docker avec sa barre de mise à jour au-dessus des sections ; le rail est visible à gauche](images/docker-update.png)
+![La fenêtre Conteneurs avec sa barre de mise à jour au-dessus des sections ; le rail est visible à gauche](images/containers-update.png)
+
+- OrbStack : demande **Mettre à jour OrbStack vers {version} ?** (OrbStack redémarre ; les conteneurs en cours
+  s'arrêtent et redémarrent selon leur politique), puis ouvre un pane qui exécute `brew upgrade --cask --greedy orbstack`
+  quand le cask Homebrew l'a installé, `orb update` sinon. La version installée est comparée au flux de mises à jour
+  d'OrbStack (celui que suit Homebrew).
 
 - Docker Desktop : demande **Mettre à jour Docker Desktop vers {version} ?** (il télécharge la mise à jour puis
   redémarre ; les conteneurs en cours s'arrêtent et redémarrent selon leur politique), puis annonce « Docker Desktop
@@ -62,6 +86,8 @@ Quand le rail a trouvé une mise à jour de Docker pour cette machine, une barre
   demande le mot de passe.
 
 Le rail cherche les mises à jour au plus une fois par heure et par machine.
+
+![OrbStack sur cet ordinateur : l'icône d'orbite dans le rail et l'en-tête, « OrbStack 2.2.1 » et sa barre de mise à jour](images/containers-orbstack.png)
 
 ### Conteneurs
 
@@ -88,7 +114,7 @@ Le rail cherche les mises à jour au plus une fois par heure et par machine.
 
 ### Détails d'un conteneur
 
-![Détails d'un conteneur, onglet Logs, avec les cartes Ressources, ports, Montages et Configuration](images/docker-details.png)
+![Détails d'un conteneur, onglet Logs, avec les cartes Ressources, ports, Montages et Configuration](images/containers-details.png)
 
 Cliquer sur le nom d'un conteneur ou sur son icône de logs.
 
@@ -133,15 +159,16 @@ Cliquer sur le nom d'un conteneur ou sur son icône de logs.
 
 ### Système
 
-![L'onglet Système : moteur, utilisation du disque, builds, modèles et recherche Docker Hub](images/docker-system.png)
+![L'onglet Système : moteur, utilisation du disque, builds, modèles et recherche Docker Hub](images/containers-system.png)
 
-- La version de Docker et **Tout nettoyer** (supprime les conteneurs arrêtés, les images inutilisées, les réseaux et le
+- Les versions du moteur (« Docker Desktop 4.37.1 · moteur 29.1.2 », ou « Docker Engine 29.1.2 ») et **Tout nettoyer** (supprime les conteneurs arrêtés, les images inutilisées, les réseaux et le
   cache de build ; les volumes restent).
 - **Moteur** : les contextes Docker sous forme de pastilles (le contexte courant est mis en avant ; cliquer sur un
   autre pour y passer), le résumé du moteur (CPU, mémoire, nom), et l'utilisation du **Disque** par les images, les
   conteneurs, les volumes et le cache de build, chacun avec ce qui est récupérable et un bouton **Nettoyer**. Docker
-  Desktop sur cet ordinateur : **Redémarrer** et **Arrêter** (qui demande confirmation). Ailleurs : **Redémarrer** ouvre un
-  pane qui exécute `sudo systemctl restart docker`.
+  Desktop sur cet ordinateur : **Redémarrer** et **Arrêter** (qui demande confirmation). OrbStack sur cet ordinateur :
+  **Redémarrer** (`orb restart docker`) et **Arrêter** (`orb stop`, avec confirmation). Ailleurs : **Redémarrer** ouvre
+  un pane qui exécute `sudo systemctl restart docker`.
 - **Builds** : les 6 derniers builds avec leur état et un bouton pour leurs logs dans un pane, ou « buildx history
   n'est pas disponible ici. »
 - **Modèles** (Docker Model Runner) : les modèles avec leur taille et **Discuter** (ouvre un pane pour parler au
@@ -157,13 +184,13 @@ les cas.
 
 | État | Affiche | Actions |
 |------|---------|---------|
-| Recherche | **Recherche de Docker…** | |
+| Recherche | **Recherche du moteur de conteneurs…** | |
 | Absent | **Docker n'est pas installé** : l'installation se fait dans un pane Herdr sur la machine ; le mot de passe sudo y est demandé, jamais stocké | **Installer Docker** (machines distantes) |
 | Accès refusé | **Accès refusé au moteur** : Docker tourne mais l'utilisateur n'y a pas accès | **Rejoindre le groupe docker** (ouvre un pane ; se reconnecter ensuite), **Autoriser sudo docker sans mot de passe** (explique d'abord le risque, puis ouvre un pane qui installe la règle) |
-| Arrêté | **Le moteur Docker est arrêté** | **Démarrer Docker Desktop** (macOS, cet ordinateur), **Démarrer Docker** (machines distantes, `sudo systemctl enable --now docker`) |
+| Arrêté | **Le moteur Docker est arrêté**, ou **OrbStack est arrêté** | **Démarrer OrbStack** (`orb start`) ou **Démarrer Docker Desktop** (macOS, cet ordinateur), **Démarrer Docker** (machines distantes, `sudo systemctl enable --now docker`) |
 | Injoignable | **Machine injoignable** : pas de réponse de la machine | |
 
-![La fenêtre quand le moteur est arrêté](images/docker-stopped.png)
+![La fenêtre quand le moteur est arrêté](images/containers-stopped.png)
 
 Un devcontainer sans Docker utilise le Docker de la machine qui l'héberge (pastille « hôte du devcontainer »). Les
 panes ne peuvent pas s'y ouvrir : « Indisponible : ce space est un devcontainer sans Docker, son terminal ne peut pas
@@ -171,12 +198,15 @@ joindre l'hôte. »
 
 ## Réglages
 
-Aucun. La fenêtre suit la machine du space affiché et le contexte Docker courant.
+Aucun. La fenêtre suit la machine du space affiché, son moteur et le contexte Docker courant.
 
 ## Dépannage
 
-- **Pas de bouton Docker dans le rail** : la machine du space affiché n'a pas de commande `docker` dans son `PATH`.
-  Installer Docker Desktop ou Docker Engine, puis changer de space ou attendre une minute.
+- **Pas de bouton Conteneurs dans le rail** : la machine du space affiché n'a pas de commande `docker` dans son `PATH`.
+  Installer OrbStack, Docker Desktop ou Docker Engine, puis changer de space ou attendre une minute.
+- **Le bouton montre le mauvais moteur** (OrbStack et Docker Desktop installés tous les deux) : le contexte Docker
+  courant décide. `docker context use orbstack` ou `docker context use desktop-linux`, puis attendre une minute.
+- **« OrbStack est arrêté »** : **Démarrer OrbStack**, puis attendre (la fenêtre revérifie au bout de 8 secondes).
 - **« Le moteur Docker est arrêté »** : sous macOS, **Démarrer Docker Desktop**, puis attendre (la fenêtre revérifie
   au bout de 8 secondes). Sous Windows et Linux sur cet ordinateur, démarrer Docker Desktop ou le service `docker` à la main,
   puis **Vérifier à nouveau**. Sur une machine distante, **Démarrer Docker**.
@@ -187,12 +217,13 @@ Aucun. La fenêtre suit la machine du space affiché et le contexte Docker coura
   vérifier dans la liste des spaces du rail, puis **Vérifier à nouveau**.
 - **« Docker n'est pas installé »** sur une machine distante : **Installer Docker** exécute le script d'installation de
   Docker dans un pane sur cette machine. Se reconnecter ensuite à la machine pour que le groupe `docker` s'applique.
-- **Une action échoue** : le pied affiche « docker {commande} a échoué » et le message de Docker en rouge.
+- **Une action échoue** : le pied affiche « docker {commande} a échoué » (ou « orb {commande} a échoué ») et le message en rouge.
 
 <!-- IMAGES:
-docker-containers.png: Containers tab, engine running on this computer (chip "mac", "local"), two Compose projects "shop" (web, db, cache; db healthy, port chips 8080 and 5432) and "blog" (1 container) folded, plus a loose container "old-worker" exited with an error (red mark); CPU and memory filled; footer "Live · 5 containers · 3 running".
-docker-details.png: details of "shop-web-1": Logs tab with Follow on, a red error line and an amber warning line, side cards Resources, Ports (localhost:8080 open), Mounts, Configuration with Health healthy.
-docker-system.png: System tab: two contexts (default highlighted), Docker Desktop engine summary, Disk rows with reclaimable sizes and Clean up, Builds with 3 entries (one failed), Models with one model and Chat, Docker Hub results for "postgres" with the Official chip.
-docker-stopped.png: the window on a stopped Docker Desktop: pill "Stopped", the message "The Docker engine is stopped" with "Start Docker Desktop" and "Check again", left sections greyed out.
-docker-update.png: the accent update bar under the header "Docker Desktop 4.37.1 is available." with Update, over the System tab; the rail is visible on the left with the app behind.
+containers-containers.png: Containers tab, engine running on this computer (chip "mac", "local"), two Compose projects "shop" (web, db, cache; db healthy, port chips 8080 and 5432) and "blog" (1 container) folded, plus a loose container "old-worker" exited with an error (red mark); CPU and memory filled; footer "Live · 5 containers · 3 running".
+containers-details.png: details of "shop-web-1": Logs tab with Follow on, a red error line and an amber warning line, side cards Resources, Ports (localhost:8080 open), Mounts, Configuration with Health healthy.
+containers-system.png: System tab: two contexts (desktop-linux highlighted), Docker Desktop engine summary, Disk rows with reclaimable sizes and Clean up, Builds with 3 entries (one failed), Models with one model and Chat, Docker Hub results for "postgres" with the Official chip.
+containers-stopped.png: the window on a stopped Docker Desktop: pill "Stopped", the message "The Docker engine is stopped" with "Start Docker Desktop" and "Check again", left sections greyed out.
+containers-update.png: the accent update bar under the header "Docker Desktop 4.37.1 is available." with Update, over the System tab; the rail is visible on the left with the app behind.
+containers-orbstack.png: same layout with OrbStack: orbit icon in the rail and the header, "OrbStack 2.2.1" in the header, update bar "OrbStack 2.2.5 is available.", System tab ("OrbStack 2.2.1 · engine 29.1.2", Restart and Stop).
 -->

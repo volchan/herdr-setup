@@ -1,11 +1,12 @@
 // Context menus (Herdr's items). Opened as a popup with
-// props { tab: "pane" | "tab" | "space" | "global", target }.
+// props { tab: "pane" | "tab" | "space" | "global", target }. Set as the islands layout's terminal_menu, it also
+// opens on terminal right-clicks: copy, paste and select all first, then Herdr's own pane items.
 // ↑/↓ move, Enter runs, Esc closes. An item is [label, command, args];
 // a command "worktree" opens the worktree dialog instead.
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { run, props, closeOverlay, openOverlay, theme, keys, window, spaces, panes, exec, checking } from "herdr";
+import { run, props, closeOverlay, openOverlay, theme, keys, window, spaces, panes, terminals, exec, checking } from "herdr";
 import { t as tr, loadStrings } from "./i18n.js";
 
 // Where a space is now: its first terminal's live folder, else where it was made.
@@ -26,6 +27,22 @@ function items(p, git) {
   p = p ?? {};
   const tg = p.target ?? {};
   switch (p.tab) {
+    case "pane": {
+      const all = terminals();
+      const term = all.find((x) => x.address === tg.terminal);
+      const parent = term?.parent && all.find((x) => x.address === term.parent);
+      const inTab = panes().some((x) => x.pane === tg.pane);
+      const toProgram = term?.labels?.["herdr.right-click"] === "program";
+      return [
+        // Always offered: the menu doesn't see a selection made before the right-click, terminal.copy does.
+        ...(term ? [[tr("pane.copy"), "terminal.copy", {}]] : []),
+        ...(term ? [[tr("pane.paste"), "terminal.paste", {}], [tr("pane.selectAll"), "terminal.select_all", { terminal: term.address }]] : []),
+        ...(inTab ? [[tr("rename"), "pane.rename", { pane: tg.pane }], [tr("pane.splitRight"), "pane.split", { direction: "right", pane: tg.pane }], [tr("pane.splitDown"), "pane.split", { direction: "down", pane: tg.pane }], [tr("pane.zoom"), "pane.zoom", { pane: tg.pane }]] : []),
+        ...(term ? [toProgram ? [tr("pane.menuClicks"), "terminal.right_click", { terminal: term.address, to: "menu" }] : [tr("pane.programClicks"), "terminal.right_click", { terminal: term.address, to: "program" }]] : []),
+        ...(parent ? [[tr("pane.sendBack", { name: parent.name || parent.address }), "terminal.park", { terminal: term.address }]] : []),
+        ...(inTab ? [[tr("pane.close"), "pane.close", { pane: tg.pane }]] : []),
+      ];
+    }
     case "tab":
       return [
         [tr("rename"), "tab.rename", { id: tg.id }],
@@ -44,7 +61,10 @@ function items(p, git) {
   }
 }
 
+const OWN_ICONS = { "terminal.copy": "copy", "terminal.paste": "clipboard-paste", "terminal.select_all": "text-select" };
+
 function menuIcon(command, args) {
+  if (OWN_ICONS[command]) return `mods/islands-menu/${OWN_ICONS[command]}.svg`;
   const name = command.endsWith(".close") ? "x" : command.endsWith(".rename") ? "square-pen" : command.endsWith(".new") ? "plus" : command === "worktree" ? "git-branch" : command === "app.help" ? "terminal" : command === "app.theme" ? "settings" : command === "pane.split" ? (args?.direction === "down" ? "panel-bottom" : "panel-right") : command === "pane.zoom" ? "square" : "terminal";
   return `mods/workspace-chrome/${name}.svg`;
 }
@@ -106,7 +126,7 @@ function shortcut(name, args) {
 
 export default class Menu extends View {
   init(_props, cx) {
-    this.at = 0;
+    this.at = Math.max(0, items(props(), null).findIndex((it) => it[1]));
     this.git = null;
     this.handle = cx.focus_handle();
     this.handle.focus();
@@ -126,9 +146,12 @@ export default class Menu extends View {
     // A click or Enter right after the worktree rows appeared was aimed at the row that moved away.
     if (Date.now() - (this.shiftedAt ?? 0) < 400) return;
     const it = items(props(), this.git)[i];
-    if (!it) return;
+    if (!it?.[1]) return;
     closeOverlay(props()?.overlay);
-    if (it[1] === "worktree") openOverlay({ mod: "worktree", kind: "dialog", ...(it[2].action === "open" ? { width: 560, height: 480 } : { width: 440, height: 260 }), props: it[2] });
+    // Copy and paste act on the focused terminal: the clicked one is focused first.
+    const term = props()?.target?.terminal;
+    if ((it[1] === "terminal.copy" || it[1] === "terminal.paste") && term) cx.spawn(async () => { await run("pane.focus", { terminal: term }); await run(it[1], {}); });
+    else if (it[1] === "worktree") openOverlay({ mod: "worktree", kind: "dialog", ...(it[2].action === "open" ? { width: 560, height: 480 } : { width: 440, height: 260 }), props: it[2] });
     else run(it[1], it[2]);
   }
 
@@ -154,7 +177,7 @@ export default class Menu extends View {
       .children(
         list.map((it, i) =>
           v_flex()
-            .when(i > 0 && (it[1].endsWith(".close") || it[1] === "app.help" || (it[1] === "app.theme" && list[i - 1][1] !== "app.theme")), el => el.child(div().mx(6).my(4).h(1).bg(t.foreground + "14")))
+            .when(i > 0 && (it[1].endsWith(".close") || (it[1] === "pane.rename" && list[i - 1][1].startsWith("terminal.")) || it[1] === "app.help" || (it[1] === "app.theme" && list[i - 1][1] !== "app.theme")), el => el.child(div().mx(6).my(4).h(1).bg(t.foreground + "14")))
             .child(h_flex()
             .id(`mi-${i}`)
             .h(28)
@@ -162,9 +185,9 @@ export default class Menu extends View {
             .gap(9)
             .rounded(7)
             .items_center()
-            .text_color(it[1].endsWith(".close") ? t.ansi1 : t.foreground)
-            .when(i === this.at, (el) => el.bg(it[1].endsWith(".close") ? t.ansi1 + "1a" : t.accent + "26"))
-            .hover((s) => s.bg(it[1].endsWith(".close") ? t.ansi1 + "1a" : t.accent + "26"))
+            .text_color(it[1].endsWith(".close") ? t.ansi1 : it[1] ? t.foreground : t.dim)
+            .when(i === this.at && Boolean(it[1]), (el) => el.bg(it[1].endsWith(".close") ? t.ansi1 + "1a" : t.accent + "26"))
+            .when(Boolean(it[1]), (el) => el.hover((s) => s.bg(it[1].endsWith(".close") ? t.ansi1 + "1a" : t.accent + "26")))
             .on_click((_e, cx) => this.choose(i, cx))
             .child(svg(menuIcon(it[1], it[2])).size(14).flex_none().text_color(it[1].endsWith(".close") ? t.ansi1 : t.muted))
             .child(div().flex_1().min_w(0).truncate().child(it[0]))

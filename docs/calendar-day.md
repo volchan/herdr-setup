@@ -18,7 +18,8 @@ each morning, and joins a video call in one click. Events come from macOS Calend
 - **Today's schedule**: a window that opens by itself the first time Herdr is in the foreground each day, from 05:00.
 - **Alerts**: small windows in the bottom-right corner of the Herdr window, where Herdr's notifications go.
 - **Calendar settings**: the gear in the day card or in Today's schedule, or a click on the bar while it says
-  **Set up the calendar**. The Volchan's Herd window also offers **Choose calendars** while no calendar is set up.
+  **Set up the calendar**. The Volchan's Herd window also offers **Choose calendars** while no calendar is set up, and
+  **Mods › Mod settings › Today's calendar** at any time.
 
 ## Requirements
 
@@ -46,11 +47,11 @@ sudo apt install pulseaudio-utils         # or paplay
   next meeting today with the time until it starts ("Client demo  in 1 h 30"). Times read "8 min", "1 h", "1 h 30".
   Within 10 minutes of a meeting, the time turns amber.
 - With no meeting in progress or still to come: the all-day event's title (a day off, for example;
-  with several, the first one and the count of the others, "Day off +1"), else **No more
-  meetings today** once the day's meetings are over, or **Nothing planned**; the next working-day meeting is on the
+  with several, the first one and the count of the others, "Day off +1"), else **Workday over** once
+  the work hours have ended, **No more meetings today** once the day's meetings are over, or **Nothing planned**; the next working-day meeting is on the
   right (for example "Thu 10:00").
-- **Second line, the day's timeline**: a thin track from 08:00 to 19:00 (wider when a meeting starts earlier or
-  ends later), one block per meeting. Past meetings are grey; the meeting in focus is in the accent colour when it
+- **Second line, the day's timeline**: a thin track over the work hours, 09:00 to 18:00 by default (wider when a meeting
+  starts earlier or ends later), one block per meeting. Past meetings are grey; the meeting in focus is in the accent colour when it
   is in progress, amber when it starts within 10 minutes; a vertical line marks the current time. A day with an
   all-day event fills the track in green, under the meetings.
 - The border lights up on hover. A click opens the details of the meeting shown.
@@ -61,13 +62,13 @@ sudo apt install pulseaudio-utils         # or paplay
   - **Calendar access denied**: macOS refused access to Calendar (see [Troubleshooting](#troubleshooting)).
 - Sources are read again every minute while the window is visible, and immediately when the settings change.
 
-![Calendar bar states: in progress, starting soon, day over, all-day event only](images/calendar-day-bar-states.png)
+![Calendar bar states: in progress, starting soon, workday over, all-day event only](images/calendar-day-bar-states.png)
 
 ### The day card (hover over the bar)
 
 - Header: **Today**, the date ("Mon, Dec 21"), the number of meetings already done ("2 done"), and a gear
   (**Calendar settings**).
-- A larger timeline with hour marks (8 h, 12 h, 16 h, 19 h).
+- A larger timeline with hour marks (9 h, 13 h, 18 h with the default work hours).
 - All-day events as green chips, followed by "all day".
 - One row per meeting: start time, title and duration. Past meetings are dimmed and struck through; the meeting in
   progress is highlighted with the time left ("18 min left"). A click opens its details.
@@ -128,8 +129,9 @@ previous one.
 
 ### Calendar settings
 
-The **Calendar** window lists the sources and the alerts. The line under the title gives a summary ("1 source · 3
-calendars shown"). Every change is saved immediately.
+The **Calendar** window lists the sources, the work hours and the alerts. The line under the title gives a summary ("1 source · 3
+calendars shown"). Every change is saved immediately and the line says "Applied, already active" for a few seconds.
+Each setting is a row with its control on the right.
 
 **Sources**
 
@@ -155,6 +157,15 @@ leave empty to keep it". Click **Test and save**.
 
 ![The Google calendar form with its help text](images/calendar-day-settings-google.png)
 
+**Work hours**
+
+- **Start** and **End** (default 09:00 and 18:00, minutes allowed: "08:30", "9h30" and "9" are read too), on one row.
+  They are saved as soon as both times are valid, or with **Enter**. There is no Apply button.
+- The timeline spans these hours, and after the end the bar says **Workday over** instead of **No more meetings
+  today**.
+- Nothing is saved when a time can't be read ("Unreadable time: write it like 09:00 or 17:30") or when the end is
+  not after the start ("The end must come after the start").
+
 **Alerts**
 
 - **Meeting alerts**: master switch ("a window at the bottom right before and at the start of each meeting").
@@ -162,7 +173,7 @@ leave empty to keep it". Click **Test and save**.
   one").
 - **Sound**: "a short sound with each alert". Shows "turned off in Herdr's settings" when Herdr's sounds are off.
 
-**Esc** or **Close** closes the window.
+**Esc** or the × closes the window. There is no Close button.
 
 ![Calendar settings with a macOS source, a turned-off Google address and the alert switches](images/calendar-day-settings.png)
 
@@ -209,6 +220,7 @@ exceptions and time zones are handled.
 |---------|-------|---------|
 | Sources | Calendar settings › Sources | macOS: macOS Calendar on. Linux and Windows: none |
 | Calendars shown | switch under each source | all shown |
+| Work hours | Calendar settings › Work hours | 09:00 to 18:00 |
 | Meeting alerts | Calendar settings › Alerts | on |
 | 10 min before, 1 min before, At the start, Overrun | Calendar settings › Alerts | all on |
 | Sound | Calendar settings › Alerts | on (off when Herdr's sounds are off) |
@@ -246,10 +258,10 @@ is downloaded at most every 10 minutes.
 
 <!-- IMAGES:
 calendar-day-card.png: the calendar bar at the top of the right column with the day card open under it, at about 14:42: "AI workshop" in progress (left 48 min) in the bar, timeline with past blocks grey and current in accent; card header "Today · Mon, Dec 21 · 2 done", a green "Day off" all-day chip, four rows (Team check-in 10:00 and Sprint review 11:30 struck through, AI workshop highlighted "48 min left", Client demo 17:00). Demo data: `herdr-app do calendar-day.demo`, first step.
-calendar-day-bar-states.png: four crops of the bar stacked: in progress (AI workshop left 48 min), soon in amber ("Client demo in 8 min"), "No more meetings today" with "Thu 10:00" on the right, all-day only (green timeline). Demo steps 1 to 4 of `calendar-day.demo`.
+calendar-day-bar-states.png: four crops of the bar stacked: in progress (AI workshop left 48 min), soon in amber ("Client demo in 8 min"), "Workday over" (demo at 21:29) with the next meeting on the right, all-day only (green timeline). Demo steps 1 to 4 of `calendar-day.demo`.
 calendar-day-details.png: event details window for "Sprint review": When, Calendar "Work", Location, Organiser, Attendees (4) with accepted / declined / tentative marks, Notes with a Meet link, footer Close + Open the meeting. Fictive names only (Alex Martin, Sam Lee…).
 calendar-day-morning.png: Today's schedule window (`herdr-app do calendar-day.morning-demo`): "Monday, December 21 · 4 meetings · 3 h 45 in meetings", two all-day chips, four rows, the Team check-in row highlighted "Next · in 1 h 12 · video call" with a primary Join button, footer Open the calendar / Close.
 calendar-day-alert.png: two alerts side by side: "Client demo is starting" (45 min, video call; Join and Remind in 5 min) and the red overrun alert "Sprint review is running over" (Join the next one, Ignore).
-calendar-day-settings.png: Calendar settings window: subtitle "2 sources · 2 calendars shown", a macOS Calendar card (3 calendars, Acme and Releases on, Holidays off) and a turned-off Google iCal card "Acme team" with masked address, pencil and bin; add buttons row; Alerts section with the alert switches on and Sound off.
+calendar-day-settings.png: Calendar settings window: subtitle "2 sources · 2 calendars shown", a macOS Calendar card (3 calendars, Acme and Releases on, Holidays off) and a turned-off Google iCal card "Acme team" with masked address, pencil and bin; switches on the right; add buttons row; Work hours row (09:00 – 18:00 on the right, no Apply); Alerts section with the four alert kinds indented under Meeting alerts, Sound off at the bottom; footer Esc to close only. 640 × 720, the body scrolls.
 calendar-day-settings-google.png: same window with the "New Google calendar" form open: Open Google Calendar button and help text, Name "Personal", Address filled with a fake masked Google address, status line "Personal: 4 events today" in green, buttons Cancel / Test and add.
 -->

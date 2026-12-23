@@ -10,7 +10,9 @@ $pp0 = @{}; if ($M.Contains(' procs ')) { Get-CimInstance Win32_PerfRawData_Perf
 $o = Get-CimInstance Win32_OperatingSystem
 $ds = @(Get-CimInstance Win32_LogicalDisk -Filter "DriveType=3" | Where-Object Size | Sort-Object { $_.DeviceID -ne $env:SystemDrive }, DeviceID)
 $d = $ds | Where-Object DeviceID -eq $env:SystemDrive
-"os=windows"; "osv=$($o.Caption)"; "cores=$env:NUMBER_OF_PROCESSORS"; "up=$([int]((Get-Date) - $o.LastBootUpTime).TotalSeconds)"
+"os=windows"; "osv=$($o.Caption)"
+if ($M.Contains(' ident ')) { $a = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment').PROCESSOR_ARCHITECTURE; if ($a -eq 'AMD64') { $a = 'x86_64' } elseif ($a -eq 'ARM64') { $a = 'arm64' }; "arch=$a"; $c = Get-CimInstance Win32_ComputerSystem; "virt=$(if ("$($c.Manufacturer) $($c.Model)" -match 'Virtual|VMware|KVM|QEMU|Xen|Parallels|Bochs') { 'vm' } else { 'none' })" }
+ "cores=$env:NUMBER_OF_PROCESSORS"; "up=$([int]((Get-Date) - $o.LastBootUpTime).TotalSeconds)"
 "mem=$([int](100 * (1 - $o.FreePhysicalMemory / $o.TotalVisibleMemorySize)))"; "memtotal=$($o.TotalVisibleMemorySize)"; "memused=$($o.TotalVisibleMemorySize - $o.FreePhysicalMemory)"
 $pf = Get-CimInstance Win32_PageFileUsage
 "swapused=$(($pf | Measure-Object CurrentUsage -Sum).Sum)M"; "swaptotal=$(($pf | Measure-Object AllocatedBaseSize -Sum).Sum)M"
@@ -48,6 +50,9 @@ T=$(mktemp -d) || exit 1
 procs() { awk 'NR>1 && $3 != "ps" && $3 != "top" && n++ < 3 {c=$1; r=$2; $1=$2=""; sub(/^ +/,""); print "proc=" c " " r " " $0}'; }
 if [ "$(uname -s)" = Darwin ]; then
   echo os=macos
+  # Apple Silicon even from a Rosetta shell; a macOS guest of a virtual machine has no SMC sensors.
+  if want ident; then a=$(uname -m); [ "$(sysctl -n hw.optional.arm64 2>/dev/null)" = 1 ] && a=arm64; echo "arch=$a"
+    if [ "$(sysctl -n kern.hv_vmm_present 2>/dev/null)" = 1 ]; then echo virt=vm; else echo virt=none; fi; fi
   if has macmon && { want temp || want fans || want gpu; }; then macmon pipe -s 1 -i 100 >"$T/mm" 2>/dev/null & fi
   if want ping; then ping -c 1 -t 1 1.1.1.1 >"$T/ping" 2>/dev/null & fi
   ps -Aceo pcpu,rss,comm -r >"$T/ps"
@@ -81,10 +86,18 @@ if [ "$(uname -s)" = Darwin ]; then
   if want procs; then procs <"$T/ps"; fi
   wait
   [ -s "$T/mm" ] && echo "macmon=$(head -1 "$T/mm")"
+  # Without macmon (Intel Macs), iSMC reads the CPU temperature too.
+  if has ismc && want temp && [ ! -s "$T/mm" ]; then echo "ismct=$(ismc temp -o json 2>/dev/null | tr -d '\n')"; fi
   if has ismc && want fans; then echo "ismc=$(ismc fans -o json 2>/dev/null | tr -d '\n')"; fi
   tl=""; for t in macmon ismc brew; do has "$t" && tl="$tl $t"; done; echo "tools=$tl"
 else
   echo os=linux
+  # A virtual machine or a container has no hardware sensors to read.
+  if want ident; then echo "arch=$(uname -m)"; v=none
+    if has systemd-detect-virt; then systemd-detect-virt -q -v && v=vm; systemd-detect-virt -q -c && v=container
+    elif grep -qw hypervisor /proc/cpuinfo 2>/dev/null; then v=vm; fi
+    if [ -f /.dockerenv ] || [ -f /run/.containerenv ]; then v=container; fi
+    echo "virt=$v"; fi
   if want ping; then ping -c 1 -W 1 1.1.1.1 >"$T/ping" 2>/dev/null & fi
   # Processes: CPU ticks of each one over the same window as the total (ps only knows lifetime averages).
   if want procs; then cat /proc/[0-9]*/stat >"$T/p1" 2>/dev/null; fi
@@ -131,7 +144,7 @@ else
       ($1 in was) && tot > 0 { printf "%.1f %d %s\n", 100 * (t - was[$1]) * n / tot, f[22] * kb, substr($0, o + 1, p - o - 1) }' "$T/p1" "$T/p2" | sort -rn; } | procs
   fi
   tl=""; for t in sensors nvidia-smi; do has "$t" && tl="$tl $t"; done; echo "tools=$tl"
-  for p in apt dnf pacman; do if has "$p"; then echo "pm=$p"; break; fi; done
+  for p in apt dnf pacman zypper apk; do if has "$p"; then echo "pm=$p"; break; fi; done
 fi
 awk -F/ '/min\/avg/ {print "ping=" $5}' "$T/ping" 2>/dev/null
 rm -f "$T/mm" "$T/ping" "$T/ps" "$T/p1" "$T/p2"; rmdir "$T"
@@ -166,6 +179,13 @@ function ismcFans(j) {
   const all = j?.fans ?? j ?? {}, speed = (s) => (typeof s?.quantity === "number" ? s.quantity : num(s?.value));
   const entries = Object.entries(all).filter(([name]) => !/min|max|target|safe|mode|count|test/i.test(name));
   return max(entries.map(([, s]) => speed(s))) ?? (speed(all["Fan Count"]) > 0 ? 0 : null);
+}
+
+// `ismc temp -o json`: { "CPU Core 2": { quantity: 67 }, ... }. The cores' average (Intel), else the CPU die.
+function ismcTemp(j) {
+  const all = Object.entries(j ?? {}).filter(([, s]) => typeof s?.quantity === "number"), pick = (re) => all.filter(([name]) => re.test(name)).map(([, s]) => s.quantity);
+  const cores = pick(/^CPU Core \d+$/);
+  return cores.length ? cores.reduce((a, b) => a + b, 0) / cores.length : max(pick(/^CPU (Die|Diode|Package|Virtual Die)/));
 }
 
 // "NVIDIA GeForce RTX 4070, 9, 3174, 12282, 54": name, %, MiB used, MiB total, °C.
@@ -208,7 +228,7 @@ export function parseStats(stdout) {
   return {
     os: kv.os, osv: kv.os === "windows" ? /Windows( Server)? \d+/.exec(kv.osv ?? "")?.[0] ?? "Windows" : (kv.osv ?? "").trim(),
     cpu, mem, disk, cores: num(kv.cores), load: num(kv.load), up: num(kv.up),
-    temp: num(kv.temp) ?? mm?.temp?.cpu_temp_avg ?? lm.temp ?? max(zones),
+    temp: num(kv.temp) ?? mm?.temp?.cpu_temp_avg ?? ismcTemp(json(kv.ismct)) ?? lm.temp ?? max(zones),
     fan: num(kv.fan) ?? ismcFans(json(kv.ismc)) ?? max((mm?.fans ?? []).map((f) => f.rpm)) ?? (lm.fan || max([num(kv.fanin)]) || null),
     // Linux: fan inputs that all read 0 (no tachometer wire, or a fan powered outside the board): not measured.
     fanUnread: lm.fan === 0 || num(kv.fanin) === 0,
@@ -219,14 +239,15 @@ export function parseStats(stdout) {
     net: kv.netdev ? { dev: kv.netdev, type: /wi-?fi|802\.11|wireless|airport/i.test(kv.nettype ?? "") ? "Wi-Fi" : /ethernet|802\.3|lan|thunderbolt/i.test(kv.nettype ?? "") ? "Ethernet" : kv.netdev, ip: kv.ip || null, rx: num(kv.rx), tx: num(kv.tx) } : null,
     ping: num(kv.ping), batt,
     procs: multi.proc.map((p) => { const [c, r, ...name] = p.split(" "); return { cpu: num(c), rss: num(r), name: name.join(" ").replace(/ \(.*\)$/, "") }; }).filter((p) => p.cpu !== null && p.name),
-    tools: (kv.tools ?? "").split(" ").filter(Boolean), pm: kv.pm ?? null,
+    tools: (kv.tools ?? "").split(" ").filter(Boolean), pm: kv.pm ?? null, arch: kv.arch || null, virt: kv.virt || null,
   };
 }
 
 // The reading of `machine` (null: this computer), or null when it doesn't answer. `metrics`: the ones switched on.
 // `os`: the machine's, once known: a Windows machine runs PowerShell straight away, without Git Bash first.
-export async function readStats(machine, metrics = METRICS, os = null) {
-  const m = metrics.filter((k) => METRICS.includes(k)).join(" "), ps = `$env:SP_M = '${m}'\n${WINDOWS}`;
+// `ident`: also its architecture and virtualization, which don't change: read once per machine.
+export async function readStats(machine, metrics = METRICS, os = null, ident = false) {
+  const m = [...metrics.filter((k) => METRICS.includes(k)), ...(ident ? ["ident"] : [])].join(" "), ps = `$env:SP_M = '${m}'\n${WINDOWS}`;
   const r = os === "windows" || (!machine && window()?.platform === "windows")
     ? await exec("powershell", ["-NoProfile", "-Command", ps], { on: machine, timeout: 15000 })
     : await exec("sh", ["-c", `M=" ${m} "\n${SCRIPT.replace("__PS__", () => ps)}`], { on: machine, timeout: 15000 });

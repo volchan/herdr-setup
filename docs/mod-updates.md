@@ -15,7 +15,7 @@ setup's updates. So the window has two views:
   version jump, what changes, the offered mods, and the files changed locally (external mods included), which are kept
   and merged at each update, with an agent for the lines both sides changed.
 - **Publisher view** (the computer that holds the signing key): the list of external mods and the details of the
-  selected one, with a **Publisher** chip next to the title.
+  selected one, with a **Publisher** chip and the published version next to the title.
 
 ![The install view: a new setup version with its notes, an offered mod and the files changed here](images/mod-updates-setup.png)
 

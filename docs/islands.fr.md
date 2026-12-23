@@ -103,7 +103,7 @@ ouvert, le nom est écrit à côté de l'icône. Quand le pointeur reste sur eux
 
 | Bouton | Ouvre | Marques |
 |--------|-------|---------|
-| **Docker** | La [fenêtre Docker](docker.fr.md) de la machine du space affiché. Affiché seulement quand cette machine a Docker. | Point d'accent et « Docker · mise à jour {version} disponible » quand une mise à jour de Docker est sortie |
+| **Conteneurs** (icône d'orbite pour OrbStack, marque Docker sinon ; libellé avec le moteur et sa version, par ex. « OrbStack 2.2.5 ») | La [fenêtre Conteneurs](containers.fr.md) de la machine du space affiché. Affiché seulement quand cette machine a Docker. | Point d'accent et « {moteur} {version} disponible » quand une mise à jour d'OrbStack, de Docker Desktop ou de Docker Engine est sortie |
 | **Volchan's Herd** | La [fenêtre Volchan's Herd](volchan-herd.fr.md) ; son volet Apparence contient les réglages du [fond d'écran](wallpaper.fr.md) | Icône d'accent et petite marque tant que quelque chose reste : agents pas encore choisis, réglages à faire, mods optionnels à décider (**Jamais** ne compte pas), même si la fenêtre n'a jamais été ouverte |
 | **Revive** | La [fenêtre Revive](revive.fr.md). Affiché seulement quand Revive est installé. | |
 | **Mises à jour** | La [fenêtre Mises à jour](mod-updates.fr.md) | Icône d'accent et badge numérique quand des mises à jour attendent |
@@ -112,7 +112,7 @@ ouvert, le nom est écrit à côté de l'icône. Quand le pointeur reste sur eux
 
 ![Le pied du rail dans le tiroir ouvert, avec ses marques](images/islands-rail-foot.png)
 
-Docker, Volchan's Herd et Mises à jour s'ouvrent comme des fenêtres déplaçables au-dessus de
+Conteneurs, Volchan's Herd et Mises à jour s'ouvrent comme des fenêtres déplaçables au-dessus de
 l'application assombrie ; en ouvrir une ferme les autres.
 
 ## Barre du haut
@@ -216,6 +216,10 @@ Un petit menu s'ouvre au pointeur. Chaque entrée montre son raccourci clavier q
 ou **↑** / **↓** pour se déplacer, **Entrée** pour exécuter et **Échap** pour fermer.
 
 - **Menu d'un onglet** (clic droit sur un onglet) : **Renommer**, **Nouvel onglet**, **Fermer l'onglet** (rouge).
+- **Menu d'un terminal** (clic droit dans un terminal ; Maj+clic droit quand son programme prend la souris) :
+  **Copier** (la sélection ; dans les programmes qui prennent la souris comme Claude Code, sélectionner
+  avec Maj+glisser), **Coller**, **Tout sélectionner**, puis **Renommer**, **Diviser à
+  droite**, **Diviser en bas**, **Agrandir**, la destination des clics droits, **Fermer le pane** (rouge).
 - **Menu d'un space** (clic droit sur une tuile ou une ligne de space) : **Renommer** ; quand le dossier du space est
   dans un dépôt git, **Nouveau worktree** et **Ouvrir un worktree** ; quand c'est un worktree lié, **Retirer le
   worktree** ; puis **Fermer le space** (rouge, Herdr demande une confirmation). Les entrées worktree ouvrent le
@@ -285,7 +289,7 @@ de la barre du haut, la liste des spaces, la bande d'onglets, l'en-tête de pane
 commit enregistré et applique les modifications du setup. Ce que le setup y change de visible :
 
 - un rail de tuiles à lettre à la place d'une large barre latérale, qui s'ouvre en tiroir au survol, avec les boutons
-  du pied du rail (Docker, Volchan's Herd, Revive, Mises à jour sont nouveaux) et leurs badges ;
+  du pied du rail (Conteneurs, Volchan's Herd, Revive, Mises à jour sont nouveaux) et leurs badges ;
 - trois colonnes au lieu d'une seule zone de travail : l'îlot Fichiers toujours ouvert (avec Modifications et Git), des
   panneaux latéraux, et la barre de session en bas ;
 - la case **Commandes** dans la barre du haut, et des boutons de fenêtre dessinés sous Windows et Linux ;
@@ -305,8 +309,8 @@ jour des parties externes apparaissent dans la [fenêtre Mises à jour](mod-upda
   sélecteur de disposition de Herdr.
 - **Le rail ne s'ouvre pas au survol** : amener le pointeur dessus et attendre un instant ; un balayage rapide jusqu'au
   bord de l'écran ne l'ouvre pas. **Cmd+B** masque tout le rail ; un nouvel appui le fait revenir.
-- **Le bouton Docker est absent** : la machine du space affiché n'a pas la commande `docker`. Voir
-  [Docker](docker.fr.md).
+- **Le bouton Conteneurs est absent** : la machine du space affiché n'a pas la commande `docker`. Voir
+  [Conteneurs](containers.fr.md).
 - **Modifications indique « Pas de dépôt git »** : le terminal actif n'est pas dans un dépôt git. Donner le focus à un
   terminal qui l'est.
 - **Échec du commit** : lire le message de git sous le champ. Causes fréquentes : pas d'identité git
@@ -316,7 +320,7 @@ jour des parties externes apparaissent dans la [fenêtre Mises à jour](mod-upda
 <!-- IMAGES:
 islands-overview.png: the whole Herdr window on macOS, dark theme, with the wallpaper, English. Rail folded with 7 space tiles, left column (Machine stats bar, Files island on the tree of a demo repo "acme-shop", DevPod and Forwarded ports cards), centre with the top bar (space "acme-shop", tabs "auth refactor" active, "server") and two panes side by side (Claude Code and zsh) with their headers, right column (calendar bar, Timesheet, Pull requests with 2 PRs, GitHub project), session bar at the bottom. Neutral demo names only.
 islands-rail-drawer.png: two shots side by side: the rail folded (tiles with state marks, dashed +) and the drawer open: rows "acme-shop" (shown), a worktree row "feat-billing" nested under it, "acme-web" with a yellow pill "feat/wishlist ↑2 ↓1", "billing-api", "infra", "docs-site", a home space "~"; no remote machine group; the rail foot labels at the bottom.
-islands-rail-foot.png: the drawer open on the rail foot, labels visible (Docker, Volchan's Herd, Revive, Updates, Add a machine, Settings), with the Docker dot, Volchan's Herd in accent with its mark, Updates with a number badge.
+islands-rail-foot.png: the drawer open on the rail foot, labels visible (Docker Desktop 4.37.1 available, Volchan's Herd, Revive, Updates, Add a machine, Settings), with the Containers dot, Volchan's Herd in accent with its mark, Updates with a number badge.
 islands-topbar.png: the top bar alone: space name "acme-shop", tabs "auth refactor" (active, with x), "release notes" (waiting mark), "flaky tests" (done mark), "server", then +, and on the right the Commands box with ⇧⌘P.
 islands-pane-headers.png: a tab split in two: left Claude Code pane header "Claude Code · Refactor auth middleware", ~/code/acme-shop, working mark; right zsh pane in ~/code/acme-shop/packages/server, hovered so the four buttons show; the left pane focused with its outline.
 islands-changes.png: the Files island on the Changes tab for a demo repo: 5 files (one A new, three M, one D), +/- counts, the first file's diff shown, commit message typed in the field, Commit enabled. The segment shows "Changes 5".

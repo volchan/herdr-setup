@@ -22,6 +22,9 @@ const PATHENV = "PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin";
 const GH_LOGIN = ["gh", "auth", "login", "-h", "github.com", "-s", "read:project"];
 const MOD_ICON = { filetree: "folder-tree", "git-graph": "git-branch", "stats-panel": "cpu", "session-bar": "panel-bottom", "pull-requests": "git-pull-request",
   "gh-project": "square-kanban", "devpod-controls": "container", "port-forward": "arrow-right-left", "calendar-day": "calendar", timesheet: "clock", "auto-title": "type", revive: "rotate-ccw-clock" };
+// The installed mods with a settings window, and the command that opens it (Volchan's Herd closes first). Each mod may
+// publish "<mod>.summary" ({ text, todo }) for its row; without it the row shows the catalogue's description.
+const SETTINGS_CMD = { "calendar-day": "calendar-day.setup", "stats-panel": "stats-panel.settings", timesheet: "timesheet.settings" };
 // The sections, top to bottom, with their Lucide icons.
 const SECTIONS = { overview: "house", agents: "bot", connections: "plug", appearance: "image", revive: MOD_ICON.revive, mods: "package", machines: "server", backup: "archive" };
 const CONNECTIONS = ["gh", "calendars", "sensors"];
@@ -1525,6 +1528,28 @@ export default class VolchanHerd extends View {
     return { state: t("sum.backup"), tone: th.ansi2, mark: "success", body };
   }
 
+  // "Mod settings": one row per installed mod that has settings, its state in a line; a click closes this window and
+  // opens the mod's own (Revive's settings are a section here). Hidden when no row.
+  modSettings(th, m) {
+    const { sec, sub, icon } = this.ui;
+    const rows = m.inMods.filter((x) => SETTINGS_CMD[x.id]).map((x) => {
+      const s = shared(`${x.id}.summary`), text = s?.text || (x.desc ? x.desc[0].toUpperCase() + x.desc.slice(1) : "");
+      return { id: x.id, label: x.label, text, todo: Boolean(s?.todo), go: (cx) => this.flushThen(cx, () => { closeModal(true); run(SETTINGS_CMD[x.id]); }) };
+    });
+    if (this.rv?.version != null && m.rv.s) rows.push({ id: "revive", label: t("nav.revive"), text: m.rv.line, todo: Boolean(m.rv.todo), here: true, go: (cx) => this.openSection("revive", cx) });
+    if (!rows.length) return null;
+    const list = v_flex().flex_none().rounded(10).border_1().border_color(th.foreground + "24").bg(th.foreground + "0d").children(rows.map((r, i) =>
+      h_flex().id(`vh-set-${r.id}`).h(38).px(12).gap(12).items_center().when(i > 0, (el) => el.border_t(1).border_color(th.foreground + "14"))
+        .cursor_pointer().hover((st) => st.bg(th.hover ?? th.foreground + "0d")).on_click((_e, cx) => r.go(cx))
+        .child(icon(MOD_ICON[r.id] ?? "package", 14, th.dim))
+        .child(div().flex_none().w(150).truncate().text_size(12.5).font_semibold().child(r.label))
+        .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(r.todo ? th.accent : th.muted).child(r.text).tooltip(r.text))
+        .when(r.todo, (el) => el.child(div().flex_none().size(7).rounded_full().bg(th.accent)))
+        .when(Boolean(r.here), (el) => el.child(sub(t("mods.settingsHere")).flex_none()))
+        .child(icon("chevron-right", 14, th.dim))));
+    return sec(t("sec.modSettings"), list, sub(t("mods.settingsHint")));
+  }
+
   modsView(th, m) {
     const { sec, sub, para, button, mark, icon } = this.ui, { all, out, inMods, toAdd, source } = m;
     const showProgress = this.queue.length > 0;
@@ -1547,6 +1572,7 @@ export default class VolchanHerd extends View {
     const step = this.busy && (this.step === "install" ? t("progress.copying") : this.current ? this.downloadStep(all) : t("progress.preparing"));
     // Without the mods' state every mod would look not installed: only the reading line until it is known.
     const body = !this.doctor ? [sub(t("mods.reading"))] : [
+      this.modSettings(th, m),
       showProgress ? sec(this.busy ? t("sec.installing") : t("sec.install"), this.progressRows(all)) : null,
       installScreen ? sub(t("mods.othersOpen"), th.muted).whitespace_normal() : null,
       inMods.length ? sec(t("sec.installed"), chips) : null,

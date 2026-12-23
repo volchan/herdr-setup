@@ -238,13 +238,15 @@ index 0000000000000000000000000000000000000000..97943dcaa10c5360014d22310fcf83f1
 +}
 diff --git a/i18n/en.json b/i18n/en.json
 new file mode 100644
-index 0000000000000000000000000000000000000000..37947ccc00a79edbbc362b359320791447cc143e
+index 0000000000000000000000000000000000000000..9b8baf08e982b651c39960912d210adb50044ed4
 --- /dev/null
 +++ b/i18n/en.json
-@@ -0,0 +1,11 @@
+@@ -0,0 +1,13 @@
 +{
-+  "rail.docker": "Docker",
-+  "rail.dockerUpdate": "Docker · update {version} available",
++  "rail.runtime.orbstack": "OrbStack",
++  "rail.runtime.desktop": "Docker Desktop",
++  "rail.runtime.engine": "Docker Engine",
++  "rail.containersUpdate": "{name} {version} available",
 +  "rail.modUpdates": "Updates",
 +  "rail.addMachine": "Add a machine",
 +  "rail.settings": "Settings",
@@ -255,13 +257,15 @@ index 0000000000000000000000000000000000000000..37947ccc00a79edbbc362b3593207914
 +}
 diff --git a/i18n/fr.json b/i18n/fr.json
 new file mode 100644
-index 0000000000000000000000000000000000000000..9dd53e5fda8f0ddfdad138eae681e53588a88252
+index 0000000000000000000000000000000000000000..9a9dcc80e688c28e34bbd5e4ecf7871ee5c7c826
 --- /dev/null
 +++ b/i18n/fr.json
-@@ -0,0 +1,11 @@
+@@ -0,0 +1,13 @@
 +{
-+  "rail.docker": "Docker",
-+  "rail.dockerUpdate": "Docker · mise à jour {version} disponible",
++  "rail.runtime.orbstack": "OrbStack",
++  "rail.runtime.desktop": "Docker Desktop",
++  "rail.runtime.engine": "Docker Engine",
++  "rail.containersUpdate": "{name} {version} disponible",
 +  "rail.modUpdates": "Mises à jour",
 +  "rail.addMachine": "Ajouter une machine",
 +  "rail.settings": "Réglages",
@@ -331,10 +335,10 @@ index 5eaf658e72a0dda6d69ccdcac36b45b5333dbec3..00000000000000000000000000000000
 -  <path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17" />
 -</svg>
 diff --git a/main.js b/main.js
-index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..06221e50b090b4d49f0d3be51663a61b8d48f04f 100644
+index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..232a62e88f4ef419035154a994151a3149f8d926 100644
 --- a/main.js
 +++ b/main.js
-@@ -1,43 +1,98 @@
+@@ -1,43 +1,120 @@
 -import { View, div, image, svg } from "gpui-kit";
 +import { View, div, svg } from "gpui-kit";
  import { h_flex, v_flex } from "gpui-base";
@@ -363,7 +367,29 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..06221e50b090b4d49f0d3be51663a61b
 +};
 +
 +// setup/configure.py's RENAMED: an install may still hold a renamed mod under its old folder, and setup.json its old id.
-+const RENAMED = { temps: "timesheet" };
++const RENAMED = { temps: "timesheet", docker: "containers" };
++
++// What runs the containers (k: orbstack, desktop or engine) and its version (rtv), told without asking the engine:
++// the docker context, where /var/run/docker.sock points, OrbStack's orb command. The same script in mods/containers.
++const RUNTIME = String.raw`ver() { grep -Eo '[0-9]+\.[0-9]+(\.[0-9]+)?' | head -1; }
++k=engine
++case "$(docker context show 2>/dev/null)" in
++orbstack) k=orbstack;;
++desktop-linux) k=desktop;;
++*) case "$(readlink /var/run/docker.sock 2>/dev/null)" in
++  *orbstack*) k=orbstack;;
++  */.docker/*) k=desktop;;
++  *) if command -v orb >/dev/null 2>&1; then k=orbstack; elif docker desktop version >/dev/null 2>&1; then k=desktop; fi;;
++  esac;;
++esac
++rtv() {
++  case $k in
++  orbstack) a=$(readlink -f "$(command -v orb)" 2>/dev/null | sed -n 's#\.app/.*#.app#p'); [ -n "$a" ] || a=/Applications/OrbStack.app
++    defaults read "$a/Contents/Info" CFBundleShortVersionString 2>/dev/null || orb version 2>/dev/null | ver;;
++  desktop) docker desktop version 2>/dev/null | ver;;
++  *) docker --version 2>/dev/null | ver;;
++  esac
++}`;
  
  // A #rrggbb color at an opacity (0..1), as #rrggbbaa. Other colors stay as they are.
  const fade = (c, o) => typeof o !== "number" || o >= 1 || !/^#[0-9a-f]{6}$/i.test(c)
@@ -460,7 +486,7 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..06221e50b090b4d49f0d3be51663a61b
  }
  
  function find(node, id) {
-@@ -49,98 +104,368 @@ function find(node, id) {
+@@ -49,98 +126,394 @@ function find(node, id) {
    return null;
  }
  
@@ -547,7 +573,7 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..06221e50b090b4d49f0d3be51663a61b
 -    if (p?.footer) return;
 -    const dir = `${appHome()}/mods/islands-workspace-chrome`;
 +    if (!checking() && (p?.footer || props()?.footer || p?.top || props()?.top)) cx.spawn(async (cx) => { await loadStrings(); cx.notify(); });
-+    if (p?.footer || props()?.footer) { this.watchPending(cx); this.watchSetup(cx); this.watchDocker(cx); this.watchHerd(cx); this.listen(cx); return; }
++    if (p?.footer || props()?.footer) { this.watchPending(cx); this.watchSetup(cx); this.watchContainers(cx); this.watchHerd(cx); this.listen(cx); return; }
 +    if (p?.lights || props()?.lights) return;
 +    // This machine's choice (Volchan's Herd's opacity slider) lives in data/, over the shipped settings.json: a write
 +    // under mods/ would reload every copy of this mod.
@@ -601,19 +627,26 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..06221e50b090b4d49f0d3be51663a61b
 +    };
 +    cx.spawn(check);
 +    cx.timer.every(60000, (cx) => cx.spawn(check));
-   }
-+  // The Docker button follows the active space: shown when its machine has the docker command, or when
-+  // it is a devcontainer without one whose host (this computer) has it, as the Docker window then
-+  // falls back to the host. this.dockerOn names the machine whose Docker the window shows.
-+  watchDocker(cx) {
-+    this.docker = false; this.dockerOn = "";
-+    this.watchDockerUpdate(cx);
++  }
++  // The Containers button follows the active space: shown when its machine has the docker command (OrbStack,
++  // Docker Desktop or a Docker engine), or when it is a devcontainer without one whose host (this computer) has it,
++  // as the Containers window then falls back to the host. this.ctrOn names the machine whose engine the window
++  // shows, this.ctrRuntime what runs it ({ kind, version }).
++  watchContainers(cx) {
++    this.ctr = false; this.ctrOn = ""; this.ctrRuntime = null;
++    this.watchContainersUpdate(cx);
 +    if (checking()) return;
 +    const probe = async (on) => {
 +      try {
-+        if (!on && window()?.platform === "windows") return { docker: (await exec("where", ["docker"])).code === 0 };
-+        const out = (await exec("sh", ["-c", "command -v docker >/dev/null 2>&1 && echo docker; { [ -f /.dockerenv ] || [ -f /run/.containerenv ]; } && echo ctr"], { on, timeout: 20000 })).stdout;
-+        return { docker: out.includes("docker"), container: out.includes("ctr") };
++        if (!on && window()?.platform === "windows") {
++          if ((await exec("where", ["docker"])).code !== 0) return { docker: false };
++          const v = /(\d+\.\d+(\.\d+)?)/.exec((await exec("docker", ["desktop", "version"]).catch(() => null))?.stdout ?? "")?.[1];
++          return { docker: true, runtime: v ? { kind: "desktop", version: v } : { kind: "engine", version: null } };
++        }
++        const out = (await exec("sh", ["-c", `command -v docker >/dev/null 2>&1 && { ${RUNTIME}
++echo "docker $k $(rtv)"; }; { [ -f /.dockerenv ] || [ -f /run/.containerenv ]; } && echo ctr`], { on, timeout: 20000 })).stdout;
++        const rt = /^docker (\S+) ?(\S*)/m.exec(out);
++        return { docker: Boolean(rt), container: /^ctr$/m.test(out), runtime: rt ? { kind: rt[1], version: rt[2] || null } : null };
 +      } catch { return { docker: false }; }
 +    };
 +    const known = new Map();
@@ -623,20 +656,19 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..06221e50b090b4d49f0d3be51663a61b
 +      if (!force && machine === last) return;
 +      last = machine;
 +      if (force || !known.has(machine)) {
-+        const here = await probe(machine);
-+        let on = here.docker ? machine : null, found = here.docker;
-+        if (!found && machine && here.container) found = (await probe(null)).docker;
-+        known.set(machine, { found, on: on ?? "" });
++        let here = await probe(machine), on = here.docker ? machine : null;
++        if (!here.docker && machine && here.container) here = await probe(null);
++        known.set(machine, { found: here.docker, on: on ?? "", runtime: here.runtime ?? null });
 +      }
 +      if (machine !== last) return; // the space changed again while probing
-+      const { found, on } = known.get(machine);
-+      if (found !== this.docker) slideBlock(this, cx, "sidebar-footer", found ? 246 : 200);
-+      this.docker = found; this.dockerOn = on;
++      const { found, on, runtime } = known.get(machine);
++      if (found !== this.ctr) slideBlock(this, cx, "sidebar-footer", found ? 246 : 200);
++      this.ctr = found; this.ctrOn = on; this.ctrRuntime = runtime;
 +      cx.notify();
 +    };
 +    // A layout.set (a block dragged elsewhere, a layout file edit) puts the footer back at its file size.
 +    const refit = (cx) => {
-+      const want = this.docker ? 246 : 200;
++      const want = this.ctr ? 246 : 200;
 +      if (!this.slideTask && find(layout(), "sidebar-footer")?.size?.px !== want) slideBlock(this, cx, "sidebar-footer", want);
 +    };
 +    cx.spawn((cx) => check(cx, true));
@@ -709,16 +741,30 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..06221e50b090b4d49f0d3be51663a61b
 +      asked.add(m);
 +      openSettings("volchan-herd", 640, 480, { remote: m });
 +    });
-+  }
-+  // Docker updates, hourly and when the active space's machine changes: Docker Desktop through its own
-+  // CLI, a Linux engine through apt or dnf's cached package lists. Shared as { "<machine>|": {...} }
-+  // for the Docker window, which runs the update.
-+  watchDockerUpdate(cx) {
+   }
++  // Container engine updates, hourly and when the active space's machine changes: OrbStack against its update feed
++  // (installed through Homebrew or not), Docker Desktop through its own CLI, a Linux engine through apt or dnf's
++  // cached package lists. Shared as { "<machine>|": {...} } for the Containers window, which runs the update.
++  watchContainersUpdate(cx) {
 +    if (checking()) return;
-+    const SCRIPT = `if docker desktop version >/dev/null 2>&1; then v=$(docker desktop update --check-only 2>&1 | sed -n 's/^Docker Desktop \\([0-9.]*\\) is available.*/\\1/p'); [ -n "$v" ] && echo "desktop $v"; exit 0; fi
-+command -v docker >/dev/null 2>&1 || exit 0
-+if command -v apt >/dev/null 2>&1; then v=$(apt list --upgradable 2>/dev/null | sed -n 's#^docker-ce/[^ ]* \\([^ ]*\\) .*#\\1#p' | head -1); [ -n "$v" ] && echo "engine $v apt"; exit 0; fi
++    const SCRIPT = String.raw`command -v docker >/dev/null 2>&1 || exit 0
++${RUNTIME}
++case $k in
++orbstack) a=$(uname -m); [ "$a" = x86_64 ] && a=amd64
++  l=$(curl -fsSL --max-time 20 "https://cdn-updates.orbstack.dev/$a/appcast.new.xml" 2>/dev/null | awk '/<item>/{t=""} /<title>/{gsub(/.*<title>|<\/title>.*/, ""); t=$0} /<sparkle:channel>stable</{if (t != "") {print t; exit}}')
++  pm=orb; { [ -d /opt/homebrew/Caskroom/orbstack ] || [ -d /usr/local/Caskroom/orbstack ]; } && pm=brew
++  [ -n "$l" ] && echo "orbstack $l $pm $(rtv)"; exit 0;;
++desktop) v=$(docker desktop update --check-only 2>&1 | sed -n 's/^Docker Desktop \([0-9.]*\) is available.*/\1/p'); [ -n "$v" ] && echo "desktop $v"; exit 0;;
++esac
++if command -v apt >/dev/null 2>&1; then v=$(apt list --upgradable 2>/dev/null | sed -n 's#^docker-ce/[^ ]* \([^ ]*\) .*#\1#p' | head -1); [ -n "$v" ] && echo "engine $v apt"; exit 0; fi
 +if command -v dnf >/dev/null 2>&1; then v=$(dnf -q check-update docker-ce 2>/dev/null | awk '/^docker-ce/{print $2; exit}'); [ -n "$v" ] && echo "engine $v dnf"; fi`;
++    // "2.10.1" > "2.9.3"; an unknown installed version never counts as older.
++    const newer = (a, b) => {
++      if (!b) return false;
++      const x = a.split(".").map(Number), y = b.split(".").map(Number);
++      for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) > (y[i] ?? 0);
++      return false;
++    };
 +    const check = async (on) => {
 +      try {
 +        const r = on || window()?.platform !== "windows" ? await exec("sh", ["-c", SCRIPT], { on, timeout: 60000 })
@@ -726,28 +772,31 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..06221e50b090b4d49f0d3be51663a61b
 +        const out = r.stdout.trim();
 +        const win = out.match(/Docker Desktop ([0-9.]+) is available/);
 +        if (win) return { kind: "desktop", latest: win[1] };
-+        const [kind, latest, pm] = out.split(" ");
++        const [kind, latest, pm, current] = out.split(" ");
++        if (kind === "orbstack") return newer(latest, current) ? { kind, latest, pm, current } : null;
 +        return kind === "desktop" || kind === "engine" ? { kind, latest, pm } : null;
 +      } catch { return null; }
 +    };
 +    // Per machine, at most hourly: switching spaces back and forth reuses the last answer.
-+    // docker.recheck: a time (an apt/dnf upgrade asks for a look once it has had time to finish).
++    // containers.recheck: a time (an upgrade in a pane asks for a look once it has had time to finish).
 +    const seen = new Map();
 +    let busy = false;
++    // The keys of the mod's id before it became containers.
++    if (shared("docker.update") != null) { setShared("docker.update", null); setShared("docker.recheck", null); }
 +    const tick = async (cx) => {
 +      if (busy) return;
-+      const machine = spaces().find((s) => s.active)?.machine ?? null, re = shared("docker.recheck");
-+      const forced = typeof re === "number" && Date.now() >= re;
++      const machine = spaces().find((s) => s.active)?.machine ?? null, re = shared("containers.recheck");
++      const forced = (typeof re === "number" && Date.now() >= re) || re === true;
 +      const keys = machine ? ["", machine] : [""];
 +      const due = keys.filter((k) => forced || !seen.has(k) || Date.now() - seen.get(k).at > 3600000);
 +      const shown = JSON.stringify(keys);
-+      if (!due.length && shown === this.dockerKeys) return;
++      if (!due.length && shown === this.ctrKeys) return;
 +      busy = true;
-+      if (forced) setShared("docker.recheck", false);
++      if (forced) setShared("containers.recheck", false);
 +      for (const k of due) seen.set(k, { at: Date.now(), value: await check(k || null) });
 +      busy = false;
-+      this.dockerKeys = shown;
-+      setShared("docker.update", Object.fromEntries(keys.filter((k) => seen.get(k)?.value).map((k) => [k, seen.get(k).value])));
++      this.ctrKeys = shown;
++      setShared("containers.update", Object.fromEntries(keys.filter((k) => seen.get(k)?.value).map((k) => [k, seen.get(k).value])));
 +      cx.notify();
 +    };
 +    cx.spawn((cx) => tick(cx));
@@ -850,9 +899,12 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..06221e50b090b4d49f0d3be51663a61b
 +        .when(!collapsed, (el) => el.child(div().flex_1().min_w(0).truncate().text_size(12.5).child(tip)));
 +      return v_flex().id("rail-foot").size_full().justify_end().gap(2).pb(8).pl(inset).when(!collapsed, (el) => el.pr(8))
 +        .on_hover((h, cx) => this.unfold(h, cx)).on_mouse_move((e, cx) => this.rest(e, cx))
-+        .when(Boolean(this.docker), (el) => {
-+          const update = shared("docker.update")?.[this.dockerOn];
-+          return el.child(btn("docker", "docker", update ? tr("rail.dockerUpdate", { version: update.latest.replace(/^\d+:/, "").split("-")[0] }) : tr("rail.docker"), () => openSettings("docker", 1160, 740), null,
++        .when(Boolean(this.ctr), (el) => {
++          const update = shared("containers.update")?.[this.ctrOn], rt = this.ctrRuntime;
++          const name = tr(`rail.runtime.${rt?.kind ?? "engine"}`);
++          const tip = update ? tr("rail.containersUpdate", { name, version: update.latest.replace(/^\d+:/, "").split("-")[0] })
++            : rt?.version ? `${name} ${rt.version}` : name;
++          return el.child(btn("containers", rt?.kind === "orbstack" ? "orbit" : "docker", tip, () => openSettings("containers", 1160, 740), null,
 +            update ? svg("state-icons/info.svg").absolute().top(4).right(7).size(10).text_color(t.accent) : null));
 +        })
 +        .child(btn("volchan-herd", "package-check", "Volchan's Herd", () => openHerd(), herdTodo ? t.accent : null,
@@ -938,6 +990,14 @@ index 3e951e3d2416cbe15387bd5807396bcd3fe53d31..3220cbefd07e4bf852b346e7f3007936
 +    }
 +  ]
  }
+diff --git a/orbit.svg b/orbit.svg
+new file mode 100644
+index 0000000000000000000000000000000000000000..042e5070290252e25e9fc3d6997c11a1fdbb7b9d
+--- /dev/null
++++ b/orbit.svg
+@@ -0,0 +1 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.341 6.484A10 10 0 0 1 10.266 21.85"/><path d="M3.659 17.516A10 10 0 0 1 13.74 2.152"/><circle cx="12" cy="12" r="3"/><circle cx="19" cy="5" r="2"/><circle cx="5" cy="19" r="2"/></svg>
+\ No newline at end of file
 diff --git a/package-check.svg b/package-check.svg
 new file mode 100644
 index 0000000000000000000000000000000000000000..3722cc6eee4c36528b1f7c402116f242873218db

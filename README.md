@@ -49,7 +49,7 @@ for git, pull requests, calendars, machines, containers and more. It runs on mac
 | [Automatic titles](docs/auto-title.md) | Tab titles written from what the agent works on | |
 | [Revive](docs/revive.md) | Reopens agent sessions after a restart; snapshots, forks, reboot messages | |
 
-Docker has its own window (rail button) when the active machine has `docker`.
+[Containers](docs/containers.md) has its own window (rail button) when the active machine has `docker` (OrbStack, Docker Desktop or Docker Engine).
 
 ## Install
 

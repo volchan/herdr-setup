@@ -3,7 +3,7 @@
 // else setup.json's "lang", else the system's (French when it can't be told).
 import { readTextFile, appHome, exec, window, shared } from "herdr";
 
-const I18N_MOD = "docker";
+const I18N_MOD = "containers";
 let LANG = "fr", STRS = null, SYS_LANG = null;
 
 export const lang = () => (shared("i18n.lang") === "en" || shared("i18n.lang") === "fr" ? shared("i18n.lang") : LANG);

@@ -49,7 +49,7 @@ sur macOS (Apple silicon), Linux (x86_64, arm64) et Windows (x86_64), en anglais
 | [Titres automatiques](docs/auto-title.fr.md) | Titres d'onglets écrits d'après la tâche de l'agent | |
 | [Revive](docs/revive.fr.md) | Rouvre les sessions d'agents après un redémarrage ; instantanés, dérivations, messages de redémarrage | |
 
-Docker a sa propre fenêtre (bouton du rail) quand la machine active a `docker`.
+[Conteneurs](docs/containers.fr.md) a sa propre fenêtre (bouton du rail) quand la machine active a `docker` (OrbStack, Docker Desktop ou Docker Engine).
 
 ## Installation
 

@@ -2,13 +2,14 @@
 // (editor.js) and the settings (settings.js). temps.py runs on the devpod and caches its reads in atimeus.json there.
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, Popup } from "gpui-base";
-import { theme, props, shared, setShared, openOverlay, closeOverlay, readTextFile, appHome, notify, run, checking, layout } from "herdr";
+import { theme, props, shared, setShared, openOverlay, closeOverlay, readTextFile, appHome, notify, run, checking, layout, nextCommand } from "herdr";
 import { dragPress, dragOver } from "./drag.js";
 import {
   MONTHS, lockOf, STYLES, TODAY, CONFIG, setConfigLocal, loadConfig, hhmm, evening, today, isoWeek, dayName, fmt, islandFill,
   runPy, readCache, dropStatus, setStatus, gatherCommits, unlinked, todoDays, dayKind, dayLabel, LONG_MONTH, shiftMonth, isoLocal, machineOf, offline,
-  devpodUp, stopped,
+  devpodUp, stopped, linkOf, modeOf,
 } from "./data.js";
+import { maxDialogH } from "./dialog.js";
 import { t as tr, loadStrings } from "./i18n.js";
 import { icon, stateIcon, button, iconButton, dropdown, menuList, legendCard } from "./ui.js";
 import { EDITOR } from "./editor.js";
@@ -95,6 +96,8 @@ export default class Timesheet extends View {
     this.configSeen = shared("timesheet.config")?.n; // the persisted copy is older than config.json
     this.handled = shared("timesheet.request")?.id ?? null;
     cx.timer.every(1000, (cx) => this.poll(cx));
+    // timesheet.settings (Volchan's Herd's Mod settings) opens the settings, as the gear does.
+    if (!checking()) cx.spawn(async () => { for (;;) if (await nextCommand() === "settings") this.openSettings(); });
     cx.timer.every(60000, (cx) => this.read(cx));
     cx.timer.every(10000, (cx) => { if (this.waiting && !this.loading && Date.now() >= (this.retryAt ?? 0)) this.refresh(cx); }); // the machine was away: try again
     this.read(cx);
@@ -108,6 +111,15 @@ export default class Timesheet extends View {
     if (signal && signal !== this.seen) { this.seen = signal; this.refresh(cx); }
     const req = shared("timesheet.request");
     if (req && req.id !== this.handled) { this.handled = req.id; this.runSave(req, cx); }
+    this.publishSummary();
+  }
+
+  // Volchan's Herd's Mod settings line: the update time, and the projects left without a space.
+  publishSummary() {
+    const n = this.data ? unlinked(this.data).length : 0;
+    const text = [tr("summary.update", { time: hhmm(CONFIG.refresh) }), n ? tr("summary.orphans", { n }) : null].filter(Boolean).join(" · ");
+    const was = shared("timesheet.summary");
+    if (text && (was?.text !== text || was?.todo !== n > 0)) setShared("timesheet.summary", { text, todo: n > 0 });
   }
 
   viewed() { return this.month ?? today().slice(0, 7); }
@@ -197,9 +209,11 @@ export default class Timesheet extends View {
     });
   }
 
+  // The window fits its content: header, schedule, footer ~425, a project card ~88, its "no space" card ~75 more.
   openSettings() {
-    const n = (this.data?.tasks ?? []).filter((x) => x.kind === "project").length;
-    openModal(520, Math.min(720, 430 + n * 78), { popup: "settings", data: this.data, machine: machineOf() });
+    const projects = (this.data?.tasks ?? []).filter((x) => x.kind === "project");
+    const h = projects.reduce((sum, p) => sum + 88 + (modeOf(p.taskId) === "auto" && !linkOf(p.taskId) ? 75 : 0), 425);
+    openModal(640, Math.min(maxDialogH(), h), { popup: "settings", data: this.data, machine: machineOf() });
   }
 
   // The one thing to do, by priority: a project without space, last month's missing days, late days, today, comments.

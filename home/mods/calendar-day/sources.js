@@ -14,7 +14,23 @@ const configPath = () => `${appHome()}/data/calendar-day.json`;
 function normalize(c) {
   const alerts = { enabled: true, sound: true, ...c?.alerts };
   alerts.kinds = Object.fromEntries(KINDS().map(([k]) => [k, c?.alerts?.kinds?.[k] !== false]));
-  return { sources: c?.sources ?? [], hidden: c?.hidden ?? [], alerts };
+  const hours = workHours(c?.hours?.start, c?.hours?.end) ? c.hours : { ...WORK_DAY };
+  return { sources: c?.sources ?? [], hidden: c?.hidden ?? [], alerts, hours };
+}
+
+// The work day, "HH:MM" each way: the frieze spans it, and past its end the bar says the day is over.
+export const WORK_DAY = { start: "09:00", end: "18:00" };
+// "9", "9:30", "09h30", "18h" → minutes since midnight; null when it isn't a time of day.
+export function minutesOf(text) {
+  const m = /^(\d{1,2})(?:\s*[:hH.]\s*(\d{2})?)?$/.exec(String(text ?? "").trim());
+  if (!m) return null;
+  const v = Number(m[1]) * 60 + Number(m[2] ?? 0);
+  return Number(m[2] ?? 0) < 60 && v <= 24 * 60 ? v : null;
+}
+// Both ends as minutes, or null when either is unreadable or the end isn't after the start.
+export function workHours(start, end) {
+  const s = minutesOf(start), e = minutesOf(end);
+  return s !== null && e !== null && e > s ? { start: s, end: e } : null;
 }
 
 // What writeTextFile compares against: the file as last read or written.

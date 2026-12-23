@@ -16,7 +16,7 @@ connus. Pour l'installation elle-même, voir le [README principal](../README.fr.
 | [Fond d'écran](wallpaper.fr.md) | L'image de fond de la fenêtre et l'opacité des îlots |
 | [Islands](islands.fr.md) | La disposition : rail, spaces, barre du haut, onglets, en-têtes de pane, îlot Fichiers / Modifications / Git, menus, notifications, déplacement des blocs latéraux |
 | [Visionneuse de fichiers](file-viewer.fr.md) | Code, Markdown et images dans un pane à côté du terminal |
-| [Docker](docker.fr.md) | Conteneurs, images, volumes, réseaux et moteur, dans une seule fenêtre |
+| [Conteneurs](containers.fr.md) | Conteneurs, images, volumes, réseaux et moteur (OrbStack, Docker Desktop ou Docker Engine), dans une seule fenêtre |
 
 ## Mods optionnels
 

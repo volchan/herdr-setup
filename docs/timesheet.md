@@ -14,7 +14,8 @@ to Atiméüs through Claude Code and the claude.ai **Atimeus** connector: nothin
 - **The Timesheet panel**: in the right column of the islands layout, under the calendar bar and above Pull
   requests. It grows and shrinks with the number of weeks shown. Drag it by its header to move it.
 - **The day editor**: click a day square, or the to-do banner.
-- **Timesheet settings**: the gear at the right of the panel's header.
+- **Timesheet settings**: the gear at the right of the panel's header, or **Volchan's Herd › Mods › Mod settings ›
+  Atiméüs timesheet** (the `timesheet.settings` command).
 - **The legend**: hover over the (i) icon in the header.
 - **The month picker**: click the month name in the header.
 
@@ -203,8 +204,11 @@ notification for 15 seconds: **Time to enter**, "2 days to declare in Atiméüs"
 
 ## Settings
 
-Open them with the gear in the header. Every change is saved immediately; closing the window after a link change
-refreshes the panel. **Esc** closes the window.
+Open them with the gear in the header. The **Timesheet** window has two sections, **Schedule** and **Projects and
+spaces**, with each control on the right. The line under the title says how many projects need a space, else "Automatic
+update at 17:15", and "Applied, already active" for a few seconds after a change. Every change is saved immediately;
+closing the window after a link change refreshes the panel. **Esc** or the × closes the window; there is no Close
+button.
 
 | Setting | What it does | Default |
 |---------|--------------|---------|
@@ -219,8 +223,8 @@ refreshes the panel. **Esc** closes the window.
   linked space (name, machine; tooltip "machine · folder"; x to unlink), and **Link a space** / **Change** opens
   the list of Herdr spaces (with their machine, or "this Mac"). A space already linked to another project shows
   "also Acme Platform": its commits will count for both projects.
-- Automatic without a space shows a red warning: "Automatic entry without a space: no comment can be prefilled.
-  Link a space or switch to manual entry."
+- Automatic without a space shows an amber card, **No space linked**: "Automatic entry without a space: no comment can
+  be prefilled. Link a space or switch to manual entry."
 - **Manual**: "Comment typed by hand: no commit read, no summary generated."
 - With no project listed: "No project: refresh the panel."
 
@@ -258,5 +262,5 @@ timesheet-panel.png: the Timesheet panel in the right column, December, green "U
 timesheet-banners.png: four crops stacked: "2 days to catch up · Mon 14, Tue 15 · + today" with Enter chip (red squares visible in the grid crop), "Today to enter · Click to enter the day", "2 comments to add · Wed 9, Thu 10" (amber, Complete), "Project without a space" warning with Set up chip (text cut off).
 timesheet-picker-legend.png: side by side: the month picker open (year with arrows, current month yellow border, future months disabled) and the legend card (swatches for every state, Month locked, note with 17:15 times).
 timesheet-editor.png: day editor on a day prefilled with two projects split ½ + ½, each with a suggestion box ("Suggestion · 5 commits" with Redo and Use, "Suggestion used · 2 commits" with Redo), week strip with "Next to enter", shortcuts, footer "Changed, not saved yet · ⌘ Enter" with Delete all, Cancel and Save. Commit-based text is fictive.
-timesheet-settings.png: Timesheet settings: Automatic update 17:15, Ask for the current day 17:15, Reminder notification on, three project cards: one Automatic linked to a space, one Manual, one Automatic without space (red warning).
+timesheet-settings.png: Timesheet settings: Automatic update 17:15, Ask for the current day 17:15, Reminder notification on, three project cards: one Automatic linked to a space, one Manual, one Automatic without space (amber "No space linked" card). 640 × 720: header "Timesheet" / "1 project needs a space", Schedule card list with − / + and the reminder switch on the right, footer Esc to close only.
 -->

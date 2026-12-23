@@ -12,7 +12,7 @@ mod du setup entre l'anglais et le français.
 
 ## Où la trouver
 
-- **Bouton du rail** : l'icône de paquet en bas du rail, intitulée **Volchan's Herd**, sous Docker (Revive se place
+- **Bouton du rail** : l'icône de paquet en bas du rail, intitulée **Volchan's Herd**, sous Conteneurs (Revive se place
   entre lui et **Mises à jour** quand il est installé). L'icône prend la couleur d'accent avec une petite marque tant
   que quelque chose reste : agents pas encore choisis, un réglage à faire (GitHub non connecté, agendas, Revive
   incomplet…), ou mods optionnels encore à décider (jamais proposés, ou remis avec **Plus tard** ; les mods réglés sur
@@ -177,7 +177,17 @@ mods**, qui ouvre [Mods](#mods).
 
 ![Le volet Mods, dont un mod avec un prérequis manquant](images/volchan-herd-optional-mods.png)
 
+![Le bloc Réglages des mods avec Stats machine, Calendrier du jour, Saisie des temps Atiméüs et Revive](images/volchan-herd-mod-settings.png)
+
 - **Lecture des mods installés…** jusqu'à la réponse de la vérification.
+- **RÉGLAGES DES MODS**, en haut : une ligne par mod installé qui a une fenêtre de réglages (**Stats machine**,
+  **Calendrier du jour**, **Saisie des temps Atiméüs**), avec son icône, son nom, un résumé d'une ligne et un chevron.
+  Le résumé vient du mod (« Cette machine : 11 métriques actives sur 12 · lecture toutes les 2 s »,
+  « 2 sources · 2 agendas affichés · heures de travail 09:00–18:00 », « Mise à jour à 17:15 ») ; en couleur
+  d'accent, avec un point, quand quelque chose est à faire. Un mod qui n'a encore rien publié affiche sa description du
+  catalogue. Un clic ferme cette fenêtre et ouvre la fenêtre de réglages du mod. **Revive**, quand il est installé, a
+  aussi sa ligne, marquée **dans cette fenêtre** : elle ouvre le volet Revive. Le bloc est masqué quand aucun de ces
+  mods n'est installé. Note : « Chaque ligne ouvre la fenêtre de réglages du mod ; celle-ci se ferme ».
 - **INSTALLÉS** : les mods déjà installés, sous forme de petites pastilles (ceux qui viennent d'être installés ont une
   bordure verte).
 - **À DÉCIDER** : « Proposés quand leurs prérequis sont sur cette machine », puis une grille de cartes, une par mod

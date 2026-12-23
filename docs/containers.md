@@ -1,29 +1,47 @@
-# Docker
+# Containers
 
-[Français](docker.fr.md)
+[Français](containers.fr.md)
 
-The Docker window manages Docker on the current space's machine, whether this computer or a remote one: containers
-grouped by Compose project, their logs and details, images, volumes, networks, disk use and the engine itself.
-Terminals and logs open as Herdr panes in the current space, on the same machine. It is part of the base setup.
+The Containers window manages the containers of the current space's machine, whether this computer or a remote one,
+whatever runs them there: OrbStack, Docker Desktop or a Docker engine. Containers grouped by Compose project, their
+logs and details, images, volumes, networks, disk use and the engine itself. Terminals and logs open as Herdr panes in
+the current space, on the same machine. It is part of the base setup (it was called Docker before it handled OrbStack;
+an update renames it in place).
 
-![The Docker window, Containers tab, with Compose projects and their containers](images/docker-containers.png)
+![The Containers window, Containers tab, with Compose projects and their containers](images/containers-containers.png)
 
 ## Where to find it
 
-- **Rail button**: **Docker** (whale icon), at the bottom of the rail. It only appears when the shown space's machine
-  has the `docker` command (or, for a devcontainer without Docker, when this computer has it). It follows the
-  shown space: switch to a space on another machine and the button follows that machine.
-- When a Docker update is available for that machine, the button carries an accent dot and its label reads
-  "Docker · update {version} available".
+- **Rail button**: at the bottom of the rail, with the runtime's icon: an orbit for OrbStack, the Docker mark
+  otherwise. Its label names the runtime and its version: "OrbStack 2.2.5", "Docker Desktop 4.37.1" or
+  "Docker Engine 29.1.2". It only appears when the shown space's machine has the `docker` command (or, for a
+  devcontainer without Docker, when this computer has it). It follows the shown space: switch to a space on another
+  machine and the button follows that machine.
+- When an update of the runtime is available for that machine, the button carries an accent dot and its label reads
+  "{runtime} {version} available", for example "OrbStack 2.2.5 available".
+
+### Which runtime
+
+The window and the button tell what runs the containers on each machine, without asking the engine:
+
+- **OrbStack** (macOS): the current Docker context is `orbstack`, or `/var/run/docker.sock` points into OrbStack, or
+  the engine reports OrbStack, or the `orb` command is there and no other runtime is in use.
+- **Docker Desktop** (macOS, Windows, Linux): the context is `desktop-linux`, the socket points into `~/.docker`, or
+  the `docker desktop` command answers.
+- **Docker Engine**: anything else (Linux servers, plainly, rootless or through `sudo`).
+
+The version comes from OrbStack's app (or `orb version`), `docker desktop version`, or the engine.
 
 The window opens over the dimmed app and can be moved by its header. **Esc** closes an open confirmation first, then
 the window. A click on the dimmed area also closes it.
 
 ## Requirements
 
-- The Docker CLI on the space's machine: Docker Desktop on macOS and Windows, Docker Engine on Linux.
+- The Docker CLI on the space's machine: OrbStack or Docker Desktop on macOS, Docker Desktop on Windows, Docker Engine
+  on Linux.
 - Optional, for the matching features: Docker Compose, `buildx` (builds), Docker Model Runner (models), the
-  `docker desktop` command (Docker Desktop restart, stop and updates).
+  `docker desktop` command (Docker Desktop restart, stop and updates), OrbStack's `orb` command (OrbStack start, restart,
+  stop and updates).
 - Remote machines are reached through Herdr (added with **Add a machine**).
 - The engine must be reachable by the current user: through membership of the `docker` group, rootless Docker, or
   `sudo docker` without a password. The window works out which one applies.
@@ -32,10 +50,11 @@ the window. A click on the dimmed area also closes it.
 
 ### Header and footer
 
-- The Docker icon, **Docker**, a machine chip ("mac", **this machine** or the machine's name) with **local**, **remote**
+- The runtime's icon (orbit for OrbStack, Docker otherwise), **Containers**, a machine chip ("mac", **this machine** or the machine's name) with **local**, **remote**
   or **devcontainer host {name}**, and an amber chip **via sudo** or **rootless** when the engine is reached that way.
 - A state pill (**Engine running** in green, **Missing**, **Stopped**, **Access denied**, **Unreachable** or
-  **Searching…**) and the engine version, for example "v29.1.2".
+  **Searching…**) and the runtime with its version, for example "Docker Desktop 4.37.1", "OrbStack 2.2.5" or
+  "Docker Engine 29.1.2".
 - **Refresh** (circular arrows) and **Esc** (tooltip **Close**).
 - On the left, five sections with their counts: **Containers** ("running/total"), **Images**, **Volumes**, **Networks**,
   **System**. They are greyed out while the engine is not running.
@@ -46,11 +65,15 @@ the window. A click on the dimmed area also closes it.
 
 ### Update bar
 
-When the rail has found a Docker update for this machine, an accent bar under the header says
-"Docker Desktop {version} is available." or "Docker {version} is available (apt)." with an **Update** button
-(**Updating…** while it runs).
+When the rail has found an update of the runtime for this machine, an accent bar under the header says
+"OrbStack {version} is available." ("(Homebrew)" when Homebrew installed it), "Docker Desktop {version} is
+available." or "Docker {version} is available (apt)." with an **Update** button (**Updating…** while it runs).
 
-![The Docker window with its update bar above the sections; the rail is visible on the left](images/docker-update.png)
+![The Containers window with its update bar above the sections; the rail is visible on the left](images/containers-update.png)
+
+- OrbStack: asks **Update OrbStack to {version}?** (OrbStack restarts; running containers stop and restart according
+  to their policy), then opens a pane running `brew upgrade --cask --greedy orbstack` when the Homebrew cask installed
+  it, `orb update` otherwise. The installed version is compared with OrbStack's update feed (the one Homebrew follows).
 
 - Docker Desktop: asks **Update Docker Desktop to {version}?** (it downloads the update, then restarts; running
   containers stop and restart according to their policy), then reports "Docker Desktop is up to date and restarting".
@@ -58,6 +81,8 @@ When the rail has found a Docker update for this machine, an accent bar under th
   the password.
 
 The rail checks for updates at most once an hour per machine.
+
+![OrbStack on this computer: the orbit icon in the rail and in the header, "OrbStack 2.2.1" and its update bar](images/containers-orbstack.png)
 
 ### Containers
 
@@ -82,7 +107,7 @@ The rail checks for updates at most once an hour per machine.
 
 ### Container details
 
-![Container details, Logs tab, with the resources, ports, mounts and configuration cards](images/docker-details.png)
+![Container details, Logs tab, with the resources, ports, mounts and configuration cards](images/containers-details.png)
 
 Click a container's name or its logs icon.
 
@@ -121,14 +146,15 @@ Click a container's name or its logs icon.
 
 ### System
 
-![The System tab: engine, disk use, builds, models and Docker Hub search](images/docker-system.png)
+![The System tab: engine, disk use, builds, models and Docker Hub search](images/containers-system.png)
 
-- The Docker version and **Clean up everything** (removes stopped containers, unused images, networks and build
+- The runtime and engine versions ("Docker Desktop 4.37.1 · engine 29.1.2", or "Docker Engine 29.1.2") and
+  **Clean up everything** (removes stopped containers, unused images, networks and build
   cache; volumes stay).
 - **Engine**: Docker contexts as chips (the current one highlighted; click another to switch), the engine summary
   (CPUs, memory, name), and the **Disk** use of images, containers, volumes and build cache, each with what can be
   reclaimed and a **Clean up** button. Docker Desktop on this computer: **Restart** and **Stop** (which asks first).
-  Elsewhere: **Restart** opens a pane running `sudo systemctl restart docker`.
+  OrbStack on this computer: **Restart** (`orb restart docker`) and **Stop** (`orb stop`, asks first). Elsewhere: **Restart** opens a pane running `sudo systemctl restart docker`.
 - **Builds**: the last 6 builds with their state and a button for their logs in a pane, or
   "buildx history isn't available here."
 - **Models** (Docker Model Runner): models with their size and **Chat** (opens a pane to talk to the model);
@@ -142,25 +168,28 @@ When the engine is not running, the window shows what is wrong and what to do, w
 
 | State | Shows | Actions |
 |-------|-------|---------|
-| Searching | **Looking for Docker…** | |
+| Searching | **Looking for the container engine…** | |
 | Missing | **Docker isn't installed**: it installs in a Herdr pane on the machine; the sudo password is asked there, never stored | **Install Docker** (remote machines) |
 | Access denied | **Access to the engine denied**: Docker runs but the current user cannot reach it | **Join the docker group** (opens a pane; sign in again afterwards), **Allow sudo docker without a password** (explains the risk first, then opens a pane that installs the rule) |
-| Stopped | **The Docker engine is stopped** | **Start Docker Desktop** (macOS, this computer), **Start Docker** (remote machines, `sudo systemctl enable --now docker`) |
+| Stopped | **The Docker engine is stopped**, or **OrbStack is stopped** | **Start OrbStack** (`orb start`) or **Start Docker Desktop** (macOS, this computer), **Start Docker** (remote machines, `sudo systemctl enable --now docker`) |
 | Unreachable | **Machine unreachable**: no response from the machine | |
 
-![The window when the engine is stopped](images/docker-stopped.png)
+![The window when the engine is stopped](images/containers-stopped.png)
 
 A devcontainer without Docker uses the Docker of the machine that hosts it ("devcontainer host" chip). Panes
 cannot be opened there: "Unavailable: this space is a devcontainer without Docker; its terminal can't reach the host."
 
 ## Settings
 
-None. The window follows the shown space's machine and the current Docker context.
+None. The window follows the shown space's machine, its runtime and the current Docker context.
 
 ## Troubleshooting
 
-- **No Docker button in the rail**: the shown space's machine has no `docker` command on its `PATH`. Install Docker
-  Desktop or Docker Engine, then switch spaces or wait a minute.
+- **No Containers button in the rail**: the shown space's machine has no `docker` command on its `PATH`. Install
+  OrbStack, Docker Desktop or Docker Engine, then switch spaces or wait a minute.
+- **The button shows the wrong runtime** (OrbStack and Docker Desktop both installed): the current Docker context
+  decides. `docker context use orbstack` or `docker context use desktop-linux`, then wait a minute.
+- **"OrbStack is stopped"**: **Start OrbStack**, then wait for it (the window checks again after 8 seconds).
 - **"The Docker engine is stopped"**: on macOS, **Start Docker Desktop**, then wait for it (the window checks again
   after 8 seconds). On Windows and Linux on this computer, start Docker Desktop or the `docker` service manually,
   then **Check again**. On a remote machine, **Start Docker**.
@@ -171,12 +200,13 @@ None. The window follows the shown space's machine and the current Docker contex
   spaces list, then **Check again**.
 - **"Docker isn't installed"** on a remote machine: **Install Docker** runs Docker's install script in a pane on that
   machine. Sign in to the machine again afterwards so the `docker` group applies.
-- **An action fails**: the footer shows "docker {command} failed" and Docker's message in red.
+- **An action fails**: the footer shows "docker {command} failed" (or "orb {command} failed") and the message in red.
 
 <!-- IMAGES:
-docker-containers.png: Containers tab, engine running on this computer (chip "mac", "local"), two Compose projects "shop" (web, db, cache; db healthy, port chips 8080 and 5432) and "blog" (1 container) folded, plus a loose container "old-worker" exited with an error (red mark); CPU and memory filled; footer "Live · 5 containers · 3 running".
-docker-details.png: details of "shop-web-1": Logs tab with Follow on, a red error line and an amber warning line, side cards Resources, Ports (localhost:8080 open), Mounts, Configuration with Health healthy.
-docker-system.png: System tab: two contexts (default highlighted), Docker Desktop engine summary, Disk rows with reclaimable sizes and Clean up, Builds with 3 entries (one failed), Models with one model and Chat, Docker Hub results for "postgres" with the Official chip.
-docker-stopped.png: the window on a stopped Docker Desktop: pill "Stopped", the message "The Docker engine is stopped" with "Start Docker Desktop" and "Check again", left sections greyed out.
-docker-update.png: the accent update bar under the header "Docker Desktop 4.37.1 is available." with Update, over the System tab; the rail is visible on the left with the app behind.
+containers-containers.png: Containers tab, engine running on this computer (chip "mac", "local"), two Compose projects "shop" (web, db, cache; db healthy, port chips 8080 and 5432) and "blog" (1 container) folded, plus a loose container "old-worker" exited with an error (red mark); CPU and memory filled; footer "Live · 5 containers · 3 running".
+containers-details.png: details of "shop-web-1": Logs tab with Follow on, a red error line and an amber warning line, side cards Resources, Ports (localhost:8080 open), Mounts, Configuration with Health healthy.
+containers-system.png: System tab: two contexts (desktop-linux highlighted), Docker Desktop engine summary, Disk rows with reclaimable sizes and Clean up, Builds with 3 entries (one failed), Models with one model and Chat, Docker Hub results for "postgres" with the Official chip.
+containers-stopped.png: the window on a stopped Docker Desktop: pill "Stopped", the message "The Docker engine is stopped" with "Start Docker Desktop" and "Check again", left sections greyed out.
+containers-update.png: the accent update bar under the header "Docker Desktop 4.37.1 is available." with Update, over the System tab; the rail is visible on the left with the app behind.
+containers-orbstack.png: same layout with OrbStack: orbit icon in the rail and the header, "OrbStack 2.2.1" in the header, update bar "OrbStack 2.2.5 is available.", System tab ("OrbStack 2.2.1 · engine 29.1.2", Restart and Stop).
 -->

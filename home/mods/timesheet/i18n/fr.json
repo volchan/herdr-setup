@@ -123,7 +123,6 @@
   "settings.manualNote": "Commentaire saisi à la main : aucun commit lu, aucun résumé généré.",
   "settings.timeNote": "Taper l'heure ou utiliser − / +. Enregistré automatiquement.",
   "settings.timeBad": "Heure attendue : 17:30, 17h30 ou 1730.",
-  "settings.title": "Réglages du temps",
   "settings.close": "Fermer",
   "settings.refresh": "Mise à jour automatique",
   "settings.refreshSub": "Chaque jour à cette heure, le panneau relit Atiméüs.",
@@ -134,5 +133,17 @@
   "settings.projects": "Projets et spaces",
   "settings.projectsSub": "Saisie automatique : les commits du space lié préremplissent le commentaire du projet et répartissent la journée. Saisie manuelle : rien n'est généré.",
   "settings.noProject": "Aucun projet : actualiser le panneau.",
-  "err.devpodStopped": "DevPod {machine} arrêté"
+  "err.devpodStopped": "DevPod {machine} arrêté",
+  "settings.schedule": "Horaires",
+  "settings.applied": "Appliqué, déjà actif",
+  "settings.stateOrphans.one": "{n} projet attend un space",
+  "settings.stateOrphans.other": "{n} projets attendent un space",
+  "settings.stateIdle": "Mise à jour automatique à {time}",
+  "settings.noSpace": "Aucun space lié",
+  "settings.toClose": "pour fermer",
+  "summary.update": "Mise à jour à {time}",
+  "summary.orphans.one": "{n} projet sans space",
+  "summary.orphans.other": "{n} projets sans space",
+  "settings.earlier": "15 min plus tôt",
+  "settings.later": "15 min plus tard"
 }

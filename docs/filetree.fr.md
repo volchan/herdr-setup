@@ -114,8 +114,12 @@ personnelle, les fichiers des spaces distants s'ouvrent ici à la place.
 Sur un fichier ou un dossier : **Aperçu formaté** (fichiers Markdown, dans un pane de visionneuse), **Modifier avec
 Neovim**, **Aperçu** (dans le panneau), **Ouvrir avec l'app par défaut**, **Afficher dans le Finder** (**Afficher dans
 le dossier** ailleurs que sous macOS), **Copier le chemin relatif**, **Copier le chemin absolu**, **Envoyer à
-l'agent** ; puis **Nouveau fichier…**, **Nouveau dossier…** ; puis **Supprimer…** (en rouge). L'ouverture avec
-l'application par défaut et l'affichage dans le Finder ne sont proposés que sur cet ordinateur.
+l'agent** ; puis **Nouveau fichier…**, **Nouveau dossier…** ; puis **Supprimer…** (en rouge). Un fichier d'un
+space distant s'ouvre avec l'application par défaut de cet ordinateur : il est d'abord copié dans
+`~/.cache/herdr-filetree/<machine>/`. Une page web (`.html`) s'ouvre plutôt dans le navigateur de cet ordinateur, par
+un tunnel SSH vers un petit serveur web sur la machine (`python3 -m http.server`) : ses styles, scripts et images se
+chargent aussi. Le serveur sert le dossier de l'arbre (le dossier de la page quand l'arbre montre le dossier personnel
+ou `/`), n'écoute que sur `127.0.0.1` de la machine et s'arrête au bout de 4 heures. L'affichage dans le Finder n'est proposé que sur cet ordinateur.
 
 **Modifier avec Neovim** est proposé sur tous les fichiers sauf les images, sur cet ordinateur comme sur une machine
 distante, quel que soit le réglage `open` : le fichier s'ouvre dans Neovim, dans un nouveau pane à droite du pane

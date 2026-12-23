@@ -135,5 +135,15 @@
   "demo.dayOff": "Congé",
   "demo.remote": "Télétravail",
   "demo.sprintEnd": "Fin de sprint",
-  "form.notPublic": "Cet agenda n'est pas public : cocher « Rendre disponible publiquement » dans Google Agenda, ou utiliser l'adresse secrète"
+  "form.notPublic": "Cet agenda n'est pas public : cocher « Rendre disponible publiquement » dans Google Agenda, ou utiliser l'adresse secrète",
+  "island.dayOver": "Journée terminée",
+  "setup.sectionHours": "Heures de travail",
+  "setup.hoursStart": "Début",
+  "setup.hoursEnd": "Fin",
+  "setup.hoursSub": "La frise couvre ces heures ; après la fin, la barre indique la journée terminée",
+  "setup.hoursUnreadable": "Heure illisible : l'écrire comme 09:00 ou 17:30",
+  "setup.hoursOrder": "La fin doit venir après le début",
+  "setup.hoursSaved": "Appliqué, déjà actif",
+  "summary.hours": "heures de travail {start}–{end}",
+  "summary.none": "Aucun calendrier pour l'instant"
 }

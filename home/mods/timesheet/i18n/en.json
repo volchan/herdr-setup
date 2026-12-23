@@ -123,7 +123,6 @@
   "settings.manualNote": "Comment typed by hand: no commit read, no summary generated.",
   "settings.timeNote": "Type the time or use − / +. Saved automatically.",
   "settings.timeBad": "Expected time: 17:30, 17h30 or 1730.",
-  "settings.title": "Timesheet settings",
   "settings.close": "Close",
   "settings.refresh": "Automatic update",
   "settings.refreshSub": "Every day at this time, the panel reads Atiméüs again.",
@@ -134,5 +133,17 @@
   "settings.projects": "Projects and spaces",
   "settings.projectsSub": "Automatic entry: the linked space's commits prefill the project's comment and split the day. Manual entry: nothing is generated.",
   "settings.noProject": "No project: refresh the panel.",
-  "err.devpodStopped": "DevPod {machine} stopped"
+  "err.devpodStopped": "DevPod {machine} stopped",
+  "settings.schedule": "Schedule",
+  "settings.applied": "Applied, already active",
+  "settings.stateOrphans.one": "{n} project needs a space",
+  "settings.stateOrphans.other": "{n} projects need a space",
+  "settings.stateIdle": "Automatic update at {time}",
+  "settings.noSpace": "No space linked",
+  "settings.toClose": "to close",
+  "summary.update": "Update at {time}",
+  "summary.orphans.one": "{n} project without a space",
+  "summary.orphans.other": "{n} projects without a space",
+  "settings.earlier": "15 min earlier",
+  "settings.later": "15 min later"
 }

@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026.12.23.2
+- Containers: the docker mod becomes containers, detects OrbStack, Docker Desktop or Docker Engine, with the right icon, version and updates for each runtime
+- Settings: a Mod settings block in Volchan's Herd › Mods opens each mod's settings; the calendar, stats and timesheet settings windows share one pattern and save at once
+- Calendar: configurable work hours, the frieze follows them, "Workday over" after the end
+- Terminal: right-click with Copy, Paste and Select all (Shift+drag in Claude Code)
+- Filetree: open a remote file with this computer's app, HTML pages through an SSH tunnel with their styles and scripts
+- Stats: only sensor tools that work on the machine are offered (architecture, VM, container), architecture shown
+- Updates: the published version beside the Publisher chip
+
 ## 2026.12.23.1
 - Volchan's Herd: new window with sections (Overview, Agents, Connections, Appearance, Revive, Mods, Machines), wallpaper and opacity in Appearance (light previews, opacity kept by updates), Revive settings, Revive button in the rail
 - File tree: move a file by dragging it onto a folder (a folder held 1 s opens), drop onto a remote machine from Windows, "Edit with Neovim"

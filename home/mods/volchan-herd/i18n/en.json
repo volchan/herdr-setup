@@ -272,5 +272,8 @@
   "mods.toInstall.other": "{n} chosen for install",
   "rv.complete": "Complete",
   "rv.absent": "Revive isn't installed",
-  "window.languageSwitch": "Language of the setup's mods: English. Switch to French"
+  "window.languageSwitch": "Language of the setup's mods: English. Switch to French",
+  "sec.modSettings": "Mod settings",
+  "mods.settingsHint": "Each line opens the mod's own settings window; this one closes",
+  "mods.settingsHere": "in this window"
 }

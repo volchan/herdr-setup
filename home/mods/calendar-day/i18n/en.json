@@ -135,5 +135,15 @@
   "demo.dayOff": "Day off",
   "demo.remote": "Remote work",
   "demo.sprintEnd": "Sprint end",
-  "form.notPublic": "This calendar isn't public: tick “Make available to public” in Google Calendar, or use the secret address"
+  "form.notPublic": "This calendar isn't public: tick “Make available to public” in Google Calendar, or use the secret address",
+  "island.dayOver": "Workday over",
+  "setup.sectionHours": "Work hours",
+  "setup.hoursStart": "Start",
+  "setup.hoursEnd": "End",
+  "setup.hoursSub": "The timeline spans these hours; after the end, the bar says the workday is over",
+  "setup.hoursUnreadable": "Unreadable time: write it like 09:00 or 17:30",
+  "setup.hoursOrder": "The end must come after the start",
+  "setup.hoursSaved": "Applied, already active",
+  "summary.hours": "work hours {start}–{end}",
+  "summary.none": "No calendar yet"
 }

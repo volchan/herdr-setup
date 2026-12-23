@@ -4,6 +4,7 @@ import { shared, setShared, theme, run, exec, checking, window, layout, props, n
 import { activeMachine, readStats, readPublicIp, METRICS } from "./stats.js";
 import { dragPress, dragOver } from "./drag.js";
 import { t, loadStrings, lang } from "./i18n.js";
+import { dialogKit, APPLIED_MS } from "./dialog.js";
 
 const STATE_TOKEN = { working: "working", waiting: "blocked", done: "done", idle: "idle", queued: "ansi3", refresh: "dim", refreshing: "working", success: "ansi2", failed: "ansi1", warning: "ansi3", info: "accent", paused: "ansi3", stopped: "dim", offline: "dim", none: "dim" };
 const stateIcon = (th, state, size = 12) => svg(`state-icons/${state}.svg`).size(size).flex_none().text_color(th[STATE_TOKEN[state]]);
@@ -104,20 +105,29 @@ function model(o, cfg, n, now = Date.now()) {
   return c;
 }
 
+// Apple Silicon, ARM boards and Windows on ARM; before the first reading of the architecture, a Mac counts as Apple Silicon.
+const isArm = (info) => /^(arm|aarch)/i.test(info.arch ?? (info.os === "macos" ? "arm64" : ""));
+// What the dialogs' subtitle says of the system: "Ubuntu 24.04 · x86_64 · VM".
+const system = (info) => [info?.osv, info?.arch, { vm: t("virt.vm"), container: t("virt.container") }[info?.virt]].filter(Boolean);
+
 // Which metrics a machine can show: { sub } when it can, { need } when a tool is missing, { na } without the hardware.
 function available(info, id) {
   if (!info) return {};
   if (id === "gpu" && !info.hw.gpu) return { na: t("avail.noGpu") };
   if (id === "batt" && !info.hw.batt) return { na: t("avail.noBattery") };
   if (id !== "temp" && id !== "fans") return {};
-  const has = (tool) => info.tools.includes(tool);
-  let [tool, name] = { macos: id === "temp" ? ["macmon", "macmon"] : ["ismc", "iSMC"], linux: ["sensors", "lm-sensors"] }[info.os] ?? ["lhm", "LibreHardwareMonitor"];
+  const has = (tool) => info.tools.includes(tool), macmon = info.os === "macos" && id === "temp" && isArm(info);
+  let [tool, name] = { macos: macmon ? ["macmon", "macmon"] : ["ismc", "iSMC"], linux: ["sensors", "lm-sensors"] }[info.os] ?? ["lhm", "LibreHardwareMonitor"];
   if (info.hw[id]) {
-    if (!has(tool)) name = info.os === "macos" ? "macmon" : t("avail.theSystem");
+    if (!has(tool)) name = info.os !== "macos" ? t("avail.theSystem") : has("macmon") ? "macmon" : "iSMC";
     return { sub: id === "temp" ? t("avail.tempReadBy", { name }) : t("avail.fansReadBy", { name }) };
   }
-  if (!has(tool)) return { need: name };
-  if (info.os === "windows") return { na: t("avail.lhmNotRunning") };
+  if (info.virt === "vm" || info.virt === "container") return { na: info.virt === "vm" ? t("avail.vm") : t("avail.container") };
+  // No build of the tool for this machine, or no way to install it: nothing to ask for.
+  const row = sensorRows(info, null).find((r) => r.id === tool);
+  if (!has(tool) && row?.state !== "na") return { need: name };
+  if (info.os === "windows") return { na: isArm(info) ? t("avail.lhmArm") : t("avail.lhmNotRunning") };
+  if (row?.state === "na" && !isArm(info)) return { na: t("avail.noPm") };
   if (id === "fans" && info.fanUnread) return { na: t("avail.fanUnread") };
   return { na: id === "temp" ? t("avail.noSensor") : t("avail.noFan") };
 }
@@ -126,11 +136,14 @@ function available(info, id) {
 function sensorRows(info, inst) {
   const has = (tool) => info.tools.includes(tool), rows = [];
   const live = (id, base) => (has(id) ? "ok" : inst?.status?.[id] ?? base);
-  if (info.os === "macos") {
-    const brew = has("brew"), base = brew ? "miss" : "wait", sudo = brew ? ` ${t("sensors.noSudo")}` : "";
-    if (!brew && !(has("macmon") && has("ismc"))) rows.push({ id: "brew", name: "Homebrew", state: "req" });
-    rows.push({ id: "macmon", name: "macmon", brings: `${t("sensors.macmonBrings")}${sudo}`, cmd: brew ? "brew install macmon" : null, state: live("macmon", base) });
-    rows.push({ id: "ismc", name: "iSMC", brings: `${t("sensors.ismcBrings")}${sudo}`, cmd: brew ? "brew tap dkorunic/tap && brew trust --formula dkorunic/tap/ismc && brew install --formula dkorunic/tap/ismc" : null, state: live("ismc", base) });
+  // A virtual machine or a container: no sensor to read, whatever is installed.
+  if (info.virt === "vm" || info.virt === "container") rows.push({ id: "virt", name: info.virt === "vm" ? t("sensors.vm") : t("sensors.container"), state: "na", brings: t("sensors.virtBrings") });
+  else if (info.os === "macos") {
+    // macmon is Apple Silicon only; on an Intel Mac, iSMC reads the temperature too.
+    const brew = has("brew"), base = brew ? "miss" : "wait", sudo = brew ? ` ${t("sensors.noSudo")}` : "", arm = isArm(info);
+    if (!brew && !(has("ismc") && (has("macmon") || !arm))) rows.push({ id: "brew", name: "Homebrew", state: "req" });
+    if (arm) rows.push({ id: "macmon", name: "macmon", brings: `${t("sensors.macmonBrings")}${sudo}`, cmd: brew ? "brew install macmon" : null, state: live("macmon", base) });
+    rows.push({ id: "ismc", name: "iSMC", brings: `${t(arm ? "sensors.ismcBrings" : "sensors.ismcBringsIntel")}${sudo}`, cmd: brew ? "brew tap dkorunic/tap && brew trust --formula dkorunic/tap/ismc && brew install --formula dkorunic/tap/ismc" : null, state: live("ismc", base) });
   } else if (info.os === "linux") {
     // sensors-detect finds the fan controller's chip; in automatic mode it leaves its drivers out of the
     // modules loaded at boot, so they're taken from its summary, loaded now and kept for the next boots.
@@ -138,8 +151,14 @@ function sensorRows(info, inst) {
     const pkg = { apt: "sudo apt install -y lm-sensors", dnf: "sudo dnf install -y lm_sensors", pacman: "sudo pacman -S --noconfirm lm_sensors" }[info.pm];
     const detect = "t=$(mktemp) && trap 'rm -f \"$t\"' EXIT && sudo sensors-detect --auto | tee \"$t\"; m=$(sed -n '/#----cut here----/,/#----cut here----/p' \"$t\" | grep -v '^#'); [ -z \"$m\" ] || { printf '%s\\n' $m | sudo tee /etc/modules-load.d/herdr-sensors.conf >/dev/null && sudo modprobe -a $m && echo " + JSON.stringify(`${t("sensors.driversLoaded")} `) + "$m; }";
     const cmd = pkg ? `${pkg} && { ${detect}; }` : null;
-    rows.push({ id: "sensors", name: "lm-sensors", flag: "sudo", cmd, state: live("sensors", "miss"),
-      brings: `${t("sensors.lmBrings")} ${cmd ? t("sensors.pmFound", { pm: info.pm }) : t("sensors.noPm")}` });
+    // ARM boards: the system's thermal zones and hwmon already give what lm-sensors would (sensors-detect probes x86 chips).
+    // Without any package manager (a NAS's firmware), nothing can install it.
+    if (isArm(info) && !has("sensors")) rows.push({ id: "sensors", name: "lm-sensors", state: "na", brings: t("sensors.lmArm") });
+    else if (!info.pm && !has("sensors")) rows.push({ id: "sensors", name: "lm-sensors", state: "na", brings: t("sensors.noPmAtAll") });
+    else rows.push({ id: "sensors", name: "lm-sensors", flag: "sudo", cmd, state: live("sensors", "miss"),
+      brings: `${t("sensors.lmBrings")} ${cmd ? t("sensors.pmFound", { pm: info.pm }) : t("sensors.noPm", { pm: info.pm })}` });
+  } else if (isArm(info) && !has("lhm")) {
+    rows.push({ id: "lhm", name: "LibreHardwareMonitor", state: "na", brings: t("sensors.lhmArm") });
   } else {
     const cmd = has("winget") ? "winget install --accept-package-agreements --accept-source-agreements --disable-interactivity LibreHardwareMonitor.LibreHardwareMonitor" : null;
     rows.push({ id: "lhm", name: "LibreHardwareMonitor", flag: "admin", cmd, state: live("lhm", "miss"),
@@ -156,6 +175,7 @@ const SENSOR_NOTES = {
 };
 function sensorNote(info, rows) {
   if (rows.some((r) => r.state === "run" || r.state === "fail")) return t("note.running");
+  if (rows.every((r) => r.state === "na" || r.state === "drv")) return t("note.nothing");
   if (rows.some((r) => r.state === "req")) return t("note.brewRequired");
   return (SENSOR_NOTES[info.os] ?? SENSOR_NOTES.windows)(info);
 }
@@ -198,6 +218,9 @@ function ansi(raw) {
   return runs;
 }
 
+// The metrics shown that the machine can read: what the dialog's state line and the summary count.
+const activeCount = (info, cfg) => METRICS.filter((id) => { const a = available(info, id); return cfg[id] && !a.need && !a.na; }).length;
+
 const failText = (code) => (code === null || code === undefined ? t("fail.closed") : t("fail.code", { code }));
 
 const settingsRows = () => [
@@ -234,9 +257,9 @@ const SAMPLES = [
 ];
 const DEMO_CFG = { ...DEFAULTS, pubip: true };
 const DEMO_INFOS = {
-  local: { label: "mac", os: "macos", osv: "macOS 15.2", tools: ["brew", "macmon"], pm: null, hw: { temp: true, fans: false, gpu: true, batt: true }, gpu: "Apple M3 Pro" },
-  "pc-windows": { label: "pc-windows", os: "windows", osv: "Windows 11", tools: ["winget", "nvidia-smi"], pm: null, hw: { temp: false, fans: false, gpu: true, batt: false }, gpu: "RTX 4070" },
-  "vps-ubuntu": { label: "vps-ubuntu", os: "linux", osv: "Ubuntu 24.04", tools: [], pm: "apt", hw: { temp: false, fans: false, gpu: false, batt: false }, gpu: "" },
+  local: { label: "mac", os: "macos", osv: "macOS 15.2", arch: "arm64", virt: "none", tools: ["brew", "macmon"], pm: null, hw: { temp: true, fans: false, gpu: true, batt: true }, gpu: "Apple M3 Pro" },
+  "pc-windows": { label: "pc-windows", os: "windows", osv: "Windows 11", arch: "x86_64", virt: "none", tools: ["winget", "nvidia-smi"], pm: null, hw: { temp: false, fans: false, gpu: true, batt: false }, gpu: "RTX 4070" },
+  "vps-ubuntu": { label: "vps-ubuntu", os: "linux", osv: "Ubuntu 24.04", arch: "x86_64", virt: "vm", tools: [], pm: "apt", hw: { temp: false, fans: false, gpu: false, batt: false }, gpu: "" },
 };
 const DEMO_METRICS = { "vps-ubuntu": { pubip: true } };
 const DEMO_SENSORS = [
@@ -334,7 +357,7 @@ export default class StatsPanel extends View {
     if (p.sensors) { if (!p.demo) cx.timer.every(1000, (cx) => this.pollInstall(cx)); return; }
     this.refreshStats(cx);
     if (p.bar) cx.spawn(async (cx) => { for (;;) this.command(await nextCommand(), cx); });
-    if (p.bar) cx.timer.every(1000, (cx) => { for (const key of Object.keys(shared("stats.install") ?? {})) this.pollInstall(cx, key, true); });
+    if (p.bar) cx.timer.every(1000, (cx) => { for (const key of Object.keys(shared("stats.install") ?? {})) this.pollInstall(cx, key, true); this.publishSummary(activeMachine()); });
   }
 
   // One machine's reading and its curves: 75 readings at most, 5 minutes back.
@@ -357,7 +380,8 @@ export default class StatsPanel extends View {
     const on = props()?.bar ? METRICS.filter((k) => cfg[k]) : ["cpu", "mem", "disk"];
     cx.spawn(async (cx) => {
       let stats = null;
-      try { stats = await readStats(machine, on, shared("stats.info")?.[key]?.os); } catch {}
+      const known = shared("stats.info")?.[key];
+      try { stats = await readStats(machine, on, known?.os, Boolean(props()?.bar) && !known?.arch); } catch {}
       TOOK[key] = Date.now() - start;
       // A slow answer from the machine of a space left since then is dropped: render already started its read.
       if (activeMachine() !== machine) return;
@@ -388,10 +412,19 @@ export default class StatsPanel extends View {
     const infos = shared("stats.info") ?? {}, prev = infos[key];
     // A metric that is switched off isn't read: what was known about its hardware stays.
     const hw = (id, found) => (on.includes(id) ? found : prev?.hw?.[id] ?? true);
-    const info = { fanUnread: on.includes("fans") ? Boolean(stats.fanUnread) : prev?.fanUnread ?? false, label: machine ?? localLabel(), os: stats.os, osv: stats.osv, tools: stats.tools, pm: stats.pm, gpu: stats.gpu?.name || prev?.gpu || "",
+    const info = { fanUnread: on.includes("fans") ? Boolean(stats.fanUnread) : prev?.fanUnread ?? false, label: machine ?? localLabel(), os: stats.os, osv: stats.osv, arch: stats.arch ?? prev?.arch ?? null, virt: stats.virt ?? prev?.virt ?? null, tools: stats.tools, pm: stats.pm, gpu: stats.gpu?.name || prev?.gpu || "",
       hw: { temp: hw("temp", stats.temp !== null), fans: hw("fans", stats.fan !== null), gpu: hw("gpu", Boolean(stats.gpu)), batt: hw("batt", Boolean(stats.batt)) } };
     if (JSON.stringify(info) !== JSON.stringify(prev)) setShared("stats.info", { ...infos, [key]: info });
     this.offerSensors(key, info);
+  }
+
+  // Volchan's Herd's Mod settings row says it in one line, checked every second (machine, metrics, rate, language): only
+  // written when it changes (a shared write redraws every mod).
+  publishSummary(machine) {
+    const key = machine ?? "local", info = shared("stats.info")?.[key];
+    if (!t("summary.text", { n: 2 })) return;
+    const summary = t("summary.text", { machine: machine ?? t("card.thisMachine"), n: activeCount(info, metricsOf(key)), total: METRICS.length, s: fr(rateOf(key) / 1000).replace(/[.,]0$/, "") });
+    if (shared("stats-panel.summary")?.text !== summary) setShared("stats-panel.summary", { text: summary });
   }
 
   // Once a day per machine, when a tool can be installed. Without Homebrew it comes back at the next start.
@@ -401,13 +434,13 @@ export default class StatsPanel extends View {
     const day = today(), seen = `${key}:${day}`;
     if (this.asked.has(seen) || asked[key] === "never" || asked[key] === day || window()?.visible === false) return;
     this.asked.add(seen);
-    // Shown once a day while a tool is missing (Plus tard, or closed without a choice); Ne plus demander stops it.
+    // Shown once a day while a tool is missing (closed without a choice); Don't ask again stops it.
     if (!brewless) setShared("stats.sensors", { ...asked, [key]: day });
     this.openSensors(key);
   }
 
   openSensors(key, demo = null) {
-    openModal(720, { sensors: key, demo });
+    openModal(640, { sensors: key, demo });
   }
 
   openSettings(key, demo = false) {
@@ -609,23 +642,11 @@ export default class StatsPanel extends View {
 
   button(th, id, label, kind, onClick, sm = false) {
     const text = kind === "text";
-    return div().id(id).flex_none().h(sm ? 28 : 34).px(text ? 4 : sm ? 10 : 14).flex().items_center().rounded(sm ? 7 : 9).cursor_pointer().text_size(sm ? 12 : 13)
+    return div().id(id).flex_none().h(sm ? 26 : 30).px(text ? 4 : sm ? 10 : 14).flex().items_center().rounded(8).cursor_pointer().text_size(sm ? 12 : 12.5)
       .when(text, (el) => el.font_medium().text_color(th.muted).hover((s) => s.text_color(th.foreground)))
       .when(!text, (el) => el.font_semibold().bg(kind === "primary" ? th.accent : th.foreground + "12").text_color(kind === "primary" ? th.accent_foreground ?? th.background : th.foreground).hover((s) => s.opacity(0.88)))
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => { cx.stop_propagation(); onClick(cx); })
       .child(label);
-  }
-
-  // The handle the window is moved by, an open hand over it: it reaches over the dialog's padding (pad)
-  // to the top, left and right edges.
-  dialogHead(th, title, sub, close, pad) {
-    return h_flex().id("stats-head").h(48 + pad).flex_none().mt(-pad).mx(-pad).pt(pad).px(pad).gap(8).items_start().cursor_grab()
-      .on_mouse_down("left", () => { this.headPress = true; })
-      .child(v_flex().flex_1().min_w(0)
-        .child(div().text_size(18).line_height("24px").font_bold().child(title))
-        .child(div().truncate().text_size(12).line_height("18px").text_color(th.muted).child(sub)))
-      .child(div().id("stats-x").size(28).flex_none().rounded(8).flex().items_center().justify_center().text_color(th.muted).cursor_pointer()
-        .hover((s) => s.bg(th.hover).text_color(th.foreground)).on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(() => close()).child(svg(`mods/${MOD}/x.svg`).size(15)));
   }
 
   // Cards side by side in a dialog, as they open under the island: props.cards is a list of [machine view, width].
@@ -635,45 +656,50 @@ export default class StatsPanel extends View {
       .children(props().cards.map(([o, w]) => v_flex().w(w).flex_none().child(this.island(th, o, cfg).border_color(th.accent + "8c")).child(this.card(th, model(at(o), cfg, w < 280, now), w).mt(6))));
   }
 
+  // The shared dialog pieces for this render (dialog.js).
+  kit(th) {
+    return dialogKit(th, { close: () => closeModal(), press: () => { this.headPress = true; }, esc: t("footer.esc"), toClose: t("footer.toClose"), closeTip: t("common.close") });
+  }
+
   // Which metrics show, machine by machine: what the card's gear opens.
   renderSettings(th) {
-    const demo = props().demo, close = () => closeModal();
+    const k = this.kit(th), demo = props().demo, close = () => closeModal();
     const infos = demo ? DEMO_INFOS : shared("stats.info") ?? {};
     // Only the machine of the space it was opened from.
     const key = props().settings ?? "local", info = infos[key], label = info?.label ?? (key === "local" ? localLabel() : key);
     const cfg = demo ? { ...DEFAULTS, ...DEMO_METRICS[key], ...this.demoCfg[key] } : metricsOf(key);
     const set = (values, cx) => {
+      this.appliedAt = Date.now();
+      cx.timer.after(APPLIED_MS + 50, (cx) => cx.notify());
       if (demo) { this.demoCfg[key] = { ...this.demoCfg[key], ...values }; return cx.notify(); }
       const all = shared("stats.metrics") ?? {};
       setShared("stats.metrics", { ...all, [key]: { ...all[key], ...values } });
     };
-    const state = (id) => available(info, id), usable = (id) => { const a = state(id); return !a.need && !a.na; };
-    const active = METRICS.filter((id) => cfg[id] && usable(id)).length;
+    const state = (id) => available(info, id);
+    const active = activeCount(info, cfg);
     const row = ([id, name, sub]) => {
       const a = state(id), ok = !a.need && !a.na, on = ok && cfg[id];
-      return h_flex().h(44).flex_none().px(8).gap(10).items_center().rounded(10).bg(th.foreground + "0a")
-        .child(Switch.new(`sw-${id}`).on_mouse_down("left", (_e, cx) => cx.stop_propagation()).checked(on).disabled(!ok).on_change((v, cx) => set({ [id]: v }, cx))
-          .w(30).h(18).p(2).flex().flex_none().rounded_full().bg(on ? th.accent : th.foreground + "24").when(on, (el) => el.justify_end()).when(ok, (el) => el.cursor_pointer()).when(!ok, (el) => el.opacity(0.45))
-          .child(div().size(14).rounded_full().bg(on ? th.accent_foreground ?? th.background : th.muted)))
-        .child(v_flex().flex_1().min_w(0)
-          .child(div().truncate().text_size(13).line_height("17px").font_semibold().text_color(ok ? th.foreground : th.muted).child(name))
-          .child(div().truncate().text_size(12).line_height("15px").text_color(a.need ? th.ansi3 : th.muted).child(a.need ? t("settings.needs", { tool: a.need }) : a.na ?? a.sub ?? sub)))
-        .when(!demo && Boolean(a.na) && info?.os === "linux" && (id === "temp" || (id === "fans" && !info.fanUnread)) && this.install()?.status?.sensors !== "ok", (el) => el.child(this.detectButton(th, id, info)))
-        .when(Boolean(a.need), (el) => el.child(this.toolButton(th, id, info, demo, () => { close(); this.openSensors(key, demo ? { info } : null); })));
+      const controls = [
+        !demo && Boolean(a.na) && info?.os === "linux" && (id === "temp" || (id === "fans" && !info.fanUnread)) && this.install()?.status?.sensors !== "ok" ? this.detectButton(th, id, info) : null,
+        a.need ? this.toolButton(th, id, info, demo, () => { close(); this.openSensors(key, demo ? { info } : null); }) : null,
+        k.toggle(`sw-${id}`, on, (v, cx) => set({ [id]: v }, cx), ok),
+      ];
+      return k.row(`st-${id}`, { title: name, desc: a.need ? t("settings.needs", { tool: a.need }) : a.na ?? a.sub ?? sub, descColor: a.need ? th.ansi3 : th.dim, off: Boolean(a.na), controls });
     };
-    const column = (rows) => v_flex().flex_1().min_w(0).gap(4).children(rows.map(row));
-    return v_flex().id("stats-settings").w(760).p(20).bg(th.popover).text_color(th.foreground)
-      .child(this.dialogHead(th, t("settings.title"), [label, info?.osv, t("settings.active", { n: active, total: METRICS.length })].filter(Boolean).join(" · "), close, 20))
-      .child(h_flex().flex_none().mt(16).gap(16).items_start()
-        .child(column(settingsRows().filter((_r, i) => i % 2 === 0))).child(column(settingsRows().filter((_r, i) => i % 2 === 1))))
-      .child(this.rateRow(th, key, demo, set))
-      .when(!demo, (el) => el.child(this.console(th, info, this.install())))
-      .child(h_flex().h(34).flex_none().mt(16).gap(8).items_center()
-        .child(h_flex().flex_1().gap(5).items_center().text_size(12).text_color(th.muted)
-          .child(div().px(6).py(1).rounded(5).bg(th.foreground + "12").font_family(MONO).child(t("footer.esc"))).child(t("footer.toClose")))
-        // Everything but the public address, which calls an outside service: that one is switched on by hand.
-        .child(this.button(th, "st-all", t("settings.enableAll"), "secondary", (cx) => set(Object.fromEntries(METRICS.filter((id) => id !== "pubip").map((id) => [id, true])), cx)))
-        .child(this.button(th, "st-close", t("common.close"), "primary", close)));
+    const column = (rows) => k.list(rows.map(row)).flex_1().min_w(0);
+    const applied = Date.now() - (this.appliedAt ?? 0) < APPLIED_MS;
+    const header = k.head({ title: t("settings.title"), meta: [label, ...system(info)].filter(Boolean).join(" · "),
+      ...(applied ? { state: t("settings.applied"), tone: th.ansi2, stateMark: "success" } : { state: t("settings.active", { n: active, total: METRICS.length }) }) });
+    const inst = demo ? null : this.install(), out = !demo && this.console(th, info, inst);
+    return k.frame("stats-settings", { width: 760, header,
+      body: [
+        k.section(t("settings.metrics"), h_flex().flex_none().gap(12).items_start()
+          .child(column(settingsRows().filter((_r, i) => i % 2 === 0))).child(column(settingsRows().filter((_r, i) => i % 2 === 1)))),
+        k.section(t("settings.reading"), this.rateRow(th, k, key, demo, set)),
+        out ? k.section(t("settings.output"), out) : null,
+      ],
+      // Everything but the public address, which calls an outside service: that one is switched on by hand.
+      foot: k.footer(k.button("st-all", t("settings.enableAll"), (cx) => set(Object.fromEntries(METRICS.filter((id) => id !== "pubip").map((id) => [id, true])), cx))) });
   }
 
   // The machine the dialog (sensors or settings) is about.
@@ -743,7 +769,7 @@ export default class StatsPanel extends View {
   // any other install. Without a command (no Homebrew), the sensors dialog explains.
   toolButton(th, id, info, demo, fallback) {
     const name = available(info, id).need, r = sensorRows(info, this.install()).find((x) => x.name === name);
-    const busy = (label, spin) => h_flex().id(`in-${id}`).flex_none().h(28).px(10).gap(6).items_center().rounded(7).text_size(12).font_semibold().bg(th.foreground + "12").text_color(th.muted)
+    const busy = (label, spin) => h_flex().id(`in-${id}`).flex_none().h(26).px(10).gap(6).items_center().rounded(8).text_size(12).font_semibold().bg(th.foreground + "12").text_color(th.muted)
       .child(stateIcon(th, spin ? "working" : "success")).child(label);
     if (!r?.cmd || demo) return this.button(th, `in-${id}`, t("common.install"), "secondary", fallback, true);
     if (r.state === "run") return busy(t("common.installing"), true);
@@ -752,20 +778,11 @@ export default class StatsPanel extends View {
   }
 
   // How often the machine is read: a segmented choice, with how long one reading takes there.
-  rateRow(th, key, demo, set) {
+  rateRow(th, k, key, demo, set) {
     const rate = demo ? this.demoCfg[key]?.rate ?? 2000 : rateOf(key), took = TOOK[key];
     const label = (ms) => `${fr(ms / 1000).replace(/[.,]0$/, "")} s`;
-    return h_flex().flex_none().mt(12).h(52).px(12).gap(12).items_center().rounded(10).bg(th.foreground + "0a")
-      .child(this.icon("refresh", th.dim, 15))
-      .child(v_flex().flex_1().min_w(0)
-        .child(div().text_size(13).line_height("17px").font_semibold().child(t("rate.title")))
-        .child(div().truncate().text_size(12).line_height("15px").text_color(th.muted)
-          .child(took ? t("rate.took", { s: fr(took / 1000) }) : t("rate.hint"))))
-      .child(h_flex().flex_none().p(2).gap(2).rounded(8).bg(th.foreground + "0d").on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-        .children(RATES.map((ms) => div().id(`rate-${ms}`).h(26).px(10).flex().items_center().rounded(6).cursor_pointer().text_size(12).font_semibold()
-          .bg(ms === rate ? th.accent : th.foreground + "00").text_color(ms === rate ? th.accent_foreground ?? th.background : th.muted)
-          .when(ms !== rate, (el) => el.hover((st) => st.bg(th.foreground + "12").text_color(th.foreground)))
-          .on_click((_e, cx) => set({ rate: ms }, cx)).child(label(ms)))));
+    return k.list(k.row("st-rate", { title: t("rate.title"), desc: took ? t("rate.took", { s: fr(took / 1000) }) : t("rate.hint"), lead: this.icon("refresh", th.dim, 14),
+      controls: [k.segmented("rate", RATES.map((ms) => [ms, label(ms)]), rate, (ms, cx) => set({ rate: ms }, cx))] }));
   }
 
   // lm-sensors is there but finds no sensor: sensors-detect again (the install's command), with its console.
@@ -773,7 +790,7 @@ export default class StatsPanel extends View {
   detectButton(th, id, info) {
     const r = sensorRows(info, null).find((x) => x.id === "sensors"), st = this.install()?.status?.sensors;
     if (!r?.cmd) return div();
-    if (st === "run") return h_flex().id(`dt-${id}`).flex_none().h(28).px(10).gap(6).items_center().rounded(7).text_size(12).font_semibold().bg(th.foreground + "12").text_color(th.muted)
+    if (st === "run") return h_flex().id(`dt-${id}`).flex_none().h(26).px(10).gap(6).items_center().rounded(8).text_size(12).font_semibold().bg(th.foreground + "12").text_color(th.muted)
       .child(stateIcon(th, "refreshing")).child(t("detect.running"));
     return this.button(th, `dt-${id}`, t("detect.button"), "secondary", (cx) => this.startInstall(info, [r], cx), true);
   }
@@ -865,7 +882,7 @@ export default class StatsPanel extends View {
   // result line ("== name : code n ==").
   console(th, info, inst) {
     const tabs = sensorRows(info, null).filter((r) => this.logs?.[r.id] && inst?.status?.[r.id]);
-    if (!tabs.length) { this.consoleAt = null; return div(); }
+    if (!tabs.length) { this.consoleAt = null; return null; }
     const cur = tabs.find((r) => r.id === this.tab) ?? tabs[0], lines = this.logs[cur.id].lines;
     const look = (id) => ({ run: [th.accent, t("state.run")], fail: [th.ansi1, t("state.fail")], ok: [th.ansi2, t("state.ok")] })[inst.status[id]] ?? [th.muted, ""];
     const mark = (id, size) => stateIcon(th, { run: "working", fail: "failed", ok: "success" }[inst.status[id]] ?? "none", size);
@@ -892,7 +909,7 @@ export default class StatsPanel extends View {
         .child(mark(r.id, 11)).child(r.name);
     };
     const state = look(cur.id), uac = inst.status[cur.id] === "run" && lines.some((l) => /Expect a prompt|run as administrator/i.test(l.map((g) => g.text).join("")));
-    const box = v_flex().id("sn-console").flex_none().mt(12).rounded(10).border_1().border_color(th.foreground + "14").bg(th.background).overflow_hidden()
+    const box = v_flex().id("sn-console").flex_none().rounded(10).border_1().border_color(th.foreground + "14").bg(th.background).overflow_hidden()
       .child(h_flex().h(38).flex_none().px(14).gap(14).items_center().border_b(1).border_color(th.foreground + "0f")
         .child(svg("mods/stats-panel/square-terminal.svg").size(13).flex_none().text_color(th.muted))
         .children(tabs.map(tab))
@@ -933,51 +950,53 @@ export default class StatsPanel extends View {
   }
 
   // The tools the machine's system can install, and their state: opened once a day, or from the settings.
+  // Esc (or the backdrop) puts it off to tomorrow, as Plus tard did.
   renderSensors(th) {
-    const key = props().sensors, demo = props().demo, close = () => closeModal();
+    const k = this.kit(th), key = props().sensors, demo = props().demo, close = () => closeModal();
     const info = demo ? demo.info : shared("stats.info")?.[key], inst = this.install();
-    if (!info) return div().w(720).h(120).bg(th.popover);
+    if (!info) return div().w(640).h(120).bg(th.popover);
     const rows = sensorRows(info, inst), count = (state) => rows.filter((r) => r.state === state).length;
-    const todo = rows.filter((r) => r.state === "miss" && r.cmd), busy = count("run") + count("fail") > 0, brewless = count("req") > 0;
-    let status = t("sensors.allInstalled");
-    if (count("run")) status = t("sensors.installing");
-    else if (brewless) status = t("sensors.brewRequired");
-    else if (count("miss")) status = t("sensors.missing", { n: count("miss") });
-    else if (count("fail")) status = t("sensors.failedCount", { n: count("fail") });
-    const CHIPS = { ok: [th.ansi2, "1f", t("chip.ok")], miss: [th.ansi3, "1f", t("chip.miss")], run: [th.accent, "26", t("chip.run")], fail: [th.ansi1, "1f", t("chip.fail")], req: [th.ansi3, "1f", t("chip.req")], drv: [th.ansi2, "1f", t("chip.drv")] };
-    const chip = (text, color, alpha) => div().flex_none().px(9).py(2).rounded_full().bg(color ? color + alpha : th.foreground + "12").text_size(12).line_height("16px").font_semibold().text_color(color ?? th.muted).child(text);
+    const todo = rows.filter((r) => r.state === "miss" && r.cmd), brewless = count("req") > 0;
+    const cap = (text) => text.charAt(0).toUpperCase() + text.slice(1);
+    let st = { state: t("sensors.allInstalled"), tone: th.ansi2, stateMark: "success" };
+    if (count("run")) st = { state: t("sensors.installing"), tone: th.working, stateMark: "working" };
+    else if (brewless) st = { state: t("sensors.brewRequired"), tone: th.ansi3, stateMark: "warning" };
+    else if (count("miss")) st = { state: t("sensors.missing", { n: count("miss") }), tone: th.accent };
+    else if (count("fail")) st = { state: t("sensors.failedCount", { n: count("fail") }), tone: th.ansi1, stateMark: "failed" };
+    else if (count("na") && !count("ok")) st = { state: t("sensors.nothing"), tone: th.dim };
+    const CHIPS = { ok: [th.ansi2, "1f", t("chip.ok")], miss: [th.ansi3, "1f", t("chip.miss")], run: [th.accent, "26", t("chip.run")], fail: [th.ansi1, "1f", t("chip.fail")], req: [th.ansi3, "1f", t("chip.req")], drv: [th.ansi2, "1f", t("chip.drv")], na: [null, "", t("chip.na")] };
+    const chip = (text, color, alpha) => div().flex_none().px(7).py(1).rounded_full().bg(color ? color + alpha : th.foreground + "0d").text_size(11).font_semibold().text_color(color ?? th.muted).child(text);
     const act = (fn) => (cx) => { if (!demo) fn(cx); };
     const never = act(() => { setShared("stats.sensors", { ...(shared("stats.sensors") ?? {}), [key]: "never" }); close(); });
     const tool = (r) => {
       const [color, alpha, word] = CHIPS[r.state] ?? [null, "", t("chip.waiting")];
       const brings = r.state === "req"
-        ? h_flex().flex_wrap().text_size(12).line_height("18px").text_color(th.muted).child(BREW_NOTE()[0])
+        ? h_flex().flex_wrap().text_size(11.5).line_height("16px").text_color(th.muted).child(BREW_NOTE()[0])
           .child(div().id("brew-link").cursor_pointer().underline().text_color(th.accent).on_click((_e, cx) => cx.open_url("https://brew.sh")).child(BREW_NOTE()[1])).child(BREW_NOTE()[2])
-        : div().whitespace_normal().text_size(12).line_height("18px").text_color(th.muted).child(r.brings);
-      return v_flex().flex_none().p(12).rounded(10).bg(th.foreground + "0a").border_1().border_color(r.state === "fail" ? th.ansi1 + "66" : th.foreground + "00")
+        : div().whitespace_normal().text_size(11.5).line_height("16px").text_color(th.muted).child(r.brings);
+      return v_flex().id(`sn-tool-${r.id}`).flex_none().p(12).gap(8).rounded(10).bg(th.foreground + "0d").border_1().border_color(r.state === "fail" ? th.ansi1 + "66" : th.foreground + "24")
         .child(h_flex().gap(8).items_center()
-          .child(div().flex_1().min_w(0).truncate().text_size(14).line_height("20px").font_bold().child(r.name))
+          .child(div().flex_1().min_w(0).truncate().text_size(13).line_height("18px").font_semibold().child(r.name))
           .when(Boolean(r.flag), (el) => el.child(chip(r.flag)))
           .child(chip(word, color, alpha)))
         .child(brings)
-        .when(Boolean(r.cmd), (el) => el.child(div().mt(8).px(8).py(6).rounded(6).bg(th.background).whitespace_normal().font_family(MONO).text_size(12).line_height("18px").child(r.cmd)))
-        .when(r.state === "fail", (el) => el.child(h_flex().mt(8).gap(8).items_center()
-          .child(div().flex_1().min_w(0).whitespace_normal().text_size(12).line_height("18px").text_color(th.ansi1).child(failText(inst?.code?.[r.id])))
-          .when(Boolean(r.cmd), (el) => el.child(this.button(th, `retry-${r.id}`, t("common.retry"), "secondary", act((cx) => this.startInstall(info, [r], cx)), true)))));
+        .when(Boolean(r.cmd), (el) => el.child(div().px(8).py(6).rounded(6).bg(th.background).whitespace_normal().font_family(MONO).text_size(11.5).line_height("17px").child(r.cmd)))
+        .when(r.state === "fail", (el) => el.child(h_flex().gap(8).items_center()
+          .child(div().flex_1().min_w(0).whitespace_normal().text_size(11.5).line_height("16px").text_color(th.ansi1).child(failText(inst?.code?.[r.id])))
+          .when(Boolean(r.cmd), (el) => el.child(k.button(`retry-${r.id}`, t("common.retry"), act((cx) => this.startInstall(info, [r], cx)), { sm: true })))));
     };
-    const ask = (last) => [this.button(th, "sn-never", t("sensors.never"), "text", never), div().flex_1(), this.button(th, "sn-later", t("sensors.later"), "secondary", close), last];
-    let foot = [div().flex_1(), this.button(th, "sn-close", t("common.close"), "primary", close)];
-    const loading = h_flex().id("sn-install").flex_none().h(34).px(14).gap(8).items_center().rounded(9).text_size(13).font_semibold().bg(th.accent).opacity(0.7).text_color(th.accent_foreground ?? th.background)
-      .child(svg("state-icons/working.svg").size(14).flex_none()).child(t("common.installing"));
-    if (count("run")) foot = [div().flex_1(), this.button(th, "sn-close", t("common.close"), "secondary", close), loading];
-    else if (busy) foot = [div().flex_1().text_size(12).text_color(th.muted).child(t("sensors.failedCount", { n: count("fail") })), this.button(th, "sn-close", t("common.close"), "primary", close)];
-    else if (brewless) foot = ask(this.button(th, "sn-brew", t("sensors.openBrew"), "primary", (cx) => cx.open_url("https://brew.sh")));
-    else if (todo.length) foot = ask(this.button(th, "sn-install", t("common.install"), "primary", act((cx) => this.startInstall(info, todo, cx))));
-    return v_flex().id("stats-sensors").w(720).p(24).bg(th.popover).text_color(th.foreground)
-      .child(this.dialogHead(th, t("sensors.title"), [info.label, info.osv, status].filter(Boolean).join(" · "), close, 24))
-      .child(v_flex().flex_none().mt(12).gap(8).children(rows.map(tool)))
-      .child(div().flex_none().mt(12).whitespace_normal().text_size(12).line_height("18px").text_color(th.muted).child(sensorNote(info, rows)))
-      .when(!demo, (el) => el.child(this.console(th, info, inst)))
-      .child(h_flex().h(34).flex_none().mt(16).gap(8).items_center().children(foot));
+    const ask = (last) => [k.button("sn-never", t("sensors.never"), never, { kind: "ghost" }), last];
+    let foot = [];
+    if (count("run")) foot = [k.button("sn-install", t("common.installing"), () => {}, { kind: "primary", busy: true })];
+    else if (brewless) foot = ask(k.button("sn-brew", t("sensors.openBrew"), (cx) => cx.open_url("https://brew.sh"), { kind: "primary" }));
+    else if (todo.length) foot = ask(k.button("sn-install", t("common.install"), act((cx) => this.startInstall(info, todo, cx)), { kind: "primary" }));
+    const out = !demo && this.console(th, info, inst);
+    return k.frame("stats-sensors", { width: 640,
+      header: k.head({ title: t("sensors.title"), ...st, state: cap(st.state), meta: [info.label, ...system(info)].filter(Boolean).join(" · ") }),
+      body: [
+        k.section(t("sensors.tools"), rows.map(tool), k.help(sensorNote(info, rows), th.muted)),
+        out ? k.section(t("settings.output"), out) : null,
+      ],
+      foot: k.footer(...foot) });
   }
 }

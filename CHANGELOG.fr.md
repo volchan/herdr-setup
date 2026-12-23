@@ -1,5 +1,14 @@
 # Journal des modifications
 
+## 2026.12.23.2
+- Conteneurs : le mod docker devient containers, détecte OrbStack, Docker Desktop ou Docker Engine, avec la bonne icône, la version et les mises à jour de chaque moteur
+- Réglages : un bloc Mod settings dans Volchan's Herd › Mods ouvre les réglages de chaque mod ; les fenêtres de réglages du calendrier, des stats et de timesheet suivent le même modèle, enregistrement immédiat
+- Calendrier : heures de travail réglables, la frise suit la plage, « Journée terminée » après la fin
+- Terminal : clic droit avec Copier, Coller et Tout sélectionner (Maj+glisser dans Claude Code)
+- Filetree : ouvrir un fichier distant avec l'app de cet ordinateur, les pages HTML par un tunnel SSH avec leurs styles et scripts
+- Stats : seules les sondes compatibles avec la machine sont proposées (architecture, VM, conteneur), architecture affichée
+- Mises à jour : la version publiée à côté de la pastille Publieur
+
 ## 2026.12.23.1
 - Volchan's Herd : nouvelle fenêtre en volets (Aperçu, Agents, Connexions, Apparence, Revive, Mods, Machines), fond d'écran et opacité dans Apparence (aperçus légers, opacité gardée par les mises à jour), réglages de Revive, bouton Revive dans le rail
 - Arborescence : déplacer un fichier en le glissant sur un dossier (un dossier survolé 1 s s'ouvre), dépôt vers une machine distante depuis Windows, « Modifier avec Neovim »

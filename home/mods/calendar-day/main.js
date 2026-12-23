@@ -2,8 +2,9 @@ import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, HoverCard, Switch, InputState, Input } from "gpui-base";
 import { settings, shared, setShared, nextCommand, theme, props, openOverlay, closeOverlay, checking, window } from "herdr";
 import { dragPress, dragOver } from "./drag.js";
+import { dialogKit, maxDialogH, APPLIED_MS } from "./dialog.js";
 import { t, loadStrings } from "./i18n.js";
-import { KINDS, typeName, outlookMissing, platform, readConfig, writeConfig, firstConfig, readAll, testIcal, outlookInstalled, masked, httpUrl, openUrl, calendarApp, playAlert } from "./sources.js";
+import { KINDS, typeName, outlookMissing, platform, readConfig, writeConfig, firstConfig, readAll, testIcal, outlookInstalled, masked, httpUrl, openUrl, calendarApp, playAlert, WORK_DAY, workHours, minutesOf } from "./sources.js";
 const GOOGLE_SETTINGS = "https://calendar.google.com/calendar/r/settings";
 const GOOGLE_ICAL = /^https:\/\/calendar\.google\.com\/calendar\/ical\/[^/]+\/(private-[^/]+|public)\/basic\.ics$/;
 
@@ -46,11 +47,15 @@ function focus(events, now) {
   return next ? { e: next, word: t("focus.in"), ms: new Date(next.start) - now, live: false } : null;
 }
 
-// The frieze spans 8 h to 19 h, wider when an event starts earlier or ends later.
-function range(events) {
+// The work day set in the settings, in minutes since midnight.
+const workDay = (cfg) => workHours(cfg?.hours?.start, cfg?.hours?.end) ?? workHours(WORK_DAY.start, WORK_DAY.end);
+const minutesNow = (d) => d.getHours() * 60 + d.getMinutes();
+
+// The frieze spans the work day in whole hours, wider when an event starts earlier or ends later.
+function range(events, work) {
   const list = timed(events);
-  const from = Math.min(8, ...list.map((e) => Math.floor(hours(new Date(e.start)))));
-  const to = Math.max(19, ...list.map((e) => { const d = new Date(e.end); return d.getDate() !== new Date(e.start).getDate() ? 24 : Math.ceil(hours(d)); }));
+  const from = Math.min(Math.floor(work.start / 60), ...list.map((e) => Math.floor(hours(new Date(e.start)))));
+  const to = Math.max(Math.ceil(work.end / 60), ...list.map((e) => { const d = new Date(e.end); return d.getDate() !== new Date(e.start).getDate() ? 24 : Math.ceil(hours(d)); }));
   return { from, to };
 }
 
@@ -59,6 +64,8 @@ const fullDay = (d) => t("date.full", { day: names("date.fullDays", d.getDay()),
 // Where an event takes place when it's not a link.
 const place = (e) => (/^https?:/.test(e.location ?? "") ? "" : (e.location ?? "").split("\n")[0].trim());
 const ALERT_MS = 15000;
+// Typed work hours are saved after this pause.
+const HOURS_PAUSE_MS = 600;
 
 function alertText(kind, e, other, now) {
   const start = new Date(e.start), end = new Date(e.end), where = firstLink(e) ? t("alert.video") : place(e) ? ` · ${place(e)}` : "";
@@ -98,6 +105,8 @@ let modalId = null, backdropId = null, viewport = { width: 1440, height: 900 };
 const MODAL_KEY = "calendar-day.modal";
 // Bumped by the setup on every change: the island and the side block read the sources again.
 const REV_KEY = "calendar-day.rev";
+// What Volchan's Herd's "Mod settings" row says of this mod.
+const SUMMARY_KEY = "calendar-day.summary";
 const STATE_TOKEN = { success: "ansi2", failed: "ansi1", warning: "ansi3", refreshing: "working", none: "dim" };
 const stateIcon = (th, state, size = 12) => svg(`state-icons/${state}.svg`).size(size).flex_none().text_color(th[STATE_TOKEN[state]]);
 
@@ -161,6 +170,7 @@ export default class CalendarDay extends View {
     cx.timer.every(60000, (cx) => { if (window()?.visible !== false) this.load(cx); });
     cx.timer.every(1000, (cx) => {
       if (shared(REV_KEY) !== this.rev) { this.rev = shared(REV_KEY); this.load(cx); }
+      if (props()?.bar) this.publishSummary(); // the language can change at any time
       if (this.morningWaits && !modalOpen()) { this.morningWaits = false; this.tick(); }
     });
   }
@@ -178,14 +188,26 @@ export default class CalendarDay extends View {
         }
         this.data = await readAll(this.cfg, cx);
         this.failed = false;
-        if (props()?.bar) this.tick();
+        if (props()?.bar) { this.tick(); this.publishSummary(); }
       } catch { this.failed = true; }
       cx.notify();
     });
   }
 
+  // One line for Volchan's Herd's "Mod settings" row: sources, calendars shown, work hours. Written only when it changes.
+  publishSummary() {
+    const cfg = this.cfg, d = this.data;
+    if (!cfg || !d || !t("setup.title")) return;
+    const hidden = new Set(cfg.hidden);
+    const shown = cfg.sources.filter((s) => s.enabled).reduce((n, s) => n + (d.sources?.[s.id]?.calendars ?? []).filter((c) => !hidden.has(`${s.id}|${c}`)).length, 0);
+    const text = cfg.sources.length
+      ? [t("setup.sources", { n: cfg.sources.length }), t("setup.shown", { n: shown }), t("summary.hours", { start: cfg.hours.start, end: cfg.hours.end })].join(" · ")
+      : t("summary.none");
+    if (shared(SUMMARY_KEY)?.text !== text) setShared(SUMMARY_KEY, { text, todo: !cfg.sources.length });
+  }
+
   openSetup() {
-    openModal(640, 660, { setup: true });
+    openModal(640, maxDialogH(), { setup: true });
   }
 
   // The popup's height is not automatic: one line per field, capped (the card scrolls).
@@ -386,7 +408,7 @@ export default class CalendarDay extends View {
   // The day as a gauge: a block per event (past dimmed, the one in focus coloured, later ones half accent),
   // a line for now. A day with only an all-day event fills the whole track.
   frise(key, th, events, now, h) {
-    const w = this.fw[key] ?? 0, { from, to } = range(events), list = timed(events), f = focus(events, now);
+    const w = this.fw[key] ?? 0, { from, to } = range(events, workDay(this.cfg)), list = timed(events), f = focus(events, now);
     const x = (d) => Math.max(0, Math.min(w, ((hours(d) - from) / (to - from)) * w));
     const tone = f?.live ? th.accent : f && f.ms <= 10 * MIN ? th.ansi3 : th.done;
     const blocks = w ? list.map((e) => {
@@ -403,7 +425,7 @@ export default class CalendarDay extends View {
 
   // The day under the island, on hover: frieze with hours, all-day events, the list.
   card(th, events, now) {
-    const list = timed(events), f = focus(events, now), { from, to } = range(events), w = this.fw.card ?? 0;
+    const list = timed(events), f = focus(events, now), { from, to } = range(events, workDay(this.cfg)), w = this.fw.card ?? 0;
     const past = list.filter((e) => new Date(e.end) <= now).length;
     const marks = [];
     for (let hr = from; hr < to - 1; hr += 4) marks.push(hr);
@@ -451,7 +473,10 @@ export default class CalendarDay extends View {
     else {
       // A day off says so; the other all-day events are counted after it, all listed in the card on hover.
       const all = events.filter((e) => e.allDay);
-      title = all[0]?.title ?? (timed(events).length ? t("island.noMore") : t("island.nothing"));
+      // Past the work day's end it is over; before, the meetings done or none at all.
+      let rest = timed(events).length ? t("island.noMore") : t("island.nothing");
+      if (minutesNow(now) >= workDay(this.cfg).end) rest = t("island.dayOver");
+      title = all[0]?.title ?? rest;
       more = Math.max(0, all.length - 1);
     }
     if (!f && next && d && !d.error) value = `${names("date.days", new Date(next.start).getDay())} ${hhmm(new Date(next.start))}`;
@@ -506,7 +531,7 @@ export default class CalendarDay extends View {
         .when(Boolean(link), (el) => el.child(button("cal-open-link", t("details.openMeeting"), true, () => { openUrl(link); close(); }))));
   }
 
-  // The setup window (props.setup): sources, the calendars each one shows, alerts. Every change is saved at once.
+  // The setup window (props.setup): sources, the calendars each one shows, work hours, alerts. Every change is saved at once.
   initSetup(cx) {
     this.keys = cx.focus_handle(); this.keys.focus();
     this.form = null; this.test = null; this.status = {};
@@ -519,7 +544,16 @@ export default class CalendarDay extends View {
         input.on("change", (_e, cx) => { if (this.test?.state !== "refreshing") this.test = null; cx.notify(); });
         input.on("submit", (_e, cx) => this.submitIcal(cx));
       }
+      this.startIn = InputState.new({ placeholder: WORK_DAY.start });
+      this.endIn = InputState.new({ placeholder: WORK_DAY.end });
+      for (const input of [this.startIn, this.endIn]) {
+        input.on("change", (_e, cx) => this.typedHours(cx));
+        input.on("submit", (_e, cx) => this.saveHours(cx, true));
+        input.on("blur", (_e, cx) => this.tidyHours(cx));
+      }
       this.cfg = (await readConfig()) ?? (await firstConfig(cx)).cfg;
+      this.startIn.set_value(this.cfg.hours.start);
+      this.endIn.set_value(this.cfg.hours.end);
       cx.notify();
       this.outlook = await outlookInstalled();
       await this.refresh(cx);
@@ -541,9 +575,64 @@ export default class CalendarDay extends View {
     if (!had && this.cfg.sources.some((s) => s.enabled)) setShared("calendar.morning", null);
     cx.notify();
     cx.spawn(async (cx) => {
-      try { await writeConfig(this.cfg); this.saveError = null; setShared(REV_KEY, Date.now()); } catch { this.saveError = t("setup.saveFailed"); }
+      try {
+        await writeConfig(this.cfg); this.saveError = null; setShared(REV_KEY, Date.now());
+        this.appliedAt = Date.now();
+        cx.timer.after(APPLIED_MS + 50, (cx) => cx.notify());
+      } catch { this.saveError = t("setup.saveFailed"); }
       await this.refresh(cx);
     });
+  }
+
+  // Typed work hours are saved once both read and the end comes after the start, after a short pause (a half-typed
+  // "1" reads as 01:00); a pair that still doesn't read then says why.
+  typedHours(cx) {
+    const h = this.cfg?.hours, gen = this.hoursGen = (this.hoursGen ?? 0) + 1;
+    if (this.startIn.value() === h?.start && this.endIn.value() === h?.end) return;
+    this.hoursMsg = null;
+    cx.notify();
+    cx.timer.after(HOURS_PAUSE_MS, (cx) => { if (gen === this.hoursGen) this.saveHours(cx); });
+  }
+
+  // Enter (tidy) writes both back as HH:MM at once.
+  saveHours(cx, tidy = false) {
+    if (!this.cfg) return;
+    const start = this.startIn.value(), end = this.endIn.value(), m = workHours(start, end);
+    if (!m) {
+      const unreadable = minutesOf(start) === null || minutesOf(end) === null;
+      this.hoursMsg = { state: "failed", text: unreadable ? t("setup.hoursUnreadable") : t("setup.hoursOrder") };
+      return cx.notify();
+    }
+    const hhmmOf = (v) => `${two(Math.floor(v / 60))}:${two(v % 60)}`, hours = { start: hhmmOf(m.start), end: hhmmOf(m.end) };
+    if (tidy) this.tidyHours(cx);
+    if (hours.start === this.cfg.hours.start && hours.end === this.cfg.hours.end) return cx.notify();
+    this.hoursMsg = { state: "success", text: t("setup.hoursSaved") };
+    this.save(cx, (c) => { c.hours = hours; });
+  }
+
+  // Leaving a field writes a readable pair back as HH:MM.
+  tidyHours(cx) {
+    const m = workHours(this.startIn.value(), this.endIn.value());
+    if (!m) return;
+    const hhmmOf = (v) => `${two(Math.floor(v / 60))}:${two(v % 60)}`;
+    if (this.startIn.value() !== hhmmOf(m.start)) this.startIn.set_value(hhmmOf(m.start));
+    if (this.endIn.value() !== hhmmOf(m.end)) this.endIn.set_value(hhmmOf(m.end));
+    cx.notify();
+  }
+
+  workHoursSection(k, th) {
+    const msg = this.hoursMsg, bad = msg?.state === "failed";
+    let color = th.dim;
+    if (bad) color = th.ansi1;
+    else if (msg) color = th.ansi2;
+    return k.section(t("setup.sectionHours"), k.list(k.row("su-hours", {
+      title: t("setup.sectionHours"), desc: msg?.text ?? t("setup.hoursSub"), descColor: color,
+      controls: [
+        k.field("su-hours-start", this.startIn, 72, { bad }).tooltip(t("setup.hoursStart")),
+        div().flex_none().text_size(12.5).text_color(th.dim).child("–"),
+        k.field("su-hours-end", this.endIn, 72, { bad }).tooltip(t("setup.hoursEnd")),
+      ],
+    })));
   }
 
   editIcal(src, cx, google = false) {
@@ -581,118 +670,103 @@ export default class CalendarDay extends View {
     });
   }
 
-  toggle(th, id, on, onChange, enabled = true) {
-    return Switch.new(id).on_mouse_down("left", (_e, cx) => cx.stop_propagation()).checked(on).disabled(!enabled).on_change((v, cx) => onChange(v, cx))
-      .w(30).h(18).p(2).flex().flex_none().rounded_full().bg(on ? th.accent : th.foreground + "24").when(on, (el) => el.justify_end())
-      .when(enabled, (el) => el.cursor_pointer()).when(!enabled, (el) => el.opacity(0.45))
-      .child(div().size(14).rounded_full().bg(on ? th.accent_foreground ?? th.background : th.muted));
-  }
-
-  sourceCard(th, src) {
+  // A source as a card list: its row (switch on the right, after edit and remove), then its calendars indented.
+  sourceCard(k, th, src) {
     const st = this.status[src.id], icon = { macos: "calendar", ical: "link", outlook: "mail" }[src.type];
     const missing = src.type === "outlook" && this.outlook === false;
-    let state = null, sub;
-    if (missing) { state = "warning"; sub = outlookMissing(); }
-    else if (!src.enabled) sub = t("src.disabled");
-    else if (st?.error) { state = "failed"; sub = st.error; }
-    else if (!st) { state = "refreshing"; sub = t("src.reading"); }
-    else { state = "success"; sub = `${t("src.calendars", { n: st.calendars.length })} · ${t("src.eventsToday", { n: st.count })}`; }
-    if (src.type === "ical") sub = `${masked(src.url)} · ${sub}`;
+    let state = null, text;
+    if (missing) { state = "warning"; text = outlookMissing(); }
+    else if (!src.enabled) text = t("src.disabled");
+    else if (st?.error) { state = "failed"; text = st.error; }
+    else if (!st) { state = "refreshing"; text = t("src.reading"); }
+    else { state = "success"; text = `${t("src.calendars", { n: st.calendars.length })} · ${t("src.eventsToday", { n: st.count })}`; }
+    if (src.type === "ical") text = `${masked(src.url)} · ${text}`;
     const hidden = new Set(this.cfg.hidden), cals = src.enabled && !missing ? st?.calendars ?? [] : [];
-    const setHidden = (cal, shown, cx) => this.save(cx, (c) => { c.hidden = c.hidden.filter((k) => k !== `${src.id}|${cal}`).concat(shown ? [] : [`${src.id}|${cal}`]); });
-    return v_flex().id(`su-src-${src.id}`).flex_none().p(8).gap(4).rounded(10).bg(th.foreground + "0a")
-      .child(h_flex().gap(10).items_center()
-        .child(this.toggle(th, `su-on-${src.id}`, src.enabled && !missing, (v, cx) => this.save(cx, (c) => { c.sources.find((s) => s.id === src.id).enabled = v; }), !missing))
-        .child(svg(`mods/calendar-day/${icon}.svg`).size(15).flex_none().text_color(src.enabled ? th.accent : th.dim))
-        .child(v_flex().flex_1().min_w(0)
-          .child(div().truncate().text_size(13).line_height("17px").font_semibold().child(src.type === "ical" ? src.name || typeName("ical") : typeName(src.type)))
-          .child(h_flex().gap(5).items_center().min_w(0)
-            .when(Boolean(state), (el) => el.child(stateIcon(th, state, 11)))
-            .child(div().flex_1().min_w(0).truncate().text_size(12).line_height("15px").text_color(state === "failed" ? th.ansi1 : th.muted).tooltip(sub).child(sub))))
-        .when(src.type === "ical", (el) => el.child(this.iconButton(th, `su-edit-${src.id}`, 26, 13, "pencil", t("src.edit"), (cx) => this.editIcal(src, cx))))
-        .child(this.iconButton(th, `su-del-${src.id}`, 26, 13, "trash", t("src.remove"), (cx) => this.save(cx, (c) => {
+    const setHidden = (cal, shown, cx) => this.save(cx, (c) => { c.hidden = c.hidden.filter((x) => x !== `${src.id}|${cal}`).concat(shown ? [] : [`${src.id}|${cal}`]); });
+    const desc = h_flex().id(`su-src-desc-${src.id}`).gap(5).items_center().min_w(0).tooltip(text)
+      .when(Boolean(state), (el) => el.child(k.mark(state, 11)))
+      .child(div().flex_1().min_w(0).truncate().text_size(11.5).line_height("16px").text_color(state === "failed" ? th.ansi1 : th.dim).child(text));
+    const main = k.row(`su-src-${src.id}`, {
+      title: src.type === "ical" ? src.name || typeName("ical") : typeName(src.type), desc,
+      lead: k.icon(icon, 15, src.enabled && !missing ? th.accent : th.dim),
+      controls: [
+        src.type === "ical" ? k.iconButton(`su-edit-${src.id}`, "pencil", t("src.edit"), (cx) => this.editIcal(src, cx)) : null,
+        k.iconButton(`su-del-${src.id}`, "trash", t("src.remove"), (cx) => this.save(cx, (c) => {
           c.sources = c.sources.filter((s) => s.id !== src.id);
-          c.hidden = c.hidden.filter((k) => !k.startsWith(`${src.id}|`));
-        }))))
-      .when(cals.length > 0, (el) => el.child(v_flex().pl(40).pt(2).gap(2).children(cals.map((cal, i) => h_flex().id(`su-cal-${src.id}-${i}`).h(26).gap(10).items_center()
-        .child(this.toggle(th, `su-cal-on-${src.id}-${i}`, !hidden.has(`${src.id}|${cal}`), (v, cx) => setHidden(cal, v, cx)))
-        .child(div().flex_1().min_w(0).truncate().text_size(12.5).text_color(hidden.has(`${src.id}|${cal}`) ? th.muted : th.foreground).child(cal))))));
+          c.hidden = c.hidden.filter((x) => !x.startsWith(`${src.id}|`));
+        })),
+        k.toggle(`su-on-${src.id}`, src.enabled && !missing, (v, cx) => this.save(cx, (c) => { c.sources.find((s) => s.id === src.id).enabled = v; }), !missing),
+      ],
+    });
+    return k.list(main, ...cals.map((cal, i) => {
+      const on = !hidden.has(`${src.id}|${cal}`);
+      return k.sub(k.row(`su-cal-${src.id}-${i}`, { title: cal, titleColor: on ? th.foreground : th.muted, indent: true,
+        controls: [k.toggle(`su-cal-on-${src.id}-${i}`, on, (v, cx) => setHidden(cal, v, cx))] }));
+    }));
   }
 
-  icalForm(th) {
+  icalForm(k, th) {
     const editing = this.cfg.sources.find((s) => s.id === this.form.id), busy = this.test?.state === "refreshing";
-    const field = (label, input) => h_flex().gap(10).items_center()
+    const field = (id, label, input) => h_flex().gap(10).items_center()
       .child(div().w(70).flex_none().text_size(12).text_color(th.muted).child(label))
-      .child(div().flex_1().min_w(0).h(30).px(10).flex().items_center().rounded(7).bg(th.foreground + "0d").border_1().border_color(th.foreground + "24")
+      .child(div().id(id).flex_1().min_w(0).h(30).px(10).flex().items_center().rounded(7).bg(th.foreground + "0d").border_1().border_color(th.foreground + "24")
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).child(Input.new(input).flex_1().text_size(12.5).text_color(th.foreground)));
     return v_flex().id("su-form").flex_none().p(12).gap(8).rounded(10).border_1().border_color(th.accent + "55").bg(th.accent + "0f")
       .child(div().text_size(13).font_semibold().child(editing ? t("form.editTitle", { name: editing.name || typeName("ical") }) : this.form.google ? t("form.newGoogle") : t("form.newIcal")))
       .when(this.form.google, (el) => el.child(h_flex().pl(80).gap(10).items_center()
-        .child(this.button(th, "su-google-open", t("form.openGoogle"), false, () => openUrl(GOOGLE_SETTINGS), { sm: true, icon: "link" }))
-        .child(div().flex_1().min_w(0).text_size(12).line_height("16px").whitespace_normal().text_color(th.muted)
+        .child(k.button("su-google-open", t("form.openGoogle"), () => openUrl(GOOGLE_SETTINGS), { sm: true, icon: "link" }))
+        .child(div().flex_1().min_w(0).text_size(11.5).line_height("16px").whitespace_normal().text_color(th.muted)
           .child(t("form.googleSteps")))))
-      .child(field(t("form.name"), this.nameIn))
-      .child(field(t("form.address"), this.urlIn))
-      .when(Boolean(editing), (el) => el.child(div().pl(80).text_size(12).text_color(th.muted).child(t("form.current", { address: masked(editing.url) }))))
-      .when(!this.form.google, (el) => el.child(div().pl(80).text_size(12).line_height("16px").whitespace_normal().text_color(th.muted)
+      .child(field("su-name", t("form.name"), this.nameIn))
+      .child(field("su-url", t("form.address"), this.urlIn))
+      .when(Boolean(editing), (el) => el.child(div().pl(80).text_size(11.5).text_color(th.muted).child(t("form.current", { address: masked(editing.url) }))))
+      .when(!this.form.google, (el) => el.child(div().pl(80).text_size(11.5).line_height("16px").whitespace_normal().text_color(th.muted)
         .child(t("form.outlookSteps"))))
       .child(h_flex().gap(8).items_center()
         .child(h_flex().flex_1().min_w(0).gap(6).items_center()
-          .when(Boolean(this.test), (el) => el.child(stateIcon(th, this.test.state)).child(div().flex_1().min_w(0).truncate().text_size(12)
+          .when(Boolean(this.test), (el) => el.child(k.mark(this.test.state)).child(div().id("su-test-msg").flex_1().min_w(0).truncate().text_size(11.5)
             .text_color(this.test.state === "failed" ? th.ansi1 : th.muted).tooltip(this.test.text).child(this.test.text))))
-        .child(this.button(th, "su-cancel", t("form.cancel"), false, (cx) => { this.form = null; this.test = null; cx.notify(); }, { sm: true }))
-        .child(this.button(th, "su-test", editing ? t("form.testSave") : t("form.testAdd"), !busy, (cx) => this.submitIcal(cx), { sm: true })));
+        .child(k.button("su-cancel", t("form.cancel"), (cx) => { this.form = null; this.test = null; cx.notify(); }, { sm: true }))
+        .child(k.button("su-test", editing ? t("form.testSave") : t("form.testAdd"), (cx) => this.submitIcal(cx), { sm: true, kind: "primary", busy })));
   }
 
   renderSetup(th) {
     const close = () => closeModal(), cfg = this.cfg, os = platform();
-    const head = h_flex().id("su-head").h(68).flex_none().mt(-20).mx(-20).pt(20).px(20).gap(8).items_start().cursor_grab().on_mouse_down("left", () => { this.headPress = true; });
-    const section = (title, ...children) => v_flex().flex_none().gap(6)
-      .child(div().text_size(11).font_semibold().text_color(th.dim).child(title.toUpperCase())).children(children);
-    if (!cfg) return v_flex().id("cal-setup").size_full().p(20).bg(th.popover).text_color(th.foreground)
-      .child(head.child(div().flex_1().text_size(18).line_height("24px").font_bold().child(t("setup.title"))).child(this.closeButton(th, "su-x", 28, 15, close)));
+    const k = dialogKit(th, { close, press: () => { this.headPress = true; }, esc: t("footer.esc"), toClose: t("footer.toClose"), closeTip: t("close") });
+    const frame = (header, body) => k.frame("cal-setup", { header, body, foot: k.footer(), fixed: true });
+    if (!cfg) return frame(k.head({ title: t("setup.title"), state: t("setup.readingSources"), tone: th.dim, stateMark: "refreshing" }), []);
     const shown = cfg.sources.filter((s) => s.enabled).reduce((n, s) => n + (this.status[s.id]?.calendars ?? []).filter((c) => !cfg.hidden.includes(`${s.id}|${c}`)).length, 0);
     const has = (type) => cfg.sources.some((s) => s.type === type);
     const add = [
-      os === "macos" && !has("macos") && this.button(th, "su-add-mac", typeName("macos"), false, (cx) => this.save(cx, (c) => { c.sources.push({ id: "macos", type: "macos", enabled: true }); }), { sm: true, icon: "plus" }),
-      this.button(th, "su-add-google", t("setup.googleCalendar"), false, (cx) => this.editIcal(null, cx, true), { sm: true, icon: "plus" }),
-      this.button(th, "su-add-ical", typeName("ical"), false, (cx) => this.editIcal(null, cx), { sm: true, icon: "plus" }),
-      os === "windows" && !has("outlook") && this.button(th, "su-add-outlook", typeName("outlook"), false, (cx) => {
+      os === "macos" && !has("macos") && k.button("su-add-mac", typeName("macos"), (cx) => this.save(cx, (c) => { c.sources.push({ id: "macos", type: "macos", enabled: true }); }), { sm: true, icon: "plus" }),
+      k.button("su-add-google", t("setup.googleCalendar"), (cx) => this.editIcal(null, cx, true), { sm: true, icon: "plus" }),
+      k.button("su-add-ical", typeName("ical"), (cx) => this.editIcal(null, cx), { sm: true, icon: "plus" }),
+      os === "windows" && !has("outlook") && k.button("su-add-outlook", typeName("outlook"), (cx) => {
         if (this.outlook) this.save(cx, (c) => { c.sources.push({ id: "outlook", type: "outlook", enabled: true }); });
-      }, { sm: true, icon: "plus" }).when(this.outlook === false, (el) => el.opacity(0.45).cursor_default().tooltip(outlookMissing())),
+      }, { sm: true, icon: "plus", off: this.outlook === false, why: outlookMissing() }),
     ].filter(Boolean);
-    const alerts = cfg.alerts;
-    const row = (id, title, sub, on, onChange, enabled = true, indent = false) => h_flex().id(id).h(sub ? 40 : 30).flex_none().px(8).gap(10).items_center().rounded(8)
-      .when(indent, (el) => el.ml(40).px(0))
-      .child(this.toggle(th, `${id}-sw`, on && enabled, onChange, enabled))
-      .child(v_flex().flex_1().min_w(0)
-        .child(div().truncate().text_size(13).line_height("17px").font_semibold().text_color(enabled ? th.foreground : th.muted).child(title))
-        .when(Boolean(sub), (el) => el.child(div().truncate().text_size(12).line_height("15px").text_color(th.muted).child(sub))));
+    const alerts = cfg.alerts, soundOff = settings()?.sounds?.enabled === false;
     const set = (fn) => (v, cx) => this.save(cx, (c) => fn(c.alerts, v));
-    const soundOff = settings()?.sounds?.enabled === false;
-    const subtitle = this.reading && !Object.keys(this.status).length ? t("setup.readingSources") : `${t("setup.sources", { n: cfg.sources.length })} · ${t("setup.shown", { n: shown })}`;
-    return v_flex().id("cal-setup").size_full().p(20).bg(th.popover).text_color(th.foreground)
-      .child(head
-        .child(v_flex().flex_1().min_w(0)
-          .child(div().text_size(18).line_height("24px").font_bold().child(t("setup.title")))
-          .child(div().truncate().text_size(12).line_height("18px").text_color(th.muted).child(subtitle)))
-        .child(this.closeButton(th, "su-x", 28, 15, close)))
-      // The sections sit in a flex_none column: as direct children of the scroll area they would shrink to fit it.
-      .child(v_flex().id("su-body").flex_1().min_h(0).mt(8).overflow_y_scrollbar().child(v_flex().flex_none().gap(18).pb(6)
-        .child(section(t("setup.sectionSources"),
-          ...cfg.sources.map((s) => this.sourceCard(th, s)),
-          ...(cfg.sources.length ? [] : [div().text_size(12).text_color(th.muted).child(t("setup.noSource"))]),
-          ...(this.form ? [this.icalForm(th)] : [h_flex().flex_none().gap(8).flex_wrap().children(add)]),
-          ...(!this.form && this.test?.state === "success" ? [h_flex().gap(6).items_center().child(stateIcon(th, "success")).child(div().text_size(12).text_color(th.muted).child(this.test.text))] : []),
-          ...(this.saveError ? [h_flex().gap(6).items_center().child(stateIcon(th, "failed")).child(div().text_size(12).text_color(th.ansi1).child(this.saveError))] : [])))
-        .child(section(t("setup.sectionAlerts"),
-          row("su-alerts", t("setup.alerts"), t("setup.alertsSub"), alerts.enabled, set((a, v) => { a.enabled = v; })),
-          ...KINDS().map(([k, label, sub]) => row(`su-kind-${k}`, label, sub, alerts.kinds[k], set((a, v) => { a.kinds[k] = v; }), alerts.enabled, true)),
-          row("su-sound", t("setup.sound"), soundOff ? t("setup.soundOff") : t("setup.soundSub"), alerts.sound, set((a, v) => { a.sound = v; }), alerts.enabled && !soundOff)))))
-      .child(h_flex().h(34).flex_none().mt(16).gap(8).items_center()
-        .child(h_flex().flex_1().gap(5).items_center().text_size(12).text_color(th.muted)
-          .child(div().px(6).py(1).rounded(5).bg(th.foreground + "12").font_family(MONO).child(t("footer.esc"))).child(t("footer.toClose")))
-        .child(this.button(th, "su-close", t("close"), true, close)));
+    const alertRow = (id, title, desc, on, onChange, { indent = false, enabled = true } = {}) =>
+      k.row(id, { title, desc, indent, off: !enabled, controls: [k.toggle(`${id}-sw`, on && enabled, onChange, enabled)] });
+
+    let head = { state: `${t("setup.sources", { n: cfg.sources.length })} · ${t("setup.shown", { n: shown })}`, tone: th.muted, stateMark: null };
+    if (this.reading && !Object.keys(this.status).length) head = { state: t("setup.readingSources"), tone: th.dim, stateMark: "refreshing" };
+    else if (!this.saveError && Date.now() - (this.appliedAt ?? 0) < APPLIED_MS) head = { state: t("setup.hoursSaved"), tone: th.ansi2, stateMark: "success" };
+
+    return frame(k.head({ title: t("setup.title"), ...head }), [
+      this.saveError ? k.message(th.ansi1, "failed", this.saveError) : null,
+      k.section(t("setup.sectionSources"),
+        cfg.sources.map((s) => this.sourceCard(k, th, s)),
+        cfg.sources.length ? null : k.help(t("setup.noSource"), th.muted),
+        this.form ? this.icalForm(k, th) : h_flex().flex_none().gap(8).flex_wrap().children(add),
+        !this.form && this.test?.state === "success" ? h_flex().gap(6).items_center().child(k.mark("success")).child(k.help(this.test.text, th.muted)) : null),
+      this.workHoursSection(k, th),
+      k.section(t("setup.sectionAlerts"), k.list(
+        alertRow("su-alerts", t("setup.alerts"), t("setup.alertsSub"), alerts.enabled, set((a, v) => { a.enabled = v; })),
+        ...KINDS().map(([key, label, sub]) => k.sub(alertRow(`su-kind-${key}`, label, sub ?? null, alerts.kinds[key], set((a, v) => { a.kinds[key] = v; }), { indent: true, enabled: alerts.enabled }))),
+        alertRow("su-sound", t("setup.sound"), soundOff ? t("setup.soundOff") : t("setup.soundSub"), alerts.sound, set((a, v) => { a.sound = v; }), { enabled: alerts.enabled && !soundOff }))),
+    ]);
   }
 
   render() {

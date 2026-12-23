@@ -62,8 +62,9 @@ FONT_URL = "https://github.com/ryanoasis/nerd-fonts/releases/latest/download/Jet
 CACHE = Path.home() / ".cache" / "herdr-upstream"
 PATCHES = REPO / "setup" / "patches"
 EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
-# Optional mods whose id changed: an install that has the old one gets the new one, with its files and answers.
-RENAMED = {"temps": "timesheet"}
+# Mods whose id changed: an install that has the old one gets the new one, with its files and answers (optional mods)
+# or its place (base mods: docker became containers when it learned OrbStack).
+RENAMED = {"temps": "timesheet", "docker": "containers"}
 # Base mods the setup no longer ships: an update takes them away (the backup before it keeps them).
 RETIRED = ["background-settings"]
 
@@ -340,8 +341,10 @@ def ids(argv, flag):
 
 
 def renamed_here(home):
-    """The new ids of the renamed mods this install still has under their old folder."""
-    return {new for old, new in RENAMED.items() if (home / "mods" / old).is_dir()}
+    """The new ids of the renamed optional mods this install still has under their old folder (a base mod is always
+    installed: it is no answer to record)."""
+    optional = {m["id"] for m in CATALOGUE["optional"]}
+    return {new for old, new in RENAMED.items() if new in optional and (home / "mods" / old).is_dir()}
 
 
 def migrate(home):
@@ -1191,6 +1194,14 @@ def demo():
         assert got["active"] == "timesheet" and got["children"][0]["id"] == "timesheet" and got["children"][0]["content"]["mod"] == "timesheet", got
         assert json.loads((home / "layouts/.state/islands.json").read_text())["nodes"] == {"timesheet": {"size": {"px": 213}}}
         assert ids(["--mods", "temps,x"], "--mods") == {"timesheet", "x"}
+        # docker -> containers (a base mod): its folder with the person's own files, the old folder gone.
+        (home / "mods/docker").mkdir()
+        (home / "mods/docker/main.js").write_text("old")
+        (home / "mods/docker/notes.txt").write_text("mine")
+        assert "containers" not in renamed_here(home)
+        migrate(home)
+        assert (home / "mods/containers/notes.txt").read_text() == "mine" and not (home / "mods/docker").exists()
+        assert ids(["--mods", "docker"], "--mods") == {"containers"}
         # An origin comes back byte for byte (CRLF, binary), a file entry under its own name.
         up = t / "up"
         files = {"m/x/a.txt": b"one\r\ntwo\n", "m/x/d/b.png": bytes(range(256)), "lay/islands.json": b"{}\n"}

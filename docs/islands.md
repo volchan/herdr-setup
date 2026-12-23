@@ -95,7 +95,7 @@ the name appears next to the icon. Resting on them unfolds the drawer, the same 
 
 | Button | Opens | Marks |
 |--------|-------|-------|
-| **Docker** | The [Docker window](docker.md) for the shown space's machine. Only shown when that machine has Docker. | Accent dot and "Docker · update {version} available" when a Docker update is out |
+| **Containers** (orbit icon for OrbStack, Docker mark otherwise; labelled with the runtime and its version, e.g. "OrbStack 2.2.5") | The [Containers window](containers.md) for the shown space's machine. Only shown when that machine has Docker. | Accent dot and "{runtime} {version} available" when an OrbStack, Docker Desktop or Docker Engine update is out |
 | **Volchan's Herd** | The [Volchan's Herd window](volchan-herd.md); its Appearance section holds the [wallpaper](wallpaper.md) settings | Accent icon and a small mark while something is left: agents not chosen yet, settings to do, optional mods still to decide (**Never** doesn't count), even if the window was never opened |
 | **Revive** | The [Revive window](revive.md). Only shown when Revive is installed. | |
 | **Updates** | The [Updates window](mod-updates.md) | Accent icon and a number badge when updates are waiting |
@@ -104,7 +104,7 @@ the name appears next to the icon. Resting on them unfolds the drawer, the same 
 
 ![The rail foot in the open drawer, with its marks](images/islands-rail-foot.png)
 
-Docker, Volchan's Herd and Updates open as movable windows over the dimmed app; opening one closes the
+Containers, Volchan's Herd and Updates open as movable windows over the dimmed app; opening one closes the
 others.
 
 ## Top bar
@@ -202,6 +202,9 @@ A small menu opens at the pointer. Each item shows its keyboard shortcut when it
 **↑** / **↓** to move, **Enter** to run and **Esc** to close.
 
 - **Tab menu** (right-click a tab): **Rename**, **New tab**, **Close tab** (red).
+- **Terminal menu** (right-click a terminal; Shift+right-click when its program takes the mouse): **Copy** (the
+  selection; in programs that take the mouse, like Claude Code, select with Shift+drag), **Paste**, **Select all**, then **Rename**, **Split right**, **Split down**, **Zoom**, where
+  right-clicks go, **Close pane** (red).
 - **Space menu** (right-click a space tile or row): **Rename**; when the space's folder is in a git repository,
   **New worktree** and **Open a worktree**; when it is a linked worktree, **Remove the worktree**; then
   **Close space** (red, Herdr asks for confirmation). The worktree items open Herdr's worktree dialog. They appear a
@@ -263,7 +266,7 @@ chrome, the spaces list, the tab strip, the pane header). The installer download
 applies the setup's changes. What the setup visibly changes:
 
 - a rail of letter tiles instead of a wide sidebar, opening as a drawer on hover, with the rail foot buttons
-  (Docker, Volchan's Herd, Revive, Updates are new) and their badges;
+  (Containers, Volchan's Herd, Revive, Updates are new) and their badges;
 - three columns instead of one work area: the Files island always open (with Changes and Git), side panels, and
   the session bar at the bottom;
 - the **Commands** box in the top bar, and window buttons drawn on Windows and Linux;
@@ -281,7 +284,7 @@ show in the [Updates window](mod-updates.md).
   layout switch.
 - **The rail does not open on hover**: move the pointer onto it and rest a moment; a fast sweep to the screen edge
   does not open it. **Cmd+B** hides the whole rail; press it again to bring it back.
-- **The Docker button is missing**: the shown space's machine has no `docker` command. See [Docker](docker.md).
+- **The Containers button is missing**: the shown space's machine has no `docker` command. See [Containers](containers.md).
 - **Changes says "Not a git repository"**: the focused terminal is not inside a git repository. Focus a terminal
   in one.
 - **Commit failed**: read git's message under the field. Common causes: no git identity (`git config user.name`
@@ -292,7 +295,7 @@ show in the [Updates window](mod-updates.md).
 <!-- IMAGES:
 islands-overview.png: the whole Herdr window on macOS, dark theme, with the wallpaper, English. Rail folded with 7 space tiles, left column (Machine stats bar, Files island on the tree of a demo repo "acme-shop", DevPod and Forwarded ports cards), centre with the top bar (space "acme-shop", tabs "auth refactor" active, "server") and two panes side by side (Claude Code and zsh) with their headers, right column (calendar bar, Timesheet, Pull requests with 2 PRs, GitHub project), session bar at the bottom. Neutral demo names only.
 islands-rail-drawer.png: two shots side by side: the rail folded (tiles with state marks, dashed +) and the drawer open: rows "acme-shop" (shown), a worktree row "feat-billing" nested under it, "acme-web" with a yellow pill "feat/wishlist ↑2 ↓1", "billing-api", "infra", "docs-site", a home space "~"; no remote machine group; the rail foot labels at the bottom.
-islands-rail-foot.png: the drawer open on the rail foot, labels visible (Docker, Volchan's Herd, Revive, Updates, Add a machine, Settings), with the Docker dot, Volchan's Herd in accent with its mark, Updates with a number badge.
+islands-rail-foot.png: the drawer open on the rail foot, labels visible (Docker Desktop 4.37.1 available, Volchan's Herd, Revive, Updates, Add a machine, Settings), with the Containers dot, Volchan's Herd in accent with its mark, Updates with a number badge.
 islands-topbar.png: the top bar alone: space name "acme-shop", tabs "auth refactor" (active, with x), "release notes" (waiting mark), "flaky tests" (done mark), "server", then +, and on the right the Commands box with ⇧⌘P.
 islands-pane-headers.png: a tab split in two: left Claude Code pane header "Claude Code · Refactor auth middleware", ~/code/acme-shop, working mark; right zsh pane in ~/code/acme-shop/packages/server, hovered so the four buttons show; the left pane focused with its outline.
 islands-changes.png: the Files island on the Changes tab for a demo repo: 5 files (one A new, three M, one D), +/- counts, the first file's diff shown, commit message typed in the field, Commit enabled. The segment shows "Changes 5".

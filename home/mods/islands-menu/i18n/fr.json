@@ -5,5 +5,15 @@
   "space.newWorktree": "Nouveau worktree",
   "space.openWorktree": "Ouvrir un worktree",
   "space.removeWorktree": "Retirer le worktree",
-  "space.close": "Fermer le space"
+  "space.close": "Fermer le space",
+  "pane.copy": "Copier",
+  "pane.paste": "Coller",
+  "pane.selectAll": "Tout sélectionner",
+  "pane.splitRight": "Diviser à droite",
+  "pane.splitDown": "Diviser en bas",
+  "pane.zoom": "Agrandir",
+  "pane.menuClicks": "Utiliser le menu du clic droit de Herdr",
+  "pane.programClicks": "Envoyer les clics droits au programme",
+  "pane.sendBack": "Renvoyer sous {name}",
+  "pane.close": "Fermer le pane"
 }

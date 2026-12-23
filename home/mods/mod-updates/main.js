@@ -788,7 +788,9 @@ export default class ModUpdates extends View {
       .child(v_flex().flex_1().min_w(0).gap(2)
         .child(h_flex().gap(10).items_center().child(div().text_size(18).font_bold().child(t("header.title")))
           .when(Boolean(this.publisher), (el) => el.child(h_flex().id("mu-publisher").flex_none().gap(5).items_center().px(8).py(2).rounded_full().bg(th.accent + "26")
-            .text_size(11).font_semibold().text_color(th.accent).tooltip(t("header.publisherWhy")).child(icon("key-round", 12, th.accent)).child(t("header.publisher")))))
+            .text_size(11).font_semibold().text_color(th.accent).tooltip(t("header.publisherWhy")).child(icon("key-round", 12, th.accent)).child(t("header.publisher")))
+            // The publisher has no setup row: its published version shows beside the chip.
+            .when(Boolean(this.local?.version), (el) => el.child(div().flex_none().font_family(mono).text_size(11).text_color(th.dim).child(this.local.version)))))
         .child(div().text_size(12.5).text_color(tone).truncate().child(headline)))
       .when(Boolean(meta), (el) => el.child(div().font_family(mono).text_size(10.5).text_color(th.dim).child(meta)))
       .child(iconButton("mu-check", checkingNow ? mark("refreshing", 14) : icon("refresh-cw", 14, th.muted), checkingNow ? t("header.checking") : t("header.checkAgain"),

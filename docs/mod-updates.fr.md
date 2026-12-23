@@ -15,7 +15,7 @@ avec les mises à jour du setup. La fenêtre a donc deux vues :
   note de version : le saut de version, ce qui change, les mods proposés, et les fichiers modifiés localement (mods
   externes compris), gardés et fusionnés à chaque mise à jour, avec un agent pour les lignes modifiées des deux côtés.
 - **Vue publieur** (l'ordinateur qui détient la clé de signature) : la liste des mods externes et le détail du mod
-  sélectionné, avec une pastille **Publieur** à côté du titre.
+  sélectionné, avec une pastille **Publieur** et la version publiée à côté du titre.
 
 ![La vue installation : une nouvelle version du setup avec ses notes, un mod proposé et les fichiers modifiés ici](images/mod-updates-setup.png)
 

@@ -3,24 +3,57 @@ import { v_flex, h_flex, InputState, Input, v_virtual_list, VirtualListScrollHan
 import { exec, theme, props, openOverlay, closeOverlay, checking, run, spaces, window, shared, setShared, home } from "herdr";
 import { t as tr, loadStrings, lang } from "./i18n.js";
 
-// Docker for the active space's machine: every command runs there through exec({ on }), so a remote
-// space shows its own engine. Terminals and long-running logs open as Herdr panes in that space.
-const I = (n) => `mods/docker/${n}.svg`;
+// Containers on the active space's machine, whatever runs them: OrbStack, Docker Desktop or a Docker engine.
+// Every command runs there through exec({ on }), so a remote space shows its own engine. Terminals and
+// long-running logs open as Herdr panes in that space.
+const I = (n) => `mods/containers/${n}.svg`;
 const STATE_TOKEN = { working: "working", waiting: "blocked", done: "done", idle: "idle", queued: "ansi3", refresh: "dim", refreshing: "working", success: "ansi2", failed: "ansi1", warning: "ansi3", info: "accent", paused: "ansi3", stopped: "dim", offline: "dim", none: "dim" };
 const stateIcon = (t, state, size = 12) => svg(`state-icons/${state}.svg`).size(size).flex_none().text_color(t[STATE_TOKEN[state]]);
 const MONO = "JetBrainsMono Nerd Font";
 const NAV = [["containers", "box"], ["images", "layers"], ["volumes", "hard-drive"], ["networks", "network"], ["system", "gauge"]];
+// What runs the containers (k: orbstack, desktop or engine) and its version (rtv), told without asking the engine:
+// the docker context, where /var/run/docker.sock points, OrbStack's orb command. The same script in
+// islands-workspace-chrome (mods can't import each other).
+const RUNTIME = String.raw`ver() { grep -Eo '[0-9]+\.[0-9]+(\.[0-9]+)?' | head -1; }
+k=engine
+case "$(docker context show 2>/dev/null)" in
+orbstack) k=orbstack;;
+desktop-linux) k=desktop;;
+*) case "$(readlink /var/run/docker.sock 2>/dev/null)" in
+  *orbstack*) k=orbstack;;
+  */.docker/*) k=desktop;;
+  *) if command -v orb >/dev/null 2>&1; then k=orbstack; elif docker desktop version >/dev/null 2>&1; then k=desktop; fi;;
+  esac;;
+esac
+rtv() {
+  case $k in
+  orbstack) a=$(readlink -f "$(command -v orb)" 2>/dev/null | sed -n 's#\.app/.*#.app#p'); [ -n "$a" ] || a=/Applications/OrbStack.app
+    defaults read "$a/Contents/Info" CFBundleShortVersionString 2>/dev/null || orb version 2>/dev/null | ver;;
+  desktop) docker desktop version 2>/dev/null | ver;;
+  *) docker --version 2>/dev/null | ver;;
+  esac
+}`;
 // How Docker is reached on a machine: plainly, through a rootless daemon's socket (often not in
 // DOCKER_HOST for a non-login shell), or with passwordless sudo. A devcontainer is flagged so the
 // window can fall back to the host's Docker instead of offering an install inside the container.
-const PROBE = `ctr=; { [ -f /.dockerenv ] || [ -f /run/.containerenv ]; } && ctr=" ctr"
+// Line 1: state, mode, server version, rootless socket; line 2: "rt", the runtime and its version.
+const PROBE = String.raw`ctr=; { [ -f /.dockerenv ] || [ -f /run/.containerenv ]; } && ctr=" ctr"
 command -v docker >/dev/null 2>&1 || { echo "absent$ctr"; exit 0; }
-if out=$(docker info --format '{{.ServerVersion}}' 2>&1); then echo "up$ctr plain $out"; exit 0; fi
-first=$out
-sock="\${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/docker.sock"
-if [ -S "$sock" ] && out=$(DOCKER_HOST="unix://$sock" docker info --format '{{.ServerVersion}}' 2>&1); then echo "up$ctr rootless $out unix://$sock"; exit 0; fi
-if out=$(sudo -n docker info --format '{{.ServerVersion}}' 2>/dev/null); then echo "up$ctr sudo $out"; exit 0; fi
-case "$first" in *ermission*) echo "denied$ctr";; *) echo "down$ctr";; esac`;
+${RUNTIME}
+F='{{.ServerVersion}}|{{.OperatingSystem}}'; h=
+sock=$XDG_RUNTIME_DIR; [ -n "$sock" ] || sock=/run/user/$(id -u); sock=$sock/docker.sock
+if out=$(docker info --format "$F" 2>&1); then st="up$ctr plain"
+else
+  first=$out
+  if [ -S "$sock" ] && out=$(DOCKER_HOST="unix://$sock" docker info --format "$F" 2>&1); then st="up$ctr rootless"; h=" unix://$sock"
+  elif out=$(sudo -n docker info --format "$F" 2>/dev/null); then st="up$ctr sudo"
+  else case "$first" in *ermission*) st="denied$ctr";; *) st="down$ctr";; esac; out=; fi
+fi
+case "$out" in *"|"*OrbStack*) k=orbstack;; *"|Docker Desktop"*) k=desktop;; *"|"*) [ "$k" = desktop ] && k=engine;; esac
+v=$(printf %s "$out" | cut -d'|' -f1)
+[ -n "$out" ] && st="$st $v"
+echo "$st$h"
+if [ "$k" = engine ] && [ -n "$out" ]; then echo "rt engine $v"; else echo "rt $k $(rtv)"; fi`;
 
 const jsonLines = (s) => s.split("\n").map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
 const json = (s) => { try { return JSON.parse(s); } catch { return null; } };
@@ -35,15 +68,22 @@ const dec = (x) => (lang() === "fr" ? x.replace(".", ",") : x);
 
 export async function probe(machine) {
   if (!machine && window()?.platform === "windows") {
-    try { const r = await exec("docker", ["info", "--format", "{{.ServerVersion}}"]); return r.code === 0 ? { state: "up", mode: "plain", version: r.stdout.trim() } : { state: /ermission/.test(r.stderr) ? "denied" : "down" }; }
-    catch { return { state: "absent" }; }
+    const ver = async () => /(\d+\.\d+(\.\d+)?)/.exec((await exec("docker", ["desktop", "version"]).catch(() => null))?.stdout ?? "")?.[1];
+    try {
+      const r = await exec("docker", ["info", "--format", "{{.ServerVersion}}|{{.OperatingSystem}}"]);
+      const [version, os = ""] = r.stdout.trim().split("|"), dv = await ver();
+      const runtime = dv && (r.code || os.includes("Docker Desktop")) ? { kind: "desktop", version: dv } : { kind: "engine", version };
+      return r.code === 0 ? { state: "up", mode: "plain", version, runtime } : { state: /ermission/.test(r.stderr) ? "denied" : "down", runtime };
+    } catch { return { state: "absent" }; }
   }
   try {
-    const words = (await exec("sh", ["-c", PROBE], { on: machine, timeout: 20000 })).stdout.trim().split(" ");
+    const [first, second = ""] = (await exec("sh", ["-c", PROBE], { on: machine, timeout: 20000 })).stdout.trim().split("\n");
+    const words = first.split(" "), rt = second.split(" ");
     const container = words[1] === "ctr";
     if (container) words.splice(1, 1);
     const [state, mode, version, host] = words;
-    return { state: ["absent", "down", "denied", "up"].includes(state) ? state : "down", mode: mode ?? "plain", version, host, container };
+    const runtime = rt[0] === "rt" ? { kind: rt[1], version: rt[2] || null } : null;
+    return { state: ["absent", "down", "denied", "up"].includes(state) ? state : "down", mode: mode ?? "plain", version, host, container, runtime };
   } catch { return { state: "unreachable" }; }
 }
 
@@ -52,7 +92,7 @@ export async function probe(machine) {
 // and closes them when pressed. Module state: every view shares it.
 let modalId = null, backdropId = null, viewport = { width: 1440, height: 900 };
 
-const MODAL_KEY = "docker.modal";
+const MODAL_KEY = "containers.modal";
 
 function openModal(width, height, p) {
   // The veil already up (this mod's, another's, or one a window just closed is handing over) carries over to the
@@ -60,8 +100,8 @@ function openModal(width, height, p) {
   const prev = shared("ui.modal");
   const veil = prev?.backdrop && (prev.modal || (prev.until ?? 0) > Date.now()) ? prev.backdrop : null;
   const before = [modalId, shared(MODAL_KEY)?.modal, prev?.modal, props()?.overlay]; // props().overlay: the dialog it reopens from
-  backdropId = veil ?? openOverlay({ mod: "docker", kind: "window", frame: "none", width: 1, height: 1, at: { x: 0, y: 0 }, props: { backdrop: true } });
-  modalId = openOverlay({ mod: "docker", kind: "window", width, height, props: { ...p, backdropId } });
+  backdropId = veil ?? openOverlay({ mod: "containers", kind: "window", frame: "none", width: 1, height: 1, at: { x: 0, y: 0 }, props: { backdrop: true } });
+  modalId = openOverlay({ mod: "containers", kind: "window", width, height, props: { ...p, backdropId } });
   for (const id of new Set(before)) if (id && id !== modalId && id !== backdropId) closeOverlay(id);
   if (prev?.key && prev.key !== MODAL_KEY) setShared(prev.key, null);
   setShared(MODAL_KEY, { modal: modalId, backdrop: backdropId });
@@ -82,7 +122,7 @@ function closeModal(keepVeil = false) {
   }
 }
 
-export default class Docker extends View {
+export default class Containers extends View {
   init(_p, cx) {
     // A backdrop closes itself once it isn't the open dialog's any more (closed some other way, mod reloaded).
     if (props()?.backdrop) cx.timer.every(250, () => {
@@ -135,6 +175,10 @@ export default class Docker extends View {
   dockerArgv() { const e = this.engine; return e?.mode === "sudo" ? ["sudo", "docker"] : e?.mode === "rootless" ? ["env", `DOCKER_HOST=${e.host}`, "docker"] : ["docker"]; }
   dockerSh() { return this.dockerArgv().join(" "); }
   local() { return !this.machine; }
+  icon() { return this.kind() === "orbstack" ? "orbit" : "docker"; }
+  kind() { return this.engine?.runtime?.kind ?? "engine"; }
+  // "OrbStack 2.2.5", "Docker Desktop 4.37.1", "Docker Engine 29.1.2".
+  runtimeLabel() { const r = this.engine?.runtime; return r ? `${this.t(`runtime.${r.kind}`)}${r.version ? ` ${r.version}` : ""}` : this.t("runtime.engine"); }
 
   refresh(cx) {
     cx.spawn(async (cx) => {
@@ -301,14 +345,15 @@ export default class Docker extends View {
     });
   }
 
-  act(cx, key, args, after) {
+  // bin: run another command than docker on the machine (orb for OrbStack).
+  act(cx, key, args, after, bin) {
     if (this.busy.has(key)) return;
     this.busy.add(key);
     cx.notify();
     cx.spawn(async (cx) => {
-      const r = await this.d(args, 600000).catch((e) => ({ code: 1, stderr: String(e?.message ?? e) }));
+      const r = await (bin ? exec(bin, args, { on: this.machine, timeout: 600000 }) : this.d(args, 600000)).catch((e) => ({ code: 1, stderr: String(e?.message ?? e) }));
       this.busy.delete(key);
-      if (r.code) this.say(lastLine(r) || this.t("flash.failed", { cmd: args[0] }), true);
+      if (r.code) this.say(lastLine(r) || this.t("flash.failed", { cmd: `${bin ?? "docker"} ${args[0]}` }), true);
       else after?.(r, cx);
       await this.load(cx);
     });
@@ -606,7 +651,7 @@ export default class Docker extends View {
   }
 
   systemView(t, u) {
-    const info = this.data.info ?? {}, desktop = this.local() && /Docker Desktop/.test(info.OperatingSystem ?? "");
+    const info = this.data.info ?? {}, desktop = this.local() && this.kind() === "desktop", orb = this.local() && this.kind() === "orbstack";
     const card = (title, extra, rows) => v_flex().flex_1().min_w(0).min_h(0).gap(8).px(14).py(12).rounded(10).bg(t.foreground + "08").border_1().border_color(t.foreground + "14")
       .child(h_flex().gap(8).items_center().child(div().text_size(13).font_bold().child(title)).child(div().flex_1()).children(extra)).children(rows);
     const NAMES = { Images: this.t("nav.images"), Containers: this.t("nav.containers"), "Local Volumes": this.t("nav.volumes"), "Build Cache": this.t("system.buildCache") };
@@ -626,12 +671,14 @@ export default class Docker extends View {
     const engineActions = desktop
       ? [u.btn("eng-restart", this.t("action.restart"), (_e, cx) => this.act(cx, "eng-restart", ["desktop", "restart"], (_r, cx) => this.refresh(cx)), null, this.busy.has("eng-restart")),
         u.btn("eng-stop", this.t("action.stop"), () => this.ask(this.t("confirm.desktopStop.title"), this.t("confirm.desktopStop.body"), this.t("action.stop"), (cx) => this.act(cx, "eng-stop", ["desktop", "stop"], (_r, cx) => this.refresh(cx)), "danger", "square"))]
+      : orb ? [u.btn("eng-restart", this.t("action.restart"), (_e, cx) => this.act(cx, "eng-restart", ["restart", "docker"], (_r, cx) => this.refresh(cx), "orb"), null, this.busy.has("eng-restart")),
+        u.btn("eng-stop", this.t("action.stop"), () => this.ask(this.t("confirm.orbStop.title"), this.t("confirm.orbStop.body"), this.t("action.stop"), (cx) => this.act(cx, "eng-stop", ["stop"], (_r, cx) => this.refresh(cx), "orb"), "danger", "square"))]
       : [u.btn("eng-restart", this.t("action.restart"), () => this.term(["sudo", "systemctl", "restart", "docker"]))];
     const builds = this.data.builds;
     const models = this.data.models;
     const hub = this.data.hub;
     return v_flex().size_full().min_h(0).px(16).pb(14).gap(12)
-      .child(h_flex().h(52).flex_none().gap(10).items_center().child(div().text_size(14).font_semibold().child(this.t("nav.system"))).child(u.sub(`Docker ${info.ServerVersion ?? ""}`)).child(div().flex_1())
+      .child(h_flex().h(52).flex_none().gap(10).items_center().child(div().text_size(14).font_semibold().child(this.t("nav.system"))).child(u.sub(this.kind() === "engine" ? this.runtimeLabel() : this.t("system.runtime", { runtime: this.runtimeLabel(), engine: info.ServerVersion ?? "" }))).child(div().flex_1())
         .child(u.btn("prune-all", this.t("system.pruneAll"), () => this.ask(this.t("confirm.pruneAll.title"), this.t("confirm.pruneAll.body"), this.t("action.clean"), (cx) => this.act(cx, "prune-all", ["system", "prune", "-af"])), null, this.busy.has("prune-all"))))
       .child(h_flex().flex_1().min_h(0).gap(12).items_start()
         .child(card(this.t("system.engine"), engineActions, engine))
@@ -666,14 +713,15 @@ export default class Docker extends View {
       denied: [this.t("state.denied.title"), this.t("state.denied.body", { where }),
         [this.t("state.denied.join"), () => this.term(["sh", "-c", "sudo usermod -aG docker \"$USER\" && echo \"$1\"", "sh", this.t("state.denied.joined")])],
         [this.t("state.denied.sudo"), () => this.ask(this.t("confirm.sudo.title"), this.t("confirm.sudo.body"), this.t("confirm.sudo.allow"), () => this.term(["sh", "-c", "d=$(command -v docker); case \"$d\" in /usr/bin/docker|/usr/local/bin/docker|/bin/docker) ;; *) printf \"$1\\n\" \"$d\" >&2; exit 1;; esac; r=$(readlink -f \"$d\") && [ -z \"$(find \"$r\" \"$(dirname \"$r\")\" -maxdepth 0 \\( ! -user 0 -o -perm -020 -o -perm -002 \\))\" ] || { printf \"$2\\n\" \"$d\" >&2; exit 1; }; t=$(mktemp) && echo \"$USER ALL=(root) NOPASSWD: $d\" > \"$t\" && sudo visudo -cf \"$t\" && sudo install -m 440 -o root \"$t\" /etc/sudoers.d/herdr-docker; r=$?; rm -f \"$t\"; [ $r = 0 ] && echo \"$3\"", "sh", this.t("sudo.badPath"), this.t("sudo.badOwner"), this.t("sudo.done")]))]],
-      down: [this.t("state.down.title"), this.t("state.down.body", { where }),
-        mac ? [this.t("state.down.desktop"), (_e, cx) => { exec("open", ["-a", "Docker"]).catch(() => {}); this.say(this.t("flash.desktopStarting")); cx.timer.after(8000, (cx) => this.refresh(cx)); }]
+      down: [this.t(this.kind() === "orbstack" ? "state.down.orbTitle" : "state.down.title"), this.t(this.kind() === "orbstack" ? "state.down.orbBody" : "state.down.body", { where }),
+        mac && this.kind() === "orbstack" ? [this.t("state.down.orbstack"), (_e, cx) => { exec("orb", ["start"], { timeout: 60000 }).catch(() => {}); this.say(this.t("flash.orbStarting")); cx.timer.after(8000, (cx) => this.refresh(cx)); }]
+        : mac ? [this.t("state.down.desktop"), (_e, cx) => { exec("open", ["-a", "Docker"]).catch(() => {}); this.say(this.t("flash.desktopStarting")); cx.timer.after(8000, (cx) => this.refresh(cx)); }]
           : this.local() ? null : [this.t("state.down.start"), () => this.term(["sudo", "systemctl", "enable", "--now", "docker"])]],
       unreachable: [this.t("state.unreachable.title"), this.t("state.unreachable.body", { where }), null],
     };
     const [title, body, action, alt] = STATES[s] ?? [this.t("state.searching"), "", null];
     return v_flex().size_full().items_center().justify_center().gap(10).px(40)
-      .child(div().size(44).rounded(11).bg(t.accent + "1f").flex().items_center().justify_center().child(svg(s === "unreachable" ? "state-icons/offline.svg" : I("docker")).size(24).text_color(t.accent)))
+      .child(div().size(44).rounded(11).bg(t.accent + "1f").flex().items_center().justify_center().child(svg(s === "unreachable" ? "state-icons/offline.svg" : I(this.icon())).size(24).text_color(t.accent)))
       .child(div().text_size(15).font_bold().child(title))
       .when(Boolean(body), (el) => el.child(div().max_w(420).text_size(12.5).text_color(t.dim).text_center().child(body)))
       .child(h_flex().gap(8).mt(4)
@@ -682,8 +730,8 @@ export default class Docker extends View {
         .when(Boolean(s), (el) => el.child(u.btn("state-retry", this.t("action.checkAgain"), (_e, cx) => { this.engine = null; this.refresh(cx); cx.notify(); }))));
   }
 
-  // The update the rail found for this window's machine (Docker Desktop here, or a Linux engine).
-  update() { return shared("docker.update")?.[this.machine ?? ""] ?? null; }
+  // The update the rail found for this window's machine (OrbStack or Docker Desktop here, or a Linux engine).
+  update() { return shared("containers.update")?.[this.machine ?? ""] ?? null; }
 
   updateBar(t, u) {
     const up = this.update(), version = up.latest.replace(/^\d+:/, "").split("-")[0];
@@ -691,21 +739,30 @@ export default class Docker extends View {
     const start = (cx) => {
       if (up.kind === "desktop") {
         this.ask(this.t("update.confirm.title", { version }), this.t("update.confirm.body"), this.t("action.update"),
-          (cx) => this.act(cx, "update", ["desktop", "update", "--quiet"], () => { setShared("docker.update", { ...shared("docker.update"), [this.machine ?? ""]: undefined }); setShared("docker.recheck", true); this.say(this.t("flash.desktopUpdated")); }), "accent", "download");
+          (cx) => this.act(cx, "update", ["desktop", "update", "--quiet"], () => { setShared("containers.update", { ...shared("containers.update"), [this.machine ?? ""]: undefined }); setShared("containers.recheck", true); this.say(this.t("flash.desktopUpdated")); }), "accent", "download");
         return;
       }
-      const cmd = up.pm === "dnf" ? `sudo dnf upgrade -y ${PKGS}` : `sudo apt-get update && sudo apt-get install -y --only-upgrade ${PKGS}`;
-      setShared("docker.recheck", Date.now() + 180000); // looked at again once the upgrade has had time to run
-      this.term(["sh", "-c", `${cmd} && echo "$1"`, "sh", this.t("update.done")]);
+      // OrbStack: Homebrew's cask when it was installed that way (--greedy: the cask updates itself otherwise), else its own updater.
+      const cmd = up.kind === "orbstack" ? (up.pm === "brew" ? "brew upgrade --cask --greedy orbstack" : "orb update")
+        : up.pm === "dnf" ? `sudo dnf upgrade -y ${PKGS}` : `sudo apt-get update && sudo apt-get install -y --only-upgrade ${PKGS}`;
+      const go = () => {
+        setShared("containers.recheck", Date.now() + 180000); // looked at again once the upgrade has had time to run
+        this.term(["sh", "-c", `${cmd} && echo "$1"`, "sh", this.t("update.done", { runtime: this.t(`runtime.${up.kind}`) })]);
+      };
+      if (up.kind === "orbstack") this.ask(this.t("update.orbConfirm.title", { version }), this.t(up.pm === "brew" ? "update.orbConfirm.brew" : "update.orbConfirm.body"), this.t("action.update"), go, "accent", "download");
+      else go();
     };
+    const text = up.kind === "desktop" ? this.t("update.desktopAvailable", { version })
+      : up.kind === "orbstack" ? this.t(up.pm === "brew" ? "update.orbBrew" : "update.orbAvailable", { version })
+      : this.t("update.available", { version, pm: up.pm });
     return h_flex().h(40).flex_none().px(16).gap(10).items_center().bg(t.accent + "14").border_b(1).border_color(t.accent + "33")
       .child(stateIcon(t, "info"))
-      .child(div().flex_1().min_w(0).truncate().text_size(12.5).child(up.kind === "desktop" ? this.t("update.desktopAvailable", { version }) : this.t("update.available", { version, pm: up.pm })))
+      .child(div().flex_1().min_w(0).truncate().text_size(12.5).child(text))
       .child(u.btn("update", this.busy.has("update") ? this.t("update.running") : this.t("action.update"), (_e, cx) => start(cx), "primary", this.busy.has("update")));
   }
 
   render() {
-    if (props()?.backdrop) return div().id("docker-backdrop").size_full().bg("#00000059").on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); closeModal(); });
+    if (props()?.backdrop) return div().id("containers-backdrop").size_full().bg("#00000059").on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); closeModal(); });
     // Opened as a dialog (the rail's button, mod.open): it measures the app and reopens itself as a window.
     if (!props()?.modal && !checking()) {
       try { viewport = globalThis.window.viewport_size(); } catch {}
@@ -725,21 +782,21 @@ export default class Docker extends View {
     const cpu = running.reduce((n, c) => n + (parseFloat(c.stats?.CPUPerc) || 0), 0);
     // Esc closes it, as it did a dialog. Only a press on the header moves the window: the header marks
     // its presses (children see them first), the root stops every other one.
-    return v_flex().id("docker").size_full().min_h(0).relative().bg(t.popover ?? t.surface).text_color(t.foreground).text_size(13)
+    return v_flex().id("containers").size_full().min_h(0).relative().bg(t.popover ?? t.surface).text_color(t.foreground).text_size(13)
       .track_focus(this.keys).on_key_down((e, cx) => {
         if (e.key !== "escape") return;
         if (this.confirm) { this.confirm = null; cx.notify(); } else close();
         cx.stop_propagation();
       })
       .on_mouse_down("left", (_e, cx) => { if (!this.headPress) cx.stop_propagation(); this.headPress = false; })
-      .child(h_flex().id("docker-head").h(52).flex_none().pl(16).pr(14).gap(12).items_center().border_b(1).border_color(t.foreground + "14").cursor_grab().on_mouse_down("left", () => { this.headPress = true; })
-        .child(div().size(30).flex_none().rounded(8).bg(t.accent + "26").flex().items_center().justify_center().child(svg(I("docker")).size(17).text_color(t.accent)))
-        .child(div().text_size(16).font_semibold().child("Docker"))
+      .child(h_flex().id("containers-head").h(52).flex_none().pl(16).pr(14).gap(12).items_center().border_b(1).border_color(t.foreground + "14").cursor_grab().on_mouse_down("left", () => { this.headPress = true; })
+        .child(div().size(30).flex_none().rounded(8).bg(t.accent + "26").flex().items_center().justify_center().child(svg(I(this.icon())).size(17).text_color(t.accent)))
+        .child(div().text_size(16).font_semibold().child(this.t("head.title")))
         .child(h_flex().h(24).px(8).gap(6).items_center().rounded(12).bg(t.foreground + "0d").text_size(12).child(this.machine ?? (window()?.platform === "macos" ? "mac" : this.t("state.where.here")))
           .child(div().text_color(t.dim).child(this.viaHost ? this.t("head.viaHost", { name: this.viaHost }) : this.machine ? this.t("head.remote") : this.t("head.local"))))
         .when(up && this.engine.mode !== "plain", (el) => el.child(u.chip(this.engine.mode === "sudo" ? "via sudo" : "rootless", t.ansi3)))
         .child(h_flex().h(22).px(8).gap(6).items_center().rounded(11).bg(pill[1] + "1f").text_color(pill[1]).text_size(11.5).font_semibold().child(svg(`state-icons/${pill[2] ?? "none"}.svg`).size(12).flex_none()).child(pill[0]))
-        .when(up, (el) => el.child(u.sub(`v${this.engine.version ?? ""}`)))
+        .when(Boolean(this.engine?.runtime), (el) => el.child(u.sub(this.runtimeLabel())))
         .child(div().flex_1())
         .child(u.ib("refresh", "refresh", this.t("head.refresh"), (_e, cx) => this.refresh(cx), null, this.loading).on_mouse_down("left", (_e, cx) => cx.stop_propagation()))
         .child(div().id("x-close").flex_none().px(5).rounded(5).border_1().border_color(t.foreground + "24").cursor_pointer().font_family(MONO).text_size(10.5).text_color(t.dim)

@@ -12,7 +12,7 @@ and French.
 
 ## Where to find it
 
-- **Rail button**: the package icon at the bottom of the rail, labelled **Volchan's Herd**, below Docker (Revive
+- **Rail button**: the package icon at the bottom of the rail, labelled **Volchan's Herd**, below Containers (Revive
   sits between it and **Updates** when installed). The icon turns the accent colour, with a small mark, while
   something is left: agents not chosen yet, a setting to do (GitHub not connected, calendars, Revive incomplete…),
   or optional mods still to decide (never offered yet, or put off with **Later**; mods set to **Never** don't count).
@@ -167,7 +167,16 @@ the section holds one quiet line, **Revive isn't installed**, with **See the mod
 
 ![The Mods section, one mod with a missing prerequisite](images/volchan-herd-optional-mods.png)
 
+![The Mod settings block with Machine stats, Today's calendar, Atiméüs timesheet and Revive](images/volchan-herd-mod-settings.png)
+
 - **Reading installed mods…** until the check answers.
+- **MOD SETTINGS**, at the top: one row per installed mod that has a settings window (**Machine stats**, **Today's
+  calendar**, **Atiméüs timesheet**), with its icon, its name, a one-line summary and a chevron. The summary comes from
+  the mod ("This machine: 11 of 12 metrics on · reading every 2 s", "2 sources · 2 calendars shown · work hours
+  09:00–18:00", "Update at 17:15"); in the accent colour, with a dot, when something needs doing. A mod that has not
+  said anything yet shows its catalogue description. A click closes this window and opens the mod's settings window.
+  **Revive**, when installed, has a row too, marked **in this window**: it opens the Revive section. The block is
+  hidden when no such mod is installed. Footnote: "Each line opens the mod's own settings window; this one closes".
 - **INSTALLED**: the mods already installed, as small pills (newly installed ones have a green border).
 - **TO DECIDE**: "Offered when their prerequisites are on this machine", then a grid of cards, one per optional mod
   not yet installed, limited to mods that run on this system. Each card has:

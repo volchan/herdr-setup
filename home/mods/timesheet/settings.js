@@ -1,9 +1,10 @@
 // Settings dialog: every change is written to config.json at once and shared with the panel.
-import { div, svg } from "gpui-kit";
-import { v_flex, h_flex, InputState, Input } from "gpui-base";
-import { theme, props, setShared, spaces } from "herdr";
+import { div } from "gpui-kit";
+import { v_flex, h_flex, InputState } from "gpui-base";
+import { theme, setShared, spaces } from "herdr";
 import { CONFIG, setConfigLocal, loadConfig, saveConfig, hhmm, shiftTime, parseTime, dataOf, linkOf, modeOf, linkedTo, linkPlace, placeOf } from "./data.js";
-import { icon, iconButton, segmented, dropdown, menuList } from "./ui.js";
+import { dropdown, menuList } from "./ui.js";
+import { dialogKit, APPLIED_MS } from "./dialog.js";
 import { t as tr } from "./i18n.js";
 
 const TIMES = ["refresh", "askToday"];
@@ -30,6 +31,8 @@ export const SETTINGS = {
 
   setConfig(patch, cx) {
     const next = { ...CONFIG, ...patch };
+    this.appliedAt = Date.now();
+    cx.timer.after(APPLIED_MS + 50, (cx) => cx.notify());
     setConfigLocal(next); setShared("timesheet.config", { ...next, n: Date.now() }); cx.notify();
     cx.spawn(async (cx) => {
       try { await saveConfig(next); this.settingsError = null; } catch (e) { this.settingsError = tr("settings.notSaved", { error: e }); }
@@ -59,81 +62,65 @@ export const SETTINGS = {
     this.setConfig({ modes: { ...CONFIG.modes, [taskId]: mode } }, cx);
   },
 
-  linkCard(t, p, projects) {
+  linkCard(th, k, p, projects) {
     const l = linkOf(p.taskId), auto = modeOf(p.taskId) === "auto";
-    const chip = l && h_flex().id(`ln-${p.taskId}`).h(24).pl(8).pr(4).gap(4).items_center().rounded(6).bg(t.raised).text_size(11.5)
+    const chip = l && h_flex().id(`ln-${p.taskId}`).h(24).pl(8).pr(4).gap(6).items_center().rounded(6).bg(th.foreground + "12").text_size(11.5)
       .tooltip(`${l.machine ?? tr("settings.thisMac")} · ${linkPlace(l).folder || tr("settings.unknownFolder")}`)
       .child(div().child(spaces().find((x) => x.id === l.space)?.name ?? l.name))
-      .when(Boolean(l.machine), (el) => el.child(div().text_size(10).text_color(t.dim).child(l.machine)))
-      .child(iconButton(t, `rm-${p.taskId}`, "x", (_e, cx) => this.unlink(p.taskId, cx), { size: 16, iconSize: 11 }));
+      .when(Boolean(l.machine), (el) => el.child(div().text_size(10.5).text_color(th.dim).child(l.machine)))
+      .child(div().id(`rm-${p.taskId}`).size(16).flex().items_center().justify_center().rounded(4).cursor_pointer().hover((s) => s.bg(th.hover))
+        .on_click((_e, cx) => this.unlink(p.taskId, cx)).child(k.icon("x", 11, th.dim)));
     const option = (sp) => {
       // A space can feed several projects: its commits then count for each of them.
       const owner = linkedTo(sp.id, p.taskId), ownerLabel = owner && (projects.find((x) => x.taskId === owner)?.label ?? tr("settings.anotherProject"));
       return h_flex().id(`sp-${p.taskId}-${sp.id}`).h(28).px(10).gap(8).items_center().rounded(6)
-        .cursor_pointer().hover((s) => s.bg(t.surface)).on_click((_e, cx) => this.link(p.taskId, sp, cx))
+        .cursor_pointer().hover((s) => s.bg(th.hover)).on_click((_e, cx) => this.link(p.taskId, sp, cx))
         .when(Boolean(owner), (el) => el.tooltip(tr("settings.alsoLinked", { project: ownerLabel })))
         .child(div().flex_1().min_w(0).truncate().text_size(12.5).child(sp.name))
-        .child(div().flex_none().text_size(10.5).text_color(t.dim).child(owner ? tr("settings.also", { project: ownerLabel.split(" · ")[0] }) : sp.machine ?? tr("settings.thisMac")));
+        .child(div().flex_none().text_size(10.5).text_color(th.dim).child(owner ? tr("settings.also", { project: ownerLabel.split(" · ")[0] }) : sp.machine ?? tr("settings.thisMac")));
     };
-    const trigger = h_flex().id(`add-${p.taskId}`).h(24).px(8).gap(4).items_center().rounded(6).border_1().border_color(t.border)
-      .text_size(11.5).text_color(t.muted).cursor_pointer().hover((s) => s.bg(t.surface))
-      .when(!l, (el) => el.child(icon("plus", 12, t.muted))).child(l ? tr("settings.change") : tr("settings.link"));
-    const picker = dropdown(this, `space-${p.taskId}`, trigger, menuList(t, 260).children(spaces().filter((sp) => sp.id !== l?.space).map(option)));
-    const modes = segmented(t, `mode-${p.taskId}`, [["auto", tr("settings.auto")], ["manual", tr("settings.manual")]], modeOf(p.taskId), (m, cx) => this.setMode(p.taskId, m, cx), { h: 22 });
-    return v_flex().gap(8).p(10).rounded(9).border_1().border_color(t.border)
-      .child(h_flex().gap(8).items_center().child(div().flex_1().min_w(0).truncate().text_size(12).font_semibold().child(p.label)).child(modes))
-      .when(auto && !l, (el) => el.child(h_flex().gap(6).items_center().px(8).py(5).rounded(6).bg(t.blocked + "18").border_1().border_color(t.blocked + "50")
-        .child(icon("triangle-alert", 13, t.blocked))
-        .child(div().flex_1().min_w(0).whitespace_normal().text_size(11).text_color(t.blocked)
-          .child(tr("settings.autoNoSpace")))))
-      .child(auto
-        ? h_flex().gap(6).items_center().child(div().text_size(11).text_color(t.dim).child(tr("settings.space"))).when(Boolean(chip), (el) => el.child(chip)).child(picker)
-        : div().text_size(11).text_color(t.dim).child(tr("settings.manualNote")));
+    // A small button; the dropdown gives it its click.
+    const trigger = h_flex().id(`add-${p.taskId}`).h(26).px(10).gap(6).flex_none().items_center().rounded(8).bg(th.foreground + "12").text_size(12).font_semibold()
+      .cursor_pointer().hover((s) => s.opacity(0.9)).when(!l, (el) => el.child(k.icon("plus", 12, th.foreground))).child(l ? tr("settings.change") : tr("settings.link"));
+    const picker = dropdown(this, `space-${p.taskId}`, trigger, menuList(th, 260).children(spaces().filter((sp) => sp.id !== l?.space).map(option)));
+    const modes = k.segmented(`mode-${p.taskId}`, [["auto", tr("settings.auto")], ["manual", tr("settings.manual")]], modeOf(p.taskId), (m, cx) => this.setMode(p.taskId, m, cx));
+    const space = h_flex().gap(6).items_center().child(div().text_size(11.5).text_color(th.dim).child(tr("settings.space"))).when(Boolean(chip), (el) => el.child(chip)).child(picker);
+    return v_flex().flex_none().gap(8).px(12).py(10).rounded(10).bg(th.foreground + "0d").border_1().border_color(th.foreground + "24")
+      .child(h_flex().gap(8).items_center().child(div().flex_1().min_w(0).truncate().text_size(12.5).font_semibold().child(p.label)).child(modes))
+      .when(auto && !l, (el) => el.child(k.message(th.ansi3, "warning", tr("settings.noSpace"), tr("settings.autoNoSpace"))))
+      .child(auto ? space : div().text_size(11.5).text_color(th.dim).child(tr("settings.manualNote")));
   },
 
   renderSettings() {
-    const t = theme(), projects = (dataOf()?.tasks ?? []).filter((x) => x.kind === "project");
-    const step = (key, name, minutes) => iconButton(t, `${key}-${name}`, name, (_e, cx) => {
+    const th = theme(), projects = (dataOf()?.tasks ?? []).filter((x) => x.kind === "project");
+    const k = dialogKit(th, { close: () => this.closeSettings(), press: () => { this.headPress = true; }, esc: tr("editor.esc"), toClose: tr("settings.toClose"), closeTip: tr("settings.close") });
+    const step = (key, name, minutes) => k.iconButton(`${key}-${name}`, name, tr(name === "minus" ? "settings.earlier" : "settings.later"), (cx) => {
       this.setConfig({ [key]: shiftTime(CONFIG[key], minutes) }, cx); this.times[key].set_value(hhmm(CONFIG[key]));
-    }, { iconSize: 13, filled: true });
-    const time = (key) => h_flex().gap(6).items_center()
-      .child(step(key, "minus", -15))
-      .child(div().id(`${key}-field`).w(72).h(28).px(8).flex().items_center().rounded(7).bg(t.canvas ?? t.background).cursor_text()
-        .border_1().border_color(this.bad[key] ? t.blocked : t.input ?? t.border)
-        .on_mouse_down("left", () => this.times[key].focus())
-        .child(Input.new(this.times[key]).w_full().text_size(13.5).font_semibold().text_color(t.foreground)))
-      .child(step(key, "plus", 15));
-    const row = (title, sub, control) => h_flex().gap(12).items_center().py(10).border_b(1).border_color(t.border)
-      .child(v_flex().flex_1().min_w(0).child(div().text_size(12.5).font_semibold().child(title)).child(div().whitespace_normal().text_size(11).text_color(t.dim).child(sub)))
-      .child(control);
-    const on = CONFIG.remind !== false;
-    const toggle = div().id("remind").w(36).h(20).flex_none().rounded(10).p(2).cursor_pointer().bg(on ? t.accent : t.foreground + "1f")
-      .on_click((_e, cx) => this.setConfig({ remind: !on }, cx))
-      .child(div().size(16).rounded(8).bg(on ? t.accent_foreground ?? t.background : t.muted).when(on, (el) => el.ml(16)));
-    const bad = Object.values(this.bad).some(Boolean);
-    let note = tr("settings.timeNote");
-    if (bad) note = tr("settings.timeBad");
-    if (this.settingsError) note = this.settingsError;
-    return v_flex().id("timesheet-settings").size_full().p(16).gap(4).overflow_y_scroll().text_size(13).text_color(t.foreground)
+    });
+    const time = (key) => h_flex().flex_none().gap(6).items_center()
+      .child(step(key, "minus", -15)).child(k.field(`${key}-field`, this.times[key], 72, { bad: this.bad[key] })).child(step(key, "plus", 15));
+    const on = CONFIG.remind !== false, bad = Object.values(this.bad).some(Boolean);
+    const orphans = projects.filter((p) => modeOf(p.taskId) === "auto" && !linkOf(p.taskId)).length;
+    let head = { state: tr("settings.stateIdle", { time: hhmm(CONFIG.refresh) }) };
+    if (orphans) head = { state: tr("settings.stateOrphans", { n: orphans }), tone: th.accent };
+    if (Date.now() - (this.appliedAt ?? 0) < APPLIED_MS) head = { state: tr("settings.applied"), tone: th.ansi2, stateMark: "success" };
+    const body = [
+      this.settingsError ? k.message(th.ansi1, "failed", this.settingsError) : null,
+      k.section(tr("settings.schedule"),
+        k.list(
+          k.row("set-refresh", { title: tr("settings.refresh"), desc: tr("settings.refreshSub"), controls: [time("refresh")] }),
+          k.row("set-ask", { title: tr("settings.askToday"), desc: tr("settings.askTodaySub"), controls: [time("askToday")] }),
+          k.row("set-remind", { title: tr("settings.remind"), desc: tr("settings.remindSub"), controls: [k.toggle("remind", on, (v, cx) => this.setConfig({ remind: v }, cx))] })),
+        k.help(bad ? tr("settings.timeBad") : tr("settings.timeNote"), bad ? th.ansi1 : th.dim)),
+      k.section(tr("settings.projects"),
+        k.help(tr("settings.projectsSub"), th.muted),
+        projects.length ? projects.map((p) => this.linkCard(th, k, p, projects)) : [k.help(tr("settings.noProject"))]),
+    ];
+    return k.frame("timesheet-settings", { fixed: true, header: k.head({ title: tr("panel.title"), ...head }), body, foot: k.footer() })
       .track_focus(this.focus).on_key_down((e, cx) => {
         if (e.key !== "escape") return;
         if (this.openDrop) { this.openDrop = null; cx.notify(); } else this.closeSettings();
         cx.stop_propagation();
-      })
-      .child(h_flex().id("settings-head").flex_none().mt(-16).mx(-16).pt(16).px(16).items_center().gap(10).pb(6).cursor_grab().on_mouse_down("left", () => { this.headPress = true; })
-        .child(div().size(28).flex_none().rounded(8).bg(t.accent + "26").flex().items_center().justify_center().child(svg("mods/timesheet/clock.svg").size(15).text_color(t.accent)))
-        .child(div().flex_1().text_size(14.5).font_semibold().child(tr("settings.title")))
-        .child(div().id("settings-close").flex_none().px(5).rounded(5).border_1().border_color(t.foreground + "24").cursor_pointer().font_family("JetBrainsMono Nerd Font").text_size(10.5).text_color(t.dim)
-          .hover((s) => s.text_color(t.foreground)).tooltip(tr("settings.close")).on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(() => this.closeSettings()).child(tr("editor.esc"))))
-      .child(row(tr("settings.refresh"), tr("settings.refreshSub"), time("refresh")))
-      .child(row(tr("settings.askToday"), tr("settings.askTodaySub"), time("askToday")))
-      .child(row(tr("settings.remind"), tr("settings.remindSub"), toggle))
-      .child(v_flex().gap(8).pt(12)
-        .child(div().text_size(12.5).font_semibold().child(tr("settings.projects")))
-        .child(div().whitespace_normal().text_size(11).text_color(t.dim)
-          .child(tr("settings.projectsSub")))
-        .children(projects.length ? projects.map((p) => this.linkCard(t, p, projects))
-          : [div().text_size(11.5).text_color(t.dim).child(tr("settings.noProject"))]))
-      .child(div().pt(8).text_size(11).text_color(this.settingsError || bad ? t.blocked : t.dim).child(note));
+      });
   },
 };

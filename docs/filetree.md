@@ -105,7 +105,11 @@ spaces open here instead.
 On a file or folder: **Formatted preview** (Markdown files, in a file viewer pane), **Edit with Neovim**, **Preview**
 (in the panel), **Open with the default app**, **Show in Finder** (**Show in folder** elsewhere), **Copy relative
 path**, **Copy absolute path**, **Send to the agent**; then **New file…**, **New folder…**; then **Delete…** (red).
-Opening with the default app and showing in Finder are only offered on this computer.
+A file of a remote space opens with this computer's default app: it is copied first into
+`~/.cache/herdr-filetree/<machine>/`. A web page (`.html`) opens in this computer's browser instead, through an SSH
+tunnel to a small web server on the machine (`python3 -m http.server`), so its styles, scripts and pictures load too.
+The server serves the tree's folder (the page's own folder when the tree shows the home or `/`), listens only on the
+machine's `127.0.0.1` and stops after 4 hours. Showing in Finder is only offered on this computer.
 
 **Edit with Neovim** is offered on every file but pictures, on this computer or a remote machine, whatever the
 `open` setting: it opens the file in Neovim, in a new pane to the right of the focused one. Neovim is found on

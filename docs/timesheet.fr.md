@@ -16,7 +16,8 @@ Claude rédige à partir des commits git du jour. Le panneau parle à Atiméüs 
   du panneau Pull requests. Il grandit et rétrécit avec le nombre de semaines affichées. Le déplacer en le faisant glisser
   par son en-tête.
 - **L'éditeur de jour** : cliquer sur un carré de jour, ou sur le bandeau des tâches à faire.
-- **Les réglages du temps** : l'engrenage à droite de l'en-tête du panneau.
+- **Les réglages du temps** : l'engrenage à droite de l'en-tête du panneau, ou **Volchan's Herd › Mods ›
+  Réglages des mods › Saisie des temps Atiméüs** (la commande `timesheet.settings`).
 - **La légende** : survoler l'icône (i) de l'en-tête.
 - **Le sélecteur de mois** : cliquer sur le nom du mois dans l'en-tête.
 
@@ -218,8 +219,11 @@ une notification pendant 15 secondes : **Temps à saisir**, « 2 jours à déc
 
 ## Réglages
 
-Ils s'ouvrent avec l'engrenage de l'en-tête. Chaque changement est enregistré aussitôt ; fermer la fenêtre après un
-changement de lien actualise le panneau. **Échap** ferme la fenêtre.
+Ils s'ouvrent avec l'engrenage de l'en-tête. La fenêtre **Temps** a deux sections, **Horaires** et **Projets et
+spaces**, chaque commande à droite. La ligne sous le titre dit combien de projets attendent un space, sinon
+« Mise à jour automatique à 17:15 », et « Appliqué, déjà actif » quelques secondes après un changement. Chaque
+changement est enregistré aussitôt ; fermer la fenêtre après un changement de lien actualise le panneau. **Échap**
+ou le × ferme la fenêtre ; il n'y a pas de bouton Fermer.
 
 | Réglage | Effet | Par défaut |
 |---------|-------|------------|
@@ -234,7 +238,7 @@ changement de lien actualise le panneau. **Échap** ferme la fenêtre.
   **Space :** affiche le space lié (nom, machine ; infobulle « machine · dossier » ; x pour le délier), et **Lier un
   space** / **Changer** ouvre la liste des spaces Herdr (avec leur machine, ou « ce Mac »). Un space déjà lié à un autre
   projet affiche « aussi Acme Platform » : ses commits compteront pour les deux projets.
-- Automatique sans space affiche une alerte rouge : « Saisie automatique sans space : aucun commentaire ne pourra être
+- Automatique sans space affiche une carte ambre, **Aucun space lié** : « Saisie automatique sans space : aucun commentaire ne pourra être
   prérempli. Lier un space ou passer en saisie manuelle. »
 - **Manuelle** : « Commentaire saisi à la main : aucun commit lu, aucun résumé généré. »
 - Aucun projet listé : « Aucun projet : actualiser le panneau. »
@@ -274,5 +278,5 @@ timesheet-panel.png: the Timesheet panel in the right column, December, green "U
 timesheet-banners.png: four crops stacked: "2 days to catch up · Mon 14, Tue 15 · + today" with Enter chip (red squares visible in the grid crop), "Today to enter · Click to enter the day", "2 comments to add · Wed 9, Thu 10" (amber, Complete), "Project without a space" warning with Set up chip (text cut off).
 timesheet-picker-legend.png: side by side: the month picker open (year with arrows, current month yellow border, future months disabled) and the legend card (swatches for every state, Month locked, note with 17:15 times).
 timesheet-editor.png: day editor on a day prefilled with two projects split ½ + ½, each with a suggestion box ("Suggestion · 5 commits" with Redo and Use, "Suggestion used · 2 commits" with Redo), week strip with "Next to enter", shortcuts, footer "Changed, not saved yet · ⌘ Enter" with Delete all, Cancel and Save. Commit-based text is fictive.
-timesheet-settings.png: Timesheet settings: Automatic update 17:15, Ask for the current day 17:15, Reminder notification on, three project cards: one Automatic linked to a space, one Manual, one Automatic without space (red warning).
+timesheet-settings.png: Timesheet settings: Automatic update 17:15, Ask for the current day 17:15, Reminder notification on, three project cards: one Automatic linked to a space, one Manual, one Automatic without space (amber "No space linked" card). 640 × 720: header "Timesheet" / "1 project needs a space", Schedule card list with − / + and the reminder switch on the right, footer Esc to close only.
 -->

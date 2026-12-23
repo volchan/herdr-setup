@@ -1,8 +1,15 @@
 diff --git a/islands.json b/islands.json
-index f2539b97b298b69530f484f4229cc0a55ef5b35a..079717d8b4973b17199b974ec6b0bbd35527a4c5 100644
+index f2539b97b298b69530f484f4229cc0a55ef5b35a..bbf2c2a2c0ecf321bb96760e0358fa454cbdec0e 100644
 --- a/islands.json
 +++ b/islands.json
-@@ -7,59 +7,32 @@
+@@ -1,5 +1,6 @@
+ {
+   "id": "root",
++  "terminal_menu": "islands-menu",
+   "type": "row",
+   "children": [
+     {
+@@ -7,59 +8,32 @@
        "type": "column",
        "children": [
          {
@@ -78,7 +85,7 @@ index f2539b97b298b69530f484f4229cc0a55ef5b35a..079717d8b4973b17199b974ec6b0bbd3
          },
          {
            "id": "sidebar-footer",
-@@ -71,113 +44,349 @@
+@@ -71,113 +45,349 @@
              }
            },
            "size": {
@@ -484,7 +491,7 @@ index f2539b97b298b69530f484f4229cc0a55ef5b35a..079717d8b4973b17199b974ec6b0bbd3
            },
            "size": {
              "px": 32
-@@ -189,26 +398,27 @@
+@@ -189,26 +399,27 @@
            "radius": 14
          }
        ],
