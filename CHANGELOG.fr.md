@@ -1,5 +1,9 @@
 # Journal des modifications
 
+## 2026.12.23.3
+- Images : l'image du setup entier refaite sur des données fictives, avec Containers et des notes qui ne traversent plus le texte
+- Temps : la fenêtre de réglages est assez haute quand la carte « aucun space lié » tient sur deux lignes
+
 ## 2026.12.23.2
 - Conteneurs : le mod docker devient containers, détecte OrbStack, Docker Desktop ou Docker Engine, avec la bonne icône, la version et les mises à jour de chaque moteur
 - Réglages : un bloc Mod settings dans Volchan's Herd › Mods ouvre les réglages de chaque mod ; les fenêtres de réglages du calendrier, des stats et de timesheet suivent le même modèle, enregistrement immédiat

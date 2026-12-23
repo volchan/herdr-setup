@@ -209,10 +209,10 @@ export default class Timesheet extends View {
     });
   }
 
-  // The window fits its content: header, schedule, footer ~425, a project card ~88, its "no space" card ~75 more.
+  // The window fits its content: header, schedule, footer ~425, a project card ~88, its "no space" card ~95 more (its text wraps to two lines).
   openSettings() {
     const projects = (this.data?.tasks ?? []).filter((x) => x.kind === "project");
-    const h = projects.reduce((sum, p) => sum + 88 + (modeOf(p.taskId) === "auto" && !linkOf(p.taskId) ? 75 : 0), 425);
+    const h = projects.reduce((sum, p) => sum + 88 + (modeOf(p.taskId) === "auto" && !linkOf(p.taskId) ? 95 : 0), 425);
     openModal(640, Math.min(maxDialogH(), h), { popup: "settings", data: this.data, machine: machineOf() });
   }
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026.12.23.3
+- Images: the whole-setup image rebuilt on fictive data, with Containers and notes that no longer cross text
+- Timesheet: the settings window is tall enough when the "no space linked" card wraps to two lines
+
 ## 2026.12.23.2
 - Containers: the docker mod becomes containers, detects OrbStack, Docker Desktop or Docker Engine, with the right icon, version and updates for each runtime
 - Settings: a Mod settings block in Volchan's Herd › Mods opens each mod's settings; the calendar, stats and timesheet settings windows share one pattern and save at once
