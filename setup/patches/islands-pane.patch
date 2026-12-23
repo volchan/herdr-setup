@@ -1,6 +1,33 @@
+diff --git a/close.svg b/close.svg
+deleted file mode 100644
+index 8a910f95934ce9e241933b94751922432c47b0bd..0000000000000000000000000000000000000000
+--- a/close.svg
++++ /dev/null
+@@ -1 +0,0 @@
+-<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+diff --git a/columns-2.svg b/columns-2.svg
+new file mode 100644
+index 0000000000000000000000000000000000000000..79d8f66f72df21cd18da43276093a42b97000e15
+--- /dev/null
++++ b/columns-2.svg
+@@ -0,0 +1,14 @@
++<svg
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="currentColor"
++  stroke-width="2"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <rect width="18" height="18" x="3" y="3" rx="2" />
++  <path d="M12 3v18" />
++</svg>
 diff --git a/i18n.js b/i18n.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..f32222d782c7dc20c8ba276abe07b0a4c3361790
+index 0000000000000000000000000000000000000000..61822d84f157c0534e7ec00e2a6ce464cc4fd909
 --- /dev/null
 +++ b/i18n.js
 @@ -0,0 +1,35 @@
@@ -37,7 +64,7 @@ index 0000000000000000000000000000000000000000..f32222d782c7dc20c8ba276abe07b0a4
 +    : os === "windows" ? exec("reg", ["query", "HKCU\\Control Panel\\International", "/v", "LocaleName"], { timeout: 5000 })
 +    : exec("sh", ["-c", 'echo "${LC_ALL:-${LC_MESSAGES:-$LANG}}"'], { timeout: 5000 })).catch(() => null);
 +  const code = /(?:^|[\s"(])([a-z]{2})(?:[-_][A-Za-z]+)?(?=[\s".,]|$)/m.exec(r?.stdout ?? "")?.[1];
-+  return !code || code === "fr" ? "fr" : "en";
++  return code === "fr" ? "fr" : "en";
 +}
 diff --git a/i18n/en.json b/i18n/en.json
 new file mode 100644
@@ -104,7 +131,7 @@ index 0000000000000000000000000000000000000000..f1319591afd115b82dbbcd1b197286c0
 +  }
 +}
 diff --git a/main.js b/main.js
-index 0749c616ba93b0ede9d3c31b74c578d420ba0a74..3dc6e1f64fc8a7c787a0e276a0920b45fbc41e7d 100644
+index 0749c616ba93b0ede9d3c31b74c578d420ba0a74..5d9e59effb05595934ad4954199c04e154360e22 100644
 --- a/main.js
 +++ b/main.js
 @@ -6,41 +6,20 @@
@@ -172,6 +199,15 @@ index 0749c616ba93b0ede9d3c31b74c578d420ba0a74..3dc6e1f64fc8a7c787a0e276a0920b45
  
    me() {
      return panes().find((p) => p.pane === props()?.pane);
+@@ -83,7 +67,7 @@ export default class Pane extends View {
+         cx.stop_propagation();
+         run(command, args);
+       })
+-      .child(svg(`mods/pane/${icon}.svg`).size(14));
++      .child(svg(`mods/islands-pane/${icon}.svg`).size(14));
+   }
+ 
+   render(cx) {
 @@ -92,7 +76,7 @@ export default class Pane extends View {
      if (!p) return div();
      // A name the pane was given (pane.rename) wins, so a mod pane can say "Chat" instead of its folder name.
@@ -181,7 +217,7 @@ index 0749c616ba93b0ede9d3c31b74c578d420ba0a74..3dc6e1f64fc8a7c787a0e276a0920b45
      const st = p.status;
      const pane = p.pane;
      return h_flex()
-@@ -108,11 +92,17 @@ export default class Pane extends View {
+@@ -108,15 +92,21 @@ export default class Pane extends View {
        .on_hover((hovered, cx) => { this.hovered = hovered; cx.notify(); })
        .on_click(() => run("pane.focus", { pane }))
        .when(Boolean(pic), (el) => el.child(pic))
@@ -202,5 +238,125 @@ index 0749c616ba93b0ede9d3c31b74c578d420ba0a74..3dc6e1f64fc8a7c787a0e276a0920b45
 +        .on_click((_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "filetree", kind: "dialog", width: 540, height: 620, props: { nvimKeys: true } }); })
 +        .child(svg("mods/filetree/keyboard.svg").size(13).flex_none()).child(tr("nvim.label"))))
        .when(this.hovered, el => el
-         .child(this.button(t, `ph-r-${pane}`, "split-right", "pane.split", { direction: "right", pane }))
-         .child(this.button(t, `ph-d-${pane}`, "split-down", "pane.split", { direction: "down", pane }))
+-        .child(this.button(t, `ph-r-${pane}`, "split-right", "pane.split", { direction: "right", pane }))
+-        .child(this.button(t, `ph-d-${pane}`, "split-down", "pane.split", { direction: "down", pane }))
+-        .child(this.button(t, `ph-z-${pane}`, p.zoomed ? "unzoom" : "zoom", "pane.zoom", { pane }))
+-        .child(this.button(t, `ph-x-${pane}`, "close", "pane.close", { pane })));
++        .child(this.button(t, `ph-r-${pane}`, "columns-2", "pane.split", { direction: "right", pane }))
++        .child(this.button(t, `ph-d-${pane}`, "rows-2", "pane.split", { direction: "down", pane }))
++        .child(this.button(t, `ph-z-${pane}`, p.zoomed ? "minimize-2" : "maximize-2", "pane.zoom", { pane }))
++        .child(this.button(t, `ph-x-${pane}`, "x", "pane.close", { pane })));
+   }
+ }
+diff --git a/maximize-2.svg b/maximize-2.svg
+new file mode 100644
+index 0000000000000000000000000000000000000000..790d25383b0f59620553f01c06c472be343257f7
+--- /dev/null
++++ b/maximize-2.svg
+@@ -0,0 +1,16 @@
++<svg
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="currentColor"
++  stroke-width="2"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M15 3h6v6" />
++  <path d="m21 3-7 7" />
++  <path d="m3 21 7-7" />
++  <path d="M9 21H3v-6" />
++</svg>
+diff --git a/minimize-2.svg b/minimize-2.svg
+new file mode 100644
+index 0000000000000000000000000000000000000000..f15d72cd4a08a6f6baa62687c0fac7e647d8b55a
+--- /dev/null
++++ b/minimize-2.svg
+@@ -0,0 +1,16 @@
++<svg
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="currentColor"
++  stroke-width="2"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="m14 10 7-7" />
++  <path d="M20 10h-6V4" />
++  <path d="m3 21 7-7" />
++  <path d="M4 14h6v6" />
++</svg>
+diff --git a/rows-2.svg b/rows-2.svg
+new file mode 100644
+index 0000000000000000000000000000000000000000..f31fbb55b42ab0f4b4237466cbfc374659b5a71e
+--- /dev/null
++++ b/rows-2.svg
+@@ -0,0 +1,14 @@
++<svg
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="currentColor"
++  stroke-width="2"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <rect width="18" height="18" x="3" y="3" rx="2" />
++  <path d="M3 12h18" />
++</svg>
+diff --git a/split-down.svg b/split-down.svg
+deleted file mode 100644
+index 823403cfad1240dd4287e5d37b8c8c0b8f264cd6..0000000000000000000000000000000000000000
+--- a/split-down.svg
++++ /dev/null
+@@ -1 +0,0 @@
+-<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M2 8h12"/></svg>
+diff --git a/split-right.svg b/split-right.svg
+deleted file mode 100644
+index 33cc32fc9579b41d3f3e44228966d9880b9e5dea..0000000000000000000000000000000000000000
+--- a/split-right.svg
++++ /dev/null
+@@ -1 +0,0 @@
+-<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M8 3v10"/></svg>
+diff --git a/unzoom.svg b/unzoom.svg
+deleted file mode 100644
+index 85278cb8d2bb67bc4f00d2d78e354758d7c3127f..0000000000000000000000000000000000000000
+--- a/unzoom.svg
++++ /dev/null
+@@ -1 +0,0 @@
+-<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M13.5 6.5h-4v-4M2.5 9.5h4v4M9.5 6.5 14 2M6.5 9.5 2 14"/></svg>
+diff --git a/x.svg b/x.svg
+new file mode 100644
+index 0000000000000000000000000000000000000000..e31794349d3eecea1b3ae8e974b68bb8f4becda7
+--- /dev/null
++++ b/x.svg
+@@ -0,0 +1,14 @@
++<svg
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="currentColor"
++  stroke-width="2"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M18 6 6 18" />
++  <path d="m6 6 12 12" />
++</svg>
+diff --git a/zoom.svg b/zoom.svg
+deleted file mode 100644
+index 82d3b320fdcfe5f3aa5fbf7412ea87479024c1c3..0000000000000000000000000000000000000000
+--- a/zoom.svg
++++ /dev/null
+@@ -1 +0,0 @@
+-<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5 9 7M2.5 13.5 7 9"/></svg>

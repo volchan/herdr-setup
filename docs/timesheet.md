@@ -27,7 +27,8 @@ to Atiméüs through Claude Code and the claude.ai **Atimeus** connector: nothin
   **Settings › Connectors**, find Atimeus and connect it. Claude Code uses the connectors of the claude.ai account it is signed in with.
 - **Python 3** on that machine (`python3`, or `python` on Windows).
 - **git** on the machines of the spaces linked to projects, for the comments drafted from commits.
-- Any system (macOS, Linux, Windows).
+- macOS only: the setup offers it on macOS once DevPod (`devpod`) and Claude Code are on this computer. `--all`
+  leaves it out: it is installed only when asked for (`--add timesheet`).
 
 ### Installing the Atiméüs connector
 

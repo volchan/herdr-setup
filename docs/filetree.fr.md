@@ -116,10 +116,13 @@ Neovim**, **Aperçu** (dans le panneau), **Ouvrir avec l'app par défaut**, **Af
 le dossier** ailleurs que sous macOS), **Copier le chemin relatif**, **Copier le chemin absolu**, **Envoyer à
 l'agent** ; puis **Nouveau fichier…**, **Nouveau dossier…** ; puis **Supprimer…** (en rouge). Un fichier d'un
 space distant s'ouvre avec l'application par défaut de cet ordinateur : il est d'abord copié dans
-`~/.cache/herdr-filetree/<machine>/`. Une page web (`.html`) s'ouvre plutôt dans le navigateur de cet ordinateur, par
-un tunnel SSH vers un petit serveur web sur la machine (`python3 -m http.server`) : ses styles, scripts et images se
-chargent aussi. Le serveur sert le dossier de l'arbre (le dossier de la page quand l'arbre montre le dossier personnel
-ou `/`), n'écoute que sur `127.0.0.1` de la machine et s'arrête au bout de 4 heures. L'affichage dans le Finder n'est proposé que sur cet ordinateur.
+`~/.cache/herdr-filetree/<machine>/` (sur macOS, il est marqué comme téléchargé : Gatekeeper le vérifie avant que quoi
+que ce soit ne l'exécute). Une page web (`.html`) s'ouvre plutôt dans le navigateur de cet ordinateur, par un tunnel
+SSH vers un petit serveur web sur la machine (Python 3.7 ou plus récent) : les styles, scripts et images posés à côté
+se chargent aussi. Le serveur ne sert que le dossier de la page et ce qu'il contient (un lien comme `../style.css` ne
+se charge pas), à une adresse qui contient un jeton aléatoire de 128 bits (ni les autres utilisateurs de la machine ni
+une page web ne peuvent la deviner) ; il n'écoute que sur `127.0.0.1` de la machine et s'arrête au bout de 4 heures,
+sur tous les systèmes. L'affichage dans le Finder n'est proposé que sur cet ordinateur.
 
 **Modifier avec Neovim** est proposé sur tous les fichiers sauf les images, sur cet ordinateur comme sur une machine
 distante, quel que soit le réglage `open` : le fichier s'ouvre dans Neovim, dans un nouveau pane à droite du pane
@@ -140,7 +143,9 @@ l'extérieur les ferme).
 - **Déposer des fichiers** depuis le Finder ou l'Explorateur sur l'arbre : une fenêtre (**Déposer dans…**) liste les
   fichiers déposés et affiche une arborescence de dossiers pour choisir où ils vont (le dossier sous le pointeur est proposé, sinon le dossier sélectionné). Les fichiers existants
   ne sont jamais écrasés. Une notification « Déposé » ou « Dépôt incomplet » dit ce qui a été copié, ce qui était déjà
-  là et ce qui a échoué. Sur une machine distante, les fichiers sont copiés avec `scp`.
+  là et ce qui a échoué. Sur une machine distante, les fichiers sont copiés avec `scp` en mode SFTP :
+  un nom avec des espaces ou des caractères spéciaux du shell arrive tel quel (un `scp` trop ancien pour ce mode est
+  remplacé par `tar` à travers `ssh`).
 
 ### Envoyer à l'agent
 
@@ -219,6 +224,8 @@ réglages exacts du hook.
   `config.json`.
 - **Récents reste vide** : le hook Claude Code n'est pas installé (voir [Réglages](#réglages)).
 - **Un glisser-déposer vers une machine distante échoue** : `scp` a besoin d'une connexion SSH par clé vers cette machine.
+- **Une page web distante ne s'ouvre pas** : la machine a besoin de `python3` (3.7 ou plus récent), et cet ordinateur
+  de `curl` ou `wget`.
 
 <!-- IMAGES:
 filetree-tree.png: the Files island on the tree of a demo repo on branch feat/auth-refactor: branch summary line, folders with ?:/M:/D: chips, a deleted file struck through, date column, footer with the selected path.

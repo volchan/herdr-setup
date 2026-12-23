@@ -151,5 +151,8 @@
   "settings.output": "Output",
   "sensors.tools": "Tools",
   "summary.text.one": "{machine}: {n} of {total} metrics on · reading every {s} s",
-  "summary.text.other": "{machine}: {n} of {total} metrics on · reading every {s} s"
+  "summary.text.other": "{machine}: {n} of {total} metrics on · reading every {s} s",
+  "ago.s": "{n} s",
+  "ago.min": "{n} min",
+  "ago.h": "{n} h"
 }

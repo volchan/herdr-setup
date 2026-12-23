@@ -104,7 +104,7 @@ the name appears next to the icon. Resting on them unfolds the drawer, the same 
 
 ![The rail foot in the open drawer, with its marks](images/islands-rail-foot.png)
 
-Containers, Volchan's Herd and Updates open as movable windows over the dimmed app; opening one closes the
+Containers, Volchan's Herd and Updates open as dialogs over the dimmed app; opening one closes the
 others.
 
 ## Top bar

@@ -1,6 +1,6 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState, ScrollHandle } from "gpui-base";
-import { exec, theme, settings, props, home, openOverlay, closeOverlay, shared, setShared, notify, checking, window } from "herdr";
+import { exec, hc, theme, settings, props, home, openOverlay, closeOverlay, shared, setShared, notify, checking, window, pickFolder } from "herdr";
 import { dragPress, dragOver } from "./drag.js";
 import { t as tr, loadStrings } from "./i18n.js";
 
@@ -38,40 +38,14 @@ const request = (r) => {
   setShared("devpod.request", { queue: [...q, { ...r, n: Math.max(now, (q.at(-1)?.n ?? 0) + 1) }] });
 };
 const keyOf = (r) => r.id ?? r.name ?? r.source?.split("/").pop()?.replace(/\.git$/, "") ?? "new";
-// The dialogs are windows, so they can be moved; without a key they open centered every time. Under
-// them, a frameless window over the whole app dims it as a dialog's backdrop does (black at 35%)
-// and closes them when pressed. Module state: every view shares it.
-let modalId = null, backdropId = null, viewport = { width: 1440, height: 900 };
-
-const MODAL_KEY = "devpod-controls.modal";
-
+// Herdr's dialogs: centred over the dimmed app, closed by Esc, a click beside them or their buttons. Opened from a
+// menu or another dialog of this mod, that one makes way. "ui.modal" names the open one while it is open.
 function openModal(width, height, p) {
-  // The veil already up (this mod's, another's, or one a window just closed is handing over) carries over to the
-  // new window: one veil the whole time, no flash between two windows.
-  const prev = shared("ui.modal");
-  const veil = prev?.backdrop && (prev.modal || (prev.until ?? 0) > Date.now()) ? prev.backdrop : null;
-  const before = [modalId, shared(MODAL_KEY)?.modal, prev?.modal, props()?.overlay]; // props().overlay: the dialog it reopens from
-  backdropId = veil ?? openOverlay({ mod: "devpod-controls", kind: "window", frame: "none", width: 1, height: 1, at: { x: 0, y: 0 }, props: { backdrop: true } });
-  modalId = openOverlay({ mod: "devpod-controls", kind: "window", width, height, props: { ...p, backdropId } });
-  for (const id of new Set(before)) if (id && id !== modalId && id !== backdropId) closeOverlay(id);
-  if (prev?.key && prev.key !== MODAL_KEY) setShared(prev.key, null);
-  setShared(MODAL_KEY, { modal: modalId, backdrop: backdropId });
-  setShared("ui.modal", { key: MODAL_KEY, modal: modalId, backdrop: backdropId });
+  const from = props()?.overlay;
+  openOverlay({ mod: "devpod-controls", kind: "dialog", width, height, props: p });
+  if (from) closeOverlay(from);
 }
-
-function closeModal(keepVeil = false) {
-  // keepVeil: the next window (opened right after, by this mod or another) takes the veil over; unclaimed, it goes in 1.5 s.
-  const kept = shared(MODAL_KEY) ?? {}, u = shared("ui.modal"), veil = keepVeil ? u?.backdrop ?? null : null;
-  const current = u && (u.key === MODAL_KEY || u.backdrop === props()?.overlay);
-  const ids = [modalId, backdropId, kept.modal, kept.backdrop, props()?.overlay, props()?.backdropId, ...(current ? [u.modal, u.backdrop] : [])];
-  for (const id of new Set(ids)) if (id && id !== veil) closeOverlay(id);
-  modalId = backdropId = null;
-  if (kept.modal || kept.backdrop) setShared(MODAL_KEY, null);
-  if (current) {
-    if (u.key && u.key !== MODAL_KEY) setShared(u.key, null);
-    setShared("ui.modal", veil ? { key: null, modal: null, backdrop: veil, until: Date.now() + 1500 } : null);
-  }
-}
+const closeModal = () => closeOverlay(props().overlay);
 
 function ask(action, id) {
   if (action === "start") { request({ action, id }); return; }
@@ -92,20 +66,12 @@ const ANSI = /\x1b\[[0-9;?]*[ -\/]*[@-~]|\x1b\][^\x07]*\x07/g;
 
 export default class DevpodControls extends View {
   init(_p, cx) {
-    // A backdrop closes itself once it isn't the open dialog's any more (closed some other way, mod reloaded).
-    if (props()?.backdrop) cx.timer.every(250, () => {
-      // Kept while it is the veil of the open window, or for the moment a window hands it over to the next one.
-      const u = shared("ui.modal"), id = props().overlay;
-      if (u?.backdrop === id && (u.modal || (u.until ?? 0) > Date.now())) return;
-      if (u?.backdrop === id) setShared("ui.modal", null);
-      closeOverlay(id);
-    });
     this.menu = props()?.menu ?? null;
     this.confirm = props()?.confirm ?? null;
     this.creating = props()?.create ?? null;
     this.logsFor = props()?.logs ?? null;
     this.problem = null;
-    if (props()?.backdrop) return;
+    if ((this.confirm || this.logsFor || this.creating) && !checking()) setShared("ui.modal", { mod: "devpod-controls", modal: props().overlay });
     if (!checking()) cx.spawn(async (cx) => { await loadStrings(); cx.notify(); });
     if (this.menu) return;
     if (this.confirm) { this.handle = cx.focus_handle(); this.handle.focus(); return; }
@@ -172,17 +138,17 @@ export default class DevpodControls extends View {
     cx.spawn(async (cx) => {
       try {
         const name = `dp-${key}`.toLowerCase().replace(/[^a-z0-9_-]/g, "-").slice(0, 24) + `-${Date.now().toString(36).slice(-4)}`;
-        const started = await exec("hc", ["run", "--bg", "--json", "--name", name, "--cwd", home(), "sh", "-c", '"$@"; rc=$?; "$HOME/.config/herdr-app/bin/devpod-ssh-guard" --install; exit $rc', "_", ...spec.argv(r)]);
+        const started = await hc(["run", "--bg", "--json", "--name", name, "--cwd", home(), "sh", "-c", '"$@"; rc=$?; "$HOME/.config/herdr-app/bin/devpod-ssh-guard" --install; exit $rc', "_", ...spec.argv(r)]);
         if (started.code !== 0) throw new Error(started.stderr.trim() || tr("error.couldNotStart"));
         const term = json(started.stdout).address;
         const previous = this.runs[key]?.term;
         this.runs[key] = { term, action: r.action, at: Date.now() };
         setShared("devpod.runs", { ...this.runs });
-        if (previous) exec("hc", ["rm", previous]).catch(() => {});
+        if (previous) hc(["rm", previous]).catch(() => {});
         let code = null;
         while (code === null) {
           await cx.sleep(1000);
-          const g = await exec("hc", ["get", term, "--json"]);
+          const g = await hc(["get", term, "--json"]);
           if (g.code !== 0) throw new Error(tr("error.logGone"));
           const info = json(g.stdout);
           if (info.state === "finished") code = info.exit_code ?? 1;
@@ -250,7 +216,7 @@ export default class DevpodControls extends View {
       try {
         let text, status;
         if (run) {
-          const [read, get] = await Promise.all([exec("hc", ["read", run.term]), exec("hc", ["get", run.term, "--json"])]);
+          const [read, get] = await Promise.all([hc(["read", run.term]), hc(["get", run.term, "--json"])]);
           text = read.stdout;
           const info = get.code === 0 ? json(get.stdout) : null;
           status = !info ? tr("logs.removed") : info.state === "finished" ? (info.exit_code === 0 ? tr("logs.finished") : tr("logs.failed", { code: info.exit_code })) : tr("logs.running");
@@ -276,7 +242,7 @@ export default class DevpodControls extends View {
     if (this.followTail && this.lines) { this.followTail = false; this.scroll.scroll_to_item(lines.length - 1); }
     return v_flex().id("dp-logs").size_full().min_h(0).p(16).gap(10).bg(t.popover ?? t.surface).text_color(t.foreground)
       .track_focus(this.handle).on_key_down((e, cx) => { if (e.key === "escape") { close(); cx.stop_propagation(); } })
-      .child(h_flex().id("dp-logs-head").flex_none().mt(-16).mx(-16).pt(16).px(16).items_start().gap(10).cursor_grab().on_mouse_down("left", () => { this.headPress = true; })
+      .child(h_flex().id("dp-logs-head").flex_none().mt(-16).mx(-16).pt(16).px(16).items_start().gap(10)
         .child(v_flex().flex_1().min_w(0).gap(2)
           .child(div().text_size(14).font_semibold().truncate().child(`${tr("action.logs")} · ${key}`))
           .child(div().text_size(11.5).text_color(t.dim).child(this.status || "…")))
@@ -294,7 +260,7 @@ export default class DevpodControls extends View {
     const tone = danger ? t.ansi1 : t.accent;
     return v_flex().id("dp-confirm").size_full().min_h(0).bg(t.popover ?? t.surface).text_color(t.foreground)
       .track_focus(this.handle).on_key_down((e, cx) => { if (e.key === "escape") { close(); cx.stop_propagation(); } })
-      .child(h_flex().id("dp-confirm-head").flex_none().px(16).pt(14).pb(10).items_center().gap(10).cursor_grab().on_mouse_down("left", () => { this.headPress = true; })
+      .child(h_flex().id("dp-confirm-head").flex_none().px(16).pt(14).pb(10).items_center().gap(10)
         .child(div().size(28).flex_none().rounded(8).bg(tone + "26").flex().items_center().justify_center().child(svg(danger ? "mods/devpod-controls/alert.svg" : "mods/devpod-controls/info.svg").size(15).text_color(tone)))
         .child(div().flex_1().min_w(0).truncate().text_size(14.5).font_semibold().child(tr("confirm.title", { verb, id })))
         .child(div().id("x-close").flex_none().px(5).rounded(5).border_1().border_color(t.foreground + "24").cursor_pointer().font_family("JetBrainsMono Nerd Font").text_size(10.5).text_color(t.dim)
@@ -330,14 +296,9 @@ export default class DevpodControls extends View {
   }
 
   browse(cx) {
-    const prompt = tr("create.browsePrompt");
     cx.spawn(async (cx) => {
-      try {
-        const r = window()?.platform === "windows"
-          ? await exec("powershell", ["-NoProfile", "-Command", `Add-Type -AssemblyName System.Windows.Forms; $o = New-Object System.Windows.Forms.Form -Property @{ TopMost = $true }; $d = New-Object System.Windows.Forms.FolderBrowserDialog -Property @{ Description = '${prompt.replace(/'/g, "''")}' }; if ($d.ShowDialog($o) -eq 'OK') { $d.SelectedPath }`], { timeout: 300000 })
-          : await exec("osascript", ["-e", `POSIX path of (choose folder with prompt "${prompt.replace(/["\\]/g, "\\$&")}")`], { timeout: 300000 });
-        if (r.code === 0 && r.stdout.trim()) { this.folder.set_value(r.stdout.trim().replace(/\/+$/, "")); this.problem = null; }
-      } catch {}
+      const path = await pickFolder({ prompt: tr("create.browsePrompt") }).catch(() => null);
+      if (path) { this.folder.set_value(path.replace(/\/+$/, "")); this.problem = null; }
       cx.notify();
     });
   }
@@ -356,7 +317,7 @@ export default class DevpodControls extends View {
     };
     return v_flex().id("dp-create").size_full().min_h(0).p(16).gap(8).bg(t.popover ?? t.surface).text_color(t.foreground)
       .track_focus(this.handle).on_key_down((e, cx) => { if (e.key === "escape") { close(); cx.stop_propagation(); } })
-      .child(h_flex().id("dp-create-head").flex_none().mt(-16).mx(-16).pt(16).px(16).items_start().gap(10).cursor_grab().on_mouse_down("left", () => { this.headPress = true; })
+      .child(h_flex().id("dp-create-head").flex_none().mt(-16).mx(-16).pt(16).px(16).items_start().gap(10)
         .child(v_flex().flex_1().min_w(0).gap(2)
           .child(div().text_size(14).font_semibold().child(tr("create.title")))
           .child(div().text_size(11.5).text_color(t.dim).child(tr("create.sub"))))
@@ -378,20 +339,14 @@ export default class DevpodControls extends View {
           .text_size(12.5).font_medium().hover((s) => s.opacity(0.88)).on_click((_e, cx) => this.submitCreate(cx)).child(tr("create.go"))));
   }
 
-  // Only a press on the header moves the window: the header marks its presses (children see them
-  // first), the root stops every other one.
-  modal(el) {
-    return el.on_mouse_down("left", (_e, cx) => { if (!this.headPress) cx.stop_propagation(); this.headPress = false; });
-  }
+  close() { if (shared("ui.modal")?.modal === props()?.overlay) setShared("ui.modal", null); }
 
   render() {
-    if (props()?.backdrop) return div().id("dp-backdrop").size_full().bg("#00000059").on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); closeModal(); });
     if (this.menu) return this.renderMenu();
-    if (this.confirm) return this.modal(this.renderConfirm());
-    if (this.logsFor) return this.modal(this.renderLogs());
-    if (this.creating && !this.repo) return this.modal(v_flex().id("dp-create").size_full().bg(theme().popover ?? theme().surface));
-    if (this.creating) return this.modal(this.renderCreate());
-    try { viewport = globalThis.window.viewport_size(); } catch {}
+    if (this.confirm) return this.renderConfirm();
+    if (this.logsFor) return this.renderLogs();
+    if (this.creating && !this.repo) return v_flex().id("dp-create").size_full().bg(theme().popover ?? theme().surface);
+    if (this.creating) return this.renderCreate();
     return this.renderCard();
   }
 }

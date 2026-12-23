@@ -21,7 +21,7 @@ dans le cas contraire.
 
 ## Prérequis
 
-- **git** sur la machine du space, et **Python 3** sur cet ordinateur (`python3` ; `python` sous Windows).
+- **git** sur la machine du space, et **Python 3** sur cet ordinateur (`python3` ; `python` sous Windows).
 - Le remote `origin` du dépôt sur github.com.
 - La CLI GitHub connectée **avec la portée `read:project`** :
 
@@ -97,7 +97,7 @@ Milestone ou Sprint (ou encore Jalon ou Étape) :
 ## Réglages
 
 Pas de fenêtre de réglages. Les choix faits dans le panneau sont enregistrés dans
-`~/.config/herdr-app/mods/gh-project/config.json` :
+`~/.config/herdr-app/mods/gh-project/config.json` :
 
 | Réglage | Où | Par défaut |
 |---------|----|------------|

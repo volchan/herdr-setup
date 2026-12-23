@@ -13,7 +13,7 @@ Some mods here are copies of external projects with local patches (see `upstream
   (the same path exists on macOS and Linux). `python3` is the Microsoft Store shortcut: use `python` on Windows.
   `powershell -Command` joins its other arguments into the script: put paths in quoted (`'…'`, `'` doubled, and `’` too).
   macOS-only tools (`open`, `osascript`, `~/.Trash`) need a Windows branch.
-- Update notifications still come from three places: git-graph's own check, Herdr's app and core updates, and a daily macOS notification from `com.herdr.mod-update-check` (launchd) for the other external mods.
+- Update notifications still come from three places: git-graph's own check, Herdr's app and core updates, and, for the other external mods, a daily `herdr-mod-update status --fetch` from `com.herdr.mod-update-check` (launchd) that refreshes the rail badge.
 
 ## UI: the design system is mandatory
 

@@ -61,7 +61,7 @@ index 0000000000000000000000000000000000000000..48e037bae2d0212844e3e5ac2d6b3402
 +<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 10v6"/><path d="M9 13h6"/><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>
 diff --git a/i18n.js b/i18n.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..676038bf49ff92fff973f26e7ed96b31754d253c
+index 0000000000000000000000000000000000000000..f58349f9aa5dca12bfd927eced79d6d151ce09f3
 --- /dev/null
 +++ b/i18n.js
 @@ -0,0 +1,35 @@
@@ -98,7 +98,7 @@ index 0000000000000000000000000000000000000000..676038bf49ff92fff973f26e7ed96b31
 +    : os === "windows" ? exec("reg", ["query", "HKCU\\Control Panel\\International", "/v", "LocaleName"], { timeout: 5000 })
 +    : exec("sh", ["-c", 'echo "${LC_ALL:-${LC_MESSAGES:-$LANG}}"'], { timeout: 5000 })).catch(() => null);
 +  const code = /(?:^|[\s"(])([a-z]{2})(?:[-_][A-Za-z]+)?(?=[\s".,]|$)/m.exec(r?.stdout ?? "")?.[1];
-+  return !code || code === "fr" ? "fr" : "en";
++  return code === "fr" ? "fr" : "en";
 +}
 diff --git a/i18n/en.json b/i18n/en.json
 new file mode 100644
@@ -346,7 +346,7 @@ index 0000000000000000000000000000000000000000..b25c2a4301757b9b77bad7f9db155c58
 +}
 diff --git a/i18n/fr.json b/i18n/fr.json
 new file mode 100644
-index 0000000000000000000000000000000000000000..3aec1bb74ea957df48a3f168b43224ab486885e3
+index 0000000000000000000000000000000000000000..c263b49a46e7d3c0f746fb9a7f70c8cf6b13bfd0
 --- /dev/null
 +++ b/i18n/fr.json
 @@ -0,0 +1,238 @@
@@ -365,9 +365,9 @@ index 0000000000000000000000000000000000000000..3aec1bb74ea957df48a3f168b43224ab
 +  "create.badName": "Un nom ne peut pas être vide ni contenir /",
 +  "create.go": "Créer",
 +  "create.busy": "Création…",
-+  "remove.titleDir": "Supprimer le dossier {name} ?",
-+  "remove.titleFile": "Supprimer le fichier {name} ?",
-+  "remove.remote": "Sur une machine distante il n'y a pas de corbeille : c'est définitif.",
++  "remove.titleDir": "Supprimer le dossier {name} ?",
++  "remove.titleFile": "Supprimer le fichier {name} ?",
++  "remove.remote": "Sur une machine distante il n'y a pas de corbeille : c'est définitif.",
 +  "remove.trash": "Il part à la corbeille.",
 +  "remove.dirContents": "Tout son contenu part avec lui.",
 +  "remove.go": "Supprimer",
@@ -375,8 +375,8 @@ index 0000000000000000000000000000000000000000..3aec1bb74ea957df48a3f168b43224ab
 +  "remove.deleted": "Supprimé",
 +  "remove.trashed": "Mis à la corbeille",
 +  "install.title": "Neovim n'est pas installé",
-+  "install.body": "L'installer maintenant ? Ça se passe dans un nouveau pane.",
-+  "install.bodyOn": "L'installer sur {machine} maintenant ? Ça se passe dans un nouveau pane.",
++  "install.body": "L'installer maintenant ? Ça se passe dans un nouveau pane.",
++  "install.bodyOn": "L'installer sur {machine} maintenant ? Ça se passe dans un nouveau pane.",
 +  "install.go": "Installer",
 +  "drop.title": "Déposer dans…",
 +  "drop.root": "{name} (racine)",
@@ -387,8 +387,8 @@ index 0000000000000000000000000000000000000000..3aec1bb74ea957df48a3f168b43224ab
 +  "drop.copied.one": "{n} copié dans {dest}",
 +  "drop.copied.other": "{n} copiés dans {dest}",
 +  "drop.rootFolder": "le dossier racine",
-+  "drop.skipped": "{n} déjà là : {names}",
-+  "drop.failed": "échec : {errors}",
++  "drop.skipped": "{n} déjà là : {names}",
++  "drop.failed": "échec : {errors}",
 +  "git.none": "pas de dépôt git",
 +  "git.modified.one": "{n} modifié",
 +  "git.modified.other": "{n} modifiés",
@@ -655,16 +655,17 @@ index 0000000000000000000000000000000000000000..ad470a1ca030d57731f59bbb6d27f901
 +  <path d="M7 16h10" />
 +</svg>
 diff --git a/main.js b/main.js
-index 9c2901685c6dc5e37b4b60456f4db76a745af802..1db7eeef9b80aa56ed53796b5b9f6a9d2ffbc29c 100644
+index 9c2901685c6dc5e37b4b60456f4db76a745af802..4738b6f9361194bc0a3207bcaa2c2c960cae841c 100644
 --- a/main.js
 +++ b/main.js
-@@ -7,10 +7,12 @@
+@@ -7,10 +7,13 @@
  import { View, div, svg, image } from "gpui-kit";
  import { v_flex, h_flex, Editor, EditorState, InputState, Input, Scrollbar, v_virtual_list, VirtualListScrollHandle, TextView } from "gpui-base";
  import ICONS from "./icons.js"; // copied from the file-icons mod (mods cannot import across folders)
 -import { spaces, panes, agents, focused, exec, readTextFile, watchFolder, theme, settings, window, layout, home, appHome, props, run, notify, openOverlay, closeOverlay, shared, setShared } from "herdr";
 +import { spaces, panes, agents, focused, exec, readTextFile, watchFolder, theme, settings, window, layout, home, appHome, props, run, notify, openOverlay, closeOverlay, shared, setShared, checking } from "herdr";
 +import { t as tr, loadStrings } from "./i18n.js";
++import { sshTarget, shQuote, download, upload } from "./ssh.js";
  
  const NAME = "filetree";
  const ICON = (name) => `mods/${NAME}/${name}.svg`;
@@ -672,7 +673,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..1db7eeef9b80aa56ed53796b5b9f6a9d
  const ROW = 26;
  const PER_FOLDER = 2000;
  const FIND_LIMIT = 200;
-@@ -18,7 +20,7 @@ const FLASH_MS = 2700, TINT_MS = 45000, RUNNING_MS = 600000, CHIP_MS = 45000;
+@@ -18,7 +21,7 @@ const FLASH_MS = 2700, TINT_MS = 45000, RUNNING_MS = 600000, CHIP_MS = 45000;
  const READ_REVEAL = 12, SEARCH_REVEAL = 60;
  const PRUNE = [".git", "node_modules", "target", ".venv", "__pycache__", "dist", ".next"];
  const HOME_PRUNE = ["Library", "AppData", ".Trash"];
@@ -681,7 +682,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..1db7eeef9b80aa56ed53796b5b9f6a9d
  // Reads write nothing under .git (no index refresh or lock, no fsmonitor cookie): the folder
  // watch would see it, and every refresh would start the next one.
  const READ = ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "diff.autoRefreshIndex=false"];
-@@ -37,7 +39,6 @@ const collator = {
+@@ -37,7 +40,6 @@ const collator = {
      return x.length - y.length || (a < b ? -1 : a > b ? 1 : 0);
    },
  };
@@ -689,7 +690,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..1db7eeef9b80aa56ed53796b5b9f6a9d
  
  // ── paths ──────────────────────────────────────────────────────────────────────────────
  const dirOf = (rel) => (rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/")) : "");
-@@ -59,7 +60,7 @@ const stronger = (a, b) => (!a ? b : (RANK[b] ?? 0) > (RANK[a] ?? 0) ? b : a);
+@@ -59,7 +61,7 @@ const stronger = (a, b) => (!a ? b : (RANK[b] ?? 0) > (RANK[a] ?? 0) ? b : a);
  // ── formatting ─────────────────────────────────────────────────────────────────────────
  function formatSize(bytes) {
    if (bytes == null || bytes < 0) return "";
@@ -698,7 +699,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..1db7eeef9b80aa56ed53796b5b9f6a9d
    const units = ["K", "M", "G", "T"];
    let v = bytes / 1024, i = 0;
    while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
-@@ -69,8 +70,8 @@ function stamp(ms) {
+@@ -69,8 +71,8 @@ function stamp(ms) {
    if (!ms) return "";
    const d = new Date(ms), now = new Date(), p = (v) => String(v).padStart(2, "0");
    if (d.toDateString() === now.toDateString()) return `${p(d.getHours())}:${p(d.getMinutes())}`;
@@ -709,7 +710,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..1db7eeef9b80aa56ed53796b5b9f6a9d
  }
  function words(command) {
    const out = [];
-@@ -110,10 +111,20 @@ function alpha(color, a) {
+@@ -110,10 +112,20 @@ function alpha(color, a) {
  const tones = (t) => ({ purple: t.ansi5, orange: t.ansi3, green: t.ansi2, teal: t.ansi6, blue: t.ansi4, red: t.ansi1, cyan: t.ansi14 ?? t.ansi6, yellow: t.ansi11 ?? t.ansi3 });
  const gitColor = (t, s) => (!s ? null : s === "D" || s === "U" ? t.ansi1 : s === "?" || s === "A" || s === "C" ? t.ansi2 : s === "R" ? t.ansi4 : t.ansi11 ?? t.ansi3);
  const KIND = { purple: "read", orange: "write", green: "commit" };
@@ -732,7 +733,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..1db7eeef9b80aa56ed53796b5b9f6a9d
  }
  // File and folder icons: Material Icon Theme, from the file-icons mod (icons.js copied here,
  // the SVGs read from its icons/ folder), matched the way VS Code does. Names are compared in lower case; a
-@@ -145,24 +156,28 @@ function location() {
+@@ -145,24 +157,28 @@ function location() {
    let pane = f?.pane ? panes().find((p) => p.pane === f.pane) : null;
    if (pane && !pane.terminal) pane = panes().find((p) => p.tab === pane.tab && p.terminal && p.cwd) ?? null;
    const on = f?.pane === null ? (f.terminal?.includes("/") ? f.terminal.split("/")[0] : null) : space?.machine ?? null;
@@ -769,7 +770,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..1db7eeef9b80aa56ed53796b5b9f6a9d
      const m = /^([^/]*)\/(\d+)\/(\d+)\/(.+)$/.exec(line);
      if (!m) continue;
      const kind = m[1].toLowerCase();
-@@ -210,6 +225,11 @@ function parseBranch(record) {
+@@ -210,6 +226,11 @@ function parseBranch(record) {
    };
  }
  
@@ -781,7 +782,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..1db7eeef9b80aa56ed53796b5b9f6a9d
  function parseStatus(stdout, git) {
    const map = (p) => (p.startsWith(git.prefix) ? p.slice(git.prefix.length).replace(/\/$/, "") : null);
    const up = (rel, fn) => { for (const d of [...ancestors(rel), ""]) fn(d); };
-@@ -239,13 +259,63 @@ function parseNumstat(stdout, git) {
+@@ -239,13 +260,94 @@ function parseNumstat(stdout, git) {
    }
  }
  
@@ -795,45 +796,76 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..1db7eeef9b80aa56ed53796b5b9f6a9d
 +
  // ── opening files ──────────────────────────────────────────────────────────────────────
 +// A remote web page opens in this computer's browser through an SSH tunnel to a small web server on the machine,
-+// so the files it loads beside it come too. The server serves the tree's folder (the file's own folder when the tree
-+// shows the home or /), listens on the machine's 127.0.0.1 only, and stops after 4 hours.
++// so the files it loads beside it come too. The server serves the page's own folder only, under a random 128-bit
++// token made on the machine (neither its other users nor a web page can guess the address), listens on the
++// machine's 127.0.0.1, and stops after 4 hours, taking its temporary folder with it.
 +const HTML_RE = /\.x?html?$/i;
++const SERVE_SECONDS = 4 * 3600;
 +const servers = new Map();
-+const shQuote = (s) => "'" + s.replace(/'/g, "'\\''") + "'";
-+const TUNNEL_SH = `lp=$1 t=$2 cmd=$3
-+up() { curl -s -o /dev/null "http://127.0.0.1:$lp/"; }
-+up && exit 0
-+/usr/bin/ssh -f -n -o BatchMode=yes -o ConnectTimeout=10 -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 -L "127.0.0.1:$lp:127.0.0.1:$lp" "$t" "$cmd" >/dev/null 2>&1 || exit 2
++// Prints "<temp folder>\n<token>": <temp>/www/<token> is a link to the page's folder; www can't be listed.
++const SERVE_SETUP_SH = `command -v python3 >/dev/null 2>&1 || exit 4
++d=$(mktemp -d "\${TMPDIR:-/tmp}/herdr-serve.XXXXXX") || exit 5
++tok=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \\n')
++[ \${#tok} -eq 32 ] && mkdir "$d/www" && ln -s "$1" "$d/www/$tok" && chmod 100 "$d/www" || { rm -rf "$d"; exit 5; }
++printf '%s\\n%s' "$d" "$tok"`;
++// The server (Python 3.7+, no timeout(1) on macOS): <temp folder> <port> <seconds>; it writes its pid there.
++const SERVE_PY = `import functools, http.server, os, shutil, sys, threading
++d, port, secs = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
++www = os.path.join(d, "www")
++try:
++    with open(os.path.join(d, "pid"), "w") as f: f.write(str(os.getpid()))
++    s = http.server.ThreadingHTTPServer(("127.0.0.1", port), functools.partial(http.server.SimpleHTTPRequestHandler, directory=www))
++    threading.Timer(secs, s.shutdown).start()
++    s.serve_forever()
++finally:
++    os.chmod(www, 0o700)
++    shutil.rmtree(d)`;
++const STOP_SH = `kill "$(cat "$1/pid" 2>/dev/null)" 2>/dev/null; chmod 700 "$1/www" 2>/dev/null; rm -rf "$1"`;
++// <port> <ssh target> <token> [<server command>]: is the page's folder served there; else starts the server through
++// a tunnel (it ends with the server) and waits for it. Exit 2: no tunnel, 3: no answer.
++const TUNNEL_SH = `u="http://127.0.0.1:$1/$3/" lp=$1 t=$2 cmd=$4
++up() { if command -v curl >/dev/null 2>&1; then curl -sf -o /dev/null "$u"; else wget -q -O /dev/null "$u"; fi; }
++[ -z "$cmd" ] && { up; exit; }
++/usr/bin/ssh -f -n -o BatchMode=yes -o ConnectTimeout=10 -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 -L "127.0.0.1:$lp:127.0.0.1:$lp" -- "$t" "$cmd" >/dev/null 2>&1 || exit 2
 +i=0; while [ $i -lt 40 ]; do up && exit 0; sleep 0.25; i=$((i+1)); done; exit 3`;
-+async function openServed(on, root, abs) {
++const stopServer = (on, dir) => exec("sh", ["-c", STOP_SH, "sh", dir], { on }).catch(() => {});
++async function openServed(on, abs) {
 +  const target = await sshTarget(on);
 +  if (!target) throw new Error(tr("error.noSshTarget", { machine: on }));
-+  const remoteHome = (await exec("sh", ["-c", 'printf %s "$HOME"'], { on })).stdout;
-+  const folder = !root || root === "/" || root === remoteHome || !abs.startsWith(`${root}/`) ? abs.slice(0, abs.lastIndexOf("/")) || "/" : root;
-+  const key = `${on}\0${folder}`, port = servers.get(key) ?? 20000 + Math.floor(Math.random() * 40000);
-+  const serve = `python3 -m http.server --bind 127.0.0.1 ${port}`;
-+  const cmd = `cd ${shQuote(folder)} && { if command -v timeout >/dev/null; then exec timeout 14400 ${serve}; else exec ${serve}; fi; } >/dev/null 2>&1`;
-+  const r = await exec("sh", ["-c", TUNNEL_SH, "sh", String(port), target, cmd]);
-+  if (r.code !== 0) { servers.delete(key); throw new Error(tr(r.code === 2 ? "error.tunnel" : "error.server", { machine: on })); }
-+  servers.set(key, port);
-+  const path = abs.slice(folder === "/" ? 1 : folder.length + 1).split("/").map(encodeURIComponent).join("/");
-+  const url = `http://127.0.0.1:${port}/${path}`;
++  const folder = abs.slice(0, abs.lastIndexOf("/")) || "/", key = `${on}\0${folder}`;
++  let s = servers.get(key);
++  if (s && (await exec("sh", ["-c", TUNNEL_SH, "sh", String(s.port), target, s.tok])).code !== 0) { stopServer(on, s.dir); servers.delete(key); s = null; }
++  if (!s) {
++    const r = await exec("sh", ["-c", SERVE_SETUP_SH, "sh", folder], { on });
++    const [dir = "", tok = ""] = r.stdout.split("\n");
++    if (r.code !== 0 || !/^\/.*\/herdr-serve\.\w+$/.test(dir) || !/^[0-9a-f]{32}$/.test(tok)) throw new Error(tr("error.server", { machine: on }));
++    const port = 20000 + Math.floor(Math.random() * 40000);
++    const cmd = `python3 -c ${shQuote(SERVE_PY)} ${shQuote(dir)} ${port} ${SERVE_SECONDS} </dev/null >/dev/null 2>&1`;
++    const t = await exec("sh", ["-c", TUNNEL_SH, "sh", String(port), target, tok, cmd]);
++    if (t.code !== 0) { stopServer(on, dir); throw new Error(tr(t.code === 2 ? "error.tunnel" : "error.server", { machine: on })); }
++    servers.set(key, s = { port, tok, dir });
++  }
++  const url = `http://127.0.0.1:${s.port}/${s.tok}/${encodeURIComponent(abs.split("/").pop())}`;
 +  const r2 = window()?.platform === "windows" ? await exec("rundll32", ["url.dll,FileProtocolHandler", url]) : await exec(window()?.platform === "macos" ? "open" : "xdg-open", [url]);
 +  if (r2.code !== 0) throw new Error(r2.stderr.trim() || tr("error.noApp"));
 +}
 +
-+// A remote file opens on this computer: copied into a local cache by scp, then given to the default app.
-+async function openRemote(on, abs, root) {
-+  if (HTML_RE.test(abs)) return openServed(on, root, abs);
++// A remote file opens on this computer: copied into a local cache, then given to the default app.
++async function openRemote(on, abs) {
++  if (HTML_RE.test(abs)) return openServed(on, abs);
 +  const target = await sshTarget(on);
 +  if (!target) throw new Error(tr("error.noSshTarget", { machine: on }));
-+  const dir = `${home()}/.cache/herdr-filetree/${on}`;
++  const dir = `${home()}/.cache/herdr-filetree/${on}`, file = `${dir}/${abs.split("/").pop()}`;
 +  if (windows()) await exec("powershell", ["-NoProfile", "-Command", `New-Item -ItemType Directory -Force -Path ${psQuote(dir)} | Out-Null`]);
 +  else await exec("mkdir", ["-p", dir]);
-+  const master = windows() ? [] : ["-o", `ControlPath=${home()}/.local/state/herdr-ports/${on}.sock`, "-o", "ControlMaster=no"];
-+  const r = await fsRun(null, "scp", ["-q", "-o", "BatchMode=yes", ...master, `${target}:${abs}`, `${dir}/`]);
++  const r = await download(on, target, abs, file);
 +  if (r.code !== 0) throw new Error(r.stderr.trim().split("\n").pop() || tr("menu.openFailed"));
-+  await openExternal(`${dir}/${abs.split("/").pop()}`);
++  // Marked as downloaded: Gatekeeper checks it like a file from the web before anything runs it.
++  if (window()?.platform === "macos") {
++    const q = await exec("xattr", ["-w", "com.apple.quarantine", `0081;${Math.floor(Date.now() / 1000).toString(16)};herdr;`, file]);
++    if (q.code !== 0) throw new Error(last(q));
++  }
++  await openExternal(file);
 +}
 +
  async function openExternal(abs) {
@@ -846,7 +878,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..1db7eeef9b80aa56ed53796b5b9f6a9d
  }
  async function revealExternal(abs) {
    const platform = window()?.platform;
-@@ -255,7 +325,7 @@ async function revealExternal(abs) {
+@@ -255,7 +357,7 @@ async function revealExternal(abs) {
  }
  function copy(cx, text) {
    cx.write_to_clipboard(text);
@@ -855,7 +887,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..1db7eeef9b80aa56ed53796b5b9f6a9d
  }
  // Types "@path " into the agent of the shown tab, through the clipboard, then puts the
  // clipboard back. The agent's pane takes the keyboard so the question can follow.
-@@ -263,7 +333,7 @@ function sendToAgent(cx, abs) {
+@@ -263,7 +365,7 @@ function sendToAgent(cx, abs) {
    const f = focused(), fp = f?.pane ? panes().find((p) => p.pane === f.pane) : null;
    const inTab = agents().filter((a) => a.tab === f?.tab);
    const address = (fp?.status && fp.terminal) || (inTab.find((a) => a.focused) ?? inTab[0])?.address || agents().find((a) => a.focused)?.address;
@@ -864,20 +896,10 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..1db7eeef9b80aa56ed53796b5b9f6a9d
    const cwd = panes().find((p) => p.terminal === address)?.cwd;
    const rel = relTo(cwd, abs), path = rel || abs;
    const text = `@${/\s/.test(path) ? `"${path}"` : path} `;
-@@ -274,9 +344,214 @@ function sendToAgent(cx, abs) {
+@@ -274,9 +376,202 @@ function sendToAgent(cx, abs) {
    cx.timer.after(600, (cx) => { if (before !== undefined) cx.write_to_clipboard(before); });
  }
  
-+// ssh target of a machine, for scp.
-+const sshTargets = new Map();
-+async function sshTarget(name) {
-+  if (!sshTargets.has(name)) {
-+    const r = await exec("hc", ["machine", "ls", "--json"]);
-+    for (const m of JSON.parse(r.stdout).machines ?? []) sshTargets.set(m.name, m.target);
-+  }
-+  return sshTargets.get(name) ?? null;
-+}
-+
 +// Copies files dropped from the Finder into a folder, never over an existing name.
 +// Another machine gets them over scp, through the ssh master the Ports card keeps when it is up (not on Windows).
 +async function copyInto({ root, on }, rel, paths) {
@@ -886,14 +908,12 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..1db7eeef9b80aa56ed53796b5b9f6a9d
 +  try {
 +    const target = on ? await sshTarget(on) : null;
 +    if (on && !target) throw new Error(tr("error.noSshTarget", { machine: on }));
-+    // Windows' OpenSSH has no shared connections: scp fails with a ControlPath, so it connects on its own there.
-+    const master = windows() ? [] : ["-o", `ControlPath=${home()}/.local/state/herdr-ports/${on}.sock`, "-o", "ControlMaster=no"];
 +    for (const src of paths) {
 +      const name = src.replace(/[\\/]+$/, "").split(/[\\/]/).pop();
 +      const exists = await fsRun(on, "test", ["-e", `${dest}/${name}`]);
 +      if (exists.code === 0) { skipped.push(name); continue; }
 +      const r = on
-+        ? await fsRun(null, "scp", ["-r", "-q", "-o", "BatchMode=yes", ...master, src, `${target}:${dest}/`])
++        ? await upload(on, target, src, dest)
 +        : await fsRun(null, "cp", ["-R", "-n", src, `${dest}/`]);
 +      if (r.code === 0) copied++; else failed.push(`${name}: ${r.stderr.trim().split("\n").pop()}`);
 +    }
@@ -1079,7 +1099,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..1db7eeef9b80aa56ed53796b5b9f6a9d
      if (this.menu) return;
      this.handle = cx.focus_handle();
      this.scroll = VirtualListScrollHandle.new();
-@@ -292,23 +567,34 @@ export default class FileTree extends View {
+@@ -292,23 +587,34 @@ export default class FileTree extends View {
      this.saved = new Map(); this.flashes = new Map(); this.bashStarts = new Map(); this.recent = [];
      this.sizes = new Map(); this.sizing = new Set(); this.visible = [];
      this.chip = null; this.branchFlash = null; this.width = 320; this.query = ""; this.hits = null; this.searchSeq = 0;
@@ -1122,7 +1142,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..1db7eeef9b80aa56ed53796b5b9f6a9d
      cx.timer.every(1000, (cx) => this.tick(cx));
    }
  
-@@ -329,6 +615,7 @@ export default class FileTree extends View {
+@@ -329,6 +635,7 @@ export default class FileTree extends View {
    // ── the folder shown ─────────────────────────────────────────────────────────────────
    wanted() {
      const loc = location();
@@ -1130,7 +1150,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..1db7eeef9b80aa56ed53796b5b9f6a9d
      if (!this.follow && this.pinned) return { root: this.pinned, on: this.pinnedOn };
      return { root: loc.cwd, on: loc.on };
    }
-@@ -340,7 +627,7 @@ export default class FileTree extends View {
+@@ -340,7 +647,7 @@ export default class FileTree extends View {
      this.entries = new Map(); this.folders = new Set(s?.folders); this.pending = new Set();
      this.cursor = s?.cursor ?? ""; this.git = emptyGit(); this.index = null; this.hits = null;
      this.sizes = new Map(); this.sizing = new Set(); this.error = null; this.limited = false;
@@ -1139,7 +1159,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..1db7eeef9b80aa56ed53796b5b9f6a9d
      if (this.query) { this.query = ""; this.input?.set_value(""); }
      this.closePreview();
    }
-@@ -354,27 +641,33 @@ export default class FileTree extends View {
+@@ -354,27 +661,33 @@ export default class FileTree extends View {
      this.refresh(cx);
    }
  
@@ -1183,7 +1203,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..1db7eeef9b80aa56ed53796b5b9f6a9d
          }
          cx.notify();
        }
-@@ -388,14 +681,36 @@ export default class FileTree extends View {
+@@ -388,14 +701,36 @@ export default class FileTree extends View {
      if (more) this.limited = true;
    }
  
@@ -1223,7 +1243,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..1db7eeef9b80aa56ed53796b5b9f6a9d
        if (status.code === 0) parseStatus(status.stdout, git);
        const head = await g(["rev-parse", "--verify", "-q", "HEAD"]);
        if (head.code === 0) {
-@@ -413,7 +728,8 @@ export default class FileTree extends View {
+@@ -413,7 +748,8 @@ export default class FileTree extends View {
      cx.spawn(async (cx) => {
        try {
          while (this.current(ctx)) {
@@ -1233,7 +1253,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..1db7eeef9b80aa56ed53796b5b9f6a9d
            if (!this.current(ctx)) return;
            this.changed(paths, cx);
          }
-@@ -425,15 +741,16 @@ export default class FileTree extends View {
+@@ -425,15 +761,16 @@ export default class FileTree extends View {
      const now = Date.now();
      this.recent = this.recent.filter((r) => now - r.at < 15000);
      this.recent.push({ at: now, paths });
@@ -1255,7 +1275,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..1db7eeef9b80aa56ed53796b5b9f6a9d
    }
  
    toggle(path, cx) {
-@@ -474,7 +791,9 @@ export default class FileTree extends View {
+@@ -474,7 +811,9 @@ export default class FileTree extends View {
      cx.spawn(async (cx) => {
        try {
          if (!this.index) {
@@ -1266,7 +1286,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..1db7eeef9b80aa56ed53796b5b9f6a9d
            if (!this.current(ctx)) return;
            this.index = index;
          }
-@@ -491,7 +810,7 @@ export default class FileTree extends View {
+@@ -491,7 +830,7 @@ export default class FileTree extends View {
  
    clearSearch(cx) {
      this.query = ""; this.hits = null; this.searchSeq++;
@@ -1275,7 +1295,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..1db7eeef9b80aa56ed53796b5b9f6a9d
      cx.notify();
    }
  
-@@ -566,12 +885,13 @@ export default class FileTree extends View {
+@@ -566,12 +905,13 @@ export default class FileTree extends View {
      const dir = `${home()}/.local/state/herdr-filetree`;
      cx.spawn(async (cx) => {
        try { await exec("mkdir", ["-p", dir]); } catch {}
@@ -1293,7 +1313,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..1db7eeef9b80aa56ed53796b5b9f6a9d
      });
    }
  
-@@ -617,7 +937,7 @@ export default class FileTree extends View {
+@@ -617,7 +957,7 @@ export default class FileTree extends View {
      if (!this.related(e.cwd)) return;
      const a = e.actions?.[e.actions.length - 1];
      if (!a) return;
@@ -1302,7 +1322,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..1db7eeef9b80aa56ed53796b5b9f6a9d
      if (e.state !== "running") {
        this.branchFlash = { tone: a.tone, at: Date.now() };
        if (e.paths?.length) this.flash(e.paths, "green", cx, READ_REVEAL);
-@@ -667,6 +987,8 @@ export default class FileTree extends View {
+@@ -667,6 +1007,8 @@ export default class FileTree extends View {
    tick(cx) {
      const now = Date.now();
      let dirty = false;
@@ -1311,7 +1331,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..1db7eeef9b80aa56ed53796b5b9f6a9d
      for (const [p, v] of this.flashes) {
        const age = now - v.at;
        if (age >= TINT_MS) { this.flashes.delete(p); dirty = true; }
-@@ -707,6 +1029,7 @@ export default class FileTree extends View {
+@@ -707,6 +1049,7 @@ export default class FileTree extends View {
  
    // inRender: called while drawing (a request from another mod), where notify is refused.
    show(rel, cx, inRender = false) {
@@ -1319,7 +1339,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..1db7eeef9b80aa56ed53796b5b9f6a9d
      this.closePreview();
      this.file = rel;
      const ctx = this.ctx;
-@@ -714,25 +1037,30 @@ export default class FileTree extends View {
+@@ -714,25 +1057,30 @@ export default class FileTree extends View {
        try {
          const text = await readTextFile(join(ctx.root, rel), { on: ctx.on });
          if (this.file !== rel || !this.current(ctx)) return;
@@ -1355,7 +1375,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..1db7eeef9b80aa56ed53796b5b9f6a9d
      if (how === "preview" || this.on) { this.show(rel, cx); return; }
      cx.spawn(async (cx) => {
        try {
-@@ -741,16 +1069,256 @@ export default class FileTree extends View {
+@@ -741,16 +1089,261 @@ export default class FileTree extends View {
            const argv = words(how), dir = abs.replace(/[\\/][^\\/]*$/, "");
            const filled = argv.map((w) => w.replace(/\{(path|dir)\}/g, (_, k) => (k === "path" ? abs : dir)));
            const r = await exec(filled[0], [...filled.slice(1), ...(argv.some((w) => w.includes("{path}")) ? [] : [abs])], { cwd: dir });
@@ -1511,7 +1531,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..1db7eeef9b80aa56ed53796b5b9f6a9d
 +
 +  // The tree row under a pointer event on the list's area (rows of a virtual list take no drop or move handler).
 +  openHere(abs) {
-+    (this.on ? openRemote(this.on, abs, this.root) : openExternal(abs)).catch((e) => notify({ title: tr("menu.openFailed"), body: String(e?.message ?? e), level: "error" }));
++    (this.on ? openRemote(this.on, abs) : openExternal(abs)).catch((e) => notify({ title: tr("menu.openFailed"), body: String(e?.message ?? e), level: "error" }));
 +  }
 +  rowAt(ev) {
 +    const z = settings().zoom || 1, x = (ev.local_position?.x ?? -1) / z, y = (ev.local_position?.y ?? -1) / z;
@@ -1520,10 +1540,15 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..1db7eeef9b80aa56ed53796b5b9f6a9d
 +  }
 +  // A row dragged within the tree (Herdr gives it no drop: the window's moves and release are followed) moves onto
 +  // the folder under the pointer (a file's folder) at release. That folder is lit; a closed one opens after 1 s.
++  // Only a press on a row starts it: not one on the scrollbar (the list's last 12 px), nor one elsewhere in the window.
++  pressRow(ev) {
++    const x = ev.local_position?.x ?? 0, onBar = ev.bounds && x > ev.bounds.width - 12 * (settings().zoom || 1), r = onBar ? null : this.rowAt(ev);
++    this.pressed = r && !r.flat ? r.rel : null;
++  }
 +  dragMove(ev, cx) {
 +    if (ev.pressed_button !== "left") { if (this.dragFrom !== undefined) this.dragEnd(cx); return; }
 +    const r = this.rowAt(ev);
-+    if (this.dragFrom === undefined) { this.dragFrom = r && !r.flat ? r.rel : null; return; } // null: began elsewhere
++    if (this.dragFrom === undefined) { this.dragFrom = this.pressed ?? null; this.pressed = null; return; } // null: began elsewhere
 +    if (this.dragFrom === null) return;
 +    const target = r && !r.flat && r.rel !== this.dragFrom ? (r.e?.dir ? r.rel : dirOf(r.rel)) : null;
 +    if ((this.spring?.rel ?? null) === target) return;
@@ -1533,7 +1558,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..1db7eeef9b80aa56ed53796b5b9f6a9d
 +  }
 +  dragEnd(cx) {
 +    const from = this.dragFrom, to = this.spring?.rel;
-+    this.dragFrom = undefined;
++    this.dragFrom = undefined; this.pressed = null;
 +    if (this.spring) { this.spring = null; cx.notify(); }
 +    if (from && to !== undefined) cx.spawn(async () => { await moveInto(this.ctx, [from], to); asksRefresh(); });
 +  }
@@ -1615,7 +1640,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..1db7eeef9b80aa56ed53796b5b9f6a9d
    }
  
    // A virtual list's rows can't hold handlers, so the list reports the row and
-@@ -794,7 +1362,7 @@ export default class FileTree extends View {
+@@ -794,7 +1387,7 @@ export default class FileTree extends View {
      }
      if (this.file) {
        if (k === "escape" || k === "left" || k === "h") this.closePreview();
@@ -1624,7 +1649,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..1db7eeef9b80aa56ed53796b5b9f6a9d
        else return;
        cx.stop_propagation(); cx.notify(); return;
      }
-@@ -805,7 +1373,9 @@ export default class FileTree extends View {
+@@ -805,7 +1398,9 @@ export default class FileTree extends View {
      else if (k === "pagedown") this.move(rows, 10);
      else if (k === "home") this.move(rows, -rows.length);
      else if (k === "end") this.move(rows, rows.length);
@@ -1635,7 +1660,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..1db7eeef9b80aa56ed53796b5b9f6a9d
      else if (k === ".") { this.showHidden = !this.showHidden; this.savePrefs(); }
      else if (k === "escape") { if (this.query) this.clearSearch(cx); else this.cursor = ""; }
      else if (/^[1-9]$/.test(k) && VIEWS[Number(k) - 1]) this.setView(VIEWS[Number(k) - 1][0], cx);
-@@ -841,15 +1411,14 @@ export default class FileTree extends View {
+@@ -841,15 +1436,14 @@ export default class FileTree extends View {
    flatRow(r, t, R, now) {
      const { rel, e } = r, tone = tones(t), selected = rel === this.cursor;
      const fl = this.flashOf(rel, true, now), lit = fl ? tone[fl.tone] : null;
@@ -1654,7 +1679,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..1db7eeef9b80aa56ed53796b5b9f6a9d
        .child(div().flex_none().w(26).text_size(11).text_color(t.dim).text_right().child(ago(h.at)));
    }
  
-@@ -866,14 +1435,15 @@ export default class FileTree extends View {
+@@ -866,14 +1460,15 @@ export default class FileTree extends View {
        ? (e.dir ? (this.sizes.has(rel) ? formatSize(this.sizes.get(rel)) : "…") : formatSize(e.size))
        : (!e.dir && !loc && this.width > 250 ? stamp(e.mtime) : "");
      const selected = rel === this.cursor;
@@ -1673,7 +1698,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..1db7eeef9b80aa56ed53796b5b9f6a9d
        .when(Boolean(meta), (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child(meta)))
        .when(Boolean(loc?.[0]), (el) => el.child(div().flex_none().text_size(11).text_color(t.ansi2).child(`+${loc[0]}`)))
        .when(Boolean(loc?.[1]), (el) => el.child(div().flex_none().text_size(11).text_color(t.ansi1).child(`−${loc[1]}`)))
-@@ -892,17 +1462,18 @@ export default class FileTree extends View {
+@@ -892,17 +1487,18 @@ export default class FileTree extends View {
  
    // Branch, totals, a bar of modified / new / deleted, and its legend.
    summary(t) {
@@ -1695,7 +1720,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..1db7eeef9b80aa56ed53796b5b9f6a9d
          .when(Boolean(b?.ahead), (el) => el.child(div().flex_none().text_color(tone.teal).child(`↑${b.ahead}`)))
          .when(Boolean(b?.behind), (el) => el.child(div().flex_none().text_color(tone.blue).child(`↓${b.behind}`)))
          .child(div().flex_1())
-@@ -912,11 +1483,27 @@ export default class FileTree extends View {
+@@ -912,11 +1508,27 @@ export default class FileTree extends View {
          ? h_flex().h(4).gap(2).children(parts.map(([n, color]) => div().h_full().w(Math.max(3, (room * n) / total)).bg(color)))
          : div().h(4).w_full().bg(t.raised))
        .child(h_flex().gap(12).items_center().text_size(11).text_color(t.dim)
@@ -1725,7 +1750,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..1db7eeef9b80aa56ed53796b5b9f6a9d
    footer(t) {
      const c = this.chip, tone = tones(t);
      if (!this.cursor && !c) return null;
-@@ -925,28 +1512,62 @@ export default class FileTree extends View {
+@@ -925,28 +1537,62 @@ export default class FileTree extends View {
      return h_flex().h(24).flex_none().px(10).gap(8).items_center().text_size(11).border_t(1).border_color(t.border)
        .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(this.cursor ? this.cursor : ""))
        .when(Boolean(c), (el) => el.child(h_flex().flex_none().gap(4).items_center().text_color(color)
@@ -1797,7 +1822,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..1db7eeef9b80aa56ed53796b5b9f6a9d
      const req = shared(`${NAME}.preview`);
      if (req && req.n !== this.seenPreview) { this.seenPreview = req.n; if (req.root === this.root) this.show(req.rel, cx, true); }
      // Another mod (session-bar's changed chip) asks for a view.
-@@ -962,18 +1583,18 @@ export default class FileTree extends View {
+@@ -962,18 +1608,18 @@ export default class FileTree extends View {
        if (at >= 0) { this.scroll.scroll_to_item(at, "center"); this.scrollTo = null; }
        else if (!this.pending.size && !this.loading) this.scrollTo = null;
      }
@@ -1823,7 +1848,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..1db7eeef9b80aa56ed53796b5b9f6a9d
          return h_flex().id(`ft-tab-${id}`).h(22).px(7).gap(5).flex_none().items_center().rounded(R).cursor_pointer().text_size(11.5)
            .text_color(on ? t.foreground : t.dim).when(on, (el) => el.bg(t.selected)).when(!on, (el) => el.hover((s) => s.bg(t.hover).text_color(t.foreground)))
            .tooltip(`${label} (${i + 1})`).on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => this.setView(id, cx))
-@@ -983,51 +1604,65 @@ export default class FileTree extends View {
+@@ -983,51 +1629,65 @@ export default class FileTree extends View {
  
      // Tools sit beside the filter box and change with the view.
      const tools = this.view === "tree" ? [
@@ -1891,8 +1916,8 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..1db7eeef9b80aa56ed53796b5b9f6a9d
 +      .when(bare, (el) => el.child(filterRow).when(Boolean(this.showTools), (el) => el.child(toolsRow())).child(this.summary(t)))
 +      .when(!bare, (el) => el.child(this.summary(t)).child(filterRow))
 +      .child(div().flex_1().min_h(0).relative().px(4).on_drop((e, cx) => this.dropOut(e.paths, cx))
-+        .on_mouse_move((e) => { this.lastOver = this.rowAt(e); })
-+        .on_window_mouse_move((e, cx) => this.dragMove(e, cx)).on_window_mouse_up("left", (_e, cx) => { if (this.dragFrom !== undefined) this.dragEnd(cx); })
++        .on_mouse_move((e) => { this.lastOver = this.rowAt(e); }).on_mouse_down("left", (e) => this.pressRow(e))
++        .on_window_mouse_move((e, cx) => this.dragMove(e, cx)).on_window_mouse_up("left", (_e, cx) => { this.pressed = null; if (this.dragFrom !== undefined) this.dragEnd(cx); })
          .child(v_virtual_list("ft-rows", rows.length, ROW, (i) => rows[i]?.rel ?? String(i), (range) => {
            const shown = rows.slice(range.start, range.end);
            this.visible = shown.filter((r) => !r.flat && r.e?.dir).map((r) => r.rel);
@@ -1917,6 +1942,67 @@ index 0000000000000000000000000000000000000000..f3b38b41616010044d59c3c1659f310f
 +++ b/send.svg
 @@ -0,0 +1 @@
 +<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"/><path d="m21.854 2.147-10.94 10.939"/></svg>
+diff --git a/serve.check.mjs b/serve.check.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..cb1336e92ae42aa21ba64ae6214d72f355d656de
+--- /dev/null
++++ b/serve.check.mjs
+@@ -0,0 +1,55 @@
++// Live check of the remote web page server (SERVE_SETUP_SH, SERVE_PY, TUNNEL_SH, STOP_SH) against a machine:
++// node mods/filetree/serve.check.mjs <machine>   (a name from `hc machine ls`; needs python3 there, curl here)
++import fs from "fs"; import assert from "assert"; import { execFileSync, spawnSync } from "child_process";
++
++const on = process.argv[2];
++if (!on) { console.error("usage: node serve.check.mjs <machine>"); process.exit(2); }
++const src = fs.readFileSync(new URL("./main.js", import.meta.url), "utf8");
++const literal = (name) => new Function(`return \`${new RegExp(`const ${name} = \`([\\s\\S]*?)\`;`).exec(src)[1]}\`;`)();
++const shQuote = (s) => "'" + s.replace(/'/g, "'\\''") + "'";
++const [SETUP, PY, STOP, TUNNEL] = ["SERVE_SETUP_SH", "SERVE_PY", "STOP_SH", "TUNNEL_SH"].map(literal);
++const target = JSON.parse(execFileSync("hc", ["machine", "ls", "--json"])).machines.find((m) => m.name === on)?.target;
++assert(target, `no machine ${on}`);
++const remote = (script, ...args) => spawnSync("hc", ["exec", "--on", on, "sh", "-c", script, "sh", ...args], { encoding: "utf8" });
++const here = (script, ...args) => spawnSync("sh", ["-c", script, "sh", ...args], { encoding: "utf8" });
++const status = (url) => here('curl -s -o /dev/null -w %{http_code} "$1"', url).stdout;
++const sleep = (s) => execFileSync("sleep", [String(s)]);
++
++// A page with a stylesheet and a picture beside it, a secret one folder up, names with spaces.
++const base = remote('d=$(mktemp -d) && mkdir -p "$d/site dir/img" && echo SECRET > "$d/.env" && printf "<link href=\\"style.css\\" rel=stylesheet><img src=\\"img/a b.png\\">" > "$d/site dir/page one.html" && echo "body{}" > "$d/site dir/style.css" && echo PNG > "$d/site dir/img/a b.png" && printf %s "$d"').stdout;
++assert(base.startsWith("/"), "fixture");
++const folder = `${base}/site dir`;
++try {
++  const s = remote(SETUP, folder);
++  const [dir, tok] = s.stdout.split("\n");
++  assert.equal(s.status, 0); assert.match(dir, /^\/.*\/herdr-serve\.\w+$/); assert.match(tok, /^[0-9a-f]{32}$/);
++  const port = 20000 + Math.floor(Math.random() * 40000), secs = 8;
++  const t = here(TUNNEL, String(port), target, tok, `python3 -c ${shQuote(PY)} ${shQuote(dir)} ${port} ${secs} </dev/null >/dev/null 2>&1`);
++  assert.equal(t.status, 0, `tunnel exit ${t.status}`);
++  const url = (p) => `http://127.0.0.1:${port}/${p}`;
++  assert.equal(here(TUNNEL, String(port), target, tok).status, 0, "reuse check");
++  assert.equal(status(url(`${tok}/page%20one.html`)), "200");
++  assert.equal(status(url(`${tok}/style.css`)), "200");
++  assert.equal(status(url(`${tok}/img/a%20b.png`)), "200");
++  for (const p of ["", "pid", `${tok}/../.env`, `${tok}/..%2f.env`, `${tok.replace(/.$/, (c) => (c === "0" ? "1" : "0"))}/page%20one.html`, ".env"]) assert.equal(status(url(p)), "404", `/${p} must be 404`);
++  assert.notEqual(here(TUNNEL, String(port), target, "0".repeat(32)).status, 0, "wrong token is not up");
++  console.log(`served, other paths 404; waiting for the ${secs} s cap`);
++  sleep(secs + 3);
++  assert.equal(status(url(`${tok}/page%20one.html`)), "000", "server and tunnel gone after the cap");
++  assert.notEqual(remote('[ -e "$1" ]', dir).status, 0, "temp folder removed");
++  assert.equal(remote('cat "$1/.env"', base).stdout.trim(), "SECRET", "the linked folder's files are left alone");
++
++  // A server stopped by STOP_SH (what a failed setup does): it ends, its tunnel with it, and its folder goes.
++  const [dir2, tok2] = remote(SETUP, folder).stdout.split("\n"), port2 = port + 1;
++  assert.equal(here(TUNNEL, String(port2), target, tok2, `python3 -c ${shQuote(PY)} ${shQuote(dir2)} ${port2} 60 </dev/null >/dev/null 2>&1`).status, 0);
++  const pid = remote('cat "$1/pid"', dir2).stdout;
++  assert.match(pid, /^\d+$/);
++  remote(STOP, dir2);
++  sleep(1);
++  assert.notEqual(remote('kill -0 "$1"', pid).status, 0, "server killed");
++  assert.notEqual(remote('[ -e "$1" ]', dir2).status, 0, "folder removed");
++  assert.equal(status(`http://127.0.0.1:${port2}/${tok2}/`), "000", "tunnel gone");
++  console.log("serve check: ok");
++} finally {
++  remote('rm -rf "$1"', base);
++}
 diff --git a/square-pen.svg b/square-pen.svg
 new file mode 100644
 index 0000000000000000000000000000000000000000..20855d75b93db713da7d5708a7ff1ba1bab944ae
@@ -1937,6 +2023,103 @@ index 0000000000000000000000000000000000000000..20855d75b93db713da7d5708a7ff1ba1
 +  <path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
 +  <path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z" />
 +</svg>
+diff --git a/ssh.check.mjs b/ssh.check.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..d2f4b276747c7a339445ef40d4f0e4d659979b95
+--- /dev/null
++++ b/ssh.check.mjs
+@@ -0,0 +1,40 @@
++// Live check of ssh.js's copies (scp -s, then the ssh cat / tar fallback of an scp without SFTP mode) with names a
++// remote shell would split or run: node mods/filetree/ssh.check.mjs <machine>   (a name from `hc machine ls`)
++import fs from "fs"; import os from "os"; import path from "path"; import assert from "assert"; import { spawnSync } from "child_process";
++
++const on = process.argv[2];
++if (!on) { console.error("usage: node ssh.check.mjs <machine>"); process.exit(2); }
++const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "ssh-check-"));
++fs.writeFileSync(path.join(tmp, "herdr.mjs"), `import { spawnSync } from "child_process"; import os from "os";
++export const home = () => os.homedir();
++export const window = () => ({ platform: process.platform === "darwin" ? "macos" : process.platform === "win32" ? "windows" : "linux" });
++export const exec = async (cmd, args) => {
++  if (process.env.OLD_SCP && args[3] === "scp" && args[4] === "-s") return { code: 1, stdout: "", stderr: "unknown option -- s\\nusage: scp [-346BCpqrv] [-c cipher]" };
++  const r = spawnSync(cmd, args, { encoding: "utf8" });
++  return { code: r.status, stdout: r.stdout, stderr: r.stderr };
++};
++export const hc = (args) => exec("hc", args);`);
++fs.writeFileSync(path.join(tmp, "ssh.mjs"), fs.readFileSync(new URL("./ssh.js", import.meta.url), "utf8").replace('from "herdr"', 'from "./herdr.mjs"'));
++const { sshTarget, download, upload, sockOf } = await import(path.join(tmp, "ssh.mjs"));
++assert.equal(sockOf("x.devpod").endsWith("/herdr-ports/x_devpod.sock"), true);
++const target = await sshTarget(on);
++assert(target, `no machine ${on}`);
++const remote = (script, ...args) => spawnSync("hc", ["exec", "--on", on, "sh", "-c", script, "sh", ...args], { encoding: "utf8" });
++
++const evil = "a b [1] $(touch PWNED) 'q'.txt";
++const base = remote('d=$(mktemp -d) && mkdir "$d/dest [x] *" && printf hello > "$d/$1" && printf %s "$d"', evil).stdout;
++assert(base.startsWith("/"));
++try {
++  const up = path.join(tmp, "up dir $(touch PWNED2)"); fs.mkdirSync(up); fs.writeFileSync(path.join(up, "f 1.txt"), "up");
++  const out = path.join(tmp, "out");
++  const r1 = await download(on, target, `${base}/${evil}`, out);
++  assert.equal(r1.code, 0, r1.stderr); assert.equal(fs.readFileSync(out, "utf8"), "hello");
++  const r2 = await upload(on, target, up, `${base}/dest [x] *`);
++  assert.equal(r2.code, 0, r2.stderr);
++  assert.equal(remote('cat "$1/dest [x] */$2/f 1.txt"', base, path.basename(up)).stdout, "up");
++  assert.equal(remote('ls "$HOME"/PWNED* "$1"/PWNED* 2>/dev/null', base).stdout.trim(), "", "a name ran a command");
++  console.log(`ssh check (${process.env.OLD_SCP ? "ssh cat / tar fallback" : "scp -s"}): ok`);
++} finally {
++  remote('rm -rf "$1"', base);
++  fs.rmSync(tmp, { recursive: true });
++}
+diff --git a/ssh.js b/ssh.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..c465003a2b50f114f6e321db92e2f8dd19325408
+--- /dev/null
++++ b/ssh.js
+@@ -0,0 +1,45 @@
++// The same file in filetree, file-viewer, port-forward and stats-panel (mods can't import each other).
++// Machines' ssh targets, the Ports card's shared connection, and copies that never let a remote shell read a path.
++import { exec, hc, home, window } from "herdr";
++
++const targets = new Map();
++// `hc machine ls` (every machine, with its state); refreshes the targets sshTarget answers from.
++export async function machineList() {
++  const list = JSON.parse((await hc(["machine", "ls", "--json"])).stdout).machines ?? [];
++  for (const m of list) targets.set(m.name, m.target);
++  return list;
++}
++export async function sshTarget(name) {
++  if (!targets.has(name)) await machineList();
++  return targets.get(name) ?? null;
++}
++
++// The ssh master port-forward keeps per machine.
++export const sockOf = (name) => `${home()}/.local/state/herdr-ports/${name.replace(/[^\w-]/g, "_")}.sock`;
++// Windows' OpenSSH has no shared connections: ssh and scp exit 255 with a ControlPath there.
++export const masterOpts = (name) => (window()?.platform === "windows" ? [] : ["-o", `ControlPath=${sockOf(name)}`, "-o", "ControlMaster=no"]);
++export const shQuote = (s) => "'" + s.replace(/'/g, "'\\''") + "'";
++
++// Through herdr-core: macOS keeps Downloads, Documents and Desktop closed to the window app. exec, not hc(): hc() stops
++// after 30 s, a copy may take minutes.
++const local = (args) => exec("hc", ["exec", "--timeout", "600", ...args], { timeout: 600000 });
++// Before OpenSSH 9, scp hands remote paths to the remote shell (a space splits them, $(…) in a name runs).
++// SFTP mode (-s) sends them as they are; without it, ssh runs cat or tar on a quoted path.
++let sftp = null;
++const hasSftp = () => (sftp ??= local(["scp", "-s"]).then((r) => /usage: scp \[-\w*s/.test(r.stderr), () => false));
++// SFTP mode still expands * ? [ in a source path.
++const unglob = (p) => p.replace(/[[\]*?\\]/g, "\\$&");
++const BASE = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=10"];
++
++// Remote file -> local file.
++export async function download(on, target, remote, file) {
++  if (await hasSftp()) return local(["scp", "-s", "-q", ...BASE, ...masterOpts(on), `${target}:${unglob(remote)}`, file]);
++  return local(["sh", "-c", 'f=$1; shift; ssh "$@" > "$f"', "sh", file, ...BASE, ...masterOpts(on), "--", target, `cat -- ${shQuote(remote)}`]);
++}
++// Local file or folder -> into a remote folder.
++export async function upload(on, target, src, dir) {
++  if (await hasSftp()) return local(["scp", "-s", "-r", "-q", ...BASE, ...masterOpts(on), src, `${target}:${dir}/`]);
++  const p = src.replace(/\\/g, "/").replace(/\/+$/, "");
++  return local(["sh", "-c", 'cd "$1" && tar -cf - "./$2" | { shift 2; ssh "$@"; }', "sh", p.slice(0, p.lastIndexOf("/")) || "/", p.split("/").pop(),
++    ...BASE, ...masterOpts(on), "--", target, `tar -C ${shQuote(dir)} -xf -`]);
++}
 diff --git a/trash.svg b/trash.svg
 new file mode 100644
 index 0000000000000000000000000000000000000000..f0edd590a65ebf5056bd92c3a90ff39efd34b98a

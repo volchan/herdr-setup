@@ -1,7 +1,7 @@
 // Where the day's events come from (the macOS Calendar, iCal addresses, Outlook on Windows) and the
 // calendar setup, kept in data/calendar-day.json: iCal addresses are secrets, so never in the mod folder
 // (tracked, exported, and a write there reloads the mod).
-import { exec, appHome, readTextFile, writeTextFile, window, settings } from "herdr";
+import { exec, hc, appHome, readTextFile, writeTextFile, window, settings } from "herdr";
 import { readIcs } from "./ical.js";
 import { t } from "./i18n.js";
 
@@ -48,6 +48,8 @@ export async function writeConfig(cfg) {
   try { await writeTextFile(configPath(), text, snapshot); }
   catch { snapshot = await readTextFile(configPath()).catch(() => null); await writeTextFile(configPath(), text, snapshot); }
   snapshot = text;
+  // The iCal addresses are secrets: the file for its owner only (Windows: the profile folder is already private).
+  if (platform() !== "windows") await exec("chmod", ["600", configPath()]).catch(() => {});
 }
 
 // The first setup: the macOS Calendar where there is one, keeping the calendars the old
@@ -78,7 +80,7 @@ const today = () => new Date().toDateString();
 
 async function readMac() {
   // through herdr-core: macOS grants Calendar access to it, not to the window app
-  const raw = JSON.parse((await exec("hc", ["exec", `${appHome()}/data/calendar/today`])).stdout);
+  const raw = JSON.parse((await hc(["exec", `${appHome()}/data/calendar/today`])).stdout);
   if (raw.error) throw new Error(raw.error === "denied" ? t("err.denied") : raw.error);
   return { calendars: [...new Set((raw.calendars ?? []).map((c) => c.title))], events: raw.events ?? [], next: raw.next ?? null };
 }
@@ -90,9 +92,12 @@ export const masked = (url) => `${host(url) || t("err.address")}/…`;
 async function download(url) {
   const u = httpUrl(url);
   if (!/^https?:\/\/[^/]+/i.test(u)) throw new Error(t("err.badScheme"));
-  const r = await fetch(u).catch((e) => { throw /byte limit/.test(String(e)) ? new Error(t("err.tooBig")) : e; });
+  // A network error quotes the whole address (a secret): only its host is shown.
+  let r, body;
+  try { r = await fetch(u); body = r.ok ? await r.text() : null; }
+  catch (e) { throw new Error(/byte limit/.test(String(e)) ? t("err.tooBig") : t("err.unreachable", { host: host(u) })); }
   if (!r.ok) throw new Error(r.status === 404 || r.status === 401 || r.status === 403 ? t("err.refused", { host: host(u), status: r.status }) : t("err.status", { host: host(u), status: r.status }));
-  return r.text();
+  return body;
 }
 
 async function fromIcal(body, src, cx) {

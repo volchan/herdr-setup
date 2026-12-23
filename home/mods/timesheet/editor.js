@@ -212,7 +212,7 @@ export const EDITOR = {
     if (total >= 0.999) { left = tr("editor.fullDay"); leftColor = t.ansi2; }
     if (total > 1.0001) { left = tr("editor.tooMuch", { n: fmt(round(total - 1)) }); leftColor = warn; }
     const top = v_flex().gap(10)
-      .child(h_flex().id("ed-head").mt(-14).mx(-16).pt(14).px(16).gap(6).items_center().cursor_grab().on_mouse_down("left", () => { this.headPress = true; })
+      .child(h_flex().id("ed-head").mt(-14).mx(-16).pt(14).px(16).gap(6).items_center()
         .child(div().size(28).flex_none().mr(4).rounded(8).bg(t.accent + "26").flex().items_center().justify_center().child(icon("calendar", 15, t.accent)))
         .child(div().text_size(14.5).font_semibold().child(longDay(day)))
         .child(iconButton(t, "prev", "chevron-left", (_e, cx) => this.move(-1, cx), { off: i <= 0, size: 24, iconSize: 13 }).on_mouse_down("left", (_e, cx) => cx.stop_propagation()))

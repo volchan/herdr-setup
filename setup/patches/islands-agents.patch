@@ -87,7 +87,7 @@ index 0000000000000000000000000000000000000000..552005e588fa0b7f4320b4a954512330
 +}
 diff --git a/i18n.js b/i18n.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..fe6ba3fdacb82b9924fca7a69a80b08dfeb663b8
+index 0000000000000000000000000000000000000000..370ed65fda50d66fa3497e612c4300cb54b06211
 --- /dev/null
 +++ b/i18n.js
 @@ -0,0 +1,35 @@
@@ -124,7 +124,7 @@ index 0000000000000000000000000000000000000000..fe6ba3fdacb82b9924fca7a69a80b08d
 +    : os === "windows" ? exec("reg", ["query", "HKCU\\Control Panel\\International", "/v", "LocaleName"], { timeout: 5000 })
 +    : exec("sh", ["-c", 'echo "${LC_ALL:-${LC_MESSAGES:-$LANG}}"'], { timeout: 5000 })).catch(() => null);
 +  const code = /(?:^|[\s"(])([a-z]{2})(?:[-_][A-Za-z]+)?(?=[\s".,]|$)/m.exec(r?.stdout ?? "")?.[1];
-+  return !code || code === "fr" ? "fr" : "en";
++  return code === "fr" ? "fr" : "en";
 +}
 diff --git a/i18n/en.json b/i18n/en.json
 new file mode 100644

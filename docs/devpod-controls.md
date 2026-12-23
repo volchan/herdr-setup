@@ -29,6 +29,7 @@ silently waking up a stopped workspace.
   ```
 
 - At least one DevPod provider set up in the app (Docker, for example).
+- macOS only: the setup offers it on macOS alone.
 - Python 3 at `/usr/bin/python3` for the ssh guard (present on macOS once the command-line tools are installed:
   `xcode-select --install`).
 

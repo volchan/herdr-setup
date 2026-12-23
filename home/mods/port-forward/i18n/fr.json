@@ -4,5 +4,8 @@
   "header.forwarded.other": "{n} redirigés",
   "empty.noMachine": "Aucune machine distante",
   "empty.noPort": "Aucun port ouvert",
-  "machine.tunnelDown": "{name} · tunnel coupé"
+  "machine.tunnelDown": "{name} · tunnel coupé",
+  "machine.listFailed": "{name} · impossible de lister les ports (ss, netstat ou lsof absent)",
+  "port.taken": "Port {port} déjà redirigé ici depuis {other} : celui-ci suivra dès qu'il sera libre",
+  "port.busy": "Port {port} déjà utilisé sur cet ordinateur : redirigé dès qu'il sera libre"
 }

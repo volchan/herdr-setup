@@ -1,8 +1,5 @@
 {
   "copy_on_select": true,
-  "worktrees": {
-    "directory": "~/code/worktrees"
-  },
   "zoom": 1.0,
   "sounds": {
     "enabled": true

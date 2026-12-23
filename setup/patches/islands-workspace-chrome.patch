@@ -197,7 +197,7 @@ index 046918ba783ac98cd2dc7d1c8a56c535225c96dd..00000000000000000000000000000000
 -</svg>
 diff --git a/i18n.js b/i18n.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..97943dcaa10c5360014d22310fcf83f14b5fb768
+index 0000000000000000000000000000000000000000..cd556a2703af93be885e63afe919bb6204922dba
 --- /dev/null
 +++ b/i18n.js
 @@ -0,0 +1,35 @@
@@ -234,7 +234,7 @@ index 0000000000000000000000000000000000000000..97943dcaa10c5360014d22310fcf83f1
 +    : os === "windows" ? exec("reg", ["query", "HKCU\\Control Panel\\International", "/v", "LocaleName"], { timeout: 5000 })
 +    : exec("sh", ["-c", 'echo "${LC_ALL:-${LC_MESSAGES:-$LANG}}"'], { timeout: 5000 })).catch(() => null);
 +  const code = /(?:^|[\s"(])([a-z]{2})(?:[-_][A-Za-z]+)?(?=[\s".,]|$)/m.exec(r?.stdout ?? "")?.[1];
-+  return !code || code === "fr" ? "fr" : "en";
++  return code === "fr" ? "fr" : "en";
 +}
 diff --git a/i18n/en.json b/i18n/en.json
 new file mode 100644
@@ -335,39 +335,25 @@ index 5eaf658e72a0dda6d69ccdcac36b45b5333dbec3..00000000000000000000000000000000
 -  <path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17" />
 -</svg>
 diff --git a/main.js b/main.js
-index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..232a62e88f4ef419035154a994151a3149f8d926 100644
+index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..c8567b0e64aa5141abe376a99737a6267d2e68d8 100644
 --- a/main.js
 +++ b/main.js
-@@ -1,43 +1,120 @@
+@@ -1,43 +1,106 @@
 -import { View, div, image, svg } from "gpui-kit";
 +import { View, div, svg } from "gpui-kit";
  import { h_flex, v_flex } from "gpui-base";
 -import { theme, run, props, window, shared, setShared, updates, layout, appHome, readTextFile, watchFolder } from "herdr";
-+import { theme, run, props, window, shared, setShared, updates, layout, appHome, openOverlay, closeOverlay, readTextFile, watchFolder, exec, notify, spaces, checking, nextCommand } from "herdr";
++import { theme, run, props, window, shared, setShared, updates, layout, appHome, openOverlay, readTextFile, watchFolder, exec, notify, spaces, checking, nextCommand } from "herdr";
 +import { t as tr, loadStrings } from "./i18n.js";
 +
-+// A setup mod's settings window, opened straight with its veil (through a dialog first, Herdr would dim the app
-+// an instant): the window already open closes and hands its veil over; the mod finds both under "<mod>.modal".
-+function openSettings(mod, width, height, p = {}) {
-+  const prev = shared("ui.modal");
-+  const veil = prev?.backdrop && (prev.modal || (prev.until ?? 0) > Date.now()) ? prev.backdrop : null;
-+  const backdrop = veil ?? openOverlay({ mod, kind: "window", frame: "none", width: 1, height: 1, at: { x: 0, y: 0 }, props: { backdrop: true } });
-+  const modal = openOverlay({ mod, kind: "window", width, height, props: { ...p, modal: true, backdropId: backdrop } });
-+  if (prev?.modal) closeOverlay(prev.modal);
-+  if (prev?.key) setShared(prev.key, null);
-+  setShared(`${mod}.modal`, { modal, backdrop, remote: p.remote ?? null });
-+  setShared("ui.modal", { key: `${mod}.modal`, modal, backdrop });
-+}
-+// Volchan's Herd: 960 x 720 (sidebar and sections), smaller only when the window is. The rail's foot shares the app's
-+// size as "app.viewport" for the mods that open it from a window of their own (Revive, Updates).
++// Volchan's Herd, a dialog: 960 x 720 (sidebar and sections), smaller only when the window is. The rail's foot shares
++// the app's size as "app.viewport" for the mods that open it from a dialog of their own (Revive, Updates).
 +const viewport = () => globalThis.window?.viewport_size?.() ?? { width: 1440, height: 900 };
 +const openHerd = (p) => {
 +  const v = viewport(), width = Math.min(960, v.width - 40);
-+  openSettings("volchan-herd", width, Math.min(720, v.height - 40), { ...p, width });
++  openOverlay({ mod: "volchan-herd", kind: "dialog", width, height: Math.min(720, v.height - 40), props: { ...p, width } });
 +};
 +
-+// setup/configure.py's RENAMED: an install may still hold a renamed mod under its old folder, and setup.json its old id.
-+const RENAMED = { temps: "timesheet", docker: "containers" };
 +
 +// What runs the containers (k: orbstack, desktop or engine) and its version (rtv), told without asking the engine:
 +// the docker context, where /var/run/docker.sock points, OrbStack's orb command. The same script in mods/containers.
@@ -486,7 +472,7 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..232a62e88f4ef419035154a994151a31
  }
  
  function find(node, id) {
-@@ -49,98 +126,394 @@ function find(node, id) {
+@@ -49,98 +112,380 @@ function find(node, id) {
    return null;
  }
  
@@ -687,33 +673,19 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..232a62e88f4ef419035154a994151a31
 +  watchHerd(cx) {
 +    if (checking()) return;
 +    cx.spawn(async () => {
-+      // Shared state outlives a quit: a window still marked open at launch is gone.
-+      if (shared("volchan-herd.modal")) setShared("volchan-herd.modal", null);
++      // Shared state outlives a quit: a dialog still marked open at launch is gone.
++      if (shared("ui.modal")) setShared("ui.modal", null);
 +      let install = null;
 +      try { install = JSON.parse(await readTextFile(`${appHome()}/.setup-run.json`)); } catch {}
 +      // A run that stopped writing for 15 min died with its process (Volchan's Herd's own rule).
 +      if (install?.state === "running" && Date.now() / 1000 - (install.at ?? 0) <= 900) openHerd();
 +    });
 +    const has = async (id) => (await readTextFile(`${appHome()}/mods/${id}/mod.json`).catch(() => null)) !== null;
-+    // A renamed mod still under its old folder is installed too.
-+    const installed = async (id) => {
-+      for (const dir of [id, ...Object.keys(RENAMED).filter((old) => RENAMED[old] === id)]) if (await has(dir)) return true;
-+      return false;
-+    };
-+    // Optional mods still to decide (never offered, or put off with Later; never the refused ones), as the setup's
-+    // updates offer them.
++    // The optional mods the setup's last check offers (configure.py --check, shared as "setup.update" by the check
++    // above and by Mod updates), less those installed or refused since.
 +    const offers = async (setup) => {
-+      let catalogue = null;
-+      if (setup?.source) try { catalogue = JSON.parse(await readTextFile(`${setup.source}/setup/mods.json`)); } catch {}
-+      const ids = (xs) => (xs ?? []).map((x) => RENAMED[x] ?? x);
-+      const never = ids(setup?.never), known = ids(setup?.known ?? setup?.skip), later = ids(setup?.later);
-+      const os = window()?.platform;
 +      let n = 0;
-+      for (const m of catalogue?.optional ?? []) {
-+        if (m.os?.length && !m.os.includes(os)) continue;
-+        if (never.includes(m.id) || (known.includes(m.id) && !later.includes(m.id))) continue;
-+        if (!(await installed(m.id))) n++;
-+      }
++      for (const m of shared("setup.update")?.offer ?? []) if (!(setup?.never ?? []).includes(m.id) && !(await has(m.id))) n++;
 +      return n;
 +    };
 +    // Agents found by the installer but none chosen yet: Volchan's Herd's "choose the agents" row, before its window opens.
@@ -737,11 +709,11 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..232a62e88f4ef419035154a994151a31
 +      if (v.width !== was?.width || v.height !== was?.height) setShared("app.viewport", { width: v.width, height: v.height });
 +      const m = spaces().find((s) => s.active)?.machine;
 +      if (!m || asked.has(m) || (shared("herd.machines") ?? {})[m] || window()?.visible === false) return;
-+      if (shared("volchan-herd.modal")?.modal || shared("mod-updates.modal")?.modal) return;
++      if (shared("ui.modal")?.modal) return;
 +      asked.add(m);
-+      openSettings("volchan-herd", 640, 480, { remote: m });
++      openOverlay({ mod: "volchan-herd", kind: "dialog", width: 640, height: 480, props: { remote: m, width: 640 } });
 +    });
-   }
++  }
 +  // Container engine updates, hourly and when the active space's machine changes: OrbStack against its update feed
 +  // (installed through Homebrew or not), Docker Desktop through its own CLI, a Linux engine through apt or dnf's
 +  // cached package lists. Shared as { "<machine>|": {...} } for the Containers window, which runs the update.
@@ -801,7 +773,7 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..232a62e88f4ef419035154a994151a31
 +    };
 +    cx.spawn((cx) => tick(cx));
 +    cx.timer.every(5000, (cx) => cx.spawn((cx) => tick(cx)));
-+  }
+   }
 +  watchPending(cx) {
 +    this.pending = [];
 +    const read = async () => {
@@ -904,13 +876,13 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..232a62e88f4ef419035154a994151a31
 +          const name = tr(`rail.runtime.${rt?.kind ?? "engine"}`);
 +          const tip = update ? tr("rail.containersUpdate", { name, version: update.latest.replace(/^\d+:/, "").split("-")[0] })
 +            : rt?.version ? `${name} ${rt.version}` : name;
-+          return el.child(btn("containers", rt?.kind === "orbstack" ? "orbit" : "docker", tip, () => openSettings("containers", 1160, 740), null,
++          return el.child(btn("containers", rt?.kind === "orbstack" ? "orbit" : "docker", tip, () => run("mod.open", { name: "containers" }), null,
 +            update ? svg("state-icons/info.svg").absolute().top(4).right(7).size(10).text_color(t.accent) : null));
 +        })
 +        .child(btn("volchan-herd", "package-check", "Volchan's Herd", () => openHerd(), herdTodo ? t.accent : null,
 +          herdTodo ? svg("state-icons/info.svg").absolute().top(4).right(7).size(10).text_color(t.accent) : null))
 +        .when(Boolean(this.revive), (el) => el.child(btn("revive", "rotate-ccw-clock", tr("rail.revive"), () => run("mod.open", { name: "revive" }))))
-+        .child(btn("mod-updates", "refresh", tr("rail.modUpdates"), () => openSettings("mod-updates", 0.8, 0.85), n > 0 ? t.accent : null,
++        .child(btn("mod-updates", "refresh", tr("rail.modUpdates"), () => run("mod.open", { name: "mod-updates" }), n > 0 ? t.accent : null,
 +          n > 0 ? div().absolute().top(1).right(4).min_w(15).h(15).px(3).rounded(8).bg(t.accent).text_color(t.background).text_size(10).font_bold().flex().items_center().justify_center().child(String(n)) : null))
 +        .child(btn("machine", "monitor", tr("rail.addMachine"), () => run("mod.open", { name: "machine-add" })))
 +        .child(btn("settings", "settings", tr("rail.settings"), () => run("app.settings"), null,

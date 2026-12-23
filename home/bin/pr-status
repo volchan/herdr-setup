@@ -11,6 +11,7 @@ PR: {id, title, url, draft, branch, ci: running|failed|expired|passed|none, chec
 import json
 import os
 import re
+import shutil
 import subprocess
 import tempfile
 import sys
@@ -24,7 +25,8 @@ TIMEOUT = 60
 
 
 def sh(*argv):
-    p = subprocess.run(argv, capture_output=True, text=True, timeout=TIMEOUT, stdin=subprocess.DEVNULL)
+    # On Windows az is az.cmd: subprocess ignores PATHEXT, shutil.which does not.
+    p = subprocess.run([shutil.which(argv[0]) or argv[0], *argv[1:]], capture_output=True, text=True, timeout=TIMEOUT, stdin=subprocess.DEVNULL)
     if p.returncode:
         raise RuntimeError((p.stderr or p.stdout).strip().splitlines()[-1] if (p.stderr or p.stdout).strip() else f"{argv[0]} failed")
     return p.stdout

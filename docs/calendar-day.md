@@ -85,7 +85,7 @@ sudo apt install pulseaudio-utils         # or paplay
 - **Notes**: the first 600 characters of the event's description.
 - Footer: **Close**, and **Open the meeting** when a video link is found (Google Meet, Zoom, Microsoft Teams or
   Webex, searched for in the event's link, location and notes; otherwise the first web link).
-- **Esc** closes the window; drag it by its header to move it.
+- **Esc** or a click beside the window closes it.
 
 ![Event details with attendees and the Open the meeting button](images/calendar-day-details.png)
 
@@ -181,7 +181,8 @@ leave empty to keep it". Click **Test and save**.
 
 An iCal address is a private link to a calendar feed. Treat a secret address like a password: anyone with it can
 read the calendar. The setup stores the addresses outside the mod folder, in
-`~/.config/herdr-app/data/calendar-day.json`, and only ever shows them masked.
+`~/.config/herdr-app/data/calendar-day.json` (readable by its owner only on macOS and Linux), and only ever shows
+them masked, error messages included.
 
 ### Google Calendar
 
@@ -244,7 +245,7 @@ is downloaded at most every 10 minutes.
   - **Address refused by {host} (403)** or **{host} returned 404**: the link was revoked or mistyped. Copy it again.
   - **This isn't an iCal calendar**: the address returns a web page, not a calendar.
   - **Calendar too big: more than 8 MB**: use a smaller calendar, or a published view with less history.
-  - **No response** / **Can't be read**: network problem or server down. Try again later.
+  - **No response** / **Could not reach {host}** / **Can't be read**: network problem or server down. Try again later.
 - **Classic Outlook not found** (Windows): only the classic Outlook app shares its calendar. With the new Outlook,
   publish the calendar and add its ICS link as an **iCal address**.
 - **Outlook isn't responding** (Windows): Outlook is busy or showing a dialog. Bring it to the front, close the

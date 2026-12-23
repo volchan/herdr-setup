@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Update external Herdr mods without losing local patches (3-way merge per file).
 
-  herdr-mod-update status [--fetch] [--notify] [--json] [mod…]   what changed upstream, what we patched (only the named mods if any;
+  herdr-mod-update status [--fetch] [--json] [mod…]   what changed upstream, what we patched (only the named mods if any;
                                                  a mod whose origin can't be read gets {"name", "error"})
   herdr-mod-update details <mod>                 JSON: upstream commits and what an update would do to each file (nothing is touched)
-  herdr-mod-update merge <mod>                   stage the merge in .merge/<mod>/ (nothing is touched)
+  herdr-mod-update merge <mod> [--head <sha>]    stage the merge in .merge/<mod>/ (nothing is touched)
   herdr-mod-update apply <mod>                   copy the staged result in, after a backup
-  herdr-mod-update update <mod> [--json]         merge then apply; stops with the files in conflict if any
+  herdr-mod-update update <mod> [--head <sha>] [--json]
+                                                 merge then apply; stops with the files in conflict if any
+--head merges that upstream commit (the one details showed) instead of fetching and taking the origin's latest.
 
   herdr-mod-update publisher                     exit 0 on a computer that holds the setup's signing key
 
@@ -19,24 +21,8 @@ HOME = os.path.expanduser("~")
 CFG = os.environ.get("HERDR_APP_HOME") or f"{HOME}/.config/herdr-app"
 CACHE = f"{HOME}/.cache/herdr-upstream"
 BACKUPS = f"{HOME}/.local/share/herdr-backups"
-STATE = f"{HOME}/.local/state/herdr-mod-update/notified.json"
 MARK = ("<<<<<<<", ">>>>>>>")
 DIFF_LINES = 400
-
-
-def notice_lang():
-    """The setup's language for the macOS notification: setup.json "lang", else the system's first language."""
-    try:
-        lang = json.load(open(f"{CFG}/setup.json", encoding="utf-8")).get("lang")
-    except (OSError, ValueError):
-        lang = None
-    if lang in ("fr", "en"):
-        return lang
-    try:
-        first = subprocess.run(["defaults", "read", "-g", "AppleLanguages"], capture_output=True, text=True).stdout.split('"')
-    except OSError:
-        first = []
-    return "en" if len(first) > 1 and not first[1].startswith("fr") else "fr"
 
 
 def git(repo, *args, check=False, text=True):
@@ -142,13 +128,28 @@ PENDING = f"{CFG}/data/mod-update/pending.json"
 SIGNING_KEY = f"{HOME}/.ssh/herdr-setup-signing"
 
 
-def is_publisher():
-    """Only a computer holding the private key the setup's versions are signed with merges external mods; every other
-    copy gets them with the setup's updates (which it accepts only signed by that key). A file can't fake it."""
+def signer_keys():
+    """The setup's signing key as "type base64": its .pub beside it, else what ssh-agent holds (a key with a passphrase
+    lives there). The private key is never read."""
+    keys = []
     try:
-        pub = subprocess.run(["ssh-keygen", "-y", "-P", "", "-f", SIGNING_KEY], capture_output=True, text=True, timeout=10).stdout.split()[:2]
+        keys.append(open(f"{SIGNING_KEY}.pub").read())
+    except OSError:
+        pass
+    try:
+        keys.append(subprocess.run(["ssh-add", "-L"], capture_output=True, text=True, timeout=10).stdout)
     except (OSError, subprocess.SubprocessError):
+        pass
+    return {tuple(l.split()[:2]) for k in keys for l in k.splitlines() if len(l.split()) >= 2}
+
+
+def is_publisher():
+    """Only a computer holding the key the setup's versions are signed with merges external mods; every other copy
+    gets them with the setup's updates (which it accepts only signed by that key). The private key file must be
+    here and its public half (.pub, or ssh-agent) listed in setup-signers or the publish clone's allowed_signers."""
+    if not os.path.isfile(SIGNING_KEY):
         return False
+    pubs = signer_keys()
     trusted = [f"{CFG}/setup-signers"]
     try:
         trusted.append(f"{open(f'{CFG}/.publish-repo').read().strip()}/setup/allowed_signers")
@@ -156,7 +157,7 @@ def is_publisher():
         pass
     for f in trusted:
         try:
-            if len(pub) == 2 and any(l.split()[-2:] == pub for l in open(f) if l.strip()):
+            if any(tuple(l.split()[-2:]) in pubs for l in open(f) if l.strip() and not l.startswith("#")):
                 return True
         except OSError:
             pass
@@ -213,33 +214,48 @@ def gather(fetch, names=None):
 
 
 def cmd_status(args):
-    rows = gather("--fetch" in args or "--notify" in args, {a for a in args if not a.startswith("--")})
+    rows = gather("--fetch" in args, {a for a in args if not a.startswith("--")})
     if "--json" in args:
         print(json.dumps(rows)); return
     for r in rows:
         if "error" in r:
             print(f"{r['name']:28} error    {r['error']}"); continue
         print(f"{r['name']:28} {'update' if r['update'] else 'current':8} upstream files changed: {r['upstream_changed']:3}  our patched files: {r['patched']:3}  both: {r['both']:3}  {r['base'][:7]}->{r['head'][:7]}")
-    news = [(r["name"], r["upstream_changed"], r["head"]) for r in rows if r.get("update")]
-    if "--notify" in args and news:
-        os.makedirs(os.path.dirname(STATE), exist_ok=True)
-        seen = json.load(open(STATE)) if os.path.exists(STATE) else {}
-        fresh = [n for n in news if seen.get(n[0]) != n[2]]
-        if fresh:
-            names = ", ".join(n[0] for n in fresh)
-            msg = (f"Mise à jour disponible : {names}. Ouvrir Mises à jour dans la barre latérale de Herdr." if notice_lang() == "fr"
-                   else f"Update available: {names}. Open Updates in the Herdr sidebar.")
-            if sys.platform == "darwin":
-                subprocess.run(["osascript", "-e", f'display notification "{msg}" with title "Herdr mods"'])
-            for n in fresh:
-                seen[n[0]] = n[2]
-            json.dump(seen, open(STATE, "w"))
-            print("notified:", names)
 
 
-def do_merge(name, stage=None, fetch=True):
+def norm(data):
+    return data.replace(b"\r\n", b"\n")
+
+
+def merge3(ours, base, new, tmp):
+    """git merge-file on the three versions, line endings made LF first (a Windows checkout's CRLF would conflict on
+    every line): (merged bytes, number of conflicts)."""
+    os.makedirs(tmp, exist_ok=True)
+    paths = [f"{tmp}/{n}" for n in ("ours", "base", "upstream")]
+    for p, data in zip(paths, (ours, base, new)):
+        open(p, "wb").write(norm(data))
+    r = subprocess.run(["git", "merge-file", "-p", "-L", "ours", "-L", "base", "-L", "upstream", *paths], capture_output=True)
+    return r.stdout, max(r.returncode, 0)
+
+
+def pinned(d, head):
+    """The full sha of the commit asked for (--head), refusing one this cache doesn't have."""
+    r = git(d, "rev-parse", "-q", "--verify", f"{head}^{{commit}}")
+    if r.returncode or len(head) not in (40, 64) or head.strip("0123456789abcdef"):
+        raise SystemExit("@headUnknown")
+    return r.stdout.strip()
+
+
+def option(args, flag):
+    """The value after flag; a flag without one stops (IndexError) rather than being ignored."""
+    return args[args.index(flag) + 1] if flag in args else None
+
+
+def do_merge(name, stage=None, fetch=True, head=None):
+    """Stage the merge of the origin at head (the reviewed commit; without it, the origin's latest after a fetch)."""
     cfg = load(); m = cfg["mods"][name]
-    d = ensure_repo(m, fetch); head = head_of(d)
+    d = ensure_repo(m, fetch and not head)
+    head = pinned(d, head) if head else head_of(d)
     base, new, ours, up, patched = analyse(name, m, head)
     if stage is None:
         stage = f"{CFG}/.merge/{name.replace(':', '_')}"
@@ -266,13 +282,16 @@ def do_merge(name, stage=None, fetch=True):
             side = "upstream deleted it, we changed it" if n is None else "we deleted it, upstream changed it" if o is None else "both added it differently"
             open(f"{out}.CONFLICT", "w").write(f"{k}: {side}. Keep or delete {os.path.basename(k)}, then delete this note.\n")
             conflicts += 1; report.append(("CONFLICT (add/remove)", k)); continue
-        tmp = f"{stage}/.tmp"; os.makedirs(tmp, exist_ok=True)
-        open(f"{tmp}/base", "wb").write(blob(d, b)); open(f"{tmp}/new", "wb").write(blob(d, n))
-        shutil.copy(local[k], f"{tmp}/ours")
-        r = subprocess.run(["git", "merge-file", "-p", "-L", "ours", "-L", "base", "-L", "upstream", f"{tmp}/ours", f"{tmp}/base", f"{tmp}/new"], capture_output=True)
-        open(out, "wb").write(r.stdout)
-        if r.returncode > 0:
-            conflicts += 1; report.append((f"CONFLICT x{r.returncode}", k))
+        three = (open(local[k], "rb").read(), blob(d, b), blob(d, n))
+        if any(b"\0" in x for x in three):     # binary, changed on both sides: no line merge, someone picks one
+            shutil.copy(local[k], out)
+            open(f"{out}.CONFLICT", "w").write(f"{k}: binary, changed here and upstream. Kept ours; upstream's is "
+                                               f"git -C {d} show {head}:{m['path']}/{k}. Keep one, then delete this note.\n")
+            conflicts += 1; report.append(("CONFLICT (binary)", k)); continue
+        merged, n_conf = merge3(*three, f"{stage}/.tmp")
+        open(out, "wb").write(merged)
+        if n_conf:
+            conflicts += 1; report.append((f"CONFLICT x{n_conf}", k))
         else:
             report.append(("merged", k))
     shutil.rmtree(f"{stage}/.tmp", ignore_errors=True)
@@ -282,7 +301,7 @@ def do_merge(name, stage=None, fetch=True):
 
 def cmd_merge(args):
     name = args[0]
-    stage, report, conflicts = do_merge(name)
+    stage, report, conflicts = do_merge(name, head=option(args, "--head"))
     for what, k in report:
         if what != "keep":
             print(f"  {what:24} {k}")
@@ -331,7 +350,12 @@ def cmd_apply(args):
 
 def cmd_update(args):
     name = args[0]; as_json = "--json" in args
-    stage, report, conflicts = do_merge(name)
+    try:
+        stage, report, conflicts = do_merge(name, head=option(args, "--head"))
+    except SystemExit as e:
+        if as_json and isinstance(e.code, str):
+            print(json.dumps({"ok": False, "conflicts": [], "error": e.code}))
+        raise
     if conflicts:
         bad = [k for w, k in report if w.startswith("CONFLICT")]
         out = {"ok": False, "conflicts": bad, "stage": stage}
@@ -350,8 +374,10 @@ def cmd_update(args):
 def cmd_details(args):
     name = args[0]
     m = load()["mods"][name]
-    stage, report, conflicts = do_merge(name, stage=tempfile.mkdtemp(prefix="herdr-details-"), fetch=False)
-    d = repo_dir(m); head = head_of(d)
+    # One head read for the whole answer: it is the commit the person reviews, and the one update --head merges.
+    head = head_of(ensure_repo(m, False))
+    stage, report, conflicts = do_merge(name, stage=tempfile.mkdtemp(prefix="herdr-details-"), fetch=False, head=head)
+    d = repo_dir(m)
     log = git(d, "log", "--no-merges", "--pretty=%h\t%s\t%an\t%as", f"{m['base']}..{head}", "--", m["path"]).stdout.splitlines()
     commits = [dict(zip(("sha", "subject", "author", "date"), l.split("\t"))) for l in log if l]
     shutil.rmtree(stage, ignore_errors=True)
@@ -363,7 +389,17 @@ def cmd_details(args):
                       "conflicts": [f["file"] for f in files if f["action"].startswith("CONFLICT")]}))
 
 
+def demo():
+    with tempfile.TemporaryDirectory() as t:
+        assert merge3(b"A\r\nb\r\nc\r\nd\r\n", b"a\nb\nc\nd\n", b"a\nb\nc\nD\n", t) == (b"A\nb\nc\nD\n", 0)
+        assert merge3(b"x\n", b"a\n", b"y\n", t)[1] == 1
+    assert option(["m", "--head", "abc", "--json"], "--head") == "abc" and option(["m", "--json"], "--head") is None
+    print("ok")
+
+
 def main():
+    if sys.argv[1:] == ["--demo"]:
+        return demo()
     if len(sys.argv) > 1 and sys.argv[1] == "publisher":
         raise SystemExit(0 if PUBLISHER else 1)
     if len(sys.argv) < 2 or sys.argv[1] not in ("status", "merge", "apply", "update", "details"):

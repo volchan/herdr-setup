@@ -19,7 +19,7 @@ Il fonctionne avec GitHub (via `gh`) et Azure DevOps (via `az`), sur cet ordinat
 
 ## Prérequis
 
-- **git** sur la machine du space, et **Python 3** sur cet ordinateur (`python3` ; `python` sous Windows).
+- **git** sur la machine du space, et **Python 3** sur cet ordinateur (`python3` ; `python` sous Windows).
 - Le remote `origin` du dépôt sur GitHub ou Azure DevOps.
 
 **GitHub** : la CLI GitHub, connectée.
@@ -145,7 +145,7 @@ Non proposé sur les brouillons.
 ## Réglages
 
 Il n'y a pas de fenêtre de réglages ; les choix faits dans le panneau sont enregistrés dans
-`~/.config/herdr-app/mods/pull-requests/config.json` :
+`~/.config/herdr-app/mods/pull-requests/config.json` :
 
 | Réglage | Où | Par défaut |
 |---------|----|------------|

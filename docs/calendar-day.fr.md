@@ -90,7 +90,7 @@ sudo apt install pulseaudio-utils         # ou paplay
 - **Notes** : les 600 premiers caractères de la description de l'événement.
 - Pied : **Fermer**, et **Ouvrir la réunion** quand un lien de visio est trouvé (Google Meet, Zoom, Microsoft Teams,
   Webex, cherchés dans le lien, le lieu et les notes de l'événement ; sinon le premier lien web).
-- **Échap** ferme la fenêtre ; elle se déplace en la faisant glisser par son en-tête.
+- **Échap** ou un clic à côté de la fenêtre la ferme.
 
 ![Détails d'un événement avec les participants et le bouton Ouvrir la réunion](images/calendar-day-details.png)
 
@@ -194,7 +194,8 @@ calendar.google.com/… · vide pour la garder ». Cliquer sur **Tester et enre
 
 Une adresse iCal est un lien privé vers un flux de calendrier. Une adresse secrète se traite comme un mot de passe :
 toute personne qui la détient peut lire l'agenda. Le setup stocke les adresses hors du dossier du mod, dans
-`~/.config/herdr-app/data/calendar-day.json`, et ne les affiche que masquées.
+`~/.config/herdr-app/data/calendar-day.json` (lisible par son seul propriétaire sous macOS et Linux), et ne les
+affiche que masquées, messages d'erreur compris.
 
 ### Google Agenda
 
@@ -261,7 +262,8 @@ adresse iCal est téléchargée au plus toutes les 10 minutes.
     nouveau.
   - **Ce n'est pas un agenda iCal** : l'adresse renvoie une page web, pas un calendrier.
   - **Agenda trop gros : plus de 8 Mo** : utiliser un agenda plus petit, ou une vue publiée avec moins d'historique.
-  - **Pas de réponse** / **Lecture impossible** : problème réseau ou serveur en panne. Réessayer plus tard.
+  - **Pas de réponse** / **{hôte} injoignable** / **Lecture impossible** : problème réseau ou serveur en panne.
+    Réessayer plus tard.
 - **Outlook classique introuvable** (Windows) : seule l'application Outlook classique partage son agenda. Avec le
   nouvel Outlook, publier le calendrier et ajouter son lien ICS comme **Adresse iCal**.
 - **Outlook ne répond pas** (Windows) : Outlook est occupé ou affiche une boîte de dialogue. L'amener au premier plan,

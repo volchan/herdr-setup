@@ -1,8 +1,506 @@
+diff --git a/act.js b/act.js
+index 627c50797f0f941ca38f9ac51dbc4dba8810b9b4..93f83d29a9db8c3d79d1209e661ea70d30b3a96e 100644
+--- a/act.js
++++ b/act.js
+@@ -1,6 +1,7 @@
+ import { exec, notify, setShared, openOverlay, run } from "herdr";
+ import { dialogFor, dialogHeight, doneText } from "./git.js";
+ import { executeAction } from "./execute.js";
++import { t as tr } from "./i18n.js";
+ 
+ // Runs an action's git commands in order, stopping at the first failure. Every
+ // graph copy refreshes after, whether or not its folder watch saw the change.
+@@ -8,7 +9,7 @@ export async function perform(action, values, ctx, { toast = true } = {}) {
+   try {
+     const result = await executeAction(action, values, ctx, exec);
+     if (!result.ok) {
+-      if (toast) notify({ title: "Couldn't do that", body: result.message, level: "error" });
++      if (toast) notify({ title: tr("act.failed"), body: result.message, level: "error" });
+       return result;
+     }
+     notify({ title: doneText(action, values), level: "success", timeout: 3000 });
+@@ -17,7 +18,7 @@ export async function perform(action, values, ctx, { toast = true } = {}) {
+     return { ok: true };
+   } catch (e) {
+     const message = String(e?.message ?? e);
+-    if (toast) notify({ title: "Git didn't run", body: message, level: "error" });
++    if (toast) notify({ title: tr("act.gitFailed"), body: message, level: "error" });
+     return { ok: false, message };
+   } finally {
+     setShared("git-graph.changed", Date.now());
+diff --git a/copy-message.js b/copy-message.js
+index 9788bd8f21b27df302bf1e37b63c650d5297ba6b..bfb7adbe42769e8af01f1571e04d4a28330fc46c 100644
+--- a/copy-message.js
++++ b/copy-message.js
+@@ -1,13 +1,13 @@
+ // Read the selected commit's full message on its own machine, without a shell.
+-import { READ } from "./git.js";
++import { READ, tx } from "./git.js";
+ 
+ export async function readCommitMessage(hash, ctx, exec) {
+   if (typeof hash !== "string" || !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(hash)) {
+-    return { ok: false, message: "Invalid commit identity." };
++    return { ok: false, message: tx("copy.invalid") };
+   }
+   try {
+     const result = await exec("git", [...READ, "show", "-s", "--format=%B", "--no-show-signature", hash, "--"], { cwd: ctx.root, on: ctx.on });
+-    if (result.code !== 0) return { ok: false, message: result.stderr?.trim() || "Couldn't read the commit message." };
++    if (result.code !== 0) return { ok: false, message: result.stderr?.trim() || tx("copy.failed") };
+     // Git's pretty printer appends one newline beyond the message terminator.
+     return { ok: true, text: result.stdout.replace(/\n$/, "") };
+   } catch (e) {
+diff --git a/dialog.js b/dialog.js
+index 85c8ba4253d4f39bd70ba0db939df32b3a3ce486..931c8ed135fef554f64429790dcdb0a6935ee760 100644
+--- a/dialog.js
++++ b/dialog.js
+@@ -7,6 +7,7 @@ import { props, closeOverlay, theme } from "herdr";
+ import { dialogFor, initialValues, validate } from "./git.js";
+ import { perform } from "./act.js";
+ import { icon } from "./menu.js";
++import { t as tr } from "./i18n.js";
+ 
+ export class Dialog {
+   init(cx) {
+@@ -52,7 +53,7 @@ export class Dialog {
+   }
+ 
+   render() {
+-    const t = theme(), s = this.spec, danger = this.danger();
++    const t = theme(), s = this.spec = dialogFor(props().action, props().ctx), danger = this.danger();
+     const label = (text) => div().pt(14).pb(7).text_size(11.5).text_color(t.dim).child(text);
+     const button = (id, text, primary, action) => h_flex().id(id).h(32).px(14).items_center().rounded(8).border_1()
+       .border_color(primary ? (danger ? t.ansi1 : t.solid) : t.input).bg(primary ? (danger ? t.ansi1 : t.solid) : t.raised)
+@@ -65,10 +66,10 @@ export class Dialog {
+         else return;
+         cx.stop_propagation();
+       })
+-      .child(h_flex().items_center().child(div().flex_1().text_size(15).font_semibold().child(s.title)).child(div().text_size(11).text_color(t.dim).child("Esc")))
++      .child(h_flex().items_center().child(div().flex_1().text_size(15).font_semibold().child(s.title)).child(div().text_size(11).text_color(t.dim).child(tr("esc"))))
+       .when(Boolean(s.detail), (el) => el.child(div().pt(8).text_color(t.muted).child(s.detail)))
+       .children(this.inputs.map(({ field, state }, i) => v_flex()
+-        .child(label(field.label))
++        .child(label(s.inputs[i].label))
+         .child(Input.new(state).h(36).px(10).rounded(9).border_1().border_color(this.focusedInput === i ? t.accent : t.input).bg(t.background).text_size(12.8).text_color(t.foreground))))
+       .when(Boolean(s.choice), (el) => el.child(label(s.choice.label)).children(s.choice.options.map((o) => {
+         const on = this.values[s.choice.id] === o.value;
+@@ -91,7 +92,7 @@ export class Dialog {
+       .when(Boolean(this.error), (el) => el.child(div().pt(12).text_size(12).text_color(t.ansi1).child(this.error)))
+       .child(div().flex_1())
+       .child(h_flex().pt(16).gap(8).justify_end()
+-        .child(button("gd-cancel", "Cancel", false, () => closeOverlay(props().overlay)))
+-        .child(button("gd-ok", this.busy ? "Working…" : s.confirm, true, (_e, cx) => this.confirm(cx))));
++        .child(button("gd-cancel", tr("cancel"), false, () => closeOverlay(props().overlay)))
++        .child(button("gd-ok", this.busy ? tr("working") : s.confirm, true, (_e, cx) => this.confirm(cx))));
+   }
+ }
+diff --git a/execute.js b/execute.js
+index 1297e14294b92aad22f040756753c692b21cc0ae..b389b4677fb533377de6454380630060e3a24547 100644
+--- a/execute.js
++++ b/execute.js
+@@ -1,6 +1,6 @@
+ // Action execution is separate from the UI so context checks can be tested
+ // against disposable repositories. exec has Herdr's (program, argv, options) shape.
+-import { READ, commandsFor, gitError } from "./git.js";
++import { READ, commandsFor, gitError, tx } from "./git.js";
+ 
+ export async function executeAction(action, values, ctx, exec) {
+   const git = (args) => exec("git", args, { cwd: ctx.root, on: ctx.on });
+@@ -13,19 +13,19 @@ export async function executeAction(action, values, ctx, exec) {
+     // Exit 1 means unborn HEAD or detached HEAD, respectively. Other failures
+     // are not empty states and must not authorize a mutation.
+     if (![0, 1].includes(head.code) || ![0, 1].includes(branch.code)) {
+-      return { ok: false, message: "Cannot verify the repository state. Close this action and refresh the graph." };
++      return { ok: false, message: tx("execute.verify") };
+     }
+     const actualHead = head.code === 0 ? head.stdout.trim() : null;
+     const actualBranch = branch.code === 0 ? branch.stdout.trim() : null;
+     if (actualHead !== ctx.head || actualBranch !== ctx.current) {
+-      return { ok: false, stale: true, message: "The repository's branch or HEAD changed. Close this action, refresh the graph, and review it again." };
++      return { ok: false, stale: true, message: tx("execute.stale") };
+     }
+   }
+   // Staging everything would mark unresolved conflicts resolved and commit their markers.
+   if (action.type === "commit" && values.all) {
+     const unmerged = await git([...READ, "ls-files", "--unmerged"]);
+     if (unmerged.code !== 0 || unmerged.stdout.trim()) {
+-      return { ok: false, message: "There are unresolved merge conflicts. Resolve them first, or untick \"Stage every change\" to let git decide." };
++      return { ok: false, message: tx("execute.conflicts") };
+     }
+   }
+   // Git has no transaction spanning these commands and other terminals. This
+diff --git a/git.js b/git.js
+index e2823f9b9cc32cabb95babfddaa8280d34c1d288..b390686c915621c4ab9ce12c3cf894957f1322d1 100644
+--- a/git.js
++++ b/git.js
+@@ -4,6 +4,11 @@
+ 
+ // Reads write nothing under .git (no index refresh or lock, no fsmonitor
+ // cookie), so the folder watch never wakes for the panel's own reads.
++// Texts come from the mod's i18n: main.js hands its t() over, node tests get the keys.
++let tr = (key) => key;
++export const useTexts = (t) => { tr = t; };
++export const tx = (key, vars) => tr(key, vars);
++
+ export const READ = ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "diff.autoRefreshIndex=false"];
+ export const STATUS = ["status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all"];
+ export const UNCOMMITTED = "*";
+@@ -16,7 +21,7 @@ const refName = (s) => typeof s === "string" && s.length > 0 && !/^[-/]/.test(s)
+ 
+ function checkCommit(commit) {
+   if (!objectId(commit?.hash) || !Array.isArray(commit.parents) || !commit.parents.every(objectId)) {
+-    throw new Error("Invalid commit identity");
++    throw new Error(tr("error.identity"));
+   }
+ }
+ 
+@@ -45,7 +50,7 @@ export function parseRefs(text) {
+ export function parseLog(text) {
+   if (!text) return [];
+   const fields = text.split("\0");
+-  if (fields.pop() !== "" || fields.length % 7 !== 0) throw new Error("Invalid history framing");
++  if (fields.pop() !== "" || fields.length % 7 !== 0) throw new Error(tr("error.framing"));
+   const commits = [];
+   for (let i = 0; i < fields.length; i += 7) {
+     const [hash, parents, author, email, time, refs, subject] = fields.slice(i, i + 7);
+@@ -53,7 +58,7 @@ export function parseLog(text) {
+     const commit = { hash, parents: parents ? parents.split(" ") : [], author, email, time: Number(time), refs: parsed, subject,
+       head: parsed.some((r) => r.head || r.kind === "detached") };
+     checkCommit(commit);
+-    if (!/^\d+$/.test(time) || !Number.isSafeInteger(commit.time)) throw new Error("Invalid commit time");
++    if (!/^\d+$/.test(time) || !Number.isSafeInteger(commit.time)) throw new Error(tr("error.time"));
+     commits.push(commit);
+   }
+   return commits;
+@@ -73,7 +78,7 @@ export function parseStatus(text) {
+ export function withUncommitted(commits, changes, head) {
+   if (!changes) return commits;
+   return [{ hash: UNCOMMITTED, parents: head ? [head] : [], uncommitted: true, dashed: true, refs: [], head: false,
+-    subject: `Uncommitted changes (${changes})`, author: "", email: "", time: null }, ...commits];
++    subject: tr("uncommitted.subject", { n: changes }), author: "", email: "", time: null }, ...commits];
+ }
+ 
+ // Labels are drawn at these exact widths (monospace text, fixed padding and
+@@ -142,54 +147,54 @@ export function menuFor(target, ctx) {
+   let sections;
+   if (target.kind === "uncommitted") {
+     sections = [
+-      section(item("Commit…", "commit", { type: "commit", staged: Boolean(target.staged) })),
+-      section(item("Stash uncommitted changes…", "stash", { type: "stash" })),
+-      section(item("Reset uncommitted changes…", "reset", { type: "resetUncommitted" })),
+-      section(item("Show in Changes panel", "mods/changes/changes.svg", { type: "showChanges" })),
++      section(item(tr("menu.commit"), "commit", { type: "commit", staged: Boolean(target.staged) })),
++      section(item(tr("menu.stash"), "stash", { type: "stash" })),
++      section(item(tr("menu.resetUncommitted"), "reset", { type: "resetUncommitted" })),
++      section(item(tr("menu.showChanges"), "mods/changes/changes.svg", { type: "showChanges" })),
+     ];
+   } else if (target.kind === "branch") {
+     const name = target.name, current = name === ctx.current;
+     sections = [
+-      section(!current && item("Checkout branch", "branch", { type: "checkout", name }),
+-        item("Rename branch…", "rename", { type: "renameBranch", name }),
+-        !current && item("Delete branch…", "trash", { type: "deleteBranch", name })),
+-      section(!current && item(`Merge into ${cur}…`, "merge", { type: "merge", ref: name, what: `branch ${name}` }),
+-        !current && item(`Rebase ${cur} on this branch…`, "rebase", { type: "rebase", ref: name, what: `branch ${name}` })),
+-      section(ctx.remotes.length > 0 && item("Push branch…", "push", { type: "push", name })),
+-      section(item("Copy branch name", "copy", { type: "copy", text: name })),
++      section(!current && item(tr("menu.checkoutBranch"), "branch", { type: "checkout", name }),
++        item(tr("menu.renameBranch"), "rename", { type: "renameBranch", name }),
++        !current && item(tr("menu.deleteBranch"), "trash", { type: "deleteBranch", name })),
++      section(!current && item(tr("menu.mergeInto", { cur }), "merge", { type: "merge", ref: name, what: tr("what.branch", { name }) }),
++        !current && item(tr("menu.rebaseOnBranch", { cur }), "rebase", { type: "rebase", ref: name, what: tr("what.branch", { name }) })),
++      section(ctx.remotes.length > 0 && item(tr("menu.pushBranch"), "push", { type: "push", name })),
++      section(item(tr("menu.copyBranch"), "copy", { type: "copy", text: name })),
+     ];
+   } else if (target.kind === "remote") {
+     const name = target.name, slash = name.indexOf("/"), remote = name.slice(0, slash), branch = name.slice(slash + 1);
+     const local = ctx.branches.includes(branch);
+     sections = [
+       section(branch !== ctx.current && (local
+-        ? item(`Checkout ${branch}`, "branch", { type: "checkout", name: branch })
+-        : item("Checkout branch…", "branch", { type: "checkoutRemote", name, remote, branch }))),
+-      section(item(`Merge into ${cur}…`, "merge", { type: "merge", ref: name, what: `remote branch ${name}` })),
+-      section(item("Delete remote branch…", "trash", { type: "deleteRemoteBranch", name, remote, branch })),
+-      section(item("Copy branch name", "copy", { type: "copy", text: name })),
++        ? item(tr("menu.checkoutNamed", { name: branch }), "branch", { type: "checkout", name: branch })
++        : item(tr("menu.checkoutBranchAsk"), "branch", { type: "checkoutRemote", name, remote, branch }))),
++      section(item(tr("menu.mergeInto", { cur }), "merge", { type: "merge", ref: name, what: tr("what.remoteBranch", { name }) })),
++      section(item(tr("menu.deleteRemoteBranch"), "trash", { type: "deleteRemoteBranch", name, remote, branch })),
++      section(item(tr("menu.copyBranch"), "copy", { type: "copy", text: name })),
+     ];
+   } else if (target.kind === "tag") {
+     const name = target.name;
+     sections = [
+-      section(item("Delete tag…", "trash", { type: "deleteTag", name })),
+-      section(ctx.remotes.length > 0 && item("Push tag…", "push", { type: "pushTag", name })),
+-      section(item("Copy tag name", "copy", { type: "copy", text: name })),
++      section(item(tr("menu.deleteTag"), "trash", { type: "deleteTag", name })),
++      section(ctx.remotes.length > 0 && item(tr("menu.pushTag"), "push", { type: "pushTag", name })),
++      section(item(tr("menu.copyTag"), "copy", { type: "copy", text: name })),
+     ];
+   } else {
+     const hash = c.hash, short = shortHash(hash), here = hash === ctx.head, merge = c.parents.length > 1;
+     sections = [
+-      section(item("Add tag…", "tag", { type: "addTag", hash, short }),
+-        item("Create branch…", "plus", { type: "createBranch", hash, short })),
+-      section(!here && item("Checkout…", "commit", { type: "checkoutCommit", hash, short }),
+-        !here && item("Cherry pick…", "cherry", { type: "cherryPick", hash, short, merge }),
+-        item("Revert…", "revert", { type: "revert", hash, short, merge })),
+-      section(!here && item(`Merge into ${cur}…`, "merge", { type: "merge", ref: hash, what: `commit ${short}` }),
+-        !here && item(`Rebase ${cur} on this commit…`, "rebase", { type: "rebase", ref: hash, what: `commit ${short}` }),
+-        item(`Reset ${cur} to this commit…`, "reset", { type: "reset", hash, short })),
+-      section(item("Copy commit hash", "copy", { type: "copy", text: hash }),
+-        item("Copy commit subject", "copy", { type: "copy", text: c.subject }),
+-        item("Copy full commit message", "copy", { type: "copyMessage", hash })),
++      section(item(tr("menu.addTag"), "tag", { type: "addTag", hash, short }),
++        item(tr("menu.createBranch"), "plus", { type: "createBranch", hash, short })),
++      section(!here && item(tr("menu.checkoutCommit"), "commit", { type: "checkoutCommit", hash, short }),
++        !here && item(tr("menu.cherryPick"), "cherry", { type: "cherryPick", hash, short, merge }),
++        item(tr("menu.revert"), "revert", { type: "revert", hash, short, merge })),
++      section(!here && item(tr("menu.mergeInto", { cur }), "merge", { type: "merge", ref: hash, what: tr("what.commit", { name: short }) }),
++        !here && item(tr("menu.rebaseOnCommit", { cur }), "rebase", { type: "rebase", ref: hash, what: tr("what.commit", { name: short }) }),
++        item(tr("menu.resetTo", { cur }), "reset", { type: "reset", hash, short })),
++      section(item(tr("menu.copyHash"), "copy", { type: "copy", text: hash }),
++        item(tr("menu.copySubject"), "copy", { type: "copy", text: c.subject }),
++        item(tr("menu.copyMessage"), "copy", { type: "copyMessage", hash })),
+     ];
+   }
+   const out = [];
+@@ -199,9 +204,9 @@ export function menuFor(target, ctx) {
+ 
+ export const menuHeight = (items) => 10 + items.reduce((n, i) => n + (i.separator ? 9 : 30), 0);
+ 
+-const remoteChoice = (ctx) => ({ id: "remote", label: "Remote", value: ctx.remotes.includes("origin") ? "origin" : ctx.remotes[0],
++const remoteChoice = (ctx) => ({ id: "remote", label: tr("dialog.remote"), value: ctx.remotes.includes("origin") ? "origin" : ctx.remotes[0],
+   options: ctx.remotes.map((r) => ({ value: r, label: r })) });
+-const mergeNote = (a) => (a.merge ? " It's a merge commit: its changes against its first parent are used." : "");
++const mergeNote = (a) => (a.merge ? tr("dialog.mergeNote") : "");
+ 
+ // The dialog an action asks first, or null when it runs at once.
+ // A Manygit row's menu. Herdr's own first: an agent's tab (most picked first, as
+@@ -209,63 +214,64 @@ const mergeNote = (a) => (a.merge ? " It's a merge commit: its changes against i
+ // its uncommitted changes, and its links.
+ function repoMenu(r, ctx) {
+   const st = r.status ?? {}, branch = st.branch, remote = ctx.remotes.length > 0;
+-  const pull = remote && st.upstream && !st.gone && item("Pull…", "fetch", { type: "pull", upstream: st.upstream });
+-  const push = remote && branch && item(st.upstream ? "Push…" : "Push and set upstream…", "push", { type: "push", name: branch });
+-  const fetch = remote && item("Fetch", "refresh", { type: "fetch" });
++  const pull = remote && st.upstream && !st.gone && item(tr("menu.pull"), "fetch", { type: "pull", upstream: st.upstream });
++  const push = remote && branch && item(tr(st.upstream ? "menu.push" : "menu.pushUpstream"), "push", { type: "push", name: branch });
++  const fetch = remote && item(tr("menu.fetch"), "refresh", { type: "fetch" });
+   const sync = st.behind && !st.ahead ? [pull, fetch, push] : st.ahead && !st.behind ? [push, fetch, pull]
+     : !st.upstream ? [push, fetch] : [fetch, pull, push];
+   return [
+-    [...r.agents.slice(0, 3).map((a) => ({ ...item(`New ${a.name} tab`, a.icon ?? "plus", { type: "newTab", folder: r.path, name: a.name, argv: a.run }), image: Boolean(a.icon) && !a.tint })),
+-      item("New terminal tab", "plus", { type: "newTab", folder: r.path })],
++    [...r.agents.slice(0, 3).map((a) => ({ ...item(tr("menu.newAgentTab", { name: a.name }), a.icon ?? "plus", { type: "newTab", folder: r.path, name: a.name, argv: a.run }), image: Boolean(a.icon) && !a.tint })),
++      item(tr("menu.newTerminalTab"), "plus", { type: "newTab", folder: r.path })],
+     section(...sync),
+-    st.dirty > 0 ? section(item("Commit…", "commit", { type: "commit", staged: st.staged > 0 }),
+-      item("Stash uncommitted changes…", "stash", { type: "stash" }),
+-      item("Reset uncommitted changes…", "reset", { type: "resetUncommitted" })) : [],
+-    section(r.web && item(`Open on ${r.web.split("/")[2]}`, "cloud", { type: "openUrl", url: r.web }),
+-      item("Copy path", "copy", { type: "copy", text: r.path }),
+-      branch && item("Copy branch name", "copy", { type: "copy", text: branch })),
++    st.dirty > 0 ? section(item(tr("menu.commit"), "commit", { type: "commit", staged: st.staged > 0 }),
++      item(tr("menu.stash"), "stash", { type: "stash" }),
++      item(tr("menu.resetUncommitted"), "reset", { type: "resetUncommitted" })) : [],
++    section(r.web && item(tr("menu.openOn", { host: r.web.split("/")[2] }), "cloud", { type: "openUrl", url: r.web }),
++      item(tr("menu.copyPath"), "copy", { type: "copy", text: r.path }),
++      branch && item(tr("menu.copyBranch"), "copy", { type: "copy", text: branch })),
+   ].filter((s) => s.length).flatMap((s, i) => (i ? [{ separator: true }, ...s] : s));
+ }
+ 
+ export function dialogFor(action, ctx) {
+-  const cur = currentName(ctx), a = action;
++  const cur = currentName(ctx), a = action, note = mergeNote(a);
++  const mode = (options) => ({ id: "mode", label: tr("dialog.mode"), value: "mixed", options });
+   switch (a.type) {
+-    case "checkoutRemote": return { title: "Checkout remote branch", detail: `Create a local branch that tracks ${a.name}, and check it out.`,
+-      inputs: [{ id: "name", label: "Local branch name", value: a.branch }], confirm: "Checkout" };
+-    case "checkoutCommit": return { title: "Checkout commit", detail: `Check out commit ${a.short}? You'll be on a detached HEAD: new commits belong to no branch until you create one.`, confirm: "Checkout" };
+-    case "createBranch": return { title: "Create branch", detail: `At commit ${a.short}.`,
+-      inputs: [{ id: "name", label: "Branch name", value: "" }], checks: [{ id: "checkout", label: "Check out the new branch", value: false }], confirm: "Create" };
+-    case "addTag": return { title: "Add tag", detail: `At commit ${a.short}.`,
+-      inputs: [{ id: "name", label: "Tag name", value: "" }, { id: "message", label: "Message (makes an annotated tag)", value: "", optional: true }], confirm: "Add tag" };
+-    case "renameBranch": return { title: "Rename branch", detail: `Rename ${a.name}.`, inputs: [{ id: "name", label: "New name", value: a.name }], confirm: "Rename" };
+-    case "deleteBranch": return { title: "Delete branch", detail: `Delete the local branch ${a.name}?`,
+-      checks: [{ id: "force", label: "Force delete, even if it isn't merged", value: false }], confirm: "Delete", danger: true };
+-    case "deleteRemoteBranch": return { title: "Delete remote branch", detail: `Delete ${a.branch} on ${a.remote}? This changes the remote for everyone who uses it.`, confirm: "Delete", danger: true };
+-    case "deleteTag": return { title: "Delete tag", detail: `Delete the local tag ${a.name}?`, confirm: "Delete", danger: true };
+-    case "merge": return { title: "Merge", detail: `Merge ${a.what} into ${cur}?`,
+-      checks: [{ id: "noff", label: "Create a merge commit even if it could fast-forward", value: false }], confirm: "Merge" };
+-    case "rebase": return { title: "Rebase", detail: `Rebase ${cur} on ${a.what}?`, confirm: "Rebase" };
+-    case "cherryPick": return { title: "Cherry pick", detail: `Apply commit ${a.short} on top of ${cur}?${mergeNote(a)}`, confirm: "Cherry pick" };
+-    case "revert": return { title: "Revert", detail: `Add a commit to ${cur} that undoes ${a.short}?${mergeNote(a)}`, confirm: "Revert" };
+-    case "reset": return { title: "Reset", detail: `Move ${cur} to commit ${a.short}.`, confirm: "Reset",
+-      choice: { id: "mode", label: "Mode", value: "mixed", options: [
+-        { value: "soft", label: "Soft", detail: "Keep every change, staged" },
+-        { value: "mixed", label: "Mixed", detail: "Keep every change, unstaged" },
+-        { value: "hard", label: "Hard", detail: "Discard every change", danger: true }] } };
+-    case "push": return { title: "Push branch", detail: `Push ${a.name}.`, choice: remoteChoice(ctx),
+-      checks: [{ id: "upstream", label: "Set as upstream", value: true }], confirm: "Push" };
+-    case "pushTag": return { title: "Push tag", detail: `Push the tag ${a.name}.`, choice: remoteChoice(ctx), confirm: "Push" };
+-    case "commit": return { title: "Commit", detail: ctx.current ? `Commit to ${ctx.current}.` : "You're on a detached HEAD: the commit belongs to no branch until you create one.",
+-      inputs: [{ id: "message", label: "Message", value: "", text: true }],
++    case "checkoutRemote": return { title: tr("checkoutRemote.title"), detail: tr("checkoutRemote.detail", { name: a.name }),
++      inputs: [{ id: "name", label: tr("checkoutRemote.input"), value: a.branch }], confirm: tr("confirm.checkout") };
++    case "checkoutCommit": return { title: tr("checkoutCommit.title"), detail: tr("checkoutCommit.detail", { short: a.short }), confirm: tr("confirm.checkout") };
++    case "createBranch": return { title: tr("createBranch.title"), detail: tr("dialog.atCommit", { short: a.short }),
++      inputs: [{ id: "name", label: tr("createBranch.input"), value: "" }], checks: [{ id: "checkout", label: tr("createBranch.check"), value: false }], confirm: tr("confirm.create") };
++    case "addTag": return { title: tr("addTag.title"), detail: tr("dialog.atCommit", { short: a.short }),
++      inputs: [{ id: "name", label: tr("addTag.input"), value: "" }, { id: "message", label: tr("addTag.message"), value: "", optional: true }], confirm: tr("confirm.addTag") };
++    case "renameBranch": return { title: tr("renameBranch.title"), detail: tr("renameBranch.detail", { name: a.name }), inputs: [{ id: "name", label: tr("renameBranch.input"), value: a.name }], confirm: tr("confirm.rename") };
++    case "deleteBranch": return { title: tr("deleteBranch.title"), detail: tr("deleteBranch.detail", { name: a.name }),
++      checks: [{ id: "force", label: tr("deleteBranch.force"), value: false }], confirm: tr("confirm.delete"), danger: true };
++    case "deleteRemoteBranch": return { title: tr("deleteRemoteBranch.title"), detail: tr("deleteRemoteBranch.detail", { branch: a.branch, remote: a.remote }), confirm: tr("confirm.delete"), danger: true };
++    case "deleteTag": return { title: tr("deleteTag.title"), detail: tr("deleteTag.detail", { name: a.name }), confirm: tr("confirm.delete"), danger: true };
++    case "merge": return { title: tr("merge.title"), detail: tr("merge.detail", { what: a.what, cur }),
++      checks: [{ id: "noff", label: tr("merge.noff"), value: false }], confirm: tr("confirm.merge") };
++    case "rebase": return { title: tr("rebase.title"), detail: tr("rebase.detail", { cur, what: a.what }), confirm: tr("confirm.rebase") };
++    case "cherryPick": return { title: tr("cherryPick.title"), detail: tr("cherryPick.detail", { short: a.short, cur, note }), confirm: tr("confirm.cherryPick") };
++    case "revert": return { title: tr("revert.title"), detail: tr("revert.detail", { cur, short: a.short, note }), confirm: tr("confirm.revert") };
++    case "reset": return { title: tr("reset.title"), detail: tr("reset.detail", { cur, short: a.short }), confirm: tr("confirm.reset"),
++      choice: mode([
++        { value: "soft", label: tr("dialog.soft"), detail: tr("reset.softDetail") },
++        { value: "mixed", label: tr("dialog.mixed"), detail: tr("reset.mixedDetail") },
++        { value: "hard", label: tr("dialog.hard"), detail: tr("reset.hardDetail"), danger: true }]) };
++    case "push": return { title: tr("push.title"), detail: tr("push.detail", { name: a.name }), choice: remoteChoice(ctx),
++      checks: [{ id: "upstream", label: tr("push.upstream"), value: true }], confirm: tr("confirm.push") };
++    case "pushTag": return { title: tr("pushTag.title"), detail: tr("pushTag.detail", { name: a.name }), choice: remoteChoice(ctx), confirm: tr("confirm.push") };
++    case "commit": return { title: tr("commit.title"), detail: ctx.current ? tr("commit.detail", { name: ctx.current }) : tr("commit.detached"),
++      inputs: [{ id: "message", label: tr("dialog.message"), value: "", text: true }],
+       // With changes already staged, commit just those unless the person ticks this.
+-      checks: [{ id: "all", label: "Stage every change first (untracked too)", value: !a.staged }], confirm: "Commit" };
+-    case "pull": return { title: "Pull", detail: `Fast-forward ${cur} to ${a.upstream}? A pull that can't fast-forward changes nothing.`, confirm: "Pull" };
+-    case "stash": return { title: "Stash uncommitted changes", inputs: [{ id: "message", label: "Message", value: "", optional: true }],
+-      checks: [{ id: "untracked", label: "Include untracked files", value: true }], confirm: "Stash" };
+-    case "resetUncommitted": return { title: "Reset uncommitted changes", detail: "Reset the working tree to HEAD.", confirm: "Reset",
+-      choice: { id: "mode", label: "Mode", value: "mixed", options: [
+-        { value: "mixed", label: "Mixed", detail: "Unstage everything, keep the changes" },
+-        { value: "hard", label: "Hard", detail: "Discard every change to tracked files", danger: true }] } };
++      checks: [{ id: "all", label: tr("commit.all"), value: !a.staged }], confirm: tr("confirm.commit") };
++    case "pull": return { title: tr("pull.title"), detail: tr("pull.detail", { cur, upstream: a.upstream }), confirm: tr("confirm.pull") };
++    case "stash": return { title: tr("stash.title"), inputs: [{ id: "message", label: tr("dialog.message"), value: "", optional: true }],
++      checks: [{ id: "untracked", label: tr("stash.untracked"), value: true }], confirm: tr("confirm.stash") };
++    case "resetUncommitted": return { title: tr("resetUncommitted.title"), detail: tr("resetUncommitted.detail"), confirm: tr("confirm.reset"),
++      choice: mode([
++        { value: "mixed", label: tr("dialog.mixed"), detail: tr("resetUncommitted.mixedDetail") },
++        { value: "hard", label: tr("dialog.hard"), detail: tr("resetUncommitted.hardDetail"), danger: true }]) };
+     default: return null;
+   }
+ }
+@@ -291,11 +297,11 @@ export function validate(action, v, ctx) {
+   for (const input of spec?.inputs ?? []) {
+     const text = String(v[input.id] ?? "").trim();
+     if (input.optional) continue;
+-    if (!text) return `${input.label} is empty.`;
++    if (!text) return tr("validate.empty", { label: input.label });
+     if (input.text) continue; // free text, passed as one argument after its option
+-    if (text.startsWith("-") || /\s/.test(text)) return `${input.label} can't start with "-" or contain spaces.`;
++    if (text.startsWith("-") || /\s/.test(text)) return tr("validate.option", { label: input.label });
+   }
+-  if (spec?.choice && !spec.choice.options.some((o) => o.value === v[spec.choice.id])) return `Pick a ${spec.choice.label.toLowerCase()}.`;
++  if (spec?.choice && !spec.choice.options.some((o) => o.value === v[spec.choice.id])) return tr("validate.pick", { label: spec.choice.label.toLowerCase() });
+   return null;
+ }
+ 
+@@ -304,15 +310,15 @@ export function commandsFor(a, v = {}, ctx = {}) {
+   // Validate again at the execution boundary, including actions without dialogs.
+   const hashes = ["checkoutCommit", "createBranch", "addTag", "cherryPick", "revert", "reset"];
+   const names = ["checkout", "checkoutRemote", "renameBranch", "deleteBranch", "deleteRemoteBranch", "deleteTag", "push", "pushTag"];
+-  if (hashes.includes(a.type) && !objectId(a.hash)) throw new Error("Invalid commit identity");
+-  if (names.includes(a.type) && !refName(a.name)) throw new Error("Invalid ref name");
+-  if (["merge", "rebase"].includes(a.type) && !refName(a.ref)) throw new Error("Invalid ref name");
+-  if (a.type === "deleteRemoteBranch" && (!refName(a.remote) || !refName(a.branch))) throw new Error("Invalid remote branch");
+-  if (["checkoutRemote", "createBranch", "addTag", "renameBranch"].includes(a.type) && !refName(String(v.name ?? "").trim())) throw new Error("Invalid ref name");
+-  if (["push", "pushTag"].includes(a.type) && (!refName(v.remote) || !ctx.remotes?.includes(v.remote))) throw new Error("Invalid remote");
+-  if (a.type === "reset" && !["soft", "mixed", "hard"].includes(v.mode)) throw new Error("Invalid reset mode");
+-  if (a.type === "resetUncommitted" && !["mixed", "hard"].includes(v.mode)) throw new Error("Invalid reset mode");
+-  if (a.type === "commit" && !String(v.message ?? "").trim()) throw new Error("Empty commit message");
++  if (hashes.includes(a.type) && !objectId(a.hash)) throw new Error(tr("error.identity"));
++  if (names.includes(a.type) && !refName(a.name)) throw new Error(tr("error.ref"));
++  if (["merge", "rebase"].includes(a.type) && !refName(a.ref)) throw new Error(tr("error.ref"));
++  if (a.type === "deleteRemoteBranch" && (!refName(a.remote) || !refName(a.branch))) throw new Error(tr("error.remoteBranch"));
++  if (["checkoutRemote", "createBranch", "addTag", "renameBranch"].includes(a.type) && !refName(String(v.name ?? "").trim())) throw new Error(tr("error.ref"));
++  if (["push", "pushTag"].includes(a.type) && (!refName(v.remote) || !ctx.remotes?.includes(v.remote))) throw new Error(tr("error.remote"));
++  if (a.type === "reset" && !["soft", "mixed", "hard"].includes(v.mode)) throw new Error(tr("error.resetMode"));
++  if (a.type === "resetUncommitted" && !["mixed", "hard"].includes(v.mode)) throw new Error(tr("error.resetMode"));
++  if (a.type === "commit" && !String(v.message ?? "").trim()) throw new Error(tr("error.emptyMessage"));
+   const name = String(v.name ?? "").trim(), message = String(v.message ?? "").trim();
+   switch (a.type) {
+     // "--" ends the arguments: a branch deleted since the graph was drawn fails
+@@ -340,42 +346,42 @@ export function commandsFor(a, v = {}, ctx = {}) {
+     case "stash": return [["stash", "push", ...(v.untracked ? ["--include-untracked"] : []), ...(message ? ["-m", message] : [])]];
+     case "resetUncommitted": return [["reset", `--${v.mode}`, "HEAD"]];
+     case "fetch": return [["fetch", "--all"]];
+-    default: throw new Error("Unknown Git action");
++    default: throw new Error(tr("error.unknownAction"));
+   }
+ }
+ 
+ export function doneText(a, v = {}) {
+   const name = String(v.name ?? "").trim();
+   switch (a.type) {
+-    case "checkout": return `Checked out ${a.name}`;
+-    case "checkoutRemote": return `Checked out ${name}, tracking ${a.name}`;
+-    case "checkoutCommit": return `Checked out ${a.short}`;
+-    case "createBranch": return `Created branch ${name}`;
+-    case "addTag": return `Tagged ${a.short} as ${name}`;
+-    case "renameBranch": return `Renamed ${a.name} to ${name}`;
+-    case "deleteBranch": return `Deleted branch ${a.name}`;
+-    case "deleteRemoteBranch": return `Deleted ${a.name}`;
+-    case "deleteTag": return `Deleted tag ${a.name}`;
+-    case "merge": return `Merged ${a.what}`;
+-    case "rebase": return `Rebased on ${a.what}`;
+-    case "cherryPick": return `Cherry-picked ${a.short}`;
+-    case "revert": return `Reverted ${a.short}`;
+-    case "reset": return `Reset to ${a.short} (${v.mode})`;
+-    case "push": return `Pushed ${a.name} to ${v.remote}`;
+-    case "pushTag": return `Pushed tag ${a.name} to ${v.remote}`;
+-    case "commit": return "Committed";
+-    case "pull": return `Pulled ${a.upstream}`;
+-    case "stash": return "Stashed uncommitted changes";
+-    case "resetUncommitted": return `Reset uncommitted changes (${v.mode})`;
+-    case "fetch": return "Fetched";
+-    default: return "Done";
++    case "checkout": return tr("done.checkout", { name: a.name });
++    case "checkoutRemote": return tr("done.checkoutRemote", { name, remote: a.name });
++    case "checkoutCommit": return tr("done.checkout", { name: a.short });
++    case "createBranch": return tr("done.createBranch", { name });
++    case "addTag": return tr("done.addTag", { short: a.short, name });
++    case "renameBranch": return tr("done.renameBranch", { old: a.name, name });
++    case "deleteBranch": return tr("done.deleteBranch", { name: a.name });
++    case "deleteRemoteBranch": return tr("done.deleteRemoteBranch", { name: a.name });
++    case "deleteTag": return tr("done.deleteTag", { name: a.name });
++    case "merge": return tr("done.merge", { what: a.what });
++    case "rebase": return tr("done.rebase", { what: a.what });
++    case "cherryPick": return tr("done.cherryPick", { short: a.short });
++    case "revert": return tr("done.revert", { short: a.short });
++    case "reset": return tr("done.reset", { short: a.short, mode: v.mode });
++    case "push": return tr("done.push", { name: a.name, remote: v.remote });
++    case "pushTag": return tr("done.pushTag", { name: a.name, remote: v.remote });
++    case "commit": return tr("done.commit");
++    case "pull": return tr("done.pull", { upstream: a.upstream });
++    case "stash": return tr("done.stash");
++    case "resetUncommitted": return tr("done.resetUncommitted", { mode: v.mode });
++    case "fetch": return tr("done.fetch");
++    default: return tr("done.default");
+   }
+ }
+ 
+ // Git's own words, without its hints.
+ export function gitError(result) {
+   const lines = (result.stderr || result.stdout || "").split("\n").map((l) => l.trimEnd()).filter((l) => l && !l.startsWith("hint:"));
+-  return lines.slice(-6).join("\n") || `git exited with ${result.code}`;
++  return lines.slice(-6).join("\n") || tr("error.exited", { code: result.code });
+ }
+ 
+ // The files a commit changed against its first parent, joined from
 diff --git a/graph.js b/graph.js
-index da6ea6a756ac712a6cbabfc094bfa24c0e62cb25..31d01b1ab98660cc4d7e434b1d1d3bc9c0b6f55f 100644
+index da6ea6a756ac712a6cbabfc094bfa24c0e62cb25..f650d7adecc315520146c5fc405dda8f10dbb1c4 100644
 --- a/graph.js
 +++ b/graph.js
-@@ -3,7 +3,7 @@
+@@ -3,12 +3,13 @@
  // a pane. Labels take double-clicks (checkout) and right-clicks (menus).
  import { div, svg, PathBuilder } from "gpui-kit";
  import { v_flex, h_flex, Scrollbar, v_virtual_list } from "gpui-base";
@@ -11,7 +509,13 @@ index da6ea6a756ac712a6cbabfc094bfa24c0e62cb25..31d01b1ab98660cc4d7e434b1d1d3bc9
  import { layoutLanes } from "./lanes.js";
  import { READ, STATUS, UNCOMMITTED, LABEL, logArgs, parseLog, parseStatus, withUncommitted, labelsOf, hitLabel,
    menuFor, menuHeight, fileArgs, joinFiles, diffArgs, diffRows } from "./git.js";
-@@ -26,6 +26,15 @@ function paneFrame(node) {
+ import { perform, openDialog, showChanges } from "./act.js";
+ import { icon } from "./menu.js";
++import { t as tr } from "./i18n.js";
+ import { available, check, openUpdate, newer } from "./update.js";
+ import { depthOf, unsearched, findArgs, parseFound, REPO_STATUS, LATEST_TAG, FETCH, REMOTES, fetchable, parseRepoStatus, parseRemotes, webUrl, syncOf } from "./repos.js";
+ 
+@@ -26,6 +27,15 @@ function paneFrame(node) {
    return null;
  }
  
@@ -27,7 +531,42 @@ index da6ea6a756ac712a6cbabfc094bfa24c0e62cb25..31d01b1ab98660cc4d7e434b1d1d3bc9
  function location(folder) {
    if (folder) return { cwd: folder, on: null };
    const space = spaces().find((s) => s.active), f = focused();
-@@ -159,10 +168,10 @@ export class Graph {
+@@ -52,7 +62,6 @@ const CHROME_H = 102;
+ const COLUMNS = { graph: { width: null, min: 24, side: 1 }, date: { width: 62, min: 36, max: 240, side: -1 },
+   author: { width: 120, min: 50, max: 400, side: -1 }, hash: { width: 66, min: 40, max: 200, side: -1 } };
+ const withDefaults = (saved) => ({ ...Object.fromEntries(Object.entries(COLUMNS).map(([k, c]) => [k, c.width])), ...saved });
+-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+ const pad2 = (n) => String(n).padStart(2, "0");
+ const laneColors = (t) => [t.ansi4, t.ansi2, t.ansi5, t.ansi3, t.ansi6, t.ansi1, t.ansi12, t.ansi10, t.ansi13, t.ansi11, t.ansi14, t.ansi9];
+ const isRefChange = (p) => /\/(HEAD|packed-refs)$|\/refs\//.test(p);
+@@ -60,12 +69,12 @@ const inGitDir = (p) => p.includes("/.git/") || p.endsWith("/.git");
+ 
+ function ago(seconds) {
+   const s = Date.now() / 1000 - seconds;
+-  if (s < 60) return "now";
+-  if (s < 3600) return `${Math.round(s / 60)}m`;
+-  if (s < 86400) return `${Math.round(s / 3600)}h`;
+-  if (s < 86400 * 30) return `${Math.round(s / 86400)}d`;
+-  const d = new Date(seconds * 1000);
+-  return d.getFullYear() === new Date().getFullYear() ? `${MONTHS[d.getMonth()]} ${d.getDate()}` : `${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
++  if (s < 60) return tr("ago.now");
++  if (s < 3600) return tr("ago.minutes", { n: Math.round(s / 60) });
++  if (s < 86400) return tr("ago.hours", { n: Math.round(s / 3600) });
++  if (s < 86400 * 30) return tr("ago.days", { n: Math.round(s / 86400) });
++  const d = new Date(seconds * 1000), month = tr("months").split(" ")[d.getMonth()];
++  return d.getFullYear() === new Date().getFullYear() ? tr("date.month", { month, day: d.getDate() }) : tr("date.monthYear", { month, year: d.getFullYear() });
+ }
+ 
+ function stamp(seconds) {
+@@ -75,7 +84,6 @@ function stamp(seconds) {
+ 
+ const tilde = (path, on) => (!on && path?.startsWith(home()) ? "~" + path.slice(home().length) : path);
+ const brief = (c) => ({ hash: c.hash, subject: c.subject, parents: c.parents });
+-const count = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+ const sameFiles = (a, b) => a.length === b.length && a.every((f, i) => f.path === b[i].path && f.status === b[i].status);
+ const scopeOf = ({ all, remotes }) => `${all} ${remotes}`;
+ // Folders kept as they were last read, and commits' details (a commit never changes).
+@@ -159,10 +167,10 @@ export class Graph {
      this.handle = cx.focus_handle();
      this.reset();
      this.refresh(cx);
@@ -40,7 +579,7 @@ index da6ea6a756ac712a6cbabfc094bfa24c0e62cb25..31d01b1ab98660cc4d7e434b1d1d3bc9
      check();
    }
  
-@@ -218,6 +227,8 @@ export class Graph {
+@@ -218,6 +226,8 @@ export class Graph {
    // load for the old one finds itself stale and drops its result.
    // timer: the 15 s re-read, which doesn't search a folder again that held no repositories.
    refresh(cx, full = true, timer = false) {
@@ -49,7 +588,16 @@ index da6ea6a756ac712a6cbabfc094bfa24c0e62cb25..31d01b1ab98660cc4d7e434b1d1d3bc9
      const { cwd, on } = location(this.folder), context = this.key();
      if (context !== this.context) { this.enter(context); full = true; }
      if (!cwd) { this.state = "nofolder"; return; }
-@@ -269,7 +280,8 @@ export class Graph {
+@@ -235,7 +245,7 @@ export class Graph {
+           const read = await readFolder(opened ?? cwd, on, { all, remotes, limit });
+           if (stale()) return;
+           if (read.state === "norepo") {
+-            if (opened) { this.state = "error"; this.error = `${tilde(opened, on)} isn't a git repository any more.`; return; }
++            if (opened) { this.state = "error"; this.error = tr("error.gone", { path: tilde(opened, on) }); return; }
+             await this.scan(cwd, on, stale, cx, timer); return;
+           }
+           if (!opened) this.workspace = null;
+@@ -269,7 +279,8 @@ export class Graph {
      const depth = depthSetting();
      if (timer && this.state === "norepo" && this.cwd === cwd) return;
      if (unsearched(cwd, on ? null : home())) { this.reset(); Object.assign(this, { state: "norepo", cwd, on, skipped: true }); return; }
@@ -59,16 +607,233 @@ index da6ea6a756ac712a6cbabfc094bfa24c0e62cb25..31d01b1ab98660cc4d7e434b1d1d3bc9
      if (stale()) return;
      const repos = parseFound(cwd, found.stdout);
      if (!repos.length) { this.reset(); Object.assign(this, { state: "norepo", cwd, on }); return; }
-@@ -666,7 +678,7 @@ export class Graph {
+@@ -323,15 +334,14 @@ export class Graph {
+       await pool(repos, 8, async (r) => {
+         const out = await exec("env", FETCH, { cwd: r.path, on }).catch((e) => ({ code: 1, stderr: String(e?.message ?? e) }));
+         if (out.code === 0) this.fetchErrors.delete(r.path);
+-        else { run.failed++; this.fetchErrors.set(r.path, (out.stderr || "git fetch failed").trim().split("\n").pop()); }
++        else { run.failed++; this.fetchErrors.set(r.path, (out.stderr || tr("fetch.failedRow")).trim().split("\n").pop()); }
+         run.done++;
+         await this.readStatus(r.path, on, stale, cx);
+         cx.notify();
+       });
+       if (this.fetchAll === run) this.fetchAll = null;
+-      const repositories = (n) => `${n} ${n === 1 ? "repository" : "repositories"}`;
+-      notify(run.failed ? { title: `Fetched ${run.total - run.failed} of ${repositories(run.total)}`, body: "The failed ones show git's error on their row.", level: "warning" }
+-        : { title: `Fetched ${repositories(run.total)}`, level: "success", timeout: 3000 });
++      notify(run.failed ? { title: tr("fetch.partial", { ok: run.total - run.failed, n: run.total }), body: tr("fetch.failedBody"), level: "warning" }
++        : { title: tr("fetch.done", { n: run.total }), level: "success", timeout: 3000 });
+       cx.notify();
+     });
+     cx.notify();
+@@ -580,14 +590,14 @@ export class Graph {
+       try {
+         if (commit.uncommitted && file.untracked) {
+           const text = await readTextFile(`${this.root}/${file.path}`, { on: this.on }).catch(() => null);
+-          rows = text === null || text.includes("\0") ? [{ kind: "", text: "Binary or unreadable file" }]
++          rows = text === null || text.includes("\0") ? [{ kind: "", text: tr("diff.binary") }]
+             : diffRows(`@@ -0,0 +1 @@\n${text.slice(0, 400000).split("\n").slice(0, 3000).map((l) => `+${l}`).join("\n")}`);
+         } else {
+           const r = await exec("git", [...READ, ...diffArgs(commit, file.path)], { cwd: this.root, on: this.on });
+           if (r.code !== 0) throw new Error(r.stderr.trim());
+-          rows = diffRows(r.stdout) ?? [{ kind: "", text: file.binary ? "Binary file changed" : "No text changes" }];
++          rows = diffRows(r.stdout) ?? [{ kind: "", text: tr(file.binary ? "diff.binaryChanged" : "diff.noText") }];
+         }
+-      } catch (e) { rows = [{ kind: "", text: `Can't show this diff: ${e?.message ?? e}` }]; }
++      } catch (e) { rows = [{ kind: "", text: tr("diff.error", { error: e?.message ?? e }) }]; }
+       if (this.selected === hash && this.diff?.path === file.path) {
+         this.diff = { path: file.path, rows, width: Math.max(300, ...rows.map((r) => r.text.length * 6.6 + 60)) };
+       }
+@@ -660,35 +670,35 @@ export class Graph {
+ 
+   header(t) {
+     const ready = this.state === "ready" || this.state === "empty", ws = this.workspace;
+-    const where = this.current ?? (this.head ? `detached at ${this.head.slice(0, 8)}` : null);
++    const where = this.current ?? (this.head ? tr("header.detached", { hash: this.head.slice(0, 8) }) : null);
+     // Opened from the Manygit list: "‹ Manygit" goes back to it, the repository's name
+     // drops the same rows down over the graph to switch to another.
      const repo = ws && this.opened ? ws.repos.find((r) => r.path === this.opened) : null;
      const settingsShown = this.state === "workspace" || (this.state === "norepo" && !this.skipped);
      return h_flex().h(42).flex_none().px(14).gap(8).items_center().border_b(1).border_color(t.border)
 -      .when(!repo, (e) => e.child(div().text_size(13).font_semibold().child(ws ? "Manygit" : "Git")))
 +      .when(!repo, (e) => e.child(div().text_size(13).font_bold().child(ws ? "Manygit" : "Git")))
        .when(Boolean(repo), (e) => e
-         .child(h_flex().id("graph-back").tooltip("Back to repositories").accessibility_label("Back to repositories").h(24).pl(2).pr(6).gap(3).flex_none().items_center().rounded(6).cursor_pointer()
+-        .child(h_flex().id("graph-back").tooltip("Back to repositories").accessibility_label("Back to repositories").h(24).pl(2).pr(6).gap(3).flex_none().items_center().rounded(6).cursor_pointer()
++        .child(h_flex().id("graph-back").tooltip(tr("header.back")).accessibility_label(tr("header.back")).h(24).pl(2).pr(6).gap(3).flex_none().items_center().rounded(6).cursor_pointer()
            .hover((s) => s.bg(t.hover)).on_click((_e, cx) => this.back(cx))
-@@ -903,7 +915,7 @@ export class Graph {
+           .child(svg(icon("back")).size(14).flex_none().text_color(t.muted)).child(div().text_size(13).font_semibold().child("Manygit")))
+-        .child(h_flex().id("graph-repository").tooltip("Switch repository").accessibility_label("Switch repository").h(22).px(7).gap(5).min_w(0).items_center().rounded(6).cursor_pointer()
++        .child(h_flex().id("graph-repository").tooltip(tr("header.switch")).accessibility_label(tr("header.switch")).h(22).px(7).gap(5).min_w(0).items_center().rounded(6).cursor_pointer()
+           .bg(this.picking ? t.selected : t.raised).text_color(t.foreground).hover((s) => s.bg(t.hover)).on_click((_e, cx) => this.togglePicker(cx))
+           .child(svg(icon("folder")).size(12).flex_none()).child(div().min_w(0).truncate().text_size(11.5).font_semibold().child(repo.name))))
+       .when(ready && Boolean(where), (e) => e.child(h_flex().h(22).px(7).gap(5).min_w(0).items_center().rounded(6).bg(t.accent + "26").text_color(t.accent)
+         .child(svg(icon(this.current ? "branch" : "commit")).size(12).flex_none()).child(div().min_w(0).truncate().text_size(11.5).font_semibold().child(where))))
+-      .when(this.state === "workspace", (e) => e.child(div().flex_none().text_size(11.5).text_color(t.dim).child(count(ws.repos.length, "repo"))))
++      .when(this.state === "workspace", (e) => e.child(div().flex_none().text_size(11.5).text_color(t.dim).child(tr("header.repos", { n: ws.repos.length }))))
+       .child(div().flex_1())
+       // A newer release: a dot, and the update window on click.
+-      .when(Boolean(available()), (e) => e.child(h_flex().id("graph-update").tooltip("View graph update").accessibility_label("View graph update").h(24).px(7).gap(5).flex_none().items_center().rounded(6).text_size(11.5)
++      .when(Boolean(available()), (e) => e.child(h_flex().id("graph-update").tooltip(tr("header.updateTip")).accessibility_label(tr("header.updateTip")).h(24).px(7).gap(5).flex_none().items_center().rounded(6).text_size(11.5)
+         .cursor_pointer().text_color(t.accent).hover((s) => s.bg(t.hover)).on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+-        .on_click(() => openUpdate()).child(div().size(6).rounded(3).bg(t.accent)).child("Update Graph")))
+-      .when(ready && this.remoteNames?.length > 0, (e) => e.child(this.iconButton("graph-fetch", "fetch", "Fetch from remote", this.fetching ? "Fetching…" : null, false, (_e, cx) => this.fetch(cx), t)))
++        .on_click(() => openUpdate()).child(div().size(6).rounded(3).bg(t.accent)).child(tr("header.update"))))
++      .when(ready && this.remoteNames?.length > 0, (e) => e.child(this.iconButton("graph-fetch", "fetch", tr("header.fetch"), this.fetching ? tr("header.fetching") : null, false, (_e, cx) => this.fetch(cx), t)))
+       .when(this.state === "workspace", (e) => {
+         const run = this.fetchAll?.root === ws.root ? this.fetchAll : null;
+-        return e.child(this.iconButton("graph-fetch-all", "fetch", "Fetch all repositories", run ? `Fetching ${run.done}/${run.total}…` : "Fetch all", Boolean(run), (_e, cx) => this.fetchEvery(cx), t));
++        return e.child(this.iconButton("graph-fetch-all", "fetch", tr("header.fetchAll"), run ? tr("header.fetchingN", { done: run.done, total: run.total }) : tr("header.fetchAllShort"), Boolean(run), (_e, cx) => this.fetchEvery(cx), t));
+       })
+-      .when(this.state !== "nofolder", (e) => e.child(this.iconButton("graph-refresh", "refresh", "Refresh repository data", null, false, (_e, cx) => this.refresh(cx), t)))
+-      .when(settingsShown, (e) => e.child(this.iconButton("graph-settings", "settings", "Graph settings", null, false, () => this.openSettings(), t)));
++      .when(this.state !== "nofolder", (e) => e.child(this.iconButton("graph-refresh", "refresh", tr("header.refresh"), null, false, (_e, cx) => this.refresh(cx), t)))
++      .when(settingsShown, (e) => e.child(this.iconButton("graph-settings", "settings", tr("header.settings"), null, false, () => this.openSettings(), t)));
+   }
+ 
+   openSettings() {
+@@ -740,10 +750,10 @@ export class Graph {
+     // ↑ and ↓ as Herdr's Spaces list draws them (ansi2, ansi1); in sync shows nothing.
+     const counts = ["ahead", "behind", "diverged"].includes(sync.kind) && !fetchError;
+     const color = { loading: t.dim, error: t.ansi1, unpushed: t.ansi1, gone: t.ansi1, local: t.dim }[sync.kind];
+-    const label = counts || sync.kind === "ok" ? null : fetchError ? sync.text : { unpushed: "not pushed", error: "error" }[sync.kind] ?? sync.text;
++    const label = counts || sync.kind === "ok" ? null : fetchError ? sync.text : { unpushed: tr("repo.notPushed"), error: tr("repo.error") }[sync.kind] ?? sync.text;
+     // A failure (reading it, or its last fetch) shows git's words where the branch goes.
+     const problem = st?.error ?? fetchError;
+-    const branch = st && !problem ? (st.detached ? "detached" : st.branch) : null, tag = !problem && tagsShown() && st?.tag;
++    const branch = st && !problem ? (st.detached ? tr("repo.detached") : st.branch) : null, tag = !problem && tagsShown() && st?.tag;
+     return h_flex().id(`graph-repo-${i}`).h(34).flex_none().pl(indent ? 28 : 14).pr(14).gap(10).items_center().cursor_pointer()
+       .when(here, (e) => e.bg(t.selected)).hover((s) => s.bg(t.hover))
+       .on_click((_e, cx) => { if (here) { this.picking = false; cx.notify(); } else this.open(r.path, cx); })
+@@ -771,25 +781,25 @@ export class Graph {
+       .hover((s) => s.text_color(t.foreground)).on_click(action).child(text);
+     return h_flex().h(34).flex_none().px(10).gap(8).items_center().border_b(1).border_color(t.border)
+       .child(h_flex().p(2).gap(2).rounded(7).bg(t.background).border_1().border_color(t.border)
+-        .child(segment("graph-all", "All branches", this.all, (_e, cx) => this.setScope(true, cx)))
+-        .child(segment("graph-current", "Current", !this.all, (_e, cx) => this.setScope(false, cx))))
++        .child(segment("graph-all", tr("toolbar.all"), this.all, (_e, cx) => this.setScope(true, cx)))
++        .child(segment("graph-current", tr("toolbar.current"), !this.all, (_e, cx) => this.setScope(false, cx))))
+       .child(h_flex().id("graph-remotes").h(24).px(6).gap(6).items_center().rounded(6).cursor_pointer().text_size(11.5).text_color(t.muted)
+         .hover((s) => s.bg(t.hover).text_color(t.foreground)).on_click((_e, cx) => this.setRemotes(cx))
+         .child(div().size(13).rounded(3).border_1().border_color(this.remotes ? t.accent : t.input).when(this.remotes, (e) => e.bg(t.accent)).flex().items_center().justify_center()
+           .when(this.remotes, (e) => e.child(svg(icon("check")).size(10).text_color(t.accent_foreground))))
+-        .child("Remotes"));
++        .child(tr("toolbar.remotes")));
+   }
+ 
+   columns(t, width) {
+     const head = (text, w) => div().when(w !== undefined, (e) => e.w(w).flex_none()).truncate().child(text);
+-    const titles = { date: "Date", author: "Author", hash: "Commit" };
++    const titles = { date: tr("col.date"), author: tr("col.author"), hash: tr("col.commit") };
+     // Handles stand in for the rows' gaps, 1px wider each side.
+     const handle = (key) => div().id(`graph-col-${key}`).w(LABEL.GAP + 2).mx(-1).h_full().flex_none().flex().justify_center().cursor_col_resize()
+       .on_mouse_down("left", (e, cx) => this.startDrag(key, e, cx))
+       .child(div().w(1).h_full().when(this.drag?.key === key, (e) => e.bg(t.accent)))
+       .hover((s) => s.bg(t.border));
+     return h_flex().h(24).flex_none().pr(10).items_center().border_b(1).border_color(t.border).text_size(11).text_color(t.dim)
+-      .child(head("Graph", width).pl(PAD)).child(handle("graph")).child(div().flex_1().min_w(0).child("Description"))
++      .child(head(tr("col.graph"), width).pl(PAD)).child(handle("graph")).child(div().flex_1().min_w(0).child(tr("col.description")))
+       .children(this.trailing().flatMap((k) => [handle(k), head(titles[k], this.cols[k]).when(k === "date", (e) => e.text_right())]));
+   }
+ 
+@@ -807,7 +817,7 @@ export class Graph {
+           return Array.from({ length: range.end - range.start }, (_x, k) => range.start + k).map((i) => i < this.commits.length
+             ? this.row(i, t, colors, mono, width)
+             : div().id("graph-more").h(this.rowH()).flex_none().px(14).flex().items_center().text_color(t.accent).hover((s) => s.bg(t.hover))
+-              .child(this.loading ? "Loading more commits…" : `Load ${PAGE} more commits`));
++              .child(this.loading ? tr("list.loadingMore") : tr("list.more", { n: PAGE })));
+         })
+         // Rows of a virtual list can't hold their own handlers: the list reports the row's key.
+         .on_item_click((key, cx) => this.clicked(key, cx))
+@@ -825,28 +835,29 @@ export class Graph {
+       .hover((s) => s.bg(t.accent));
+     const top = h_flex().h(32).flex_none().px(10).gap(6).items_center().border_b(1).border_color(t.border).text_size(11.5);
+     const close = div().id("graph-details-close").px(6).py(1).rounded(4).text_color(t.dim).cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground))
++      .tooltip(tr("details.close")).accessibility_label(tr("details.close"))
+       .on_click((_e, cx) => { this.selected = null; this.details = null; this.diff = null; cx.notify(); }).child("×");
+     if (this.diff) {
+       const rows = this.diff.rows;
+       return v_flex().flex_none().h(this.detailHeight())
+         .child(grip)
+-        .child(top.child(div().id("graph-diff-back").px(6).py(1).rounded(4).text_color(t.muted).cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground))
+-            .on_click((_e, cx) => { this.diff = null; cx.notify(); }).child("← Files"))
++        .child(top.child(h_flex().id("graph-diff-back").pl(2).pr(6).py(1).gap(2).items_center().rounded(4).text_color(t.muted).cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground))
++            .on_click((_e, cx) => { this.diff = null; cx.notify(); }).child(svg(icon("back")).size(12).flex_none()).child(tr("details.files")))
+           .child(div().flex_1().min_w(0).truncate().font_family(mono).text_color(t.foreground).child(this.diff.path)).child(close))
+         .child(div().flex_1().min_h(0).relative().font_family(mono).text_size(11)
+-          .when(!rows, (e) => e.child(div().p(12).text_color(t.dim).child("Loading diff…")))
++          .when(!rows, (e) => e.child(div().p(12).text_color(t.dim).child(tr("diff.loading"))))
+           .when(Boolean(rows), (e) => e.child(div().id(`${this.diffId}-x`).size_full().overflow_x_scrollbar()
+               .child(div().w_full().min_w(this.diff.width).h_full().child(v_virtual_list(this.diffId, rows.length, DIFF_ROW, (i) => String(i),
+                 (range) => rows.slice(range.start, range.end).map((r) => this.diffRow(r, t))).size_full())))
+             .child(Scrollbar.vertical(this.diffId).viewport_from_layout().absolute().inset_0())));
+     }
+-    const title = commit.uncommitted ? "Uncommitted changes" : `Commit ${commit.hash.slice(0, 8)}`;
++    const title = commit.uncommitted ? tr("details.uncommitted") : tr("details.commit", { hash: commit.hash.slice(0, 8) });
+     const body = v_flex().id("graph-details").flex_1().min_h(0).overflow_y_scrollbar().px(14).py(10).gap(4);
+     const pane = (content) => v_flex().flex_none().h(this.detailHeight())
+       .child(grip)
+       .child(top.child(div().flex_1().text_color(t.muted).child(title))
+         .when(Boolean(commit.uncommitted), (e) => e.child(div().id("graph-open-changes").px(6).py(1).rounded(4).text_color(t.accent).cursor_pointer().hover((s) => s.bg(t.hover))
+-          .on_click(() => showChanges()).child("Open Changes")))
++          .on_click(() => showChanges()).child(tr("details.openChanges"))))
+         .child(close))
+       .child(content);
+     if (d?.error) return pane(body.child(div().text_color(t.ansi1).child(d.error)));
+@@ -854,18 +865,18 @@ export class Graph {
+     // The history already has the header: it shows at once, and what git adds lands below it.
+     const head = commit.uncommitted ? body : body
+       .child(div().font_semibold().child(commit.subject))
+-      .child(meta("Commit", commit.hash, t.accent).font_family(mono))
+-      .child(meta("Parents", commit.parents.map((p) => p.slice(0, 8)).join(", ") || "none"))
+-      .child(meta("Author", `${commit.author} <${commit.email}>`))
+-      .child(meta("Date", `${stamp(commit.time)} · ${ago(commit.time)}`));
+-    if (!d) return pane(head.child(div().pt(8).text_size(11.5).text_color(t.dim).child(commit.uncommitted ? "Loading…" : "Loading files…")));
++      .child(meta(tr("col.commit"), commit.hash, t.accent).font_family(mono))
++      .child(meta(tr("details.parents"), commit.parents.map((p) => p.slice(0, 8)).join(", ") || tr("details.none")))
++      .child(meta(tr("col.author"), `${commit.author} <${commit.email}>`))
++      .child(meta(tr("col.date"), `${stamp(commit.time)} · ${ago(commit.time)}`));
++    if (!d) return pane(head.child(div().pt(8).text_size(11.5).text_color(t.dim).child(tr(commit.uncommitted ? "details.loading" : "details.loadingFiles"))));
+     const add = d.files.reduce((n, f) => n + f.add, 0), del = d.files.reduce((n, f) => n + f.del, 0);
+     const lines = commit.uncommitted ? "" : d.message.split("\n").slice(1).join("\n").trim();
+     return pane(head
+-      .when(Boolean(d.committer && d.committer !== d.author), (el) => el.child(meta("Committer", d.committer)))
++      .when(Boolean(d.committer && d.committer !== d.author), (el) => el.child(meta(tr("details.committer"), d.committer)))
+       .when(Boolean(lines), (el) => el.child(v_flex().pt(6).children(lines.split("\n").map((line) => div().text_color(t.muted).child(line || " ")))))
+       .child(h_flex().pt(8).pb(2).gap(8).items_center().text_size(11.5)
+-        .child(div().text_color(t.muted).child(count(d.files.length + d.more, "file")))
++        .child(div().text_color(t.muted).child(tr("details.fileCount", { n: d.files.length + d.more })))
+         .when(add > 0 || del > 0, (e) => e.child(div().text_color(t.ansi2).child(`+${add}`)).child(div().text_color(t.ansi1).child(`−${del}`))))
+       .children(d.files.map((f, i) => {
+         const parts = f.path.split("/"), name = parts.pop();
+@@ -877,7 +888,7 @@ export class Graph {
+           .when(f.add > 0, (e) => e.child(div().text_size(11).text_color(t.ansi2).child(`+${f.add}`)))
+           .when(f.del > 0, (e) => e.child(div().text_size(11).text_color(t.ansi1).child(`−${f.del}`)));
+       }))
+-      .when(d.more > 0, (e) => e.child(div().text_size(11).text_color(t.dim).child(`and ${d.more} more`))));
++      .when(d.more > 0, (e) => e.child(div().text_size(11).text_color(t.dim).child(tr("details.more", { n: d.more })))));
+   }
+ 
+   diffRow({ kind, number, text }, t) {
+@@ -889,12 +900,12 @@ export class Graph {
+ 
+   empty(t) {
+     const s = this.state, where = tilde(this.cwd, this.on);
+-    const [glyph, title, body] = s === "nofolder" ? ["folder", "No folder", "Focus a terminal to see the history of the repository it's in."]
+-      : s === "norepo" && this.skipped ? ["folder", "Not a git repository", `${where ?? "This folder"} isn't a repository, and is too big to search for them. Focus a terminal in a repository, or in a folder that holds some.`]
+-      : s === "norepo" ? ["folder", "Not a git repository", `${where ?? "This folder"} isn't inside a git repository, and holds none within ${count(depthSetting(), "level")}. Focus a terminal in one, or search deeper in settings.`]
+-      : s === "empty" ? ["commit", "No commits yet", "Make the first commit and it shows up here."]
+-      : s === "error" ? ["graph", "Can't read the history", this.error]
+-      : ["graph", "Loading history…", ""];
++    const [glyph, title, body] = s === "nofolder" ? ["folder", tr("empty.nofolder.title"), tr("empty.nofolder.body")]
++      : s === "norepo" && this.skipped ? ["folder", tr("empty.norepo.title"), tr("empty.norepo.skipped", { where: where ?? tr("empty.thisFolder") })]
++      : s === "norepo" ? ["folder", tr("empty.norepo.title"), tr("empty.norepo.body", { where: where ?? tr("empty.thisFolder"), n: depthSetting() })]
++      : s === "empty" ? ["commit", tr("empty.empty.title"), tr("empty.empty.body")]
++      : s === "error" ? ["graph", tr("empty.error.title"), this.error]
++      : ["graph", tr("empty.loading"), ""];
+     return v_flex().flex_1().min_h(0).items_center().justify_center().gap(10).px(28).pb(40)
+       .child(div().size(46).rounded(12).bg(t.raised).border_1().border_color(t.border).flex().items_center().justify_center()
+         .child(svg(icon(glyph)).size(22).text_color(s === "error" ? t.ansi1 : t.muted)))
+@@ -903,7 +914,7 @@ export class Graph {
    }
  
    render(cx) {
@@ -77,7 +842,7 @@ index da6ea6a756ac712a6cbabfc094bfa24c0e62cb25..31d01b1ab98660cc4d7e434b1d1d3bc9
      const changed = shared("git-graph.changed");
      const savedCols = shared("git-graph.columns"), seen = JSON.stringify(savedCols ?? null);
      if (!this.drag && seen !== this.seenCols) { this.seenCols = seen; this.cols = withDefaults(savedCols); }
-@@ -917,7 +929,7 @@ export class Graph {
+@@ -917,7 +928,7 @@ export class Graph {
      const setting = `${depthSetting()} ${tagsShown()}`;
      if (setting !== this.seenSetting) { const first = this.seenSetting === undefined; this.seenSetting = setting; if (!first && !this.opened) this.refresh(cx); }
      const t = theme(), mono = settings().font_family ?? "JetBrains Mono", ready = this.state === "ready";
@@ -86,6 +851,549 @@ index da6ea6a756ac712a6cbabfc094bfa24c0e62cb25..31d01b1ab98660cc4d7e434b1d1d3bc9
        .text_color(t.foreground).text_size(12.5).track_focus(this.handle)
        .on_mouse_move((e, cx) => this.moveDrag(e, cx))
        .on_mouse_up("left", (_e, cx) => this.endDrag(cx))
+diff --git a/i18n.js b/i18n.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..863b831e58f239edef1759390725d51e6ce6654e
+--- /dev/null
++++ b/i18n.js
+@@ -0,0 +1,35 @@
++// The same file in every Volchan's Herd mod but for I18N_MOD (mods can't import each other). Texts come from
++// i18n/<lang>.json; the language is Volchan's Herd's FR / EN switch (shared "i18n.lang", every mod redraws at once),
++// else setup.json's "lang", else the system's (French when it can't be told).
++import { readTextFile, appHome, exec, window, shared } from "herdr";
++
++const I18N_MOD = "git-graph";
++let LANG = "fr", STRS = null, SYS_LANG = null;
++
++export const lang = () => (shared("i18n.lang") === "en" || shared("i18n.lang") === "fr" ? shared("i18n.lang") : LANG);
++
++// t("key", { name }) fills {name}; with { n } it takes "key.one" or "key.other" when they exist.
++export const t = (key, vars = {}) => {
++  if (!STRS) return "";
++  const l = lang(), STR = STRS[l];
++  const n = vars.n, form = n === undefined ? key : `${key}.${(l === "fr" ? n < 2 : n === 1) ? "one" : "other"}`;
++  return (STR[form] ?? STR[key] ?? key).replace(/\{(\w+)\}/g, (m, k) => String(vars[k] ?? m));
++};
++
++// Once per view, every await before the strings change (a render never sees half of them).
++export async function loadStrings() {
++  const read = async (p) => { try { return JSON.parse(await readTextFile(p)); } catch { return null; } };
++  let lang = (await read(`${appHome()}/setup.json`))?.lang;
++  if (lang !== "fr" && lang !== "en") lang = SYS_LANG ??= await systemLang();
++  const dir = `${appHome()}/mods/${I18N_MOD}/i18n`, fr = await read(`${dir}/fr.json`), en = await read(`${dir}/en.json`);
++  LANG = lang; STRS = { fr: fr ?? {}, en: en ?? {} };
++}
++
++async function systemLang() {
++  const os = window()?.platform;
++  const r = await (os === "macos" ? exec("defaults", ["read", "-g", "AppleLanguages"], { timeout: 5000 })
++    : os === "windows" ? exec("reg", ["query", "HKCU\\Control Panel\\International", "/v", "LocaleName"], { timeout: 5000 })
++    : exec("sh", ["-c", 'echo "${LC_ALL:-${LC_MESSAGES:-$LANG}}"'], { timeout: 5000 })).catch(() => null);
++  const code = /(?:^|[\s"(])([a-z]{2})(?:[-_][A-Za-z]+)?(?=[\s".,]|$)/m.exec(r?.stdout ?? "")?.[1];
++  return code === "fr" ? "fr" : "en";
++}
+diff --git a/i18n/en.json b/i18n/en.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..62160f67c3a34fb805e2182d4e7058c7e21659ce
+--- /dev/null
++++ b/i18n/en.json
+@@ -0,0 +1,245 @@
++{
++  "esc": "Esc",
++  "cancel": "Cancel",
++  "working": "Working…",
++  "menu.commit": "Commit…",
++  "menu.stash": "Stash uncommitted changes…",
++  "menu.resetUncommitted": "Reset uncommitted changes…",
++  "menu.showChanges": "Show in Changes panel",
++  "menu.checkoutBranch": "Checkout branch",
++  "menu.renameBranch": "Rename branch…",
++  "menu.deleteBranch": "Delete branch…",
++  "menu.mergeInto": "Merge into {cur}…",
++  "menu.rebaseOnBranch": "Rebase {cur} on this branch…",
++  "menu.pushBranch": "Push branch…",
++  "menu.copyBranch": "Copy branch name",
++  "menu.checkoutNamed": "Checkout {name}",
++  "menu.checkoutBranchAsk": "Checkout branch…",
++  "menu.deleteRemoteBranch": "Delete remote branch…",
++  "menu.deleteTag": "Delete tag…",
++  "menu.pushTag": "Push tag…",
++  "menu.copyTag": "Copy tag name",
++  "menu.addTag": "Add tag…",
++  "menu.createBranch": "Create branch…",
++  "menu.checkoutCommit": "Checkout…",
++  "menu.cherryPick": "Cherry pick…",
++  "menu.revert": "Revert…",
++  "menu.rebaseOnCommit": "Rebase {cur} on this commit…",
++  "menu.resetTo": "Reset {cur} to this commit…",
++  "menu.copyHash": "Copy commit hash",
++  "menu.copySubject": "Copy commit subject",
++  "menu.copyMessage": "Copy full commit message",
++  "menu.pull": "Pull…",
++  "menu.push": "Push…",
++  "menu.pushUpstream": "Push and set upstream…",
++  "menu.fetch": "Fetch",
++  "menu.newAgentTab": "New {name} tab",
++  "menu.newTerminalTab": "New terminal tab",
++  "menu.openOn": "Open on {host}",
++  "menu.copyPath": "Copy path",
++  "menu.copied": "Copied",
++  "menu.messageCopied": "Commit message copied",
++  "menu.messageFailed": "Couldn't copy commit message",
++  "what.branch": "branch {name}",
++  "what.remoteBranch": "remote branch {name}",
++  "what.commit": "commit {name}",
++  "uncommitted.subject": "Uncommitted changes ({n})",
++  "dialog.remote": "Remote",
++  "dialog.mergeNote": " It's a merge commit: its changes against its first parent are used.",
++  "dialog.atCommit": "At commit {short}.",
++  "dialog.message": "Message",
++  "dialog.mode": "Mode",
++  "dialog.soft": "Soft",
++  "dialog.mixed": "Mixed",
++  "dialog.hard": "Hard",
++  "checkoutRemote.title": "Checkout remote branch",
++  "checkoutRemote.detail": "Create a local branch that tracks {name}, and check it out.",
++  "checkoutRemote.input": "Local branch name",
++  "checkoutCommit.title": "Checkout commit",
++  "checkoutCommit.detail": "Check out commit {short}? HEAD will be detached: new commits belong to no branch until one is created.",
++  "createBranch.title": "Create branch",
++  "createBranch.input": "Branch name",
++  "createBranch.check": "Check out the new branch",
++  "addTag.title": "Add tag",
++  "addTag.input": "Tag name",
++  "addTag.message": "Message (makes an annotated tag)",
++  "renameBranch.title": "Rename branch",
++  "renameBranch.detail": "Rename {name}.",
++  "renameBranch.input": "New name",
++  "deleteBranch.title": "Delete branch",
++  "deleteBranch.detail": "Delete the local branch {name}?",
++  "deleteBranch.force": "Force delete, even if it isn't merged",
++  "deleteRemoteBranch.title": "Delete remote branch",
++  "deleteRemoteBranch.detail": "Delete {branch} on {remote}? This changes the remote for everyone who uses it.",
++  "deleteTag.title": "Delete tag",
++  "deleteTag.detail": "Delete the local tag {name}?",
++  "merge.title": "Merge",
++  "merge.detail": "Merge {what} into {cur}?",
++  "merge.noff": "Create a merge commit even if it could fast-forward",
++  "rebase.title": "Rebase",
++  "rebase.detail": "Rebase {cur} on {what}?",
++  "cherryPick.title": "Cherry pick",
++  "cherryPick.detail": "Apply commit {short} on top of {cur}?{note}",
++  "revert.title": "Revert",
++  "revert.detail": "Add a commit to {cur} that undoes {short}?{note}",
++  "reset.title": "Reset",
++  "reset.detail": "Move {cur} to commit {short}.",
++  "reset.softDetail": "Keep every change, staged",
++  "reset.mixedDetail": "Keep every change, unstaged",
++  "reset.hardDetail": "Discard every change",
++  "push.title": "Push branch",
++  "push.detail": "Push {name}.",
++  "push.upstream": "Set as upstream",
++  "pushTag.title": "Push tag",
++  "pushTag.detail": "Push the tag {name}.",
++  "commit.title": "Commit",
++  "commit.detail": "Commit to {name}.",
++  "commit.detached": "HEAD is detached: the commit belongs to no branch until one is created.",
++  "commit.all": "Stage every change first (untracked too)",
++  "pull.title": "Pull",
++  "pull.detail": "Fast-forward {cur} to {upstream}? A pull that can't fast-forward changes nothing.",
++  "stash.title": "Stash uncommitted changes",
++  "stash.untracked": "Include untracked files",
++  "resetUncommitted.title": "Reset uncommitted changes",
++  "resetUncommitted.detail": "Reset the working tree to HEAD.",
++  "resetUncommitted.mixedDetail": "Unstage everything, keep the changes",
++  "resetUncommitted.hardDetail": "Discard every change to tracked files",
++  "confirm.checkout": "Checkout",
++  "confirm.create": "Create",
++  "confirm.addTag": "Add tag",
++  "confirm.rename": "Rename",
++  "confirm.delete": "Delete",
++  "confirm.merge": "Merge",
++  "confirm.rebase": "Rebase",
++  "confirm.cherryPick": "Cherry pick",
++  "confirm.revert": "Revert",
++  "confirm.reset": "Reset",
++  "confirm.push": "Push",
++  "confirm.commit": "Commit",
++  "confirm.pull": "Pull",
++  "confirm.stash": "Stash",
++  "validate.empty": "{label} is empty.",
++  "validate.option": "{label} can't start with \"-\" or contain spaces.",
++  "validate.pick": "Pick a {label}.",
++  "error.identity": "Invalid commit identity",
++  "error.framing": "Invalid history framing",
++  "error.time": "Invalid commit time",
++  "error.ref": "Invalid ref name",
++  "error.remoteBranch": "Invalid remote branch",
++  "error.remote": "Invalid remote",
++  "error.resetMode": "Invalid reset mode",
++  "error.emptyMessage": "Empty commit message",
++  "error.unknownAction": "Unknown Git action",
++  "error.exited": "git exited with {code}",
++  "error.gone": "{path} isn't a git repository any more.",
++  "copy.invalid": "Invalid commit identity.",
++  "copy.failed": "Couldn't read the commit message.",
++  "execute.verify": "Cannot verify the repository state. Close this action and refresh the graph.",
++  "execute.stale": "The repository's branch or HEAD changed. Close this action, refresh the graph, and review it again.",
++  "execute.conflicts": "There are unresolved merge conflicts. Resolve them first, or untick \"Stage every change\" to let git decide.",
++  "act.failed": "Couldn't do that",
++  "act.gitFailed": "Git didn't run",
++  "done.checkout": "Checked out {name}",
++  "done.checkoutRemote": "Checked out {name}, tracking {remote}",
++  "done.createBranch": "Created branch {name}",
++  "done.addTag": "Tagged {short} as {name}",
++  "done.renameBranch": "Renamed {old} to {name}",
++  "done.deleteBranch": "Deleted branch {name}",
++  "done.deleteRemoteBranch": "Deleted {name}",
++  "done.deleteTag": "Deleted tag {name}",
++  "done.merge": "Merged {what}",
++  "done.rebase": "Rebased on {what}",
++  "done.cherryPick": "Cherry-picked {short}",
++  "done.revert": "Reverted {short}",
++  "done.reset": "Reset to {short} ({mode})",
++  "done.push": "Pushed {name} to {remote}",
++  "done.pushTag": "Pushed tag {name} to {remote}",
++  "done.commit": "Committed",
++  "done.pull": "Pulled {upstream}",
++  "done.stash": "Stashed uncommitted changes",
++  "done.resetUncommitted": "Reset uncommitted changes ({mode})",
++  "done.fetch": "Fetched",
++  "done.default": "Done",
++  "settings.depth": "Scan depth",
++  "settings.tags": "Show tags",
++  "update.title": "Git Graph {tag} is out",
++  "update.installed": "Installed: v{version}. To update, ask a Herdr agent:",
++  "update.changes": "What changed",
++  "update.notes": "See the release page.",
++  "update.stop": "Stop checking",
++  "update.later": "Later",
++  "update.page": "Release page",
++  "update.copy": "Copy prompt",
++  "months": "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec",
++  "ago.now": "now",
++  "ago.minutes": "{n}m",
++  "ago.hours": "{n}h",
++  "ago.days": "{n}d",
++  "date.month": "{month} {day}",
++  "date.monthYear": "{month} {year}",
++  "header.back": "Back to repositories",
++  "header.switch": "Switch repository",
++  "header.detached": "detached at {hash}",
++  "header.repos.one": "{n} repo",
++  "header.repos.other": "{n} repos",
++  "header.updateTip": "View graph update",
++  "header.update": "Update Graph",
++  "header.fetch": "Fetch from remote",
++  "header.fetching": "Fetching…",
++  "header.fetchAll": "Fetch all repositories",
++  "header.fetchAllShort": "Fetch all",
++  "header.fetchingN": "Fetching {done}/{total}…",
++  "header.refresh": "Refresh repository data",
++  "header.settings": "Graph settings",
++  "fetch.partial.one": "Fetched {ok} of {n} repository",
++  "fetch.partial.other": "Fetched {ok} of {n} repositories",
++  "fetch.done.one": "Fetched {n} repository",
++  "fetch.done.other": "Fetched {n} repositories",
++  "fetch.failedBody": "The failed ones show git's error on their row.",
++  "fetch.failedRow": "git fetch failed",
++  "repo.notPushed": "not pushed",
++  "repo.error": "error",
++  "repo.detached": "detached",
++  "sync.fetchFailed": "fetch failed",
++  "sync.noRemote": "no remote",
++  "sync.gone": "upstream gone",
++  "toolbar.all": "All branches",
++  "toolbar.current": "Current",
++  "toolbar.remotes": "Remotes",
++  "col.graph": "Graph",
++  "col.description": "Description",
++  "col.date": "Date",
++  "col.author": "Author",
++  "col.commit": "Commit",
++  "list.loadingMore": "Loading more commits…",
++  "list.more": "Load {n} more commits",
++  "details.commit": "Commit {hash}",
++  "details.uncommitted": "Uncommitted changes",
++  "details.openChanges": "Open Changes",
++  "details.files": "Files",
++  "details.close": "Close",
++  "details.parents": "Parents",
++  "details.none": "none",
++  "details.committer": "Committer",
++  "details.loading": "Loading…",
++  "details.loadingFiles": "Loading files…",
++  "details.fileCount.one": "{n} file",
++  "details.fileCount.other": "{n} files",
++  "details.more": "and {n} more",
++  "diff.loading": "Loading diff…",
++  "diff.binary": "Binary or unreadable file",
++  "diff.binaryChanged": "Binary file changed",
++  "diff.noText": "No text changes",
++  "diff.error": "Can't show this diff: {error}",
++  "empty.nofolder.title": "No folder",
++  "empty.nofolder.body": "Focus a terminal to see the history of the repository it's in.",
++  "empty.norepo.title": "Not a git repository",
++  "empty.thisFolder": "This folder",
++  "empty.norepo.skipped": "{where} isn't a repository, and is too big to search for them. Focus a terminal in a repository, or in a folder that holds some.",
++  "empty.norepo.body.one": "{where} isn't inside a git repository, and holds none within {n} level. Focus a terminal in one, or search deeper in settings.",
++  "empty.norepo.body.other": "{where} isn't inside a git repository, and holds none within {n} levels. Focus a terminal in one, or search deeper in settings.",
++  "empty.empty.title": "No commits yet",
++  "empty.empty.body": "Make the first commit and it shows up here.",
++  "empty.error.title": "Can't read the history",
++  "empty.loading": "Loading history…"
++}
+diff --git a/i18n/fr.json b/i18n/fr.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..00b526a55c66f1da2af460fa4d4cb2f14d2e6fab
+--- /dev/null
++++ b/i18n/fr.json
+@@ -0,0 +1,245 @@
++{
++  "esc": "Échap",
++  "cancel": "Annuler",
++  "working": "En cours…",
++  "menu.commit": "Commit…",
++  "menu.stash": "Stash des modifications non commitées…",
++  "menu.resetUncommitted": "Reset des modifications non commitées…",
++  "menu.showChanges": "Afficher dans le panneau Changes",
++  "menu.checkoutBranch": "Checkout de la branche",
++  "menu.renameBranch": "Renommer la branche…",
++  "menu.deleteBranch": "Supprimer la branche…",
++  "menu.mergeInto": "Fusionner dans {cur}…",
++  "menu.rebaseOnBranch": "Rebase de {cur} sur cette branche…",
++  "menu.pushBranch": "Push de la branche…",
++  "menu.copyBranch": "Copier le nom de la branche",
++  "menu.checkoutNamed": "Checkout de {name}",
++  "menu.checkoutBranchAsk": "Checkout de la branche…",
++  "menu.deleteRemoteBranch": "Supprimer la branche distante…",
++  "menu.deleteTag": "Supprimer le tag…",
++  "menu.pushTag": "Push du tag…",
++  "menu.copyTag": "Copier le nom du tag",
++  "menu.addTag": "Ajouter un tag…",
++  "menu.createBranch": "Créer une branche…",
++  "menu.checkoutCommit": "Checkout…",
++  "menu.cherryPick": "Cherry-pick…",
++  "menu.revert": "Revert…",
++  "menu.rebaseOnCommit": "Rebase de {cur} sur ce commit…",
++  "menu.resetTo": "Reset de {cur} sur ce commit…",
++  "menu.copyHash": "Copier le hash du commit",
++  "menu.copySubject": "Copier le titre du commit",
++  "menu.copyMessage": "Copier le message complet du commit",
++  "menu.pull": "Pull…",
++  "menu.push": "Push…",
++  "menu.pushUpstream": "Push et définir l'upstream…",
++  "menu.fetch": "Fetch",
++  "menu.newAgentTab": "Nouvel onglet {name}",
++  "menu.newTerminalTab": "Nouvel onglet terminal",
++  "menu.openOn": "Ouvrir sur {host}",
++  "menu.copyPath": "Copier le chemin",
++  "menu.copied": "Copié",
++  "menu.messageCopied": "Message du commit copié",
++  "menu.messageFailed": "Impossible de copier le message du commit",
++  "what.branch": "la branche {name}",
++  "what.remoteBranch": "la branche distante {name}",
++  "what.commit": "le commit {name}",
++  "uncommitted.subject": "Modifications non commitées ({n})",
++  "dialog.remote": "Dépôt distant",
++  "dialog.mergeNote": " C'est un commit de fusion : ses changements par rapport à son premier parent sont utilisés.",
++  "dialog.atCommit": "Au commit {short}.",
++  "dialog.message": "Message",
++  "dialog.mode": "Mode",
++  "dialog.soft": "Soft",
++  "dialog.mixed": "Mixed",
++  "dialog.hard": "Hard",
++  "checkoutRemote.title": "Checkout d'une branche distante",
++  "checkoutRemote.detail": "Créer une branche locale qui suit {name}, puis en faire le checkout.",
++  "checkoutRemote.input": "Nom de la branche locale",
++  "checkoutCommit.title": "Checkout d'un commit",
++  "checkoutCommit.detail": "Faire le checkout du commit {short} ? HEAD sera détaché : les nouveaux commits n'appartiennent à aucune branche tant qu'aucune n'est créée.",
++  "createBranch.title": "Créer une branche",
++  "createBranch.input": "Nom de la branche",
++  "createBranch.check": "Faire le checkout de la nouvelle branche",
++  "addTag.title": "Ajouter un tag",
++  "addTag.input": "Nom du tag",
++  "addTag.message": "Message (crée un tag annoté)",
++  "renameBranch.title": "Renommer la branche",
++  "renameBranch.detail": "Renommer {name}.",
++  "renameBranch.input": "Nouveau nom",
++  "deleteBranch.title": "Supprimer la branche",
++  "deleteBranch.detail": "Supprimer la branche locale {name} ?",
++  "deleteBranch.force": "Forcer la suppression, même si elle n'est pas fusionnée",
++  "deleteRemoteBranch.title": "Supprimer la branche distante",
++  "deleteRemoteBranch.detail": "Supprimer {branch} sur {remote} ? Le dépôt distant change pour tous ceux qui l'utilisent.",
++  "deleteTag.title": "Supprimer le tag",
++  "deleteTag.detail": "Supprimer le tag local {name} ?",
++  "merge.title": "Fusionner",
++  "merge.detail": "Fusionner {what} dans {cur} ?",
++  "merge.noff": "Créer un commit de fusion même si un fast-forward est possible",
++  "rebase.title": "Rebase",
++  "rebase.detail": "Rebase de {cur} sur {what} ?",
++  "cherryPick.title": "Cherry-pick",
++  "cherryPick.detail": "Appliquer le commit {short} par-dessus {cur} ?{note}",
++  "revert.title": "Revert",
++  "revert.detail": "Ajouter à {cur} un commit qui annule {short} ?{note}",
++  "reset.title": "Reset",
++  "reset.detail": "Déplacer {cur} sur le commit {short}.",
++  "reset.softDetail": "Garder tous les changements, indexés",
++  "reset.mixedDetail": "Garder tous les changements, non indexés",
++  "reset.hardDetail": "Abandonner tous les changements",
++  "push.title": "Push de la branche",
++  "push.detail": "Push de {name}.",
++  "push.upstream": "Définir comme upstream",
++  "pushTag.title": "Push du tag",
++  "pushTag.detail": "Push du tag {name}.",
++  "commit.title": "Commit",
++  "commit.detail": "Commit sur {name}.",
++  "commit.detached": "HEAD est détaché : le commit n'appartient à aucune branche tant qu'aucune n'est créée.",
++  "commit.all": "Indexer d'abord tous les changements (non suivis compris)",
++  "pull.title": "Pull",
++  "pull.detail": "Fast-forward de {cur} vers {upstream} ? Un pull sans fast-forward possible ne change rien.",
++  "stash.title": "Stash des modifications non commitées",
++  "stash.untracked": "Inclure les fichiers non suivis",
++  "resetUncommitted.title": "Reset des modifications non commitées",
++  "resetUncommitted.detail": "Remettre l'arbre de travail à HEAD.",
++  "resetUncommitted.mixedDetail": "Tout désindexer, garder les changements",
++  "resetUncommitted.hardDetail": "Abandonner tous les changements des fichiers suivis",
++  "confirm.checkout": "Checkout",
++  "confirm.create": "Créer",
++  "confirm.addTag": "Ajouter le tag",
++  "confirm.rename": "Renommer",
++  "confirm.delete": "Supprimer",
++  "confirm.merge": "Fusionner",
++  "confirm.rebase": "Rebase",
++  "confirm.cherryPick": "Cherry-pick",
++  "confirm.revert": "Revert",
++  "confirm.reset": "Reset",
++  "confirm.push": "Push",
++  "confirm.commit": "Commit",
++  "confirm.pull": "Pull",
++  "confirm.stash": "Stash",
++  "validate.empty": "Le champ « {label} » est vide.",
++  "validate.option": "Le champ « {label} » ne peut ni commencer par « - » ni contenir d'espace.",
++  "validate.pick": "Choisir un {label}.",
++  "error.identity": "Identité de commit invalide",
++  "error.framing": "Historique illisible (format inattendu)",
++  "error.time": "Date de commit invalide",
++  "error.ref": "Nom de référence invalide",
++  "error.remoteBranch": "Branche distante invalide",
++  "error.remote": "Dépôt distant invalide",
++  "error.resetMode": "Mode de reset invalide",
++  "error.emptyMessage": "Message de commit vide",
++  "error.unknownAction": "Action Git inconnue",
++  "error.exited": "git s'est arrêté avec le code {code}",
++  "error.gone": "{path} n'est plus un dépôt git.",
++  "copy.invalid": "Identité de commit invalide.",
++  "copy.failed": "Impossible de lire le message du commit.",
++  "execute.verify": "Impossible de vérifier l'état du dépôt. Fermer cette action et actualiser le graphe.",
++  "execute.stale": "La branche ou le HEAD du dépôt a changé. Fermer cette action, actualiser le graphe et la revoir.",
++  "execute.conflicts": "Des conflits de fusion ne sont pas résolus. Les résoudre d'abord, ou décocher « Indexer d'abord tous les changements » pour laisser git décider.",
++  "act.failed": "Action impossible",
++  "act.gitFailed": "Git n'a pas pu s'exécuter",
++  "done.checkout": "Checkout de {name} terminé",
++  "done.checkoutRemote": "Checkout de {name} terminé, suit {remote}",
++  "done.createBranch": "Branche {name} créée",
++  "done.addTag": "Tag {name} ajouté sur {short}",
++  "done.renameBranch": "{old} renommée en {name}",
++  "done.deleteBranch": "Branche {name} supprimée",
++  "done.deleteRemoteBranch": "{name} supprimée",
++  "done.deleteTag": "Tag {name} supprimé",
++  "done.merge": "Fusion terminée : {what}",
++  "done.rebase": "Rebase sur {what} terminé",
++  "done.cherryPick": "Cherry-pick de {short} terminé",
++  "done.revert": "Revert de {short} terminé",
++  "done.reset": "Reset sur {short} terminé ({mode})",
++  "done.push": "Push de {name} vers {remote} terminé",
++  "done.pushTag": "Push du tag {name} vers {remote} terminé",
++  "done.commit": "Commit terminé",
++  "done.pull": "Pull de {upstream} terminé",
++  "done.stash": "Modifications non commitées mises dans le stash",
++  "done.resetUncommitted": "Reset des modifications non commitées terminé ({mode})",
++  "done.fetch": "Fetch terminé",
++  "done.default": "Terminé",
++  "settings.depth": "Profondeur de recherche",
++  "settings.tags": "Afficher les tags",
++  "update.title": "Git Graph {tag} est disponible",
++  "update.installed": "Version installée : v{version}. Pour mettre à jour, demander à un agent Herdr :",
++  "update.changes": "Nouveautés",
++  "update.notes": "Voir la page de la version.",
++  "update.stop": "Ne plus vérifier",
++  "update.later": "Plus tard",
++  "update.page": "Page de la version",
++  "update.copy": "Copier le prompt",
++  "months": "janv. févr. mars avr. mai juin juil. août sept. oct. nov. déc.",
++  "ago.now": "< 1 min",
++  "ago.minutes": "{n} min",
++  "ago.hours": "{n} h",
++  "ago.days": "{n} j",
++  "date.month": "{day} {month}",
++  "date.monthYear": "{month} {year}",
++  "header.back": "Retour aux dépôts",
++  "header.switch": "Changer de dépôt",
++  "header.detached": "détaché sur {hash}",
++  "header.repos.one": "{n} dépôt",
++  "header.repos.other": "{n} dépôts",
++  "header.updateTip": "Voir la mise à jour du graphe",
++  "header.update": "Mettre à jour Graph",
++  "header.fetch": "Fetch depuis le dépôt distant",
++  "header.fetching": "Fetch en cours…",
++  "header.fetchAll": "Fetch de tous les dépôts",
++  "header.fetchAllShort": "Tout fetch",
++  "header.fetchingN": "Fetch {done}/{total}…",
++  "header.refresh": "Actualiser les données du dépôt",
++  "header.settings": "Réglages du graphe",
++  "fetch.partial.one": "Dépôts récupérés : {ok} sur {n}",
++  "fetch.partial.other": "Dépôts récupérés : {ok} sur {n}",
++  "fetch.done.one": "{n} dépôt récupéré",
++  "fetch.done.other": "{n} dépôts récupérés",
++  "fetch.failedBody": "Ceux en échec affichent l'erreur de git sur leur ligne.",
++  "fetch.failedRow": "échec de git fetch",
++  "repo.notPushed": "non envoyée",
++  "repo.error": "erreur",
++  "repo.detached": "détachée",
++  "sync.fetchFailed": "échec du fetch",
++  "sync.noRemote": "sans dépôt distant",
++  "sync.gone": "upstream supprimé",
++  "toolbar.all": "Toutes les branches",
++  "toolbar.current": "Actuelle",
++  "toolbar.remotes": "Distantes",
++  "col.graph": "Graphe",
++  "col.description": "Description",
++  "col.date": "Date",
++  "col.author": "Auteur",
++  "col.commit": "Commit",
++  "list.loadingMore": "Chargement d'autres commits…",
++  "list.more": "Charger {n} commits de plus",
++  "details.commit": "Commit {hash}",
++  "details.uncommitted": "Modifications non commitées",
++  "details.openChanges": "Ouvrir Changes",
++  "details.files": "Fichiers",
++  "details.close": "Fermer",
++  "details.parents": "Parents",
++  "details.none": "aucun",
++  "details.committer": "Commité par",
++  "details.loading": "Chargement…",
++  "details.loadingFiles": "Chargement des fichiers…",
++  "details.fileCount.one": "{n} fichier",
++  "details.fileCount.other": "{n} fichiers",
++  "details.more": "et {n} de plus",
++  "diff.loading": "Chargement du diff…",
++  "diff.binary": "Fichier binaire ou illisible",
++  "diff.binaryChanged": "Fichier binaire modifié",
++  "diff.noText": "Aucun changement de texte",
++  "diff.error": "Impossible d'afficher ce diff : {error}",
++  "empty.nofolder.title": "Aucun dossier",
++  "empty.nofolder.body": "Cliquer dans un terminal pour voir l'historique du dépôt où il se trouve.",
++  "empty.norepo.title": "Pas un dépôt git",
++  "empty.thisFolder": "Ce dossier",
++  "empty.norepo.skipped": "{where} n'est pas un dépôt et il est trop grand pour y en chercher. Cliquer dans un terminal ouvert dans un dépôt, ou dans un dossier qui en contient.",
++  "empty.norepo.body.one": "{where} n'est dans aucun dépôt git et n'en contient aucun sur {n} niveau. Cliquer dans un terminal ouvert dans un dépôt, ou chercher plus loin dans les réglages.",
++  "empty.norepo.body.other": "{where} n'est dans aucun dépôt git et n'en contient aucun sur {n} niveaux. Cliquer dans un terminal ouvert dans un dépôt, ou chercher plus loin dans les réglages.",
++  "empty.empty.title": "Aucun commit pour l'instant",
++  "empty.empty.body": "Le premier commit apparaîtra ici.",
++  "empty.error.title": "Impossible de lire l'historique",
++  "empty.loading": "Chargement de l'historique…"
++}
 diff --git a/jsconfig.json b/jsconfig.json
 new file mode 100644
 index 0000000000000000000000000000000000000000..f1319591afd115b82dbbcd1b197286c0ce40655b
@@ -124,3 +1432,175 @@ index 0000000000000000000000000000000000000000..f1319591afd115b82dbbcd1b197286c0
 +    "noEmit": true
 +  }
 +}
+diff --git a/main.js b/main.js
+index ab8beab7fc4c7befff14811f942deba0106ebe48..b896b4d85e11b685c0f5d7e26c8a4942872dfc0b 100644
+--- a/main.js
++++ b/main.js
+@@ -1,11 +1,15 @@
+ import { View } from "gpui-kit";
+-import { props } from "herdr";
++import { props, checking } from "herdr";
++import { t, loadStrings } from "./i18n.js";
++import { useTexts } from "./git.js";
+ import { Graph } from "./graph.js";
+ import { Menu } from "./menu.js";
+ import { Dialog } from "./dialog.js";
+ import { Update } from "./update.js";
+ import { Settings } from "./settings.js";
+ 
++useTexts(t);
++
+ // One mod, several roles: the graph (a panel or a pane), and over the window the
+ // right-click menu, the dialogs its actions ask first, the update window and
+ // the Manygit settings (props.role).
+@@ -14,6 +18,7 @@ export default class GitGraph extends View {
+     const role = props()?.role;
+     this.part = role === "menu" ? new Menu() : role === "dialog" ? new Dialog() : role === "update" ? new Update() : role === "settings" ? new Settings() : new Graph();
+     this.part.init(cx);
++    if (!checking()) cx.spawn(async (cx) => { await loadStrings(); cx.notify(); });
+   }
+ 
+   render(cx) { return this.part.render(cx); }
+diff --git a/menu.js b/menu.js
+index 49cbc22e83ae299a683d1d7dd811ef30217102b3..de838e218688f541ef570ee1b4ac509ef4c9b5fc 100644
+--- a/menu.js
++++ b/menu.js
+@@ -6,6 +6,7 @@ import { props, closeOverlay, notify, theme, run, exec } from "herdr";
+ import { menuFor } from "./git.js";
+ import { readCommitMessage } from "./copy-message.js";
+ import { perform, openDialog, showChanges } from "./act.js";
++import { t as tr } from "./i18n.js";
+ 
+ // A glyph of this mod, or another mod's icon by its path (Herdr's own Changes icon).
+ export const icon = (name) => (name.includes("/") ? name : `mods/git-graph/icons/${name}.svg`);
+@@ -33,13 +34,13 @@ export class Menu {
+     } else if (a.type === "copy") {
+       cx.write_to_clipboard(a.text);
+       closeOverlay(overlay);
+-      notify({ title: "Copied", body: a.text, level: "success", timeout: 2000 });
++      notify({ title: tr("menu.copied"), body: a.text, level: "success", timeout: 2000 });
+     } else if (a.type === "copyMessage") {
+       this.busy = i;
+       cx.spawn(async (cx) => {
+         const result = await readCommitMessage(a.hash, ctx, exec);
+-        if (result.ok) { cx.write_to_clipboard(result.text); closeOverlay(overlay); notify({ title: "Commit message copied", level: "success", timeout: 2000 }); }
+-        else { this.busy = null; notify({ title: "Couldn't copy commit message", body: result.message, level: "error" }); cx.notify(); }
++        if (result.ok) { cx.write_to_clipboard(result.text); closeOverlay(overlay); notify({ title: tr("menu.messageCopied"), level: "success", timeout: 2000 }); }
++        else { this.busy = null; notify({ title: tr("menu.messageFailed"), body: result.message, level: "error" }); cx.notify(); }
+       });
+     } else if (a.type === "showChanges") {
+       closeOverlay(overlay);
+@@ -63,6 +64,7 @@ export class Menu {
+   }
+ 
+   render(cx) {
++    this.items = menuFor(props().target, props().ctx);
+     const t = theme();
+     return v_flex().id("git-graph-menu").track_focus(this.handle).w_full().min_h(0).p(5).bg(t.popover).text_size(12.8)
+       .on_key_down((e, cx) => {
+@@ -82,6 +84,6 @@ export class Menu {
+           .on_click((_e, cx) => this.choose(i, cx))
+           // An agent's own icon keeps its colors when it isn't drawn tinted.
+           .child(it.image ? image(it.icon).size(14).flex_none() : svg(icon(it.icon)).size(14).flex_none().text_color(it.action.type.startsWith("delete") ? t.ansi1 : t.muted))
+-          .child(div().flex_1().min_w(0).truncate().child(this.busy === i ? "Working…" : it.label))));
++          .child(div().flex_1().min_w(0).truncate().child(this.busy === i ? tr("working") : it.label))));
+   }
+ }
+diff --git a/repos.js b/repos.js
+index 88e51ec29b1154d779c754f9d4f0ccec12f73f1c..860016c5b450ce4015ad6bf1b2afd0d75a334982 100644
+--- a/repos.js
++++ b/repos.js
+@@ -1,7 +1,7 @@
+ // Manygit: the repositories under a folder that isn't one itself, after
+ // github.com/rabeeh-ta/manygit. Pure functions, so the tests run them against
+ // real folders; graph.js does the exec.
+-import { READ } from "./git.js";
++import { READ, tx } from "./git.js";
+ 
+ export const DEPTH = { min: 1, max: 5, default: 3 };
+ // Never descended into: manygit's list, plus every hidden folder and macOS's
+@@ -99,12 +99,12 @@ export const LATEST_TAG = [...READ, "for-each-ref", "--count=1", "--sort=-creato
+ // What a row says of its upstream (manygit's states; drawn in Herdr's colors).
+ export function syncOf(st, fetchError) {
+   if (!st) return { kind: "loading", text: "…" };
+-  if (fetchError) return { kind: "error", text: "fetch failed" };
++  if (fetchError) return { kind: "error", text: tx("sync.fetchFailed") };
+   if (st.error) return { kind: "error", text: "!" };
+   // A detached HEAD has no branch to push: the branch column already says "detached".
+   if (st.detached) return { kind: "ok", text: "" };
+-  if (!st.upstream) return st.hasRemote ? { kind: "unpushed", text: "!" } : { kind: "local", text: "no remote" };
+-  if (st.gone) return { kind: "gone", text: "upstream gone" };
++  if (!st.upstream) return st.hasRemote ? { kind: "unpushed", text: "!" } : { kind: "local", text: tx("sync.noRemote") };
++  if (st.gone) return { kind: "gone", text: tx("sync.gone") };
+   if (st.ahead && st.behind) return { kind: "diverged", text: `↑${st.ahead} ↓${st.behind}` };
+   if (st.ahead) return { kind: "ahead", text: `↑${st.ahead}` };
+   if (st.behind) return { kind: "behind", text: `↓${st.behind}` };
+diff --git a/settings.js b/settings.js
+index a50673e7b9c5d242899a351acc92d175a71df1b9..61d3d021a8f6606a24da981aaa73b0038f8ff79f 100644
+--- a/settings.js
++++ b/settings.js
+@@ -5,6 +5,7 @@ import { v_flex, h_flex, InputState, Input } from "gpui-base";
+ import { props, closeOverlay, theme, shared, setShared } from "herdr";
+ import { DEPTH, depthOf } from "./repos.js";
+ import { icon } from "./menu.js";
++import { t as tr } from "./i18n.js";
+ 
+ export class Settings {
+   init(cx) {
+@@ -28,12 +29,12 @@ export class Settings {
+     return v_flex().id("git-graph-settings").size_full().p(12).gap(8).bg(t.popover).text_size(12.8).text_color(t.foreground)
+       .on_key_down((e, cx) => { if (e.key === "escape") { closeOverlay(props().overlay); cx.stop_propagation(); } })
+       .child(h_flex().h(30).gap(10).items_center()
+-        .child(div().flex_1().font_medium().child("Scan depth"))
++        .child(div().flex_1().font_medium().child(tr("settings.depth")))
+         .child(Input.new(this.state).w(56).h(30).px(8).rounded(7).border_1().border_color(this.valid ? t.input : t.ansi1)
+           .bg(t.background).text_size(12.8).text_color(t.foreground)))
+       .child(h_flex().id("gs-tags").h(30).gap(10).items_center().cursor_pointer()
+         .on_click((_e, cx) => { setShared("git-graph.tags", !tags); cx.notify(); })
+-        .child(div().flex_1().font_medium().child("Show tags"))
++        .child(div().flex_1().font_medium().child(tr("settings.tags")))
+         .child(div().size(15).mr(4).flex_none().rounded(4).border_1().border_color(tags ? t.accent : t.input).when(tags, (e) => e.bg(t.accent))
+           .flex().items_center().justify_center()
+           .when(tags, (e) => e.child(svg(icon("check")).size(11).text_color(t.accent_foreground)))));
+diff --git a/update.js b/update.js
+index 8382269a6e2b81c159888e1e7f69db51a707f5c7..2feadf5a679de371bbdaa9efe70871c89c5211dc 100644
+--- a/update.js
++++ b/update.js
+@@ -5,6 +5,7 @@
+ import { div } from "gpui-kit";
+ import { v_flex, h_flex, TextView } from "gpui-base";
+ import { props, shared, setShared, closeOverlay, openOverlay, theme, settings } from "herdr";
++import { t as tr } from "./i18n.js";
+ 
+ export const VERSION = "0.3.3";
+ const CHECK = true;
+@@ -66,20 +67,20 @@ export class Update {
+       .hover((st) => st.opacity(0.88)).on_click(action).child(text);
+     return v_flex().id("git-graph-update").track_focus(this.handle).size_full().min_h(0).p(18).bg(t.popover).text_color(t.foreground).text_size(12.8)
+       .on_key_down((e, cx) => { if (e.key === "escape") { close(); cx.stop_propagation(); } })
+-      .child(h_flex().items_center().child(div().flex_1().text_size(15).font_semibold().child(`Git Graph ${latest?.tag ?? ""} is out`))
+-        .child(div().text_size(11).text_color(t.dim).child("Esc")))
+-      .child(div().pt(6).text_color(t.muted).child(`You have v${VERSION}. To update, ask your Herdr agent:`))
++      .child(h_flex().items_center().child(div().flex_1().text_size(15).font_semibold().child(tr("update.title", { tag: latest?.tag ?? "" })))
++        .child(div().text_size(11).text_color(t.dim).child(tr("esc"))))
++      .child(div().pt(6).text_color(t.muted).child(tr("update.installed", { version: VERSION })))
+       .child(div().mt(8).px(10).py(8).rounded(8).bg(t.background).border_1().border_color(t.border).font_family(settings().font_family ?? "JetBrains Mono").text_size(12).child(PROMPT))
+-      .child(div().pt(14).pb(6).text_size(11.5).text_color(t.dim).child("What changed"))
++      .child(div().pt(14).pb(6).text_size(11.5).text_color(t.dim).child(tr("update.changes")))
+       // Release notes are markdown; links open in the browser.
+       .child(div().flex_1().min_h(0).text_size(12).text_color(t.muted)
+-        .child(TextView.markdown("gu-notes", latest?.notes?.trim() || "See the release page.").scrollable(true).selectable(true).size_full()))
++        .child(TextView.markdown("gu-notes", latest?.notes?.trim() || tr("update.notes")).scrollable(true).selectable(true).size_full()))
+       .child(h_flex().pt(14).gap(8).items_center()
+         .child(div().id("gu-stop").text_size(12).text_color(t.dim).cursor_pointer().hover((st) => st.text_color(t.foreground))
+-          .on_click(() => { save({ off: true }); close(); }).child("Stop checking"))
++          .on_click(() => { save({ off: true }); close(); }).child(tr("update.stop")))
+         .child(div().flex_1())
+-        .child(button("gu-later", "Later", false, () => { save({ dismissed: latest?.tag }); close(); }))
+-        .child(button("gu-page", "Release page", false, (_e, cx) => cx.open_url(latest?.url ?? `https://github.com/${REPO}/releases`)))
+-        .child(button("gu-copy", "Copy prompt", true, (_e, cx) => { cx.write_to_clipboard(PROMPT); close(); })));
++        .child(button("gu-later", tr("update.later"), false, () => { save({ dismissed: latest?.tag }); close(); }))
++        .child(button("gu-page", tr("update.page"), false, (_e, cx) => cx.open_url(latest?.url ?? `https://github.com/${REPO}/releases`)))
++        .child(button("gu-copy", tr("update.copy"), true, (_e, cx) => { cx.write_to_clipboard(PROMPT); close(); })));
+   }
+ }

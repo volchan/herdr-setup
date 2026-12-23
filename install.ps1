@@ -16,9 +16,9 @@ function Refresh-Path {
 function Action($text) { Write-Host "ACTION: $text"; exit 2 }
 # A message of setup/i18n/<lang>.json, {id} filled in.
 function Msg($key, $id) { $m = $strings.$key; if ($id) { $m = $m.Replace("{id}", $id) }; $m }
-# The real Python, not the Microsoft Store shortcut that only opens the Store.
+# The real Python, 3.9 or later, not the Microsoft Store shortcut that only opens the Store.
 # The Store shortcut writes to stderr: with ErrorActionPreference Stop, Windows PowerShell 5.1 would end the script.
-function Have-Python { if (-not (Have python)) { return $false }; try { (& python -c "print(1)" 2>$null) -eq "1" } catch { $false } }
+function Have-Python { if (-not (Have python)) { return $false }; try { (& python -c "import sys; print(int(sys.version_info >= (3, 9)))" 2>$null) -eq "1" } catch { $false } }
 # Not named Winget: PowerShell names are case-insensitive, the function would call itself instead of winget.exe.
 function Install-Package($id, $scope) {
     if (-not (Have winget)) { Action (Msg "ps.action.manual" $id) }

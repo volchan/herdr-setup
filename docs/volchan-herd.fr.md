@@ -33,10 +33,10 @@ mod du setup entre l'anglais et le français.
   signale ce qui reste. Une installation qui n'a rien écrit depuis 15 minutes compte comme interrompue et ne la rouvre
   pas.
 
-Elle s'ouvre comme une fenêtre déplaçable de 960 × 720 (plus petite quand la fenêtre de l'application l'est)
-au-dessus de l'application assombrie, sur **Aperçu** sauf si elle est ouverte pour un volet donné. La faire glisser par
-son en-tête ou par le nom en haut de la barre latérale. La fermer avec **Échap**, le bouton **x** ou
-un clic sur la zone assombrie autour. Ouverte depuis Revive ou Mises à jour, elle prend la même taille.
+Elle s'ouvre comme une fenêtre de 960 × 720 (plus petite quand la fenêtre de l'application l'est)
+au-dessus de l'application assombrie, sur **Aperçu** sauf si elle est ouverte pour un volet donné. La fermer avec
+**Échap**, le bouton **x** ou un clic sur la zone assombrie autour. Ouverte depuis Revive ou Mises à jour, elle prend la même
+taille.
 
 ## Prérequis
 
@@ -185,8 +185,9 @@ mods**, qui ouvre [Mods](#mods).
   Le résumé vient du mod (« Cette machine : 11 métriques actives sur 12 · lecture toutes les 2 s »,
   « 2 sources · 2 agendas affichés · heures de travail 09:00–18:00 », « Mise à jour à 17:15 ») ; en couleur
   d'accent, avec un point, quand quelque chose est à faire. Un mod qui n'a encore rien publié affiche sa description du
-  catalogue. Un clic ferme cette fenêtre et ouvre la fenêtre de réglages du mod. **Revive**, quand il est installé, a
-  aussi sa ligne, marquée **dans cette fenêtre** : elle ouvre le volet Revive. Le bloc est masqué quand aucun de ces
+  catalogue. Un clic ferme cette fenêtre et ouvre la fenêtre de réglages du mod. Cette fenêtre s'ouvre depuis
+  l'îlot du mod : quand la mise en page le masque, la ligne est atténuée et demande de l'afficher d'abord.
+  **Revive**, quand il est installé, a aussi sa ligne, marquée **dans cette fenêtre** : elle ouvre le volet Revive. Le bloc est masqué quand aucun de ces
   mods n'est installé. Note : « Chaque ligne ouvre la fenêtre de réglages du mod ; celle-ci se ferme ».
 - **INSTALLÉS** : les mods déjà installés, sous forme de petites pastilles (ceux qui viennent d'être installés ont une
   bordure verte).

@@ -77,10 +77,13 @@ Line height for wrapped text: `line_height("16px")` at 11.5–12. Truncate singl
 - Empty / not applicable: one quiet line, icon + text 11.5 `t.dim` (e.g. "Pas de dépôt git").
 - Failure: keep the data; the counter turns amber with a tooltip; a tinted card only when there is no data to show.
 
-**Dialog** (openModal / closeModal, `MODAL_KEY`, backdrop windows)
-- `t.popover` background, padding 20. Header: optional icon tile, title 18 bold, one-line state summary under it (coloured by state), close "x" button top right; the header drags the window.
+**Dialog** (`lib/dialog.js`: `openDialog`, `closeDialog`, `markDialog` / `unmarkDialog`, `dialogKit`)
+- A native Herdr dialog: `openOverlay({ mod, kind: "dialog", width, height?, props })`, centred over the dimmed app. Without a height it takes its content's (at most `maxDialogH()`: 720, and the app's height less 40). It is not draggable; Esc, a click beside it and its own buttons close it (the view's `close(cx)` runs then).
+- One at a time: `openDialog` from one of the mod's dialogs opens the next one, then closes the first (the app stays dimmed). Openers in other mods call `openOverlay` the same way (e.g. Volchan's Herd: `{ mod: "volchan-herd", kind: "dialog", width, height, props: { page, width } }`, 960 x 720 clamped to `shared("app.viewport")` less 40).
+- The open dialog marks itself in `init` with `markDialog()` and clears it in `close` with `unmarkDialog()`: `shared("ui.modal")` = `{ mod, modal }` (the overlay id), read with `dialogOpen()` by what waits until no dialog is open.
+- `t.popover` background, padding 20. Header (`head`): optional icon tile, title 18 bold, one-line state summary under it (coloured by state), close "x" button top right.
 - Body in a scroll area (`overflow_y_scrollbar()`, content wrapped in `v_flex().flex_none()`), sections with UPPERCASE 11 labels.
-- Footer: "Échap pour fermer" hint left (key in a small bordered box), actions right, primary last.
+- Footer (`footer`, 55 high): "Échap pour fermer" hint left (key in a small bordered box), actions right, primary last.
 - List + detail (two panes) when items have long details (diffs, notes): list left with selection (`t.accent + "1f"`), detail right, arrow keys move the selection.
 
 **Buttons**

@@ -1,7 +1,9 @@
 import { View, div, image } from "gpui-kit";
 import { v_flex, Editor, EditorState, TextView } from "gpui-base";
-import { shared, exec, readTextFile, theme, settings, props, appHome, home, checking } from "herdr";
+import { shared, exec, readTextFile, theme, settings, props, appHome, checking } from "herdr";
 import { t as tr, loadStrings } from "./i18n.js";
+import { sshTarget, download } from "./ssh.js";
+import * as fs from "fs/promises";
 
 // The islands' fill at the opacity set in islands-workspace-chrome/settings.json, like the islands mods.
 const islandFill = (c) => {
@@ -58,12 +60,13 @@ export default class FileViewer extends View {
   }
 
   async stage(file, on, ext) {
-    const hash = `${Math.abs([...`${on ?? ""}${file}`].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7))}-${Date.now().toString(36)}`;
-    const rel = `data/file-viewer/${hash}.${ext}`, abs = `${appHome()}/${rel}`;
-    await exec("mkdir", ["-p", `${appHome()}/data/file-viewer`]);
-    // copies left by panes that never got to clean up (a crash, a quit)
-    // /usr/bin/find: on Windows a bare "find" is find.exe, even in Git's sh
-    exec("sh", ["-c", '/usr/bin/find "$@"', "find", `${appHome()}/data/file-viewer`, "-type", "f", "-mtime", "+1", "-delete"]).catch(() => {});
+    const dir = `${appHome()}/data/file-viewer`, now = Date.now();
+    const rel = `data/file-viewer/${Math.random().toString(36).slice(2, 10)}-${now.toString(36)}.${ext}`, abs = `${appHome()}/${rel}`;
+    await fs.mkdir(dir, { recursive: true });
+    // copies left by panes that never got to clean up (a crash, a quit): the name ends with when it was made
+    fs.readdir(dir).then((names) => Promise.all(names
+      .filter((n) => now - parseInt(n.split(".")[0].split("-").pop(), 36) > 86400000)
+      .map((n) => fs.unlink(`${dir}/${n}`).catch(() => {})))).catch(() => {});
     this.staged = abs;
     if (!on) {
       // through herdr-core: macOS keeps Downloads, Documents and Desktop closed to the window app
@@ -71,17 +74,16 @@ export default class FileViewer extends View {
       if (r.code !== 0) throw new Error(r.stderr.trim());
       return rel;
     }
-    const list = JSON.parse((await exec("hc", ["machine", "ls", "--json"])).stdout).machines ?? [];
-    const target = list.find((m) => m.name === on)?.target;
+    const target = await sshTarget(on);
     if (!target) throw new Error(tr("noSshTarget", { machine: on }));
-    const r = await exec("scp", ["-q", "-o", "BatchMode=yes", "-o", `ControlPath=${home()}/.local/state/herdr-ports/${on}.sock`, "-o", "ControlMaster=no", `${target}:${file}`, abs]);
+    const r = await download(on, target, file, abs);
     if (r.code !== 0) throw new Error(r.stderr.trim().split("\n").pop() || tr("scpFailed"));
     return rel;
   }
 
   // The picture's copy goes with its pane.
   async close() {
-    if (this.staged) await exec("rm", ["-f", this.staged]);
+    if (this.staged) await fs.unlink(this.staged).catch(() => {});
   }
 
   render() {

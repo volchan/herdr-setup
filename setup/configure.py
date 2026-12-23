@@ -3,7 +3,8 @@
 
 configure.py                 installs the base (no optional mod; Herdr offers them, --add installs them);
                              run again, it reinstalls the same mods
-configure.py --all           also every optional mod this system can run
+configure.py --all           also every optional mod this system can run and has what it needs for (but the ones
+                             kept for a few people, "all": false in mods.json: timesheet)
 configure.py --mods a,b      only these optional mods (ids from --list)
 configure.py --list          lists the optional mods
 configure.py --check         fetches the repository, prints {"current", "latest", "notes", "offer", "available"} as JSON
@@ -29,7 +30,11 @@ setup.json makes no new dated copy: the 2nd and later mods of a batch installed 
 The current home is copied aside first: before the first install to <home>.backup-before-volchan-herd (kept for good),
 then to <home>.backup-<date> (the last 5 kept). Files of yours the setup does not ship (mods/*/config.json, data/,
 state) stay. AGENTS.local.md (the notes every agent reads) is installed only where there is none; CLAUDE.md too,
-unless it is a copy of one the setup shipped (it used to be replaced on every update).
+unless it is a copy of one the setup shipped (it used to be replaced on every update). A first install replaces
+settings.json and keys.json (the first backup keeps them). A file the new version no longer ships is taken away when it
+is still as shipped (setup.json "files" records what was), kept and listed when it was changed.
+Needs Python 3.9 or later and Herdr "min_herdr" (setup/mods.json) or later. An update to a version that is not newer
+than the installed one is refused. An unknown option stops before anything changes.
 
 External mods (home/upstream.json) are not shipped as files: each is downloaded from its origin at the recorded
 commit (into the repository cache bin/herdr-mod-update uses), then setup/patches/<name>.patch is applied.
@@ -37,6 +42,7 @@ commit (into the repository cache bin/herdr-mod-update uses), then setup/patches
 import base64
 import contextlib
 import filecmp
+import hashlib
 import io
 import json
 import os
@@ -65,6 +71,17 @@ EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 # Mods whose id changed: an install that has the old one gets the new one, with its files and answers (optional mods)
 # or its place (base mods: docker became containers when it learned OrbStack).
 RENAMED = {"temps": "timesheet", "docker": "containers"}
+OLD_NAME = {new: old for old, new in RENAMED.items()}
+
+
+def renamed(rel, names):
+    """rel (a path under home) with its mod folder renamed by names, when it is one of them."""
+    parts = rel.split("/")
+    if parts[0] == "mods" and len(parts) > 2 and parts[1] in names:
+        return "/".join(["mods", names[parts[1]], *parts[2:]])
+    return rel
+
+
 # Base mods the setup no longer ships: an update takes them away (the backup before it keeps them).
 RETIRED = ["background-settings"]
 
@@ -126,6 +143,29 @@ def agents_found():
 
 def available():
     return [m for m in CATALOGUE["optional"] if runs_here(m)]
+
+
+def missing(m):
+    """What m needs and this machine lacks: one entry per need ("gh or az")."""
+    return [" or ".join(alts) for alts in m.get("needs", []) if not any(which(a) for a in alts)]
+
+
+def herdr_version():
+    """herdr-app's version ("herdr-app 0.1.21" -> "0.1.21"), None when it can't be told."""
+    app = which("herdr-app")
+    try:
+        out = subprocess.run([app, "--version"], capture_output=True, text=True, timeout=20).stdout if app else ""
+    except (OSError, subprocess.SubprocessError):
+        out = ""
+    v = re.search(r"\d+(?:\.\d+)+", out)
+    return v and v.group(0)
+
+
+def too_old():
+    """Why this Python or Herdr can't run the setup, one message each (empty when both can)."""
+    out = [] if sys.version_info >= (3, 9) else [msg("py.pythonOld", have=platform.python_version())]
+    have, need = herdr_version(), CATALOGUE.get("min_herdr")
+    return out + ([msg("py.herdrOld", have=have, need=need)] if have and need and newer(need, have) else [])
 
 
 def origin(name, m, dest):
@@ -330,10 +370,19 @@ PC_KEYS = "keys.windows-linux.json"
 # Shipped only where absent, first install included: never overwritten.
 ONCE = ["AGENTS.local.md", "CLAUDE.md"]
 BACKUPS_KEPT = 5
+OLD_WORKTREES = {"directory": "~/code/worktrees"}
 # The setup's files someone changed: merged into each new version; same-line changes wait here for an agent.
 MERGE = Path(".merge") / "_setup"
 NOT_MERGED = re.compile(r"(^|/)(jsconfig\.json|[^/]*\.d\.ts)$")
+NOT_SETUP = {*USER_FILES, *ONCE, "upstream.json", "setup.json", "setup-signers"}
 norm = lambda b: b.replace(b"\r\n", b"\n")
+digest = lambda b: hashlib.sha256(norm(b)).hexdigest()[:16]
+
+
+def mergeable(rel):
+    """A setup file that stays the setup's once installed: merged with the person's edits, compared, removed when gone.
+    Not the person's files, layouts (merge()) or the files Herdr writes."""
+    return rel not in NOT_SETUP and not rel.startswith("layouts/") and not NOT_MERGED.search(rel)
 
 
 def ids(argv, flag):
@@ -362,6 +411,15 @@ def migrate(home):
                 opacity.write_text(json.dumps(kept, indent=2) + "\n", encoding="utf-8")
         except (OSError, ValueError):
             pass
+    # Older versions shipped the publisher's worktree folder in settings.json: taken out when it is still that value.
+    settings = home / "settings.json"
+    try:
+        s = json.loads(settings.read_text(encoding="utf-8"))
+        if not (home / ".publish-repo").exists() and isinstance(s, dict) and s.get("worktrees") == OLD_WORKTREES:
+            del s["worktrees"]
+            settings.write_text(json.dumps(s, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    except (OSError, ValueError):
+        pass
     for old, new in RENAMED.items():
         src, dst = home / "mods" / old, home / "mods" / new
         if not src.is_dir():
@@ -422,19 +480,28 @@ def offers(catalogue, d):
             and (m["id"] not in d["known"] or m["id"] in d["later"])]
 
 
+def stamped(home, kind):
+    """<home>.<kind>-<date> that doesn't exist yet (two runs in the same second: the next second)."""
+    while True:
+        p = home.with_name(f"{home.name}.{kind}-{time.strftime('%Y%m%d-%H%M%S')}")
+        if not p.exists():
+            return p
+        time.sleep(1)
+
+
 def backup(home):
     """Copies home aside. The config from before the setup's first install goes to <home>.backup-before-volchan-herd
     (or was kept under its older name, .backup-avant-setup) and is never deleted; later copies are dated and only the
-    last BACKUPS_KEPT stay (a dated copy without setup.json is from before the setup too: it stays)."""
-    if not home.exists() or not any(home.iterdir()):
-        return
+    last BACKUPS_KEPT stay (a dated copy without setup.json is from before the setup too: it stays). A first install
+    into a missing or empty home leaves an empty first copy: uninstalling puts that emptiness back."""
     first = home.with_name(f"{home.name}.backup-before-volchan-herd")
     had_first = first.exists() or home.with_name(f"{home.name}.backup-avant-setup").exists()
-    stamp = lambda: home.with_name(f"{home.name}.backup-{time.strftime('%Y%m%d-%H%M%S')}")
-    target = first if not (home / "setup.json").exists() and not had_first else stamp()
-    while target.exists():  # two runs in the same second
-        time.sleep(1)
-        target = stamp()
+    target = first if not (home / "setup.json").exists() and not had_first else stamped(home, "backup")
+    if not home.exists() or not any(home.iterdir()):
+        if target == first:
+            first.mkdir(parents=True)
+            print(msg("py.firstBackup", path=first))
+        return
     shutil.copytree(home, target, symlinks=True)
     print(msg("py.firstBackup", path=first) if target == first else msg("py.backup", path=target))
     ours = re.compile(re.escape(home.name) + r"\.backup-\d{8}-\d{6}$")
@@ -445,7 +512,6 @@ def backup(home):
 
 def shipped_before(rel, data):
     """Whether data is home/<rel> as some version of the setup shipped it (line endings aside)."""
-    norm = lambda b: b.replace(b"\r\n", b"\n")
     try:
         commits = git("log", "--format=%H", "--", f"home/{rel}").split()
         return any(norm(subprocess.run(["git", "-C", str(REPO), "show", f"{c}:home/{rel}"], capture_output=True, timeout=30).stdout) == norm(data)
@@ -467,11 +533,11 @@ def tree_at(rev):
     return files
 
 
-def shipped_at(rev, work):
+def shipped_at(rev, work, tree=None):
     """Reads a file as version rev installed it: home/ from its tag, an external mod rebuilt in work from its origin
-    with that version's patch (None when that version didn't ship it)."""
-    tree, built = tree_at(rev), {}
-    back = {new: old for old, new in RENAMED.items()}
+    with that version's patch (None when that version didn't ship it). A renamed mod's file is read under its new
+    folder, else under the old one (versions from before the rename)."""
+    tree, built = tree_at(rev) if tree is None else tree, {}
 
     def mod(name):
         if name not in built:
@@ -490,16 +556,34 @@ def shipped_at(rev, work):
         return built[name]
 
     def read(rel):
-        parts = rel.split("/")
-        if parts[0] == "mods" and len(parts) > 2 and parts[1] in back:
-            rel = "/".join(["mods", back[parts[1]], *parts[2:]])
-            parts = rel.split("/")
-        if rel in tree:
-            return tree[rel]
-        root = mod(parts[1]) if parts[0] == "mods" and len(parts) > 2 else None
-        f = root / "/".join(parts[2:]) if root else None
-        return f.read_bytes() if f and f.is_file() else None
+        for r in dict.fromkeys([rel, renamed(rel, OLD_NAME)]):
+            if r in tree:
+                return tree[r]
+            parts = r.split("/")
+            root = mod(parts[1]) if parts[0] == "mods" and len(parts) > 2 else None
+            f = root / "/".join(parts[2:]) if root else None
+            if f and f.is_file():
+                return f.read_bytes()
+        return None
     return read
+
+
+def edited_here(home, files, base):
+    """The one walk over the setup's files a person may have changed: (rel, their bytes, as base shipped it or None)
+    for each mergeable rel of files ({rel: the new version's file, or None}) that home has (a renamed mod still under
+    its old folder) and that differs from base's copy and from the new one."""
+    for rel, new in sorted(files.items()):
+        if not mergeable(rel):
+            continue
+        mine = next((home / r for r in (rel, renamed(rel, OLD_NAME)) if (home / r).is_file()), None)
+        if mine is None:
+            continue
+        ours = mine.read_bytes()
+        if new is not None and norm(ours) == norm(new.read_bytes()):
+            continue
+        old = base(rel)
+        if old is None or norm(ours) != norm(old):
+            yield rel, ours, old
 
 
 def local_edits(home, version):
@@ -507,27 +591,20 @@ def local_edits(home, version):
     origin + patch), and the ones waiting for an agent in .merge/_setup."""
     plan = home / MERGE / "merge.json"
     staged = json.loads(plan.read_text(encoding="utf-8")) if plan.is_file() else {}
-    skip = {*USER_FILES, *ONCE, "upstream.json", "setup.json", "setup-signers"}
+    edited = []
     try:
-        tree = {} if (home / ".publish-repo").exists() else tree_at(f"v{version}")
-    except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError):
-        tree = {}
-    edited = sorted(rel for rel, data in tree.items() if rel not in skip and not rel.startswith("layouts/") and not NOT_MERGED.search(rel)
-                    and (home / rel).is_file() and b"\0" not in data and norm((home / rel).read_bytes()) != norm(data))
-    external = [n for n in json.loads(tree.get("upstream.json") or b"{}").get("mods", {}) if not n.startswith("layout:")]
-    if external:
-        try:
+        if not (home / ".publish-repo").exists():
+            tree = tree_at(f"v{version}")
+            external = [n for n in json.loads(tree.get("upstream.json") or b"{}").get("mods", {}) if not n.startswith("layout:")]
+            files = dict.fromkeys(tree)
+            files.update((f.relative_to(home).as_posix(), None) for n in external for f in (home / "mods" / n).rglob("*") if f.is_file())
             # --check prints JSON: the download lines go to stderr.
             with tempfile.TemporaryDirectory() as work, contextlib.redirect_stdout(sys.stderr):
-                read = shipped_at(f"v{version}", Path(work))
-                for name in external:
-                    for f in sorted((home / "mods" / name).rglob("*")):
-                        rel = f.relative_to(home).as_posix()
-                        old = read(rel) if f.is_file() and not NOT_MERGED.search(rel) else None
-                        if old is not None and b"\0" not in old and norm(f.read_bytes()) != norm(old):
-                            edited.append(rel)
-        except (SystemExit, subprocess.SubprocessError, OSError):
-            pass
+                for rel, _, old in edited_here(home, files, shipped_at(f"v{version}", Path(work), tree)):
+                    if old is not None and b"\0" not in old:
+                        edited.append(rel)
+    except (SystemExit, subprocess.SubprocessError, OSError):
+        pass
     return {"edited": edited, "conflicts": staged.get("files", []) if staged.get("from") == version else [], "merge_dir": str(home / MERGE)}
 
 
@@ -554,41 +631,21 @@ def edits(src, home):
     staged = home / MERGE
     plan = json.loads((staged / "merge.json").read_text(encoding="utf-8")) if (staged / "merge.json").is_file() else {}
     resolved = set(plan.get("files", [])) if plan.get("from") == prev["version"] and plan.get("to") == VERSION else set()
-    skip = {*USER_FILES, *ONCE, "upstream.json", "setup.json", "setup-signers"}
-    back = {new: old for old, new in RENAMED.items()}
+    files = {f.relative_to(src).as_posix(): f for f in src.rglob("*") if f.is_file()}
     out, conflicts = {}, {}
     with tempfile.TemporaryDirectory() as work:
-        base = shipped_at(rev, Path(work))
-        for f in sorted(p for p in src.rglob("*") if p.is_file()):
-            rel = f.relative_to(src).as_posix()
-            if rel in skip or rel.startswith("layouts/") or NOT_MERGED.search(rel):
-                continue
-            parts = rel.split("/")
-            mine = home / rel
-            if not mine.is_file() and parts[0] == "mods" and len(parts) > 2 and parts[1] in back:
-                mine = home / "mods" / back[parts[1]] / "/".join(parts[2:])
-            if not mine.is_file():
-                continue
-            ours, new = mine.read_bytes(), f.read_bytes()
-            if norm(ours) == norm(new):
-                continue
+        for rel, ours, old in edited_here(home, files, shipped_at(rev, Path(work))):
+            new = files[rel].read_bytes()
             if rel in resolved and (staged / rel).is_file() and b"<<<<<<< local" not in (staged / rel).read_bytes():
                 out[rel] = (staged / rel).read_bytes()
-                continue
-            old = base(rel)
-            if old is not None and norm(ours) == norm(old):
-                continue
-            if old is not None and norm(new) == norm(old):
+            elif old is not None and norm(new) == norm(old):
                 out[rel] = ours
-                continue
-            # ponytail: a binary both sides changed, or a file this version never shipped, takes the new one (the backup keeps theirs)
-            if old is None or b"\0" in ours + new:
-                continue
-            merged, n = merge3(ours, old, new)
-            if n:
-                conflicts[rel] = merged
+            elif old is None or b"\0" in ours + new:
+                # Nothing to merge with (a file that version never shipped) or a binary both sides changed: the new one goes in.
+                print(msg("py.editReplaced", file=rel))
             else:
-                out[rel] = merged
+                merged, n = merge3(ours, old, new)
+                (conflicts if n else out)[rel] = merged
     if conflicts:
         remove(staged)
         for rel, data in conflicts.items():
@@ -633,7 +690,7 @@ def install(home, keep, known=None, never=(), later=(), no_backup=False):
     # Downloads first: an origin out of reach stops here, before anything in home changes.
     src = build(keep)
     try:
-        install_from(src, home, keep, known, never, later, no_backup)
+        return install_from(src, home, keep, known, never, later, no_backup)
     finally:
         shutil.rmtree(src, ignore_errors=True)
 
@@ -659,14 +716,19 @@ def install_from(src, home, keep, known, never, later, no_backup=False):
     drop = [m for m in CATALOGUE["optional"] if m["id"] not in keep]
     # Left-out mods are never copied: a running Herdr would load them, then Windows can't delete the folder.
     left_out = {src / "mods" / m["id"] for m in drop} | {src / f for m in drop for f in m.get("files", [])}
+    going = {f.relative_to(src).as_posix(): f for f in src.rglob("*") if f.is_file() and not (left_out & {f, *f.parents})}
+    shipped = {rel: digest(f.read_bytes()) for rel, f in going.items() if mergeable(rel)}
+    # What stays the person's goes into the copy itself: an update cut short never leaves the setup's version of a file
+    # they changed. Outside macOS Herdr reads cmd as the Windows / Super key: those machines get Ctrl-based keys,
+    # unless the person changed the shipped ones.
+    keys = OS != "macos" and ("keys.json" not in mine or shipped_before("keys.json", mine["keys.json"]))
+    for f, data in {**changed, **mine, **({"keys.json": (src / PC_KEYS).read_bytes()} if keys else {})}.items():
+        (src / f).parent.mkdir(parents=True, exist_ok=True)
+        (src / f).write_bytes(data)
+    first = read_setup(home) is None
+    replaced = [f for f in ("settings.json", "keys.json") if first and (home / f).is_file() and norm((home / f).read_bytes()) != norm((src / f).read_bytes())]
     progress(step="install", current=None)
     shutil.copytree(src, home, dirs_exist_ok=True, copy_function=copy_changed, ignore=lambda d, names: [n for n in names if Path(d) / n in left_out])
-    for f, data in {**changed, **mine}.items():
-        write_changed(home / f, data)
-    # Outside macOS Herdr reads cmd as the Windows / Super key: those machines get Ctrl-based keys, unless the
-    # person changed the shipped ones.
-    if OS != "macos" and ("keys.json" not in mine or shipped_before("keys.json", mine["keys.json"])):
-        write_changed(home / "keys.json", (src / PC_KEYS).read_bytes())
     if changed:
         print(msg("py.editsKept", n=len(changed)))
     remove(home / MERGE)
@@ -674,6 +736,7 @@ def install_from(src, home, keep, known, never, later, no_backup=False):
         remove(home / "mods" / m["id"])
         for f in m.get("files", []):
             remove(home / f)
+    stale(home, shipped)
     tree = json.loads(layout.read_text(encoding="utf-8"))
     if theirs:
         # ponytail: a block of a setup mod that the setup dropped goes, even one the person added; keep the last shipped layout if that bites
@@ -689,10 +752,43 @@ def install_from(src, home, keep, known, never, later, no_backup=False):
     # The agents chosen in Herdr stay. Nothing opens Volchan's Herd by itself: what is left to do marks its rail button.
     kept = {k: prev[k] for k in ("agents", "main_agent") if k in prev} if prev is not None else {}
     write_setup(home, {"source": str(REPO), "version": VERSION, "lang": LANG, "skip": skip, "known": known,
-                       "never": sorted(set(never) - keep), "later": sorted(set(later) - keep), "agents_found": agents_found(), **kept})
+                       "never": sorted(set(never) - keep), "later": sorted(set(later) - keep), "agents_found": agents_found(), **kept,
+                       "files": shipped})
     # The publisher's key, kept from the first install on: later versions must be signed with it.
     if not (home / "setup-signers").exists():
         shutil.copyfile(REPO / "setup" / "allowed_signers", home / "setup-signers")
+    return replaced
+
+
+def stale(home, shipped):
+    """Takes away the files the installed version shipped and this one doesn't, inside the setup's folders, when they
+    are still as shipped; one the person changed stays, and is listed. setup.json's "files" ({path: digest}) says what
+    was shipped; an install from before it falls back on its version's tag (home/ only)."""
+    prev = read_setup(home)
+    if prev is None or (home / ".publish-repo").exists():
+        return
+    before = prev.get("files") if isinstance(prev.get("files"), dict) else None
+    if before is None:
+        try:
+            before = {rel: digest(data) for rel, data in tree_at(f"v{prev['version']}").items() if mergeable(rel)}
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError, KeyError):
+            return
+    kept = []
+    for rel, was in sorted(before.items()):
+        rel = renamed(rel, RENAMED)
+        f = home / rel
+        if rel in shipped or "/" not in rel or not mergeable(rel) or not f.is_file():
+            continue
+        if digest(f.read_bytes()) != was:
+            kept.append(rel)
+            continue
+        f.unlink()
+        for d in f.parents:
+            if d == home or any(d.iterdir()):
+                break
+            d.rmdir()
+    if kept:
+        print(msg("py.staleKept", n=len(kept), files=", ".join(kept)))
 
 
 def read_setup(home):
@@ -778,13 +874,28 @@ def install_claude_plugin():
 
 
 # A Windows PC that runs an SSH server: a core started over SSH before logon locks the desktop Herdr out of its pipe.
-# bin/herdr-core-guard.ps1 sets that right at logon; these tasks run it (elevated) and start the core (unelevated).
+# At logon the elevated task stops such a core and runs the unelevated one, which starts the core again in the desktop
+# session (bin/herdr-core-guard.ps1 -Start).
 CORE_TASKS = ("Herdr core guard", "Herdr core start")
+# What the elevated task runs, inline: nothing the user can write (no script or program of the home, no module or
+# profile loaded, paths from the system folder). It finds a core ("serve") in session 0, where SSH runs, stops it and
+# runs the start task; Herdr on another machine may start it again meanwhile: up to 3 tries.
+CORE_GUARD_PS = (
+    "$s=[Environment]::SystemDirectory;"
+    "$f={@(([wmisearcher]\"SELECT ProcessId,SessionId,CommandLine FROM Win32_Process WHERE Name='herdr-core.exe' OR Name='hc.exe'\").Get()"
+    "|?{\"$($_.CommandLine)\" -match '\\sserve(\\s|$)'})};"
+    "for($i=0;$i -lt 3;$i++){$c=@(&$f|?{$_.SessionId -eq 0});if(-not $c){break};"
+    "foreach($p in $c){try{[Diagnostics.Process]::GetProcessById([int]$p.ProcessId).Kill()}catch{}};"
+    f"&\"$s\\schtasks.exe\" /run /tn '{CORE_TASKS[1]}'|Out-Null;"
+    "for($j=0;$j -lt 40 -and -not @(&$f|?{$_.SessionId -ne 0}).Count;$j++){[Threading.Thread]::Sleep(500)}}")
+
+
+def enc(script):
+    return base64.b64encode(script.encode("utf-16-le")).decode()
 
 
 def powershell(script, elevated=False):
     """True when the script succeeded. elevated: through one UAC prompt, unless this process already is."""
-    enc = lambda s: base64.b64encode(s.encode("utf-16-le")).decode()
     if elevated and not __import__("ctypes").windll.shell32.IsUserAnAdmin():
         script = ("try { exit (Start-Process powershell -Verb RunAs -Wait -PassThru -WindowStyle Hidden -ArgumentList "
                   f"'-NoProfile','-EncodedCommand','{enc(script)}').ExitCode }} catch {{ exit 1 }}")
@@ -796,23 +907,25 @@ def psq(s):
 
 
 def core_tasks_ps(guard, user):
-    run = f'--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "{guard}"'
     task = lambda name, level, arg, trigger="": (
         f"Register-ScheduledTask {psq(name)} -Force -Settings $s{trigger} -Principal (New-ScheduledTaskPrincipal -UserId $u "
-        f"-LogonType Interactive -RunLevel {level}) -Action (New-ScheduledTaskAction -Execute conhost.exe -Argument {psq(arg)}) | Out-Null")
+        f"-LogonType Interactive -RunLevel {level}) -Action (New-ScheduledTaskAction -Execute $h -Argument ($ps + {psq(arg)})) | Out-Null")
     return "\n".join([
         "$ErrorActionPreference = 'Stop'", f"$u = {psq(user)}",
+        "$h = Join-Path ([Environment]::SystemDirectory) 'conhost.exe'",
+        "$ps = '--headless \"' + (Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\\v1.0\\powershell.exe') + '\" -NoProfile -NonInteractive -WindowStyle Hidden '",
         "$s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit 0",
-        task(CORE_TASKS[0], "Highest", run, " -Trigger (New-ScheduledTaskTrigger -AtLogOn -User $u)"),
-        task(CORE_TASKS[1], "Limited", run + " -Start")])
+        task(CORE_TASKS[0], "Highest", f"-EncodedCommand {enc(CORE_GUARD_PS)}", " -Trigger (New-ScheduledTaskTrigger -AtLogOn -User $u)"),
+        task(CORE_TASKS[1], "Limited", f'-ExecutionPolicy Bypass -File "{guard}" -Start')])
 
 
 def core_guard(home):
     guard = home / "bin" / "herdr-core-guard.ps1"
     if OS != "windows" or not guard.exists() or subprocess.run(["sc", "query", "sshd"], capture_output=True).returncode:
         return
-    there = "; ".join(f'if (-not "$((Get-ScheduledTask {psq(t)} -ErrorAction SilentlyContinue).Actions.Arguments)".Contains({psq(guard)})) {{ exit 1 }}'
-                      for t in CORE_TASKS)
+    # Tasks from before the elevated part ran inline are replaced (one UAC prompt).
+    there = "; ".join(f'if (-not "$((Get-ScheduledTask {psq(t)} -ErrorAction SilentlyContinue).Actions.Arguments)".Contains({psq(arg)})) {{ exit 1 }}'
+                      for t, arg in zip(CORE_TASKS, (enc(CORE_GUARD_PS), f'"{guard}" -Start')))
     if powershell(there):
         return
     print(msg("py.coreGuard"))
@@ -867,7 +980,7 @@ def uninstall(home, restart=False):
     first = next((b for b in (home.with_name(f"{home.name}.backup-before-volchan-herd"), home.with_name(f"{home.name}.backup-avant-setup")) if b.is_dir()), None)
     if not first:
         sys.exit(msg("py.noFirstBackup", path=home.with_name(f"{home.name}.backup-before-volchan-herd")))
-    removed = home.with_name(f"{home.name}.removed-{time.strftime('%Y%m%d-%H%M%S')}")
+    removed = stamped(home, "removed")
     removed.mkdir()
     for entry in list(home.iterdir()):
         if entry.suffix == ".sock":
@@ -965,9 +1078,13 @@ def changelog(rev):
 
 
 def signed_head(home, branch):
-    """The commit of the newest version, once its tag is signed by the key kept at install and is what the branch points to."""
+    """The commit of the newest version, once its tag is signed by the key kept at install, is what the branch points to
+    and is newer than the installed version: an older signed version (a replayed one) is refused; the same one only
+    when it is what the clone already has (a reinstall)."""
+    here = git("rev-parse", "HEAD")
     git("fetch", "-q", "-f", "--tags", "origin", branch)
-    tag = "v" + git("show", f"origin/{branch}:VERSION")
+    latest = git("show", f"origin/{branch}:VERSION")
+    tag = "v" + latest
     try:
         git("-c", "gpg.format=ssh", "-c", f"gpg.ssh.allowedSignersFile={home / 'setup-signers'}", "verify-tag", tag)
     except subprocess.CalledProcessError:
@@ -975,6 +1092,9 @@ def signed_head(home, branch):
     commit = git("rev-parse", f"{tag}^{{commit}}")
     if commit != git("rev-parse", f"origin/{branch}"):
         sys.exit(msg("py.tagMismatch", tag=tag))
+    installed = read_setup(home)["version"]
+    if newer(installed, latest) or (latest == installed and commit != here):
+        sys.exit(msg("py.tagOlder", tag=tag, installed=installed))
     return commit
 
 
@@ -1002,15 +1122,39 @@ def update(home, add, never):
 def doctor(home):
     """Prerequisites and their state; "ok" is false when something blocks the setup itself."""
     tools = {c: which(c) for c in ("git", "herdr-app", "hc", "gh", "az", "devpod", "ssh", "claude")}
-    setup = json.loads((home / "setup.json").read_text(encoding="utf-8")) if (home / "setup.json").exists() else None
-    mods = []
-    for m in CATALOGUE["optional"]:
-        missing = [" or ".join(alts) for alts in m.get("needs", []) if not any(tools.get(a) or shutil.which(a) for a in alts)]
-        mods.append({"id": m["id"], "supported": runs_here(m), "installed": (home / "mods" / m["id"]).is_dir(), "missing": missing})
-    return {"ok": bool(tools["git"] and tools["herdr-app"]), "os": OS, "python": platform.python_version(), "tools": tools,
+    setup = read_setup(home)
+    mods = [{"id": m["id"], "supported": runs_here(m), "installed": (home / "mods" / m["id"]).is_dir(), "missing": missing(m)}
+            for m in CATALOGUE["optional"]]
+    problems = too_old()
+    return {"ok": bool(tools["git"] and tools["herdr-app"] and tools["hc"] and not problems), "problems": problems, "os": OS,
+            "python": platform.python_version(), "herdr": herdr_version(), "min_herdr": CATALOGUE.get("min_herdr"), "tools": tools,
             "font": bool(list(font_dir().glob("JetBrainsMonoNerdFont-*.ttf"))), "home": str(home),
             "installed_version": setup and setup.get("version"), "repo_version": VERSION, "mods": mods,
             "agents": agents_found(), "agents_chosen": setup and setup.get("agents"), "main_agent": setup and setup.get("main_agent")}
+
+
+# Every option configure.py takes (Herdr's older versions included): those in VALUED take the next argument.
+FLAGS = {"-h", "--help", "--list", "--all", "--update", "--check", "--doctor", "--uninstall", "--restart", "--no-font",
+         "--no-backup", "--detach", "--progress"}
+VALUED = {"--home", "--lang", "--mods", "--add", "--never", "--later", "--agents", "--main"}
+
+
+def bad_arg(argv):
+    """The first argument configure.py doesn't take (a typo like --udpate must not run an install), else None."""
+    i = 0
+    while i < len(argv):
+        if argv[i] in VALUED and i + 1 < len(argv):
+            i += 2
+        elif argv[i] in FLAGS:
+            i += 1
+        else:
+            return argv[i]
+    return None
+
+
+def home_of(argv):
+    return Path(argv[argv.index("--home") + 1]).expanduser() if "--home" in argv else \
+        Path(os.environ.get("HERDR_APP_HOME") or Path.home() / ".config" / "herdr-app")
 
 
 def main(argv):
@@ -1018,9 +1162,12 @@ def main(argv):
         print(__doc__)
         return
     mods = available()
-    home = Path(argv[argv.index("--home") + 1]).expanduser() if "--home" in argv else \
-        Path(os.environ.get("HERDR_APP_HOME") or Path.home() / ".config" / "herdr-app")
+    home = home_of(argv)
     set_lang(argv, home)
+    if sys.version_info < (3, 9) and "--doctor" not in argv:
+        sys.exit(msg("py.pythonOld", have=platform.python_version()))
+    if ("--update" in argv or "--check" in argv) and read_setup(home) is None:
+        sys.exit(msg("py.notInstalled", home=home))
     if "--list" in argv:
         for m in mods:
             print(f"{m['id']:16} {label(m)}: {label(m, 'desc')}")
@@ -1052,6 +1199,9 @@ def main(argv):
         sys.exit(msg("py.unknownMods", mods=", ".join(sorted(unknown))))
     if "--update" in argv:
         return update(home, add, never)
+    herdr = too_old()
+    if herdr:
+        sys.exit(herdr[0])
     known = None
     if d and "--mods" not in argv and (never or later) and not add:
         # Only answers to record: no reinstall.
@@ -1077,7 +1227,8 @@ def main(argv):
             later = set(later) - (set(RENAMED.values()) & (d["known"] - d["later"]))
             known = d["known"] | d["installed"] | keep | never | later
     elif "--all" in argv:
-        keep = {m["id"] for m in mods}
+        # Every mod this machine can run, but those kept for a few ("all": false) and those it lacks a need of.
+        keep = {m["id"] for m in mods if m.get("all", True) and not missing(m)}
     elif d:
         # Run again: the same mods, the same answers.
         keep, known, never, later = d["installed"], d["known"], d["never"], d["later"]
@@ -1088,7 +1239,7 @@ def main(argv):
     moved = renamed_here(home)
     keep, never, later = keep | moved, set(never) - moved, set(later) - moved
     keep &= {m["id"] for m in mods}
-    install(home, keep, known, never, later, "--no-backup" in argv)
+    replaced = install(home, keep, known, never, later, "--no-backup" in argv)
     core_guard(home)
     if "--no-font" not in argv:
         install_font()
@@ -1100,6 +1251,8 @@ def main(argv):
         install_claude_plugin()
     if agents is None and uses_claude(setup):
         claude_open_here(home)
+    if replaced:
+        print(msg("py.userFilesReplaced", files=", ".join(replaced), path=home.with_name(f"{home.name}.backup-before-volchan-herd")))
     print(msg("py.installed", home=home, mods=", ".join(sorted(keep)) or msg("py.baseOnly")))
     if "agents" not in setup:
         found = [AGENTS[a]["name"] for a in setup["agents_found"]]
@@ -1108,7 +1261,7 @@ def main(argv):
 
 def demo():
     set_lang(["--lang", "fr"], Path(os.devnull))
-    assert msg("py.backup", path="x") == "Sauvegarde : x"
+    assert msg("py.backup", path="x") == "Sauvegarde\u00a0: x"
     tree = {"id": "root", "type": "row", "children": [
         {"id": "a", "type": "block"},
         {"id": "s", "type": "stack", "active": "x", "children": [{"id": "x", "type": "block"}, {"id": "y", "type": "block"}]},
@@ -1117,7 +1270,10 @@ def demo():
     assert merge3(b"A\nb\nc\nd\ne\n", base, b"a\nb\nc\nd\nE\n") == (b"A\nb\nc\nd\nE\n", 0)
     assert merge3(b"a\r\nX\r\nc\r\nd\r\ne\r\n", base, b"a\nY\nc\nd\ne\n")[1] == 1
     ps = core_tasks_ps(Path("/x/o'k/g.ps1"), "PC\\o'k").splitlines()
-    assert ps[1] == "$u = 'PC\\o''k'" and "-RunLevel Highest" in ps[3] and ps[4].endswith("""-File "/x/o''k/g.ps1" -Start') | Out-Null"""), ps
+    assert ps[1] == "$u = 'PC\\o''k'" and ps[6].endswith("""-File "/x/o''k/g.ps1" -Start')) | Out-Null"""), ps
+    # The elevated task runs Windows' own programs and an inline command only: no file of the home.
+    assert "-RunLevel Highest" in ps[5] and f"-EncodedCommand {enc(CORE_GUARD_PS)}')" in ps[5] and "g.ps1" not in ps[5], ps
+    assert base64.b64decode(enc(CORE_GUARD_PS)).decode("utf-16-le") == CORE_GUARD_PS and "hc server" not in CORE_GUARD_PS
     assert newer("2026.12.11.2", "2026.12.11.1") and not newer("2026.12.9.1", "2026.12.11.1")
     blk = lambda i, **kw: {"id": i, "type": "block", "content": {"mod": i}, **kw}
     mine = {"id": "root", "type": "row", "gap": 4, "children": [
@@ -1241,12 +1397,65 @@ def demo():
                 pass
         finally:
             os.environ.update(saved)
+        # A first install into an empty home leaves an empty first backup (--uninstall has something to put back);
+        # two runs in the same second get two names.
+        backup(t / "empty")
+        assert (t / "empty.backup-before-volchan-herd").is_dir()
+        gone = stamped(home, "removed")
+        gone.mkdir()
+        assert stamped(home, "removed") != gone
+        assert bad_arg(["--udpate"]) == "--udpate" and bad_arg(["--mods", "a", "--home"]) == "--home" and bad_arg(["x"]) == "x"
+        assert bad_arg(["--update", "--add", "a", "--home", "/h", "--lang", "en", "--no-font"]) is None
+        assert missing({"needs": [["no-such-cmd-x"], ["no-such-cmd-y", "sh"]]}) == ["no-such-cmd-x"]
+        # Updates against a repository of tags: v1 shipped timesheet (new name) and docker (old name) files.
+        global REPO
+        repo, saved_repo = t / "repo", REPO
+        v1 = {"mods/timesheet/x": b"a\nb\nc\nd\ne\n", "mods/timesheet/gone": b"g\n", "mods/timesheet/kept": b"k\n", "bin/old": b"o\n",
+              "mods/docker/z": b"z\n"}
+        for rel, data in v1.items():
+            (repo / "home" / rel).parent.mkdir(parents=True, exist_ok=True)
+            (repo / "home" / rel).write_bytes(data)
+        for a in (["init", "-q"], ["add", "-A"], ["commit", "-q", "-m", "v1"], ["tag", "v1"]):
+            subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t", "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false", *a],
+                           capture_output=True, check=True)
+        REPO = repo
+        try:
+            read = shipped_at("v1", t / "w")
+            assert read("mods/timesheet/x") == v1["mods/timesheet/x"] and read("mods/containers/z") == b"z\n" and read("mods/timesheet/no") is None
+            h, src = t / "h", t / "src"
+            for rel, data in {**v1, "mods/timesheet/x": b"A\nb\nc\nd\ne\n", "mods/timesheet/kept": b"mine\n", "setup-signers": b"",
+                              "setup.json": b'{"version": "1", "lang": "fr"}',
+                              "settings.json": b'{"worktrees": {"directory": "~/code/worktrees"}, "zoom": 1.0}'}.items():
+                (h / rel).parent.mkdir(parents=True, exist_ok=True)
+                (h / rel).write_bytes(data)
+            for rel, data in {"mods/timesheet/x": b"a\nb\nc\nd\nE\n", "mods/timesheet/new": b"n\n", "keys.windows-linux.json": b"{}",
+                              "layouts/islands.json": b'{"id": "root", "type": "row", "children": []}'}.items():
+                (src / rel).parent.mkdir(parents=True, exist_ok=True)
+                (src / rel).write_bytes(data)
+            install_from(src, h, {"timesheet"}, None, (), (), no_backup=True)
+            # The person's edit merged with the new version; files the new version dropped go when untouched, stay when edited.
+            assert (h / "mods/timesheet/x").read_bytes() == b"A\nb\nc\nd\nE\n" and (h / "mods/timesheet/kept").read_bytes() == b"mine\n"
+            assert not (h / "mods/timesheet/gone").exists() and not (h / "bin").exists()
+            assert json.loads((h / "settings.json").read_text()) == {"zoom": 1.0}
+            files = read_setup(h)["files"]
+            assert set(files) == {"mods/timesheet/x", "mods/timesheet/new", "keys.windows-linux.json"} and files["mods/timesheet/x"] == digest(b"a\nb\nc\nd\nE\n")
+            # The next version drops new: setup.json's list says it was shipped.
+            remove(src / "mods/timesheet/new")
+            install_from(src, h, {"timesheet"}, None, (), (), no_backup=True)
+            assert not (h / "mods/timesheet/new").exists() and (h / "mods/timesheet/kept").exists()
+        finally:
+            REPO = saved_repo
 
 
 def run(argv):
     """main with --detach (start again in the background and return at once: Herdr reloading can't stop it) and
     --progress (state, step, mod and error in home/.setup-run.json, for Herdr to follow)."""
     global PROGRESS
+    bad = bad_arg(argv)
+    if bad is not None:
+        known = argv[:-1] if bad in VALUED else argv
+        set_lang(known, home_of(known))
+        sys.exit(msg("py.argValue" if bad in VALUED else "py.badArg", arg=bad))
     if "--detach" in argv:
         rest = [a for a in argv if a != "--detach"]
         # A hidden console (not none): with DETACHED_PROCESS every git it runs would open its own window.
@@ -1255,9 +1464,7 @@ def run(argv):
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=flags, start_new_session=os.name != "nt")
         return
     if "--progress" in argv:
-        home = Path(argv[argv.index("--home") + 1]).expanduser() if "--home" in argv else \
-            Path(os.environ.get("HERDR_APP_HOME") or Path.home() / ".config" / "herdr-app")
-        PROGRESS = home / ".setup-run.json"
+        PROGRESS = home_of(argv) / ".setup-run.json"
         PROGRESS.write_text(json.dumps({"mods": sorted(ids(argv, "--add")), "state": "running", "step": "start", "started": time.time(), "at": time.time()}), encoding="utf-8")
     try:
         main([a for a in argv if a != "--progress"])

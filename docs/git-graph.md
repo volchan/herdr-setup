@@ -30,9 +30,10 @@ installer downloads it at a recorded commit and applies the setup's changes:
 - it does no work while its tab is hidden (Files or Changes shown) or while the Herdr window is hidden, and catches
   up as soon as it is shown again: fewer git processes in the background;
 - Manygit works on Windows;
-- it takes the islands look (bold title, no frame of its own inside the island).
+- it takes the islands look (bold title, no frame of its own inside the island);
+- its texts follow the setup's language (English or French).
 
-Its labels are in English in both languages.
+The labels below are the English ones.
 
 ## Features
 
@@ -66,7 +67,7 @@ Click a commit to open a details strip under the graph (drag its top edge to res
   [Changes tab](islands.md#changes-tab)), and **×** to close.
 - Subject, commit, parents, author, date, committer and the full message.
 - "N files +add −del" and one row per file with its status letter and line counts.
-- Click a file for its diff (**← Files** to go back): line numbers, added and removed lines in colour.
+- Click a file for its diff (**‹ Files** to go back): line numbers, added and removed lines in colour.
 
 ### Right-click menus
 

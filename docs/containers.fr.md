@@ -32,8 +32,8 @@ La fenêtre et le bouton reconnaissent ce qui fait tourner les conteneurs sur ch
 
 La version vient de l'application OrbStack (ou de `orb version`), de `docker desktop version` ou du moteur.
 
-La fenêtre s'ouvre au-dessus de l'application assombrie et peut être déplacée par son en-tête. **Échap** ferme
-d'abord une confirmation ouverte, puis la fenêtre. Un clic sur la zone assombrie la ferme aussi.
+La fenêtre s'ouvre au-dessus de l'application assombrie. **Échap** ferme d'abord une confirmation ouverte, puis la
+fenêtre. Un clic sur la zone assombrie la ferme aussi.
 
 ## Prérequis
 

@@ -1,0 +1,94 @@
+name: Bug report / Signaler un bug
+description: Something in the setup or one of its mods does not work as described
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        English or French welcome. / Français ou anglais, au choix.
+
+        - Questions go to the **Discussions** tab, security problems to **Security > Report a vulnerability** (never here).
+        - Screenshots, logs and the doctor output: remove real names, paths, host names, repositories and tokens first.
+  - type: dropdown
+    id: os
+    attributes:
+      label: System
+      options:
+        - macOS (Apple silicon)
+        - Windows (x86_64)
+        - Linux (x86_64)
+        - Linux (arm64)
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: herdr
+    attributes:
+      label: Herdr version
+      description: Output of `herdr-app --version`
+      placeholder: herdr-app 0.1.21
+    validations:
+      required: true
+  - type: input
+    id: setup
+    attributes:
+      label: Setup version
+      description: '`"version"` in `~/.config/herdr-app/setup.json`, or `VERSION` in the clone'
+      placeholder: 2026.12.23.3
+    validations:
+      required: true
+  - type: dropdown
+    id: part
+    attributes:
+      label: Part of the setup
+      options:
+        - Installer, updates or uninstall
+        - Volchan's Herd window
+        - Updates (mod-updates)
+        - Wallpaper
+        - Islands (layout, sidebar, rail, tabs, panes, menus, toasts)
+        - File tree
+        - File viewer
+        - Git graph
+        - Machine stats
+        - Claude Code session bar
+        - Pull requests
+        - GitHub project
+        - DevPod controls
+        - Forwarded ports
+        - Containers
+        - Today's calendar
+        - Atiméüs timesheet
+        - Automatic titles
+        - Revive
+        - Documentation
+        - Other or not sure
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what was expected
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Doctor output
+      description: From the clone, `python3 setup/configure.py --doctor` (Windows `python`)
+      render: json
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots or logs
+      description: Drop images here; for a mod error, the `<name>.error` file or the message shown

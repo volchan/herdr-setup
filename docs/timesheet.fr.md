@@ -29,7 +29,8 @@ Claude rédige à partir des commits git du jour. Le panneau parle à Atiméüs 
   trouver Atimeus et le connecter. Claude Code utilise les connecteurs du compte claude.ai avec lequel il est connecté.
 - **Python 3** sur cette machine (`python3`, ou `python` sous Windows).
 - **git** sur les machines des spaces liés aux projets, pour les commentaires rédigés à partir des commits.
-- Tout système (macOS, Linux, Windows).
+- macOS uniquement : le setup le propose sous macOS une fois DevPod (`devpod`) et Claude Code présents sur cet
+  ordinateur. `--all` ne l'installe pas : seulement sur demande (`--add timesheet`).
 
 ### Installer le connecteur Atiméüs
 
@@ -59,7 +60,7 @@ agent de code peut aussi exécuter (« installer le mod timesheet en suivant mo
    copier le fichier (`scp temps.py <machine>.devpod:.local/state/herdr/` pour un workspace DevPod).
 
 3. **Indiquer au panneau où Atiméüs est appelé.** Pour cet ordinateur, rien à faire. Pour une machine distante, ajouter
-   son nom Herdr dans `~/.config/herdr-app/mods/timesheet/config.json` :
+   son nom Herdr dans `~/.config/herdr-app/mods/timesheet/config.json` :
 
    ```json
    { "machine": "devbox" }
@@ -269,7 +270,7 @@ La machine qui appelle Atiméüs n'est pas dans cette fenêtre : c'est `machine
   dossier du space n'est pas un dépôt git. Vérifier `git config user.name` dans ce dépôt.
 - **Le raccourci Congé ne fait rien** : il faut une activité de congé payé dans les projets Atiméüs.
 - **Un jour ne peut pas être modifié** : son mois est complété, validé ou clôturé dans Atiméüs (icône de cadenas).
-- Fichiers sur la machine qui appelle Atiméüs, dans `~/.local/state/herdr/` : `atimeus-YYYY-MM.json` (le cache du mois),
+- Fichiers sur la machine qui appelle Atiméüs, dans `~/.local/state/herdr/` : `atimeus-YYYY-MM.json` (le cache du mois),
   `temps-journal.jsonl` (chaque modification faite par Claude), `temps-backup-<jour>.json` (les saisies du jour avant un
   enregistrement).
 

@@ -25,7 +25,9 @@ Herdr, forwards each one over ssh, and lists them: one click opens the port in t
   ssh -o BatchMode=yes <target> true
   ```
 
-- On a Linux machine: `ss` (package `iproute2`, present on most systems). On a Windows machine: PowerShell.
+- To list the ports, on a Linux machine: `ss` (package `iproute2`, present on most systems), else `netstat -p`
+  (package `net-tools`, or a BusyBox built with it). On a macOS machine: `lsof` (built in). On a Windows machine:
+  PowerShell.
 
 ## Features
 
@@ -35,11 +37,13 @@ Herdr, forwards each one over ssh, and lists them: one click opens the port in t
   out).
 - Every 15 seconds (immediately for a new machine), it lists the ports listening on each machine and keeps:
   - TCP ports from 1024 up,
-  - opened by the user's own programs,
+  - opened by programs started from a Herdr terminal on that machine (its own services and apps, Docker Desktop,
+    editors, AirPlay, system daemons, stay out),
   - listening on every address or on `127.0.0.1` (IPv6-only servers work too).
 - Ports opened by Claude Code and the other coding agents Herdr knows are ignored, so their internal servers do not
-  show up.
-- On Windows machines, only ports opened by programs started from Herdr are kept.
+  show up. So are ssh's (tunnels, this card's own forwards on a machine that runs Herdr) and DevPod's ssh proxy.
+- A server started another way (a database run by `docker compose` or a system service) is not forwarded: start it
+  from a Herdr terminal, or forward it by hand with `ssh -L`.
 - Each kept port is forwarded to the same port on this computer: `localhost:5173` reaches port 5173 on the machine.
   A port that closes on the machine is released here.
 - One ssh connection per machine carries all its ports. It is checked every minute (and after a failed forward)
@@ -52,12 +56,17 @@ Herdr, forwards each one over ssh, and lists them: one click opens the port in t
   full name.
 - Hovering over a chip shows `http://localhost:5173`; clicking it opens the page in the browser.
 - Machines without a forwarded port are not listed, unless their connection is down.
-- **Tunnel down**: the machine's name turns red with a cross, and its tooltip reads "{name} · tunnel down". The
+- **Tunnel down**: the machine's name turns red with the failed mark (a filled circle with a cross), and its tooltip reads "{name} · tunnel down". The
   card keeps trying.
+- **Ports can't be listed**: the machine's name turns red with the failed mark (a filled circle with a cross), and its tooltip reads "{name} · ports could not
+  be listed (ss, netstat or lsof missing)". The ports already forwarded stay.
+- **Port already taken**: a red chip with the failed mark (`:3000`) when that port is already in use on this computer,
+  often the same port forwarded from another machine; its tooltip names it ("Port 3000 is already forwarded here from
+  build-box: this one follows once it is free"). The card tries again on every listing.
 - Empty states: **No remote machine** (no connected machine), **No open port** (machines are connected, none has a
   port to forward).
 
-![A machine whose tunnel is down (its name in red with a cross), and the empty card with "No open port"](images/port-forward-states.png)
+![A machine whose tunnel is down (its name in red with the failed mark), the empty card with "No open port", and a red :3000 chip on staging for a port build-box already forwards](images/port-forward-states.png)
 
 ### Opening pages from a remote machine
 
@@ -81,12 +90,14 @@ None.
 - **A machine in red, tunnel down**: the ssh connection failed. Run `ssh -o BatchMode=yes <target> true` in a
   terminal on this computer; it must succeed without prompting for anything. A DevPod workspace that is stopped cannot be
   reached: start it.
-- **A port is missing while others show**: the same port is probably already in use on this computer (another
-  program, or the same port on another machine). Stop the local program, or start the remote server on a free
-  port.
+- **A red port chip**: that port is already in use on this computer, by another program or by the same port forwarded
+  from another machine (its tooltip names it). The card tries again on every listing and forwards it once the port is
+  free; otherwise stop the local program, or start the remote server on another port.
+- **A machine in red, ports could not be listed**: install `ss` (`iproute2`) or `netstat` (`net-tools`) on that
+  Linux machine; a BusyBox `netstat` without `-p` cannot tell which user opened a port.
 - **Windows**: if nothing is ever forwarded, check that `/usr/bin/ssh` exists in Git Bash (`ls /usr/bin/ssh`).
 
 <!-- IMAGES:
 port-forward-card.png: the Ports card in the left column, header "Ports" + "4 forwarded", two fictive machines: "build-box" with :3000 :5173 :8080, "staging" with :4000. DevPod card visible above.
-port-forward-states.png: two crops: the card with "staging" in red with the cross (no tooltips); and the empty card "0 forwarded" with "No open port".
+port-forward-states.png: three crops: the card with "staging" in red with the failed mark (no tooltips); the empty card "0 forwarded" with "No open port"; and "4 forwarded" with build-box :3000 :5173 :8080 and staging :4000 plus a red :3000 chip (the port build-box already forwards).
 -->

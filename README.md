@@ -2,6 +2,9 @@
 
 [Français](README.fr.md)
 
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![macOS · Linux · Windows](https://img.shields.io/badge/platform-macOS%20%C2%B7%20Linux%20%C2%B7%20Windows-lightgrey.svg)
+
 A complete setup for [Herdr](https://herdr.dev), the desktop app for terminals and coding agents:
 the **islands** layout (glass background, sidebar panels, rounded islands), a theme, settings, and a set of mods
 for git, pull requests, calendars, machines, containers and more. It runs on macOS (Apple silicon), Linux
@@ -19,6 +22,9 @@ for git, pull requests, calendars, machines, containers and more. It runs on mac
 - [Command line](#command-line)
 - [Troubleshooting](#troubleshooting)
 - [Versions](#versions)
+- [Contributing](#contributing)
+- [Security](#security)
+- [License](#license)
 - [Mod documentation](docs/README.md)
 
 ## What's included
@@ -53,17 +59,10 @@ for git, pull requests, calendars, machines, containers and more. It runs on mac
 
 ## Install
 
-### 1. Get access to the repository
+### 1. Requirements
 
-The repository is private: access is by invitation. Once invited, give git access to the GitHub account, once per machine:
-
-```sh
-gh auth login      # sign in to GitHub in the browser
-gh auth setup-git  # let git use that login for this repository
-```
-
-No `gh` yet? macOS: `brew install gh`; Windows: `winget install GitHub.cli`; Linux: see
-[cli.github.com](https://cli.github.com). Without it, git asks for GitHub credentials when cloning.
+Only git. The repository is public: cloning it and updating need no GitHub account. The installer adds the
+rest (Python, Herdr, the font).
 
 ### 2. Clone and run the installer
 
@@ -96,8 +95,10 @@ It sets the language of the installer and of every mod in the setup, and is kept
 ### 4. What the installer does
 
 1. Installs what is missing: Herdr and herdr-core (official scripts from herdr.dev), git and Python 3
-   (on Windows, Git for Windows also brings `sh` and `bash`).
-2. Backs up the current Herdr folder (see [Backups](#backups-and-personal-files)).
+   (on Windows, Git for Windows also brings `sh` and `bash`). It needs Python 3.9 or later and Herdr 0.1.21 or later
+   (`min_herdr` in `setup/mods.json`); with an older Herdr it stops and says to update it.
+2. Backs up the current Herdr folder (see [Backups](#backups-and-personal-files)). The first install replaces
+   `settings.json` and `keys.json` with the setup's and says so; the previous ones stay in that backup.
 3. Downloads the external mods from their original repositories, one line per mod
    (`Downloading islands-agents from github.com/…`), and applies the setup's changes to them.
 4. Copies the base of the setup, installs the JetBrainsMono Nerd Font and switches Herdr to the islands layout.
@@ -106,10 +107,12 @@ It sets the language of the installer and of every mod in the setup, and is kept
 6. Windows, on a PC that runs an SSH server (OpenSSH, service `sshd`): adds the core guard, with one Windows
    permission prompt (UAC). After a reboot, Herdr on another machine can reconnect over SSH before anyone logs in and
    start Herdr's core there, elevated and outside the desktop session; the desktop Herdr then cannot reach it ("cannot
-   access its pipe"). At each logon the guard (`bin/herdr-core-guard.ps1`, Task Scheduler tasks **Herdr core guard**
-   and **Herdr core start**) stops such a core and starts it again in the desktop session; when the core already runs
-   there, or doesn't run, it does nothing. One line per run in `%LOCALAPPDATA%\herdr-core\guard.log`. Updates ask
-   nothing once the tasks are there. Permission refused: the install goes on without the guard (see
+   access its pipe"). At each logon the Task Scheduler task **Herdr core guard** (elevated) stops a core that runs outside the
+   desktop session, then runs **Herdr core start** (unelevated, `bin/herdr-core-guard.ps1 -Start`), which starts it
+   again in the desktop session; when the core already runs there, or doesn't run, it does nothing. The elevated task
+   runs only Windows' own programs with a command written at install: nothing in the Herdr folder, which the account
+   can change, runs elevated. One line in `%LOCALAPPDATA%\herdr-core\guard.log` each time the core is started again.
+   Updates ask nothing once the tasks are there (tasks from an older version are replaced once, with one prompt). Permission refused: the install goes on without the guard (see
    [Troubleshooting](#troubleshooting)).
 
 It needs a network connection. Offline, it stops before changing anything.
@@ -150,7 +153,10 @@ notification and a badge on the **Updates** button of the rail. The Updates wind
 shows what changed (in the setup's language) and offers **Update to {version}**, which applies without restarting Herdr. Skipped
 mods stay skipped; new mods are offered.
 
-Every version is signed: an update whose tag does not match the setup's signing key is refused.
+Every version is signed: an update whose tag does not match the setup's signing key is refused, and so is a version
+that is not newer than the installed one.
+
+The check runs in the background, without prompts.
 
 By hand: `python3 setup/configure.py --check`, then `--update` (Windows: `python`).
 
@@ -176,6 +182,8 @@ To return to the setup, run the install command again.
 - Personal files survive updates: mod settings (`mods/*/config.json`), `data/`, mod state, and the wallpaper
   (the choice in the layout and its image in `backgrounds/`). Local edits to setup files are merged into the new
   version.
+- A file the new version no longer ships is removed when it is still as shipped (`setup.json` lists the installed
+  files); one changed here stays, and the update lists it.
 - `AGENTS.local.md` (the notes every agent reads) is installed only when missing and never replaced. The same goes
   for `CLAUDE.md`, unless it is a copy shipped by an older version of the setup.
 
@@ -203,11 +211,11 @@ Run from the clone (`python` on Windows).
 | `python3 setup/configure.py --uninstall [--restart]` | Go back to the Herdr folder from before the setup |
 
 Other options: `--lang en|fr`, `--no-font`, `--home <dir>` (default `$HERDR_APP_HOME` or `~/.config/herdr-app`).
+`--all` (install) adds every optional mod this machine runs and has what it needs for, except timesheet (only on
+request). An unknown option stops with a message before anything changes.
 
 ## Troubleshooting
 
-- **"Access to the setup repository denied"** in Updates: the repository is private and this machine has no
-  GitHub login for git. Run `gh auth login`, then `gh auth setup-git`, then **Check again**.
 - **The installer stops with `ACTION:`**: it needs a manual step (a password, a system window). Complete it, then run
   the same command again.
 - **Windows, Claude Code session bar stays empty**: the original plugin `session-bar@herdr-mods` writes to
@@ -225,3 +233,18 @@ Other options: `--lang en|fr`, `--no-font`, `--home <dir>` (default `$HERDR_APP_
 `VERSION` follows `YYYY.M.D.N` (publication date, Nth of the day). Each version has a signed `v…` tag, a GitHub
 release and an entry in [CHANGELOG.md](CHANGELOG.md) ([French](CHANGELOG.fr.md)). To go back to a version, run
 `git checkout v<version>` in the clone, then `python3 setup/configure.py` (reinstalls the same mods).
+
+## Contributing
+
+Bug reports, ideas and pull requests are welcome, in English or French: see [CONTRIBUTING.md](CONTRIBUTING.md)
+and the [Code of Conduct](CODE_OF_CONDUCT.md). Questions go to [Discussions](../../discussions). Pull requests are
+not merged on GitHub: once approved, they are published in the next signed release, which credits their author.
+
+## Security
+
+Report vulnerabilities privately, never in a public issue: see [SECURITY.md](SECURITY.md).
+
+## License
+
+[MIT](LICENSE) for this repository's own content. External mods, icons and fonts keep their own licences:
+see [THIRD_PARTY.md](THIRD_PARTY.md).

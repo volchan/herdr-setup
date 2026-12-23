@@ -1,3 +1,60 @@
+diff --git a/chat.svg b/chat.svg
+deleted file mode 100644
+index 517d9dbb060b2512292f2a1e381ff8cabc5a2f41..0000000000000000000000000000000000000000
+--- a/chat.svg
++++ /dev/null
+@@ -1 +0,0 @@
+-<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16"><path d="M3 2.5h10a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H7l-4 3v-3a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1Z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M5 5.5h6M5 8h4" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
+diff --git a/copy.svg b/copy.svg
+new file mode 100644
+index 0000000000000000000000000000000000000000..f62ce99c1f34989a5f70cd15192f8adf9140f4ed
+--- /dev/null
++++ b/copy.svg
+@@ -0,0 +1,14 @@
++<svg
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="currentColor"
++  stroke-width="2"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
++  <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
++</svg>
+diff --git a/crosshair.svg b/crosshair.svg
+new file mode 100644
+index 0000000000000000000000000000000000000000..bcd378cea9af57bcb84966a14d6b95dc6c9f98bc
+--- /dev/null
++++ b/crosshair.svg
+@@ -0,0 +1,17 @@
++<svg
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="currentColor"
++  stroke-width="2"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <circle cx="12" cy="12" r="10" />
++  <line x1="22" x2="18" y1="12" y2="12" />
++  <line x1="6" x2="2" y1="12" y2="12" />
++  <line x1="12" x2="12" y1="6" y2="2" />
++  <line x1="12" x2="12" y1="22" y2="18" />
++</svg>
+diff --git a/crosshairs.svg b/crosshairs.svg
+deleted file mode 100644
+index 2aca965df1591b5464eec37c064d991e0974130d..0000000000000000000000000000000000000000
+--- a/crosshairs.svg
++++ /dev/null
+@@ -1 +0,0 @@
+-<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5" fill="none" stroke="currentColor" stroke-width="1.3"/><circle cx="8" cy="8" r="1" fill="currentColor"/><path d="M8 1v3.5M8 11.5V15M1 8h3.5M11.5 8H15" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
 diff --git a/drag.js b/drag.js
 new file mode 100644
 index 0000000000000000000000000000000000000000..552005e588fa0b7f4320b4a954512330927d2ea3
@@ -87,7 +144,7 @@ index 0000000000000000000000000000000000000000..552005e588fa0b7f4320b4a954512330
 +}
 diff --git a/i18n.js b/i18n.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..47df4fb4b49d17dc48c35be05c26061264a010a5
+index 0000000000000000000000000000000000000000..b0470f0fce644156527165b6b2832b44775e6256
 --- /dev/null
 +++ b/i18n.js
 @@ -0,0 +1,35 @@
@@ -124,7 +181,7 @@ index 0000000000000000000000000000000000000000..47df4fb4b49d17dc48c35be05c260612
 +    : os === "windows" ? exec("reg", ["query", "HKCU\\Control Panel\\International", "/v", "LocaleName"], { timeout: 5000 })
 +    : exec("sh", ["-c", 'echo "${LC_ALL:-${LC_MESSAGES:-$LANG}}"'], { timeout: 5000 })).catch(() => null);
 +  const code = /(?:^|[\s"(])([a-z]{2})(?:[-_][A-Za-z]+)?(?=[\s".,]|$)/m.exec(r?.stdout ?? "")?.[1];
-+  return !code || code === "fr" ? "fr" : "en";
++  return code === "fr" ? "fr" : "en";
 +}
 diff --git a/i18n/en.json b/i18n/en.json
 new file mode 100644
@@ -187,7 +244,7 @@ index 0000000000000000000000000000000000000000..f1319591afd115b82dbbcd1b197286c0
 +  }
 +}
 diff --git a/main.js b/main.js
-index b70b730cefdf28a3548ab4109be5759bc33df440..7d6241fa4b9af8d1ae86fa8e0d11c5ac4c1848bf 100644
+index b70b730cefdf28a3548ab4109be5759bc33df440..9ce54696f40f165478c74fd7b78940692545348b 100644
 --- a/main.js
 +++ b/main.js
 @@ -1,47 +1,35 @@
@@ -307,6 +364,17 @@ index b70b730cefdf28a3548ab4109be5759bc33df440..7d6241fa4b9af8d1ae86fa8e0d11c5ac
      const full = tabs.map(c => width(c, false));
      if (!room || full.reduce((n, w) => n + w + gap, -gap) <= room) return { compact: false, from: 0, to: tabs.length };
      const w = tabs.map((c, i) => c.active ? full[i] : width(c, true));
+@@ -132,8 +98,8 @@ export default class Tabs extends View {
+       const chat = tabPanes.length > 0 && tabPanes.every(p => p.mod === "hey-chat");
+       // A tab that only holds Practice Range gets crosshairs, as a chat tab gets its bubble.
+       const practice = tabPanes.length > 0 && tabPanes.every(p => p.mod === "practice-range");
+-      const program = chat ? { icon: "mods/islands-tabs/chat.svg", tint: true }
+-        : practice ? { icon: "mods/islands-tabs/crosshairs.svg", tint: true }
++      const program = chat ? { icon: "mods/islands-tabs/message-square-text.svg", tint: true }
++        : practice ? { icon: "mods/islands-tabs/crosshair.svg", tint: true }
+         : tabPanes.find(p => p.program?.agent)?.program ?? tabPanes[0]?.program;
+       const name = chat ? c.name.replace(/^Chat · /, "") : /^tb\d+$/.test(c.name) ? program?.name ?? "Terminal" : c.name;
+       return { program, name: c.zoomed ? `${name} Z` : name };
 @@ -149,11 +115,28 @@ export default class Tabs extends View {
      const fit = this.fitTabs(shown, width);
      // props.joined: all tabs share one pill with a thin divider between them, instead of a pill each.
@@ -328,16 +396,16 @@ index b70b730cefdf28a3548ab4109be5759bc33df440..7d6241fa4b9af8d1ae86fa8e0d11c5ac
 +          if (from !== null && from !== i && shown[from]) run("tab.move", { id: shown[from].id, index: space.tabs.findIndex(x => x.id === c.id) + 1 });
 +          else run("tab.select", { id: c.id });
 +        })
-+        .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "islands-menu", kind: "popup", width: 200, props: { tab: "tab", target: { id: c.id, space: space.id } } }); })
++        .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "islands-menu", kind: "popup", width: 200, height: 112, props: { tab: "tab", target: { id: c.id, space: space.id } } }); })
 +        .when(["working", "blocked", "done"].includes(c.status), el => el.child(stateIcon(t, agentState(c.status))))
 +        .when(Boolean(program?.icon) && compact, el => el.child(program.tint ? svg(program.icon).size(14).text_color(t.muted) : image(program.icon).size(14)))
 +        .when(!compact || !program?.icon, el => el.child(div().max_w(200).truncate().child(compact ? name.slice(0, 1) : name)))
-+        .when(c.active, el => el.child(div().id(`close-${c.id}`).text_color(t.dim).hover(s => s.text_color(t.foreground)).on_mouse_down("left", stop).on_click((_e, cx) => { cx.stop_propagation(); run("tab.close", { id: c.id }); }).child(svg("mods/pane/close.svg").size(11))));
++        .when(c.active, el => el.child(div().id(`close-${c.id}`).text_color(t.dim).hover(s => s.text_color(t.foreground)).on_mouse_down("left", stop).on_click((_e, cx) => { cx.stop_propagation(); run("tab.close", { id: c.id }); }).child(svg("mods/islands-tabs/x.svg").size(11))));
 +      return h_flex().id(`tab-${c.id}`).cursor_pointer().h_full().px(compact ? 10 : 14).gap(7).items_center().flex_none().text_size(12)
          .when(compact, el => el.tooltip(name)).when(faded, el => el.opacity(0.4))
          // Every tab is a pill, as tall and round as the Herdr card. When joined, the one shared pill around them draws that instead.
          .when(!joined, el => el.rounded(14).border(1).border_color(edge(t)).bg(islandFill(t.surface)))
-@@ -165,45 +148,65 @@ export default class Tabs extends View {
+@@ -165,45 +148,66 @@ export default class Tabs extends View {
          .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.pressed = i; if (e.click_count === 2) run("tab.rename", { id: c.id }); })
          .on_mouse_up("left", () => {
            const from = this.pressed; this.pressed = null;
@@ -346,13 +414,14 @@ index b70b730cefdf28a3548ab4109be5759bc33df440..7d6241fa4b9af8d1ae86fa8e0d11c5ac
            else run("tab.select", { id: c.id });
          })
 -        .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "menu", kind: "popup", width: 200, props: { tab: "tab", target: { id: c.id, space: space.id } } }); })
-+        .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "islands-menu", kind: "popup", width: 200, props: { tab: "tab", target: { id: c.id, space: space.id } } }); })
++        .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "islands-menu", kind: "popup", width: 200, height: 112, props: { tab: "tab", target: { id: c.id, space: space.id } } }); })
          .when(Boolean(program?.icon), el => el.child(program.tint ? svg(program.icon).size(14).text_color(c.active ? t.ansi3 : t.muted) : image(program.icon).size(14)))
          .when(!compact || !program?.icon, el => el.child(div().max_w(170).truncate().child(compact ? name.slice(0, 1) : name)))
 -        .when(c.status === "working", el => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
 -        .when(c.status === "blocked" || c.status === "done", el => el.child(div().size(6).rounded(3).bg(t[c.status])))
+-        .when(c.active, el => el.child(div().id(`close-${c.id}`).text_color(t.dim).on_mouse_down("left", stop).on_click((_e, cx) => { cx.stop_propagation(); run("tab.close", { id: c.id }); }).child(svg("mods/pane/close.svg").size(12))));
 +        .when(["working", "blocked", "done"].includes(c.status), el => el.child(stateIcon(t, agentState(c.status))))
-         .when(c.active, el => el.child(div().id(`close-${c.id}`).text_color(t.dim).on_mouse_down("left", stop).on_click((_e, cx) => { cx.stop_propagation(); run("tab.close", { id: c.id }); }).child(svg("mods/pane/close.svg").size(12))));
++        .when(c.active, el => el.child(div().id(`close-${c.id}`).text_color(t.dim).on_mouse_down("left", stop).on_click((_e, cx) => { cx.stop_propagation(); run("tab.close", { id: c.id }); }).child(svg("mods/islands-tabs/x.svg").size(12))));
      };
      const root = layout(), sidebar = find(root, "sidebar"), w = window();
      // Old saved rails and a dragged-narrow sidebar can be smaller than the window buttons.
@@ -374,7 +443,7 @@ index b70b730cefdf28a3548ab4109be5759bc33df440..7d6241fa4b9af8d1ae86fa8e0d11c5ac
 -      return h_flex().id(`panel-${id}`).size(26).flex_none().items_center().justify_center().rounded(6)
 -        .border(1).border_color(on ? t.accent : "#00000000").text_color(on ? t.accent : t.muted)
 +      return h_flex().id(`panel-${id}`).cursor_pointer().flex_1().min_w(0).h(28).gap(6).items_center().justify_center().rounded(8)
-+        .border(1).border_color(on ? t.accent : "#00000000").text_color(on ? t.accent : t.muted).text_size(12).font_semibold()
++        .border(1).border_color(on ? t.accent : t.accent + "00").text_color(on ? t.accent : t.muted).text_size(12).font_semibold()
          .hover(s => s.bg(hoverFill(t))).on_mouse_down("left", stop)
          .on_click(() => {
 -          if (on) run("layout.hide", { id: "panel" });
@@ -384,15 +453,19 @@ index b70b730cefdf28a3548ab4109be5759bc33df440..7d6241fa4b9af8d1ae86fa8e0d11c5ac
 +        }).child(svg(icon).size(14).flex_none()).child(div().truncate().child(label));
      };
      // The buttons on the right share one card, like the sidebar's, flush with the main panel's right edge.
++    const win = w?.platform === "windows";
      const actions = h_flex().id("tab-actions").flex_none().h_full().px(10).gap(2).items_center().rounded(14).bg(islandFill(t.chrome)).border(1).border_color(edge(t))
 -        .child(button("tab-new", "+", () => openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 })))
 -        .when(enabled.includes("files"), el => el.child(panelButton("files", "mods/files/file.svg")))
 -        .when(enabled.includes("changes"), el => el.child(panelButton("changes", "mods/changes/changes.svg")))
 -        .when(w?.buttons, el => el.child(div().w(1).h(16).mx(3).flex_none().bg(edge(t)))
+-          .child(button("minimize", w.platform === "windows" ? svg("mods/islands-tabs/win-min.svg").size(16) : "−", () => run("window.minimize")))
+-          .child(button("maximize", w.platform === "windows" ? svg(`mods/islands-tabs/${w.maximized ? "win-restore" : "win-max"}.svg`).size(16) : "□", () => run("window.maximize")))
+-          .child(button("close-window", w.platform === "windows" ? svg("mods/islands-tabs/win-close.svg").size(16) : svg("mods/pane/close.svg").size(13), () => run("window.close"))));
 +        .when(w?.buttons, el => el
-           .child(button("minimize", w.platform === "windows" ? svg("mods/islands-tabs/win-min.svg").size(16) : "−", () => run("window.minimize")))
-           .child(button("maximize", w.platform === "windows" ? svg(`mods/islands-tabs/${w.maximized ? "win-restore" : "win-max"}.svg`).size(16) : "□", () => run("window.maximize")))
-           .child(button("close-window", w.platform === "windows" ? svg("mods/islands-tabs/win-close.svg").size(16) : svg("mods/pane/close.svg").size(13), () => run("window.close"))));
++          .child(button("minimize", win ? svg("mods/islands-tabs/win-min.svg").size(16) : svg("mods/islands-tabs/minus.svg").size(14), () => run("window.minimize")))
++          .child(button("maximize", win ? svg(`mods/islands-tabs/${w.maximized ? "win-restore" : "win-max"}.svg`).size(16) : svg(`mods/islands-tabs/${w.maximized ? "copy" : "square"}.svg`).size(13), () => run("window.maximize")))
++          .child(button("close-window", win ? svg("mods/islands-tabs/win-close.svg").size(16) : svg("mods/islands-tabs/x.svg").size(14), () => run("window.close"))));
 +    // Redesign: segmented buttons inside the files island, French labels, the change count as a chip.
 +    const segment = (id, label, count) => {
 +      const on = panel && !panel.hidden && body?.active === id;
@@ -422,7 +495,7 @@ index b70b730cefdf28a3548ab4109be5759bc33df440..7d6241fa4b9af8d1ae86fa8e0d11c5ac
      if (part === "actions") return h_flex().size_full().justify_end().items_center().child(actions);
      const tabItems = shown.slice(fit.from, fit.to).map((c, k) => {
        const i = fit.from + k;
-@@ -214,12 +217,21 @@ export default class Tabs extends View {
+@@ -214,12 +218,21 @@ export default class Tabs extends View {
        ? [h_flex().id("tab-pill").h_full().flex_none().items_center().rounded(14).overflow_hidden().border(1).border_color(edge(t)).bg(islandFill(t.surface))
            .children(tabItems.flatMap((el, k) => (k === 0 ? [el] : [div().w(1).h(14).flex_none().bg(edge(t)), el])))]
        : tabItems;
@@ -448,3 +521,83 @@ index b70b730cefdf28a3548ab4109be5759bc33df440..7d6241fa4b9af8d1ae86fa8e0d11c5ac
        .when(part !== "tabs", el => el.child(actions));
    }
  }
+diff --git a/message-square-text.svg b/message-square-text.svg
+new file mode 100644
+index 0000000000000000000000000000000000000000..19614aa57eb0207054d43e8de1ea5eb486f7cd91
+--- /dev/null
++++ b/message-square-text.svg
+@@ -0,0 +1,16 @@
++<svg
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="currentColor"
++  stroke-width="2"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z" />
++  <path d="M7 11h10" />
++  <path d="M7 15h6" />
++  <path d="M7 7h8" />
++</svg>
+diff --git a/minus.svg b/minus.svg
+new file mode 100644
+index 0000000000000000000000000000000000000000..75093e27c20965c9e37fb9dcef9f939746c67578
+--- /dev/null
++++ b/minus.svg
+@@ -0,0 +1,13 @@
++<svg
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="currentColor"
++  stroke-width="2"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M5 12h14" />
++</svg>
+diff --git a/square.svg b/square.svg
+new file mode 100644
+index 0000000000000000000000000000000000000000..7862733557b3a069a22721196e0bd6c5c92b9339
+--- /dev/null
++++ b/square.svg
+@@ -0,0 +1,13 @@
++<svg
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="currentColor"
++  stroke-width="2"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <rect width="18" height="18" x="3" y="3" rx="2" />
++</svg>
+diff --git a/x.svg b/x.svg
+new file mode 100644
+index 0000000000000000000000000000000000000000..e31794349d3eecea1b3ae8e974b68bb8f4becda7
+--- /dev/null
++++ b/x.svg
+@@ -0,0 +1,14 @@
++<svg
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="currentColor"
++  stroke-width="2"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M18 6 6 18" />
++  <path d="m6 6 12 12" />
++</svg>

@@ -2,7 +2,7 @@ import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, HoverCard, Switch, InputState, Input } from "gpui-base";
 import { settings, shared, setShared, nextCommand, theme, props, openOverlay, closeOverlay, checking, window } from "herdr";
 import { dragPress, dragOver } from "./drag.js";
-import { dialogKit, maxDialogH, APPLIED_MS } from "./dialog.js";
+import { dialogKit, maxDialogH, APPLIED_MS, openDialog, closeDialog, markDialog, unmarkDialog, dialogOpen } from "./dialog.js";
 import { t, loadStrings } from "./i18n.js";
 import { KINDS, typeName, outlookMissing, platform, readConfig, writeConfig, firstConfig, readAll, testIcal, outlookInstalled, masked, httpUrl, openUrl, calendarApp, playAlert, WORK_DAY, workHours, minutesOf } from "./sources.js";
 const GOOGLE_SETTINGS = "https://calendar.google.com/calendar/r/settings";
@@ -37,6 +37,14 @@ const timed = (events) => events.filter((e) => !e.allDay);
 const dayKey = (d) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
 const evKey = (e) => `${e.start}|${e.title}`;
 const hours = (d) => d.getHours() + d.getMinutes() / 60;
+// Hours of d on now's day, clamped to it: an event from yesterday starts at 0, one going on past midnight ends at 24.
+function dayHours(d, now) {
+  const midnight = new Date(now);
+  midnight.setHours(0, 0, 0, 0);
+  if (d < midnight) return 0;
+  midnight.setDate(midnight.getDate() + 1);
+  return d >= midnight ? 24 : hours(d);
+}
 
 // What the island says: the event under way (time left), else the next one today (time to it).
 function focus(events, now) {
@@ -52,11 +60,22 @@ const workDay = (cfg) => workHours(cfg?.hours?.start, cfg?.hours?.end) ?? workHo
 const minutesNow = (d) => d.getHours() * 60 + d.getMinutes();
 
 // The frieze spans the work day in whole hours, wider when an event starts earlier or ends later.
-function range(events, work) {
+function range(events, work, now) {
   const list = timed(events);
-  const from = Math.min(Math.floor(work.start / 60), ...list.map((e) => Math.floor(hours(new Date(e.start)))));
-  const to = Math.max(Math.ceil(work.end / 60), ...list.map((e) => { const d = new Date(e.end); return d.getDate() !== new Date(e.start).getDate() ? 24 : Math.ceil(hours(d)); }));
+  const from = Math.min(Math.floor(work.start / 60), ...list.map((e) => Math.floor(dayHours(new Date(e.start), now))));
+  const to = Math.max(Math.ceil(work.end / 60), ...list.map((e) => Math.ceil(dayHours(new Date(e.end), now))));
   return { from, to };
+}
+
+if (checking()) {
+  const now = new Date(2026, 11, 23, 12), at = (d, h) => new Date(2026, 11, d, h);
+  const check = (got, want, what) => { if (got !== want) throw new Error(`calendar-day frieze: ${what} gives ${got}, expected ${want}`); };
+  check(dayHours(at(22, 14), now), 0, "yesterday 14:00");
+  check(dayHours(at(23, 11), now), 11, "today 11:00");
+  check(dayHours(at(24, 6), now), 24, "tomorrow 06:00");
+  check(dayHours(at(24, 0), now), 24, "midnight tonight");
+  const r = range([{ start: at(23, 22).toISOString(), end: at(24, 6).toISOString() }], { start: 540, end: 1080 }, now);
+  check(`${r.from}-${r.to}`, "9-24", "tonight 22:00 to 06:00");
 }
 
 const nextLine = (e) => { const d = new Date(e.start); return t("morning.nextLine", { day: fullDay(d), time: hhmm(d), title: e.title }); };
@@ -77,81 +96,15 @@ function alertText(kind, e, other, now) {
   return { title: t("alert.in", { title: e.title, time: kind === "1" ? t("time.min", { n: 1 }) : span(start - now) }), body: `${hhmm(start)} – ${hhmm(end)}${where}` };
 }
 
-// Sample days for the demo commands (no real data).
-const at = (h, m) => { const d = new Date(); d.setHours(h, m, 0, 0); return d; };
-const blank = () => ({ url: "", location: "", notes: "", calendar: t("demo.calendar") });
-const ev = (title, h, m, mins, more) => ({ ...blank(), title, start: at(h, m).toISOString(), end: new Date(at(h, m).getTime() + mins * MIN).toISOString(), allDay: false, ...more });
-const allDay = (title) => ({ ...blank(), title, start: at(0, 0).toISOString(), end: at(23, 59).toISOString(), allDay: true });
-const VISIO = { url: "https://meet.google.com/abc-defg-hij" };
-const day = (second = t("demo.review")) => [ev(t("demo.standup"), 10, 0, 30, VISIO), ev(second, 11, 30, 60, VISIO), ev(t("demo.workshop"), 14, 0, 90, { location: t("demo.room") }), ev(t("demo.client"), 17, 0, 45, VISIO)];
-const sampleNext = () => {
-  const d = new Date(at(10, 0).getTime() + 3 * 86400000);
-  return { title: t("demo.standup"), start: d.toISOString(), end: new Date(d.getTime() + 30 * MIN).toISOString() };
-};
-const SAMPLES = [
-  () => ({ now: at(14, 42), events: [allDay(t("demo.dayOff")), ...day()] }),
-  () => ({ now: at(16, 52), events: day() }),
-  () => ({ now: at(21, 29), events: day() }),
-  () => ({ now: at(10, 5), events: [allDay(t("demo.dayOff"))] }),
-  () => ({ now: at(10, 5), events: [] }),
-  () => ({ now: at(10, 40), events: day(t("demo.reviewRetro")) }),
-];
-
-// The dialogs are windows, so they can be moved; without a key they open centered every time. Under
-// them, a frameless window over the whole app dims it as a dialog's backdrop does (black at 35%)
-// and closes them when pressed. Module state: every view shares it.
-let modalId = null, backdropId = null, viewport = { width: 1440, height: 900 };
-
-const MODAL_KEY = "calendar-day.modal";
 // Bumped by the setup on every change: the island and the side block read the sources again.
 const REV_KEY = "calendar-day.rev";
 // What Volchan's Herd's "Mod settings" row says of this mod.
 const SUMMARY_KEY = "calendar-day.summary";
-const STATE_TOKEN = { success: "ansi2", failed: "ansi1", warning: "ansi3", refreshing: "working", none: "dim" };
-const stateIcon = (th, state, size = 12) => svg(`state-icons/${state}.svg`).size(size).flex_none().text_color(th[STATE_TOKEN[state]]);
-
-function openModal(width, height, p) {
-  // The veil already up (this mod's, another's, or one a window just closed is handing over) carries over to the
-  // new window: one veil the whole time, no flash between two windows.
-  const prev = shared("ui.modal");
-  const veil = prev?.backdrop && (prev.modal || (prev.until ?? 0) > Date.now()) ? prev.backdrop : null;
-  const before = [modalId, shared(MODAL_KEY)?.modal, prev?.modal, props()?.overlay]; // props().overlay: the dialog it reopens from
-  backdropId = veil ?? openOverlay({ mod: "calendar-day", kind: "window", frame: "none", width: 1, height: 1, at: { x: 0, y: 0 }, props: { backdrop: true } });
-  modalId = openOverlay({ mod: "calendar-day", kind: "window", width, height, props: { ...p, backdropId } });
-  for (const id of new Set(before)) if (id && id !== modalId && id !== backdropId) closeOverlay(id);
-  if (prev?.key && prev.key !== MODAL_KEY) setShared(prev.key, null);
-  setShared(MODAL_KEY, { modal: modalId, backdrop: backdropId });
-  setShared("ui.modal", { key: MODAL_KEY, modal: modalId, backdrop: backdropId });
-}
-
-// A settings window (this mod's or another's) still on screen.
-const modalOpen = () => { const u = shared("ui.modal"); return Boolean(u && shared(u.key)?.modal === u.modal); };
-
-function closeModal(keepVeil = false) {
-  // keepVeil: the next window (opened right after, by this mod or another) takes the veil over; unclaimed, it goes in 1.5 s.
-  const kept = shared(MODAL_KEY) ?? {}, u = shared("ui.modal"), veil = keepVeil ? u?.backdrop ?? null : null;
-  const current = u && (u.key === MODAL_KEY || u.backdrop === props()?.overlay);
-  const ids = [modalId, backdropId, kept.modal, kept.backdrop, props()?.overlay, props()?.backdropId, ...(current ? [u.modal, u.backdrop] : [])];
-  for (const id of new Set(ids)) if (id && id !== veil) closeOverlay(id);
-  modalId = backdropId = null;
-  if (kept.modal || kept.backdrop) setShared(MODAL_KEY, null);
-  if (current) {
-    if (u.key && u.key !== MODAL_KEY) setShared(u.key, null);
-    setShared("ui.modal", veil ? { key: null, modal: null, backdrop: veil, until: Date.now() + 1500 } : null);
-  }
-}
 
 export default class CalendarDay extends View {
   init(_props, cx) {
     if (!checking() && !props()?.setup) cx.spawn(async (cx) => { await loadStrings(); cx.notify(); });
-    // A backdrop closes itself once it isn't the open dialog's any more (closed some other way, mod reloaded).
-    if (props()?.backdrop) cx.timer.every(250, () => {
-      // Kept while it is the veil of the open window, or for the moment a window hands it over to the next one.
-      const u = shared("ui.modal"), id = props().overlay;
-      if (u?.backdrop === id && (u.modal || (u.until ?? 0) > Date.now())) return;
-      if (u?.backdrop === id) setShared("ui.modal", null);
-      closeOverlay(id);
-    });
+    if (props()?.event || props()?.morning || props()?.setup) markDialog();
     this.data = null;
     this.failed = false;
     this.fw = {};
@@ -159,7 +112,7 @@ export default class CalendarDay extends View {
     if (props()?.alert) return this.initAlert(cx);
     if (props()?.setup) return checking() ? undefined : this.initSetup(cx);
     if (props()?.morning && !checking()) cx.spawn(async (cx) => { this.cfg = await readConfig(); cx.notify(); });
-    if (props()?.event || props()?.morning || props()?.backdrop || checking()) return;
+    if (props()?.event || props()?.morning || checking()) return;
     if (props()?.bar) {
       cx.timer.every(30000, (cx) => { this.tick(); cx.notify(); });
       cx.spawn(async (cx) => { for (;;) this.command(await nextCommand(), cx); });
@@ -171,7 +124,7 @@ export default class CalendarDay extends View {
     cx.timer.every(1000, (cx) => {
       if (shared(REV_KEY) !== this.rev) { this.rev = shared(REV_KEY); this.load(cx); }
       if (props()?.bar) this.publishSummary(); // the language can change at any time
-      if (this.morningWaits && !modalOpen()) { this.morningWaits = false; this.tick(); }
+      if (this.morningWaits && !dialogOpen()) { this.morningWaits = false; this.tick(); }
     });
   }
 
@@ -207,7 +160,7 @@ export default class CalendarDay extends View {
   }
 
   openSetup() {
-    openModal(640, maxDialogH(), { setup: true });
+    openDialog(640, maxDialogH(), { setup: true });
   }
 
   // The popup's height is not automatic: one line per field, capped (the card scrolls).
@@ -220,7 +173,7 @@ export default class CalendarDay extends View {
   }
 
   open(e) {
-    openModal(480, this.detailsHeight(e), { event: e });
+    openDialog(480, this.detailsHeight(e), { event: e });
   }
 
   // Bar mode, every 30 s and after each read: the morning popup (first time Herdr is used each day,
@@ -231,7 +184,7 @@ export default class CalendarDay extends View {
     const events = d.events ?? [];
     // Never over a settings window (adding the first calendar): it waits for that window to close.
     if (now.getHours() >= 5 && shared("calendar.morning") !== dayKey(now) && window()?.visible !== false) {
-      if (modalOpen()) this.morningWaits = true;
+      if (dialogOpen()) this.morningWaits = true;
       else { setShared("calendar.morning", dayKey(now)); this.morning(); }
     }
     const snooze = shared("calendar.snooze");
@@ -255,27 +208,15 @@ export default class CalendarDay extends View {
     }
   }
 
-  // calendar-day.setup opens the setup window; calendar-day.morning reopens the morning popup;
-  // calendar-day.alerts plays the five alerts, 5 s apart.
-  // calendar-day.demo walks the island (and its card) through sample states, then back to the real day;
-  // calendar-day.morning-demo and calendar-day.morning-empty open the popup on a sample day.
+  // calendar-day.setup opens the setup window; calendar-day.morning reopens the morning popup.
   command(c, cx) {
     if (c === "setup") return this.openSetup();
     if (c === "morning") return this.morning();
-    if (c === "morning-demo") return this.morning({ now: at(8, 48), events: [allDay(t("demo.remote")), allDay(t("demo.sprintEnd")), ...day()] });
-    if (c === "morning-empty") return this.morning({ now: at(9, 10), events: [allDay(t("demo.dayOff"))], next: sampleNext() });
-    if (c === "demo") { this.demo = ((this.demo ?? 0) + 1) % (SAMPLES.length + 1); return cx.notify(); }
-    if (c !== "alerts") return;
-    const now = new Date(), rel = (title, from, mins, more) => ev(title, now.getHours(), now.getMinutes() + from, mins, more);
-    const demo = rel(t("demo.client"), 10, 45, VISIO), running = rel(t("demo.review"), -34, 60, VISIO);
-    [["10", demo], ["1", demo], ["now", rel(t("demo.client"), 0, 45, VISIO)], ["now", rel(t("demo.workshop"), 0, 90, { location: t("demo.room") })], ["overlap", rel(t("demo.standup"), -4, 30, VISIO), running]]
-      .forEach(([k, e, other], i) => cx.timer.after(i * 5000 + 1, () => this.alert(k, e, other)));
   }
 
-  // The real day, or the sample state calendar-day.demo is on.
+  // The day shown: now, today's events, the next one.
   view() {
-    if (!this.demo) return { now: new Date(), events: this.data?.events ?? [], next: this.data?.next ?? null };
-    return { next: sampleNext(), ...SAMPLES[this.demo - 1]() };
+    return { now: new Date(), events: this.data?.events ?? [], next: this.data?.next ?? null };
   }
 
   // One alert window at a time: a new one closes the last.
@@ -295,7 +236,7 @@ export default class CalendarDay extends View {
   morning({ events, now, next } = this.view()) {
     const n = Math.min(timed(events).length, 8), all = events.filter((e) => e.allDay).length;
     const body = n ? (all ? 38 : 0) + 12 + n * 58 - 6 : (all ? 6 + all * 58 : 0) + 90 + (next ? 22 : 0);
-    openModal(600, 40 + 48 + body + 50, { morning: events, now: now.toISOString(), next });
+    openDialog(600, 40 + 48 + body + 50, { morning: events, now: now.toISOString(), next });
   }
 
   // The reminders (10 min, 1 min) go away on their own; "commence" and "déborde" wait for an action.
@@ -306,43 +247,28 @@ export default class CalendarDay extends View {
     });
   }
 
-  // Esc closes it, as it did a dialog. Only a press on the header moves the window: the header marks
-  // its presses (children see them first), the root stops every other one.
+  // Esc closes it, whichever element has the keyboard.
   modal(el) {
-    return el.track_focus(this.keys).on_key_down((e, cx) => { if (e.key === "escape") { closeModal(); cx.stop_propagation(); } })
-      .on_mouse_down("left", (_e, cx) => { if (!this.headPress) cx.stop_propagation(); this.headPress = false; });
+    return el.track_focus(this.keys).on_key_down((e, cx) => { if (e.key === "escape") { closeDialog(); cx.stop_propagation(); } });
   }
 
-  button(th, id, label, primary, onClick, { sm = false, icon = null } = {}) {
-    return div().id(id).flex_none().h(sm ? 28 : 34).px(sm ? 10 : 14).flex().items_center().gap(6).rounded(sm ? 7 : 9).cursor_pointer().text_size(sm ? 12 : 13).font_semibold()
-      .bg(primary ? th.accent : th.foreground + "12").text_color(primary ? th.accent_foreground ?? th.background : th.foreground)
-      .hover((s) => s.opacity(0.88)).on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => { cx.stop_propagation(); onClick(cx); })
-      .when(Boolean(icon), (el) => el.child(svg(`mods/calendar-day/${icon}.svg`).size(14).flex_none()))
-      .child(label);
-  }
+  close() { unmarkDialog(); }
 
-  iconButton(th, id, size, icon, name, tip, onClick) {
-    return div().id(id).size(size).flex_none().rounded(8).flex().items_center().justify_center().text_color(th.muted).cursor_pointer().tooltip(tip)
-      .hover((s) => s.bg(th.hover).text_color(th.foreground)).on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => { cx.stop_propagation(); onClick(cx); })
-      .child(svg(`mods/calendar-day/${name}.svg`).size(icon));
-  }
-
-  closeButton(th, id, size, icon, close) {
-    return div().id(id).size(size).flex_none().rounded(8).flex().items_center().justify_center().text_color(th.muted).cursor_pointer()
-      .hover((s) => s.bg(th.hover).text_color(th.foreground)).on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(() => close())
-      .child(svg("mods/calendar-day/x.svg").size(icon));
+  // The shared dialog pieces for this render (dialog.js).
+  kit(th) {
+    return dialogKit(th, { close: () => closeDialog(), esc: t("footer.esc"), toClose: t("footer.toClose"), closeTip: t("close") });
   }
 
   renderAlert() {
-    const th = theme(), { kind, e, other } = props().alert, close = () => closeOverlay(props().overlay);
-    const link = firstLink(e), sm = { sm: true };
+    const th = theme(), k = this.kit(th), { kind, e, other } = props().alert, close = () => closeOverlay(props().overlay);
+    const link = firstLink(e);
     const tone = kind === "overlap" ? th.ansi1 : kind === "1" ? th.ansi3 : th.accent;
     const { title, body } = alertText(kind, e, other, new Date(this.start));
-    const join = (label) => this.button(th, "al-join", label, true, () => { openUrl(link); close(); }, sm);
+    const join = (label) => k.button("al-join", label, () => { openUrl(link); close(); }, { kind: "primary", sm: true });
     const snooze = () => { setShared("calendar.snooze", { key: evKey(e), at: Date.now() + 5 * MIN }); close(); };
     let actions = [];
-    if (kind === "overlap") actions = [link ? join(t("alert.joinNext")) : null, this.button(th, "al-ignore", t("alert.ignore"), false, close, sm)];
-    else if (kind === "now" && link) actions = [join(t("alert.join")), this.button(th, "al-snooze", t("alert.snooze"), false, snooze, sm)];
+    if (kind === "overlap") actions = [link ? join(t("alert.joinNext")) : null, k.button("al-ignore", t("alert.ignore"), close, { sm: true })];
+    else if (kind === "now" && link) actions = [join(t("alert.join")), k.button("al-snooze", t("alert.snooze"), snooze, { sm: true })];
     else if (kind === "1" && link) actions = [join(t("alert.join"))];
     const shown = actions.filter(Boolean);
     const left = ["10", "1"].includes(kind) ? Math.max(0, 1 - (Date.now() - this.start) / ALERT_MS) : null;
@@ -353,14 +279,14 @@ export default class CalendarDay extends View {
         .child(div().truncate().text_size(13).line_height("16px").font_semibold().text_color(th.foreground).child(title))
         .child(div().mt(2).text_size(12).line_height("17px").text_color(th.muted).when(kind === "overlap", (el) => el.whitespace_normal()).when(kind !== "overlap", (el) => el.truncate()).child(body))
         .when(shown.length > 0, (el) => el.child(h_flex().mt(8).gap(6).children(shown))))
-      .child(this.closeButton(th, "al-close", 22, 13, close))
+      .child(k.iconButton("al-close", k.icon("x", 13, th.muted), t("close"), close, 22))
       .when(left !== null, (el) => el.child(div().absolute().top(0).left(0).h_full().w(Math.round(378 * left)).overflow_hidden()
         // overflow doesn't clip to a radius: the bar is the bottom border of a rounded box, so it follows the corners
         .child(div().absolute().top(0).left(0).w(378).h_full().rounded(7).border_b(2).border_color(tone))));
   }
 
   renderMorning() {
-    const th = theme(), events = props().morning, close = () => closeModal(), now = new Date(props().now ?? Date.now());
+    const th = theme(), k = this.kit(th), events = props().morning, close = () => closeDialog(), now = new Date(props().now ?? Date.now());
     const list = timed(events).slice(0, 8), all = events.filter((e) => e.allDay);
     const f = focus(events, now), busy = list.reduce((n, e) => n + (new Date(e.end) - new Date(e.start)), 0);
     const line = (start, title, sub, subColor) => [
@@ -376,19 +302,19 @@ export default class CalendarDay extends View {
         .children(line([
           div().font_family(MONO).text_size(13).line_height("17px").font_medium().text_color(th.foreground).child(hhmm(start)),
           div().text_size(12).line_height("15px").text_color(th.muted).child(span(end - start))], e.title, sub, next ? th.accent : th.muted))
-        .when(Boolean(link), (el) => el.child(this.button(th, `mo-join-${i}`, t("alert.join"), next, () => { openUrl(link); close(); }, { sm: true, icon: "video" })));
+        .when(Boolean(link), (el) => el.child(k.button(`mo-join-${i}`, t("alert.join"), () => { openUrl(link); close(); }, { kind: next ? "primary" : null, sm: true, icon: "video" })));
     };
     const chip = (e, i) => div().id(`mo-ad-${i}`).flex_none().px(9).py(2).rounded_full().bg(i ? th.foreground + "12" : th.ansi10 + "1f").text_size(12).font_semibold().text_color(i ? th.muted : th.ansi10).child(e.title);
     const wholeDay = (e, i) => h_flex().id(`mo-ad-${i}`).h(52).flex_none().px(12).gap(14).items_center().rounded(10).border_1().border_color(th.ansi10 + "40").bg(th.ansi10 + "14")
       .children(line([div().text_size(12).line_height("15px").text_color(th.ansi10).child(t("morning.allDay"))], e.title, t("island.allDay"), th.muted));
     const count = list.length ? t("morning.count", { n: list.length, time: span(busy) }) : t("morning.none");
     return v_flex().id("cal-morning").size_full().p(20).bg(th.popover).text_color(th.foreground)
-      .child(h_flex().id("mo-head").h(68).flex_none().mt(-20).mx(-20).pt(20).px(20).gap(8).items_start().cursor_grab().on_mouse_down("left", () => { this.headPress = true; })
+      .child(h_flex().id("mo-head").h(68).flex_none().mt(-20).mx(-20).pt(20).px(20).gap(8).items_start()
         .child(v_flex().flex_1().min_w(0)
           .child(div().text_size(18).line_height("24px").font_bold().child(t("morning.title")))
           .child(div().truncate().text_size(12).line_height("18px").text_color(th.muted).child(`${fullDay(now)} · ${count}`)))
-        .child(this.iconButton(th, "mo-setup", 28, 15, "settings", t("island.settings"), () => this.openSetup()))
-        .child(this.closeButton(th, "mo-x", 28, 15, close)))
+        .child(k.iconButton("mo-setup", k.icon("settings", 15, th.muted), t("island.settings"), () => this.openSetup(), 28))
+        .child(k.iconButton("mo-x", k.icon("x", 15, th.muted), t("close"), close, 28)))
       .when(list.length > 0 && all.length > 0, (el) => el.child(h_flex().h(26).flex_none().mt(12).gap(8).items_center().overflow_hidden()
         .children(all.map(chip)).child(div().flex_none().text_size(12).text_color(th.muted).child(t("island.allDay")))))
       .when(list.length > 0, (el) => el.child(v_flex().id("mo-list").flex_1().min_h(0).mt(12).gap(6).overflow_y_scrollbar().children(list.map(row))))
@@ -401,15 +327,15 @@ export default class CalendarDay extends View {
       .child(h_flex().h(34).flex_none().mt(16).gap(8).items_center()
         .child(h_flex().flex_1().gap(5).items_center().text_size(12).text_color(th.muted)
           .child(div().px(6).py(1).rounded(5).bg(th.foreground + "12").font_family(MONO).child(t("footer.esc"))).child(t("footer.toClose")))
-        .when(Boolean(calendarApp(this.cfg)), (el) => el.child(this.button(th, "mo-cal", t("morning.openCalendar"), false, () => { calendarApp(this.cfg)?.(); close(); })))
-        .child(this.button(th, "mo-close", t("close"), true, close)));
+        .when(Boolean(calendarApp(this.cfg)), (el) => el.child(k.button("mo-cal", t("morning.openCalendar"), () => { calendarApp(this.cfg)?.(); close(); })))
+        .child(k.button("mo-close", t("close"), close, { kind: "primary" })));
   }
 
   // The day as a gauge: a block per event (past dimmed, the one in focus coloured, later ones half accent),
   // a line for now. A day with only an all-day event fills the whole track.
   frise(key, th, events, now, h) {
-    const w = this.fw[key] ?? 0, { from, to } = range(events, workDay(this.cfg)), list = timed(events), f = focus(events, now);
-    const x = (d) => Math.max(0, Math.min(w, ((hours(d) - from) / (to - from)) * w));
+    const w = this.fw[key] ?? 0, { from, to } = range(events, workDay(this.cfg), now), list = timed(events), f = focus(events, now);
+    const x = (d) => Math.max(0, Math.min(w, ((dayHours(d, now) - from) / (to - from)) * w));
     const tone = f?.live ? th.accent : f && f.ms <= 10 * MIN ? th.ansi3 : th.done;
     const blocks = w ? list.map((e) => {
       const s = new Date(e.start), end = new Date(e.end);
@@ -425,7 +351,7 @@ export default class CalendarDay extends View {
 
   // The day under the island, on hover: frieze with hours, all-day events, the list.
   card(th, events, now) {
-    const list = timed(events), f = focus(events, now), { from, to } = range(events, workDay(this.cfg)), w = this.fw.card ?? 0;
+    const list = timed(events), f = focus(events, now), { from, to } = range(events, workDay(this.cfg), now), w = this.fw.card ?? 0;
     const past = list.filter((e) => new Date(e.end) <= now).length;
     const marks = [];
     for (let hr = from; hr < to - 1; hr += 4) marks.push(hr);
@@ -450,7 +376,7 @@ export default class CalendarDay extends View {
         .child(div().flex_none().text_size(13).font_semibold().child(t("island.today")))
         .child(div().flex_1().text_size(12).text_color(th.muted).child(dayLabel(now)))
         .when(past > 0, (el) => el.child(div().flex_none().text_size(12).text_color(th.muted).child(t("island.done", { n: past }))))
-        .child(this.iconButton(th, "cc-setup", 22, 13, "settings", t("island.settings"), () => this.openSetup()).mr(-4)))
+        .child(this.kit(th).iconButton("cc-setup", svg("mods/calendar-day/settings.svg").size(13).text_color(th.muted), t("island.settings"), () => this.openSetup(), 22).mr(-4)))
       .when(list.length > 0, (el) => el.child(v_flex().flex_none().px(8).pt(6).pb(4)
         .child(this.frise("card", th, events, now, 8))
         .child(div().relative().h(16).mt(6).w_full().font_family(MONO).text_size(12).text_color(th.dim).children(w ? marks.map(mark) : []))))
@@ -463,7 +389,7 @@ export default class CalendarDay extends View {
 
   // props.bar: an island over the right column. The event under way or the next one, its labelled time, the frieze.
   bar(th) {
-    const { events, now, next } = this.view(), d = this.demo ? { events } : this.data;
+    const { events, now, next } = this.view(), d = this.data;
     const f = focus(events, now), soon = f && !f.live && f.ms <= 10 * MIN;
     let title, word = null, value = null, more = 0;
     if (d?.none) title = t("island.configure");
@@ -480,7 +406,7 @@ export default class CalendarDay extends View {
       more = Math.max(0, all.length - 1);
     }
     if (!f && next && d && !d.error) value = `${names("date.days", new Date(next.start).getDay())} ${hhmm(new Date(next.start))}`;
-    const ready = Boolean(d) && !d.error && !d.none, setup = !this.demo && (d?.none || this.failed || Boolean(d?.error));
+    const ready = Boolean(d) && !d.error && !d.none, setup = d?.none || this.failed || Boolean(d?.error);
     const island = v_flex().id("cal-bar").w_full().h(this.bh ?? 44).px(12).gap(6).justify_center().rounded(14).border_1().border_color(th.border).bg(islandFill(th.chrome))
       .when(ready && !shared("drag"), (el) => el.hover((s) => s.border_color(th.accent + "8c"))) // not a drop target: no highlight mid-drag
       .when(Boolean(f), (el) => el.cursor_pointer().on_click(() => this.open(f.e)))
@@ -498,7 +424,7 @@ export default class CalendarDay extends View {
   }
 
   renderDetails() {
-    const th = theme(), e = props().event, close = () => closeModal();
+    const th = theme(), k = this.kit(th), e = props().event, close = () => closeDialog();
     const start = new Date(e.start), end = new Date(e.end);
     const link = firstLink(e);
     const attendees = e.attendees ?? [];
@@ -506,10 +432,8 @@ export default class CalendarDay extends View {
     const field = (label, value) => h_flex().gap(12).items_start()
       .child(div().w(96).flex_none().pt(2).text_size(10.5).font_semibold().text_color(th.dim).child(label))
       .child(div().flex_1().min_w(0).child(value));
-    const button = (id, label, primary, onClick) => div().id(id).h(30).px(14).flex().items_center().rounded(8).cursor_pointer().text_size(12.5).font_semibold()
-      .bg(primary ? th.accent : th.foreground + "12").text_color(primary ? th.accent_foreground ?? th.background : th.foreground).hover((s) => s.opacity(0.88)).on_click(onClick).child(label);
     return v_flex().id("cal-details").size_full().min_h(0).bg(th.popover).text_color(th.foreground).text_size(12.5)
-      .child(h_flex().id("cal-details-head").flex_none().px(16).pt(14).pb(8).items_center().gap(10).cursor_grab().on_mouse_down("left", () => { this.headPress = true; })
+      .child(h_flex().id("cal-details-head").flex_none().px(16).pt(14).pb(8).items_center().gap(10)
         .child(div().size(28).flex_none().rounded(8).bg(th.done + "26").flex().items_center().justify_center().child(svg("mods/calendar-day/calendar.svg").size(15).text_color(th.done)))
         .child(div().flex_1().min_w(0).truncate().text_size(14.5).font_semibold().tooltip(e.title).child(e.title))
         .child(div().id("x-close").flex_none().px(5).rounded(5).border_1().border_color(th.foreground + "24").cursor_pointer().font_family(mono).text_size(10.5).text_color(th.dim)
@@ -527,8 +451,8 @@ export default class CalendarDay extends View {
           .when(attendees.length > 12, (el) => el.child(div().text_size(11).text_color(th.dim).child(t("details.more", { n: attendees.length - 12 })))))))
         .when(Boolean(e.notes), (el) => el.child(field(t("details.notes"), div().text_color(th.muted).line_height(1.5).child(e.notes.slice(0, 600))))))
       .child(h_flex().px(16).py(12).gap(8).justify_end().border_t(1).border_color(th.foreground + "14")
-        .child(button("cal-close", t("close"), false, () => close()))
-        .when(Boolean(link), (el) => el.child(button("cal-open-link", t("details.openMeeting"), true, () => { openUrl(link); close(); }))));
+        .child(k.button("cal-close", t("close"), () => close()))
+        .when(Boolean(link), (el) => el.child(k.button("cal-open-link", t("details.openMeeting"), () => { openUrl(link); close(); }, { kind: "primary" }))));
   }
 
   // The setup window (props.setup): sources, the calendars each one shows, work hours, alerts. Every change is saved at once.
@@ -700,7 +624,7 @@ export default class CalendarDay extends View {
     });
     return k.list(main, ...cals.map((cal, i) => {
       const on = !hidden.has(`${src.id}|${cal}`);
-      return k.sub(k.row(`su-cal-${src.id}-${i}`, { title: cal, titleColor: on ? th.foreground : th.muted, indent: true,
+      return k.nested(k.row(`su-cal-${src.id}-${i}`, { title: cal, titleColor: on ? th.foreground : th.muted, indent: true,
         controls: [k.toggle(`su-cal-on-${src.id}-${i}`, on, (v, cx) => setHidden(cal, v, cx))] }));
     }));
   }
@@ -731,8 +655,8 @@ export default class CalendarDay extends View {
   }
 
   renderSetup(th) {
-    const close = () => closeModal(), cfg = this.cfg, os = platform();
-    const k = dialogKit(th, { close, press: () => { this.headPress = true; }, esc: t("footer.esc"), toClose: t("footer.toClose"), closeTip: t("close") });
+    const close = () => closeDialog(), cfg = this.cfg, os = platform();
+    const k = this.kit(th);
     const frame = (header, body) => k.frame("cal-setup", { header, body, foot: k.footer(), fixed: true });
     if (!cfg) return frame(k.head({ title: t("setup.title"), state: t("setup.readingSources"), tone: th.dim, stateMark: "refreshing" }), []);
     const shown = cfg.sources.filter((s) => s.enabled).reduce((n, s) => n + (this.status[s.id]?.calendars ?? []).filter((c) => !cfg.hidden.includes(`${s.id}|${c}`)).length, 0);
@@ -764,18 +688,17 @@ export default class CalendarDay extends View {
       this.workHoursSection(k, th),
       k.section(t("setup.sectionAlerts"), k.list(
         alertRow("su-alerts", t("setup.alerts"), t("setup.alertsSub"), alerts.enabled, set((a, v) => { a.enabled = v; })),
-        ...KINDS().map(([key, label, sub]) => k.sub(alertRow(`su-kind-${key}`, label, sub ?? null, alerts.kinds[key], set((a, v) => { a.kinds[key] = v; }), { indent: true, enabled: alerts.enabled }))),
+        ...KINDS().map(([key, label, sub]) => k.nested(alertRow(`su-kind-${key}`, label, sub ?? null, alerts.kinds[key], set((a, v) => { a.kinds[key] = v; }), { indent: true, enabled: alerts.enabled }))),
         alertRow("su-sound", t("setup.sound"), soundOff ? t("setup.soundOff") : t("setup.soundSub"), alerts.sound, set((a, v) => { a.sound = v; }), { enabled: alerts.enabled && !soundOff }))),
     ]);
   }
 
   render() {
-    if (props()?.backdrop) return div().id("cal-backdrop").size_full().bg("#00000059").on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); closeModal(); });
     if (props()?.event) return this.modal(this.renderDetails());
     if (props()?.alert) return this.renderAlert();
     if (props()?.morning) return this.modal(this.renderMorning());
     if (props()?.setup) return this.modal(this.renderSetup(theme()));
-    try { viewport = this.vp = globalThis.window.viewport_size(); } catch {} // measured only while rendering; modals and alerts place themselves with it
+    try { this.vp = globalThis.window.viewport_size(); } catch {} // measured only while rendering; the alerts place themselves with it
     if (props()?.bar) return this.bar(theme());
     const th = theme();
     const now = new Date();
@@ -803,7 +726,7 @@ export default class CalendarDay extends View {
         .child(div().text_size(13).font_bold().text_color(th.foreground).child(t("island.today")))
         .child(h_flex().gap(4).items_center()
           .child(div().text_size(11).text_color(th.dim).tooltip(date).child(past > 0 ? t("island.done", { n: past }) : date))
-          .child(this.iconButton(th, "cal-setup", 20, 12, "settings", t("island.settings"), () => this.openSetup()).mr(-4))))
+          .child(this.kit(th).iconButton("cal-setup", svg("mods/calendar-day/settings.svg").size(12).text_color(th.muted), t("island.settings"), () => this.openSetup(), 20).mr(-4))))
       .child(v_flex().id("cal-list").flex_1().min_h(0).gap(2).overflow_y_scrollbar().children(body));
   }
 }

@@ -31,10 +31,9 @@ and French.
   Otherwise it doesn't open by itself, after an install or at launch: the mark on the rail button says when
   something is left. An install that wrote no progress for 15 minutes counts as interrupted and doesn't reopen it.
 
-It opens as a movable window of 960 x 720 (smaller when the app window is) over the dimmed app, on **Overview**
-unless opened for a given section. Drag it by its header or by the name at the top of the sidebar. Close it with
-**Esc**, the **x** button, or a click on the dimmed area around it. Opened from Revive or Updates, it takes
-the same size.
+It opens as a window of 960 x 720 (smaller when the app window is) over the dimmed app, on **Overview** unless
+opened for a given section. Close it with **Esc**, the **x** button, or a click on the dimmed area around it. Opened
+from Revive or Updates, it takes the same size.
 
 ## Requirements
 
@@ -175,6 +174,7 @@ the section holds one quiet line, **Revive isn't installed**, with **See the mod
   the mod ("This machine: 11 of 12 metrics on · reading every 2 s", "2 sources · 2 calendars shown · work hours
   09:00–18:00", "Update at 17:15"); in the accent colour, with a dot, when something needs doing. A mod that has not
   said anything yet shows its catalogue description. A click closes this window and opens the mod's settings window.
+  The window opens from the mod's island: when the layout hides it, the row is dimmed and says to show it first.
   **Revive**, when installed, has a row too, marked **in this window**: it opens the Revive section. The block is
   hidden when no such mod is installed. Footnote: "Each line opens the mod's own settings window; this one closes".
 - **INSTALLED**: the mods already installed, as small pills (newly installed ones have a green border).

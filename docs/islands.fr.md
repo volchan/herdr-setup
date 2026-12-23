@@ -112,7 +112,7 @@ ouvert, le nom est écrit à côté de l'icône. Quand le pointeur reste sur eux
 
 ![Le pied du rail dans le tiroir ouvert, avec ses marques](images/islands-rail-foot.png)
 
-Conteneurs, Volchan's Herd et Mises à jour s'ouvrent comme des fenêtres déplaçables au-dessus de
+Conteneurs, Volchan's Herd et Mises à jour s'ouvrent comme des boîtes de dialogue au-dessus de
 l'application assombrie ; en ouvrir une ferme les autres.
 
 ## Barre du haut

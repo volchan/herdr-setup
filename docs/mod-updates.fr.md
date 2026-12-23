@@ -7,9 +7,10 @@ version de Volchan's Herd et ce qui a changé, liste chaque mod externe suivi pa
 origine, permet de relire le code entrant avant sa fusion avec les modifications du setup, et confie les conflits à un
 agent de code. Chaque mise à jour est appliquée sans redémarrer Herdr, après une sauvegarde.
 
-Les mods externes ne sont fusionnés que sur l'ordinateur qui publie le setup, reconnu à la clé privée qui signe ses
-versions (aucun réglage ni fichier ne la remplace). Toutes les autres copies les reçoivent
-avec les mises à jour du setup. La fenêtre a donc deux vues :
+Les mods externes ne sont fusionnés que sur l'ordinateur qui publie le setup, reconnu à la clé qui signe ses
+versions : la clé privée `~/.ssh/herdr-setup-signing` est là, et sa moitié publique (`herdr-setup-signing.pub` à côté,
+ou la clé chargée dans ssh-agent) fait partie de celles que le setup reconnaît. La clé privée n'est jamais lue : elle
+peut donc avoir une phrase de passe. Toutes les autres copies les reçoivent avec les mises à jour du setup. La fenêtre a donc deux vues :
 
 - **Vue installation** (chaque copie installée) : une seule colonne consacrée à Volchan's Herd, qui se lit comme une
   note de version : le saut de version, ce qui change, les mods proposés, et les fichiers modifiés localement (mods
@@ -30,14 +31,14 @@ avec les mises à jour du setup. La fenêtre a donc deux vues :
 
 ![Le bouton Mises à jour avec son badge, et la notification de mise à jour](images/mod-updates-rail-badge.png)
 
-Elle s'ouvre comme une fenêtre déplaçable au-dessus de l'application assombrie, sur 80 % de la largeur et 85 % de la
+Elle s'ouvre comme une fenêtre au-dessus de l'application assombrie, sur 80 % de la largeur et 85 % de la
 hauteur de la fenêtre de l'application : elle grandit avec elle (depuis le bouton du rail aussi). Elle s'ouvre
 aussitôt sur le dernier état affiché, grisé comme dernier état connu pendant qu'elle revérifie : jamais de fenêtre
 vide. **Échap**, le bouton **x** ou un clic sur la zone assombrie la ferme.
 
 ## Prérequis
 
-- Le setup installé avec son installeur (un clone du dépôt du setup), Python 3 et git.
+- Le setup installé avec son installeur (un clone du dépôt du setup), Python 3.9 ou plus récent et git.
 - Une connexion réseau : le dépôt du setup et les dépôts d'origine des mods externes sont récupérés sur GitHub. Le dépôt du setup
   est privé : cette machine a donc besoin d'une connexion GitHub pour git (`gh auth login`, puis
   `gh auth setup-git`).
@@ -76,10 +77,10 @@ principal est dans le pied de fenêtre.
   l'instant »).
 - **Ce qui change** : le journal des modifications de chaque version intermédiaire, dans la langue du setup. Une note
   qui commence par un domaine (« Docker : … ») affiche ce domaine comme une petite étiquette.
-- **Nouveau avec cette version** / **Mods proposés** : une carte par mod optionnel avec **Installer** / **Plus tard** /
-  **Jamais** (Installer par défaut). **Plus tard** le repropose à la prochaine version ; **Jamais** ne le propose plus
-  (il reste installable depuis le catalogue). Quand il n'y a pas de nouvelle version mais des mods proposés, le bouton
-  principal est **Appliquer mes choix**.
+- **Nouveau avec cette version** / **Mods proposés** : les mods optionnels proposés, chacun avec ce qu'il fait. Ils
+  s'installent, se remettent à plus tard ou se refusent dans la section Mods de la
+  [fenêtre Volchan's Herd](volchan-herd.fr.md) ; une mise à jour les laisse proposés. Quand il n'y a pas de nouvelle version mais des mods
+  proposés, le bouton principal est **Choisir dans Volchan's Herd**.
 - **Modifications d'ici** : les fichiers du setup modifiés localement, mods externes compris, affichés même avant la
   sortie d'une nouvelle version (et pendant la vérification, d'après la dernière). Ils sont gardés et fusionnés avec la
   nouvelle version.
@@ -103,8 +104,9 @@ Quand les fichiers modifiés ici et la nouvelle version touchent les mêmes lign
   est désactivé (« Fusionner d'abord le fichier modifié ici »).
 - L'agent travaille en arrière-plan, dans un terminal à lui (sans fenêtre), comme pour la fusion d'un mod (voir
   [Conflits](#conflits)) : une carte ambre **{agent} fusionne {fichiers}**, « En arrière-plan. Mises à jour revérifie
-  d'elle-même quand {agent} a fini. », puis la console de l'agent avec sa sortie, la bande de réponse quand il pose
-  une question, **Ouvrir le terminal** et **Arrêter**. **Mettre à jour** attend (« {agent} travaille »).
+  d'elle-même quand {agent} a fini. », puis **Ouvrir le terminal** et **Arrêter**. Quand l'agent pose une question, une
+  carte ambre **{agent} attend une réponse** : sa question attend dans son terminal.
+  **Mettre à jour** attend (« {agent} travaille »).
 - Une fois fini, l'agent écrit son résumé dans `~/.config/herdr-app/.merge/_setup.summary.md` et ferme lui-même sa
   session ; Mises à jour revérifie une fois. Quand il ne reste plus aucun marqueur de conflit : une carte verte
   **Fusion prête**, le résumé de l'agent sous **Résumé de l'agent**, et **Mettre à jour vers {latest}** redevient le
@@ -152,8 +154,11 @@ Sélectionner un mod qui a une mise à jour.
   défile pour tout lire. Une fois affiché, une marque en forme d'œil indique **Relu** et la pastille de la ligne
   devient verte.
 - **Mettre à jour** est désactivé tant que le code n'a pas été affiché (infobulle **Le code d'origine doit s'afficher
-  d'abord**). Il sauvegarde le mod et fusionne l'origine avec les modifications du setup ; le mod se recharge ensuite
-  tout seul. Puis : « N fichiers mis à jour. Appliqué, déjà actif, sans redémarrer Herdr », avec le chemin de la
+  d'abord**). Il sauvegarde le mod et fusionne le commit d'origine dont le code a été affiché avec les modifications du
+  setup, même si l'origine a reçu d'autres commits depuis (ils arrivent comme une nouvelle mise à jour, à relire à son
+  tour) ; le mod se recharge ensuite tout seul. Les fins de ligne ne comptent pas (une copie Windows en CRLF fusionne
+  comme le LF de l'origine) ; un fichier binaire (image, icône) changé des deux côtés est un conflit : la copie du
+  setup est gardée jusqu'à ce que quelqu'un choisisse. Puis : « N fichiers mis à jour. Appliqué, déjà actif, sans redémarrer Herdr », avec le chemin de la
   sauvegarde.
 - Un mod à jour (ou en cours de vérification, ou dont la vérification a échoué) affiche **Origine** et **Modifications
   du setup** (« N fichiers modifiés par le setup, gardés à chaque mise à jour », ou **Aucune : le mod est identique à
@@ -176,19 +181,13 @@ Quand l'origine et les modifications du setup ont touché les mêmes lignes d'un
 - L'agent ne fait que la fusion : aucune autre correction, aucun push. Ce qu'il repère d'autre va dans son résumé
   sous **Repéré, non traité**, à demander à part.
 
-![Un mod fusionné par Claude Code en arrière-plan : sa sortie, et la réponse qu'il attend](images/mod-updates-agent.png)
+![Un mod fusionné par Claude Code en arrière-plan, sa question en attente dans son terminal](images/mod-updates-agent.png)
 
 - Pendant qu'il travaille, la ligne indique **{agent} résout {fichiers}**, l'en-tête **{agent} résout {mod}**, et
   le détail du mod affiche « {agent} fusionne en arrière-plan. Mises à jour revérifie quand il a fini. »
-  au-dessus de la console de l'agent :
-  - son en-tête : **Sortie de {agent}**, le nombre de lignes, **Copier** (toute la sortie dans le presse-papiers) et
-    une pastille d'état : **Démarre**, **En cours** ou **Attend une réponse** ;
-  - la fin de sa sortie, en direct et en couleur : les appels d'outils en gras après un point vert, leurs résultats
-    atténués, les lignes ajoutées et retirées en vert et en rouge, la ligne « en cours » en ambre. La console occupe
-    toute la hauteur du détail et suit la fin, sauf si elle a été remontée ;
-  - quand l'agent pose une question, une bande ambre **{agent} attend une réponse** (**{agent} demande une
-    autorisation** quand il attend une autorisation) avec un champ et **Envoyer** : la réponse part dans son
-    terminal. Pour un choix dans une liste, ouvrir le terminal.
+  au-dessus d'une carte **{agent} travaille dans son terminal** (**{agent} démarre…** au début). Quand l'agent pose
+  une question, la carte passe en ambre : **{agent} attend une réponse** (**{agent} demande une autorisation** quand il
+  attend une autorisation), « Sa question attend dans son terminal. »
 - **Ouvrir le terminal** ferme Mises à jour et affiche le terminal de l'agent par-dessus l'onglet courant. **Arrêter**
   arrête l'agent.
 - Une fois fini, l'agent écrit son résumé dans `~/.config/herdr-app/.merge/<mod>.summary.md` et ferme lui-même sa
@@ -243,12 +242,12 @@ Aucun dans la fenêtre. Les choix pour les mods proposés sont stockés avec les
   corrompue. Relancer l'installeur depuis le clone.
 
 <!-- IMAGES:
-mod-updates-setup.png: install view, whole window (1200x799, app 1500x940), English: Volchan's Herd 2026.12.20.22 -> 2026.12.21.1, "2 versions, 1 mod offered", What changes with notes for two versions (area labels), New with this version: port-forward with Install / Later / Never, Changes made here listing one file; footer "Backup first, nothing restarts", Open the catalogue, Update to 2026.12.21.1.
+mod-updates-setup.png: install view, whole window (1200x799, app 1500x940), English: Volchan's Herd 2026.12.20.22 -> 2026.12.21.1, "2 versions, 1 mod offered", What changes with notes for two versions (area labels), New with this version: port-forward listed, with the note to choose in Volchan's Herd's Mods section, Changes made here listing one file; footer "Backup first, nothing restarts", Open the catalogue, Update to 2026.12.21.1.
 mod-updates-install-conflict.png: install view with a local conflict: header "1 conflict to merge before updating", "1 file to merge first", the amber conflict card first (file, Resolve with Claude Code), What changes below; footer "Merge the file changed here first" and Update to ... disabled.
 mod-updates-review.png: publisher view, whole window: Publisher chip, "1 conflict, 1 update ready", list To handle (2): kanban (conflict in main.js), notes (Reviewed), Up to date (9) with every mod listed; notes selected: origin line acme-tools/herdr-notes, commits | files side by side, the diff marked Reviewed; footer "kanban is set aside, the rest can go ahead", "Update all (1)".
 mod-updates-diff.png: the detail pane of notes (publisher view): subtitle "3 files changed at the origin, 2 setup changes kept, 1 touched on both sides", Update, origin line, What changes (3 commits) | Files icons/pin.svg new / main.js merged / search.js new, the coloured diff with the Reviewed eye mark.
-mod-updates-conflict.png: the detail pane of kanban in conflict: amber "Conflict in main.js. Nothing will be applied for this mod", the explanation (Claude Code merges in the background, its output and questions show here), Merge kanban with Claude Code (one agent chosen, no menu arrow), origin line, What changes (2 commits) | Files main.js conflict / move.js new, the start of the Origin code block.
-mod-updates-agent.png: publisher view, whole window: header "Claude Code is resolving kanban, 1 update ready", row kanban "Claude Code is resolving main.js"; kanban pane "Claude Code is merging in the background...", the console (Claude Code's output, 19 lines, Copy, Waiting for an answer pill), the amber answer band with "0.7, as recommended" typed and Send, coloured output (Read/Bash/Update calls, results, +/- lines, the question at the end), Open the terminal / Stop. Fictive output set on the view (shots.json).
+mod-updates-conflict.png: the detail pane of kanban in conflict: amber "Conflict in main.js. Nothing will be applied for this mod", the explanation (Claude Code merges in the background, in a terminal of its own), Merge kanban with Claude Code (one agent chosen, no menu arrow), origin line, What changes (2 commits) | Files main.js conflict / move.js new, the start of the Origin code block.
+mod-updates-agent.png: publisher view, whole window: header "Claude Code is resolving kanban, 1 update ready", row kanban "Claude Code is resolving main.js"; kanban pane "Claude Code is merging in the background...", the amber card "Claude Code is waiting for an answer" / "Its question waits in its terminal.", Open the terminal / Stop. The asking state is set on the view (shots.json).
 mod-updates-summary.png: the detail pane of kanban after the merge: up to date, Origin (copied from the new head), Setup changes, Agent's summary from .merge/kanban.summary.md with a "Noticed, not done" list.
 mod-updates-rail-badge.png: two crops side by side: the rail foot with the Updates icon and a number badge, and the "Volchan's Herd update" notification with its Open button.
 -->

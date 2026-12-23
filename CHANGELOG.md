@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026.12.24.1
+- Security: publisher key checked by its public half, exact merge of the reviewed commit, older versions refused, Windows task without admin-editable code, remote HTML page served behind a token, scp copies over SFTP.
+Updates: setup changes kept in renamed mods, removed files deleted, uninstall possible after a first install, Python 3.9 and Herdr 0.1.21 minimum.
+Native Herdr settings dialogs (Esc or click outside to close).
+Ports: only programs started in a Herdr terminal are forwarded, red chip for a port already taken.
+Fixes: calendar on Intel Macs and events after midnight, filetree scrollbar, Azure CLI on Windows, French typography, git-graph in French, revive 0.20.1.
+Open source: MIT licence, contributing guide, code of conduct, security policy, issue and PR templates.
+
 ## 2026.12.23.3
 - Images: the whole-setup image rebuilt on fictive data, with Containers and notes that no longer cross text
 - Timesheet: the settings window is tall enough when the "no space linked" card wraps to two lines

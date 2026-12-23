@@ -52,7 +52,7 @@ A small card with a coloured dot, **Auto Title**, **Esc**, one status line and a
 |-------------|--------|
 | **Checking…** | |
 | **Not installed. Tabs keep the names Herdr gives them.** | **Install 0.26.1** |
-| "Version 0.26.1 is running and names your tabs." | |
+| "Version 0.26.1 is running and names the tabs." | |
 | "Version 0.22.3 is running. Version 0.26.1 is out." | **Update to 0.26.1** |
 | "Version 0.22.3 is installed but not running." | **Start** (or **Update to …** when a newer one is out) |
 | An error from the program, for example "desktop status: …" | **Reinstall 0.26.1** |
@@ -95,6 +95,6 @@ position number, agent preference, icons…); see the original project's README 
 
 <!-- IMAGES:
 auto-title-tabs.png: the top bar with tabs named by the service, without position numbers: "acme-shop", "acme-shop › SHOP-142", a long task name cut with "…", and the active tab "Shell".
-auto-title-popup.png: the popup at the bottom right, blue dot, "Version 0.26.1 is running and names your tabs.", no button.
+auto-title-popup.png: the popup at the bottom right, blue dot, "Version 0.26.1 is running and names the tabs.", no button.
 auto-title-update.png: the popup with "Version 0.22.3 is running. Version 0.26.1 is out." and the "Update to 0.26.1" button.
 -->

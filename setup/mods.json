@@ -1,5 +1,6 @@
 {
   "layout": "islands",
+  "min_herdr": "0.1.21",
   "optional": [
     {
       "id": "filetree",
@@ -85,7 +86,7 @@
       ]
     },
     {
-      "id": "devpod-controls",
+      "id": "devpod-controls", "os": ["macos"],
       "label": "Contrôles DevPod",
       "desc": "démarrer, arrêter, reconstruire les workspaces DevPod (DevPod requis)",
       "label_en": "DevPod controls",
@@ -132,7 +133,7 @@
       ]
     },
     {
-      "id": "timesheet", "os": [],
+      "id": "timesheet", "os": ["macos"], "all": false,
       "label": "Saisie des temps Atiméüs",
       "desc": "feuille de temps Atiméüs, commentaires rédigés par Claude (connecteur Atimeus requis, voir mods/timesheet/INSTALL.md)",
       "label_en": "Atiméüs timesheet",
@@ -141,6 +142,9 @@
         "timesheet"
       ],
       "needs": [
+        [
+          "devpod"
+        ],
         [
           "claude"
         ]

@@ -1,0 +1,58 @@
+name: Feature or mod request / Demande de fonctionnalité ou de mod
+description: An idea for the setup, a change to a mod, or a new mod
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        English or French welcome. / Français ou anglais, au choix.
+
+        An open question or an idea to shape first fits better in the **Discussions** tab.
+        A problem in an external mod (filetree, file-icons, session-bar, git-graph, auto-title, revive, the islands mods) belongs to its original project, unless it comes from the setup's changes.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Kind
+      options:
+        - Change to an existing mod
+        - New mod
+        - Installer or updates
+        - Look (layout, theme, wallpaper)
+        - Documentation
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: mod
+    attributes:
+      label: Mod concerned
+      placeholder: calendar-day
+  - type: textarea
+    id: need
+    attributes:
+      label: The need
+      description: What is missing or slow today, and for whom
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: The idea
+      description: What it would show or do; a sketch or screenshot helps
+    validations:
+      required: true
+  - type: dropdown
+    id: systems
+    attributes:
+      label: Systems concerned
+      multiple: true
+      options:
+        - macOS
+        - Windows
+        - Linux
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Contribution
+      options:
+        - label: Ready to open a pull request for it (see CONTRIBUTING.md)

@@ -93,7 +93,7 @@ export const SETTINGS = {
 
   renderSettings() {
     const th = theme(), projects = (dataOf()?.tasks ?? []).filter((x) => x.kind === "project");
-    const k = dialogKit(th, { close: () => this.closeSettings(), press: () => { this.headPress = true; }, esc: tr("editor.esc"), toClose: tr("settings.toClose"), closeTip: tr("settings.close") });
+    const k = dialogKit(th, { close: () => this.closeSettings(), esc: tr("editor.esc"), toClose: tr("settings.toClose"), closeTip: tr("settings.close") });
     const step = (key, name, minutes) => k.iconButton(`${key}-${name}`, name, tr(name === "minus" ? "settings.earlier" : "settings.later"), (cx) => {
       this.setConfig({ [key]: shiftTime(CONFIG[key], minutes) }, cx); this.times[key].set_value(hhmm(CONFIG[key]));
     });

@@ -106,10 +106,12 @@ On a file or folder: **Formatted preview** (Markdown files, in a file viewer pan
 (in the panel), **Open with the default app**, **Show in Finder** (**Show in folder** elsewhere), **Copy relative
 path**, **Copy absolute path**, **Send to the agent**; then **New file…**, **New folder…**; then **Delete…** (red).
 A file of a remote space opens with this computer's default app: it is copied first into
-`~/.cache/herdr-filetree/<machine>/`. A web page (`.html`) opens in this computer's browser instead, through an SSH
-tunnel to a small web server on the machine (`python3 -m http.server`), so its styles, scripts and pictures load too.
-The server serves the tree's folder (the page's own folder when the tree shows the home or `/`), listens only on the
-machine's `127.0.0.1` and stops after 4 hours. Showing in Finder is only offered on this computer.
+`~/.cache/herdr-filetree/<machine>/` (on macOS it is marked as downloaded, so Gatekeeper checks it before anything
+runs it). A web page (`.html`) opens in this computer's browser instead, through an SSH tunnel to a small web server
+on the machine (Python 3.7 or later), so the styles, scripts and pictures beside it load too. The server serves only
+the page's own folder and what is under it (a link like `../style.css` does not load), at an address that holds a
+random 128-bit token (other users of the machine and web pages can't guess it); it listens only on the machine's
+`127.0.0.1` and stops after 4 hours, on every system. Showing in Finder is only offered on this computer.
 
 **Edit with Neovim** is offered on every file but pictures, on this computer or a remote machine, whatever the
 `open` setting: it opens the file in Neovim, in a new pane to the right of the focused one. Neovim is found on
@@ -127,7 +129,8 @@ These open as small movable windows over the dimmed app (**Esc** or a click outs
 - **Drop files** from Finder or Explorer onto the tree: a window lists the dropped files and shows a folder tree to
   choose where they go (the folder under the pointer is suggested, else the selected one). Existing files are never overwritten. A notification "Dropped" or
   "Drop incomplete" says what was copied, what was already there and what failed. On a remote machine the files are
-  copied over `scp`.
+  copied over `scp` in SFTP mode, so a name with spaces or shell characters arrives as it is (an `scp` too old for
+  SFTP mode is replaced by `tar` over `ssh`).
 
 ### Send to agent
 
@@ -199,6 +202,8 @@ submission and on file and Bash tool use. See the original project's README for 
 - **Files open in the default app instead of a pane** (or the other way round): check `open` in `config.json`.
 - **Recent stays empty**: the Claude Code hook is not installed (see [Settings](#settings)).
 - **A remote drop fails**: `scp` needs a key-based SSH login to that machine.
+- **A remote web page does not open**: the machine needs `python3` (3.7 or later), and this computer `curl` or
+  `wget`.
 
 <!-- IMAGES:
 filetree-tree.png: the Files island on the tree of a demo repo on branch feat/auth-refactor: branch summary line, folders with ?:/M:/D: chips, a deleted file struck through, date column, footer with the selected path.

@@ -40,7 +40,8 @@ Windows et Linux).
 - **Images** (png, jpg, jpeg, gif, webp, bmp, ico, svg, avif) : ajustées au pane.
 - **Gros fichiers** : coupés après 400 000 caractères, avec « … (fichier tronqué) » à la fin.
 - **Fichiers distants** : le texte est lu via Herdr sur la machine du space ; les images sont d'abord copiées avec
-  `scp`.
+  `scp` (en mode SFTP : un nom avec des espaces ou des caractères spéciaux du shell est pris tel quel ; par la
+  connexion de la carte Ports quand elle est active).
 - **Dossiers protégés sur macOS** : les fichiers de Téléchargements, Documents ou Bureau sont lus via herdr-core, et
   s'ouvrent donc même si l'application n'a pas elle-même accès à ces dossiers.
 - Les copies d'images sont supprimées à la fermeture du pane ; les restes de plus d'un jour sont nettoyés.

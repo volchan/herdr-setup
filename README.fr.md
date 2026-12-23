@@ -2,6 +2,9 @@
 
 [English](README.md)
 
+[![Licence : MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
+![macOS · Linux · Windows](https://img.shields.io/badge/plateforme-macOS%20%C2%B7%20Linux%20%C2%B7%20Windows-lightgrey.svg)
+
 Un setup complet pour [Herdr](https://herdr.dev), l'application de bureau pour les terminaux et les agents de
 code : la disposition **islands** (fond en verre, panneaux latéraux, îlots arrondis), un thème, des réglages et un
 ensemble de mods pour git, les pull requests, les agendas, les machines, les conteneurs et plus encore. Il fonctionne
@@ -19,6 +22,9 @@ sur macOS (Apple silicon), Linux (x86_64, arm64) et Windows (x86_64), en anglais
 - [Ligne de commande](#ligne-de-commande)
 - [Dépannage](#dépannage)
 - [Versions](#versions)
+- [Contribuer](#contribuer)
+- [Sécurité](#sécurité)
+- [Licence](#licence)
 - [Documentation des mods](docs/README.fr.md)
 
 ## Ce que contient le setup
@@ -53,18 +59,10 @@ sur macOS (Apple silicon), Linux (x86_64, arm64) et Windows (x86_64), en anglais
 
 ## Installation
 
-### 1. Obtenir l'accès au dépôt
+### 1. Prérequis
 
-Le dépôt est privé : une invitation est nécessaire. Ensuite, donner à git l'accès au compte GitHub, une fois par
-machine :
-
-```sh
-gh auth login      # connexion à GitHub dans le navigateur
-gh auth setup-git  # git utilise cette connexion pour ce dépôt
-```
-
-Pas encore de `gh` ? macOS : `brew install gh` ; Windows : `winget install GitHub.cli` ; Linux : voir
-[cli.github.com](https://cli.github.com). Sans lui, git demande les identifiants GitHub au moment du clonage.
+Seulement git. Le dépôt est public : le cloner et le mettre à jour ne demandent aucun compte GitHub. L'installeur
+ajoute le reste (Python, Herdr, la police).
 
 ### 2. Cloner et lancer l'installeur
 
@@ -99,8 +97,11 @@ Ce choix fixe la langue de l'installeur et de chaque mod du setup, et il est con
 ### 4. Ce que fait l'installeur
 
 1. Il installe ce qui manque : Herdr et herdr-core (scripts officiels de herdr.dev), git et Python 3
-   (sur Windows, Git for Windows apporte aussi `sh` et `bash`).
-2. Il sauvegarde le dossier Herdr actuel (voir [Sauvegardes](#sauvegardes-et-fichiers-personnels)).
+   (sur Windows, Git for Windows apporte aussi `sh` et `bash`). Il faut Python 3.9 ou plus récent et Herdr 0.1.21 ou
+   plus récent (`min_herdr` dans `setup/mods.json`) ; avec un Herdr plus ancien, il s'arrête et demande de le mettre à jour.
+2. Il sauvegarde le dossier Herdr actuel (voir [Sauvegardes](#sauvegardes-et-fichiers-personnels)). La première
+   installation remplace `settings.json` et `keys.json` par ceux du setup et le signale ; les précédents restent dans
+   cette sauvegarde.
 3. Il télécharge les mods externes depuis leurs dépôts d'origine, une ligne par mod
    (`Téléchargement de islands-agents depuis github.com/…`), et leur applique les modifications du setup.
 4. Il copie la base du setup, installe la police JetBrainsMono Nerd Font et passe Herdr sur la disposition islands.
@@ -110,10 +111,13 @@ Ce choix fixe la langue de l'installeur et de chaque mod du setup, et il est con
    avec une demande d'autorisation de Windows (UAC). Après un redémarrage, Herdr sur une autre machine peut se
    reconnecter en SSH avant toute ouverture de session et y démarrer le core de Herdr, élevé et hors de la session du
    bureau ; Herdr sur le bureau ne peut alors plus l'atteindre (« cannot access its pipe »). À chaque ouverture de
-   session, la garde (`bin/herdr-core-guard.ps1`, tâches planifiées **Herdr core guard** et **Herdr core start**)
-   arrête ce core et le redémarre dans la session du bureau ; si le core tourne déjà là, ou ne tourne pas, elle ne
-   fait rien. Une ligne par passage dans `%LOCALAPPDATA%\herdr-core\guard.log`. Les mises à jour ne demandent rien
-   une fois les tâches en place. Autorisation refusée : l'installation continue sans la garde (voir
+   session, la tâche planifiée **Herdr core guard** (élevée) arrête un core qui tourne hors de la session du bureau,
+   puis lance **Herdr core start** (non élevée, `bin/herdr-core-guard.ps1 -Start`), qui le redémarre dans la session du
+   bureau ; si le core tourne déjà là, ou ne tourne pas, elle ne fait rien. La tâche élevée ne lance que des
+   programmes de Windows avec une commande écrite à l'installation : rien du dossier Herdr, que le compte peut
+   modifier, ne tourne élevé. Une ligne dans `%LOCALAPPDATA%\herdr-core\guard.log` à chaque redémarrage du core. Les
+   mises à jour ne demandent rien une fois les tâches en place (celles d'une ancienne version sont remplacées une fois,
+   avec une demande d'autorisation). Autorisation refusée : l'installation continue sans la garde (voir
    [Dépannage](#dépannage)).
 
 Il a besoin d'une connexion réseau. Hors ligne, il s'arrête avant de modifier quoi que ce soit.
@@ -156,7 +160,10 @@ notification et un badge sur le bouton **Mises à jour** du rail. La fenêtre Mi
 montre ce qui a changé (dans la langue du setup) et propose **Mettre à jour vers {version}**, qui s'applique sans
 redémarrer Herdr. Les mods écartés le restent ; les nouveaux mods sont proposés.
 
-Chaque version est signée : une mise à jour dont le tag ne correspond pas à la clé de signature du setup est refusée.
+Chaque version est signée : une mise à jour dont le tag ne correspond pas à la clé de signature du setup est refusée, de même
+qu'une version qui n'est pas plus récente que celle installée.
+
+La vérification tourne en arrière-plan, sans question.
 
 À la main : `python3 setup/configure.py --check`, puis `--update` (Windows : `python`).
 
@@ -183,6 +190,8 @@ Pour revenir au setup, relancer la commande d'installation.
 - Les fichiers personnels survivent aux mises à jour : réglages des mods (`mods/*/config.json`), `data/`, état des
   mods, et le fond d'écran (le choix dans la disposition et son image dans `backgrounds/`). Les modifications locales
   faites sur les fichiers du setup sont fusionnées avec la nouvelle version.
+- Un fichier que la nouvelle version ne fournit plus est retiré s'il est resté tel que livré (`setup.json` liste les
+  fichiers installés) ; un fichier modifié ici reste, et la mise à jour le signale.
 - `AGENTS.local.md` (les notes que chaque agent lit) n'est installé que s'il manque et n'est jamais remplacé. Il en
   va de même pour `CLAUDE.md`, sauf si c'est une copie livrée par une ancienne version du setup.
 
@@ -211,11 +220,11 @@ chacun est décrit dans sa documentation.
 | `python3 setup/configure.py --uninstall [--restart]` | Revenir au dossier Herdr d'avant le setup |
 
 Autres options : `--lang en|fr`, `--no-font`, `--home <dir>` (par défaut `$HERDR_APP_HOME` ou `~/.config/herdr-app`).
+`--all` (installation) ajoute tous les mods optionnels que cette machine fait tourner et dont elle a les prérequis, sauf
+timesheet (seulement sur demande). Une option inconnue s'arrête avec un message avant de modifier quoi que ce soit.
 
 ## Dépannage
 
-- **« Accès au dépôt du setup refusé »** dans Mises à jour : le dépôt est privé et cette machine n'a pas de connexion
-  GitHub pour git. Lancer `gh auth login`, puis `gh auth setup-git`, puis **Vérifier à nouveau**.
 - **L'installeur s'arrête avec `ACTION:`** : une étape manuelle est nécessaire (un mot de passe, une fenêtre
   système). L'effectuer, puis relancer la même commande.
 - **Windows, la barre de session Claude Code reste vide** : le plugin d'origine `session-bar@herdr-mods` écrit dans
@@ -235,3 +244,19 @@ Autres options : `--lang en|fr`, `--no-font`, `--home <dir>` (par défaut `$HER
 `VERSION` suit le format `YYYY.M.D.N` (date de publication, Nᵉ version du jour). Chaque version a un tag `v…` signé, une
 release GitHub et une entrée dans [CHANGELOG.fr.md](CHANGELOG.fr.md) ([anglais](CHANGELOG.md)). Pour revenir à une
 version : `git checkout v<version>` dans le clone, puis `python3 setup/configure.py` (réinstalle les mêmes mods).
+
+## Contribuer
+
+Signalements de bugs, idées et pull requests sont les bienvenus, en français ou en anglais : voir
+[CONTRIBUTING.fr.md](CONTRIBUTING.fr.md) et le [code de conduite](CODE_OF_CONDUCT.md). Les questions vont dans les
+[Discussions](../../discussions). Les pull requests ne sont pas fusionnées sur GitHub : une fois approuvées, elles
+sont publiées dans la version signée suivante, qui cite leur auteur.
+
+## Sécurité
+
+Signaler les vulnérabilités en privé, jamais dans une issue publique : voir [SECURITY.fr.md](SECURITY.fr.md).
+
+## Licence
+
+[MIT](LICENSE) pour le contenu propre à ce dépôt. Les mods externes, les icônes et les polices gardent leur propre
+licence : voir [THIRD_PARTY.md](THIRD_PARTY.md).

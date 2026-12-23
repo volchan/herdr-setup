@@ -41,7 +41,12 @@ function slideBlock(owner, cx, id, to, done) {
     owner.slideTask.cancel(); owner.slideTask = null; done?.();
   });
 }
-const PYTHON = () => (window()?.platform === "windows" ? "python" : "python3");
+// A bin script in UTF-8 (French errors stay readable on Windows), with Homebrew's and the system's folders added after
+// the PATH (an app started from the Dock may lack them).
+const PATH_SH = 'PATH="$PATH:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin" exec "$@"';
+const py = (script, args, opts) => (window()?.platform === "windows"
+  ? exec("python", ["-X", "utf8", script, ...args], opts)
+  : exec("sh", ["-c", PATH_SH, "sh", "python3", "-X", "utf8", script, ...args], opts));
 const CONFIG_PATH = () => `${appHome()}/mods/gh-project/config.json`;
 
 const DONE_RE = /^(done|fait|terminée?|closed|completed?|shipped|merged|livrée?)$/i;
@@ -154,10 +159,10 @@ export default class GhProject extends View {
         if (!force && known !== undefined && seq === this.seq) this.setShown(known, cx);
         // Otherwise a ~0.5 s check (does it have an open project?) shows it before the full load (~5 s).
         if (!force && !known) {
-          const c = await exec(PYTHON(), [`${appHome()}/bin/gh-project`, "--check", url], { timeout: 20000 }).then((r) => JSON.parse(r.stdout)).catch(() => null);
+          const c = await py(`${appHome()}/bin/gh-project`, ["--check", url], { timeout: 20000 }).then((r) => JSON.parse(r.stdout)).catch(() => null);
           if (seq === this.seq && (c?.has || BLOCKED.includes(c?.error))) this.setShown(true, cx);
         }
-        const r =await exec(PYTHON(), [`${appHome()}/bin/gh-project`, url], { timeout: 120000 });
+        const r =await py(`${appHome()}/bin/gh-project`, [url], { timeout: 120000 });
         data = JSON.parse(r.stdout);
       } catch (e) { data = { repo: null, projects: [], ...(url && { error: String(e?.message ?? e) }) }; }
       if (seq !== this.seq) return;

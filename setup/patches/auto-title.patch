@@ -12,7 +12,7 @@ index 0000000000000000000000000000000000000000..4d64b0267db4392c63be3415804cbf5d
 +0.26.1 1c519db30185d2ed1d3f80d831fb19b0e0ea493ce6f735cc618860e5f6b26efb herdr-auto-title-windows-arm64.exe
 diff --git a/i18n.js b/i18n.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..4b675173adc93b103453f55865de0f455f03d303
+index 0000000000000000000000000000000000000000..6d7637755690e33bd97c4c647e751472c06d7102
 --- /dev/null
 +++ b/i18n.js
 @@ -0,0 +1,35 @@
@@ -49,21 +49,21 @@ index 0000000000000000000000000000000000000000..4b675173adc93b103453f55865de0f45
 +    : os === "windows" ? exec("reg", ["query", "HKCU\\Control Panel\\International", "/v", "LocaleName"], { timeout: 5000 })
 +    : exec("sh", ["-c", 'echo "${LC_ALL:-${LC_MESSAGES:-$LANG}}"'], { timeout: 5000 })).catch(() => null);
 +  const code = /(?:^|[\s"(])([a-z]{2})(?:[-_][A-Za-z]+)?(?=[\s".,]|$)/m.exec(r?.stdout ?? "")?.[1];
-+  return !code || code === "fr" ? "fr" : "en";
++  return code === "fr" ? "fr" : "en";
 +}
 diff --git a/i18n/en.json b/i18n/en.json
 new file mode 100644
-index 0000000000000000000000000000000000000000..874de199ea223a7fff4ada19a434115d5a1eb2af
+index 0000000000000000000000000000000000000000..1c8f103a661fe12a777ba8c3d4f613c0e242fcb1
 --- /dev/null
 +++ b/i18n/en.json
-@@ -0,0 +1,20 @@
+@@ -0,0 +1,22 @@
 +{
 +  "status.checking": "Checking…",
 +  "status.absent": "Not installed. Tabs keep the names Herdr gives them.",
 +  "status.out": "Version {version} is out.",
 +  "status.stopped": "Version {version} is installed but not running.",
 +  "status.running": "Version {version} is running.",
-+  "status.naming": "Version {version} is running and names your tabs.",
++  "status.naming": "Version {version} is running and names the tabs.",
 +  "status.starting": "Starting…",
 +  "status.installing": "Installing {version} in a new tab…",
 +  "status.unsupported": "Not available on {os} yet.",
@@ -75,14 +75,16 @@ index 0000000000000000000000000000000000000000..874de199ea223a7fff4ada19a434115d
 +  "error.version": "The release version is invalid.",
 +  "error.failed": "The install failed.",
 +  "error.unfinished": "The install tab did not finish.",
-+  "error.missing": "The installed copy is missing."
++  "error.missing": "The installed copy is missing.",
++  "popup.title": "Auto Title",
++  "popup.esc": "Esc"
 +}
 diff --git a/i18n/fr.json b/i18n/fr.json
 new file mode 100644
-index 0000000000000000000000000000000000000000..589ecb854d8b1fb11bad28e1324bbce78a49850b
+index 0000000000000000000000000000000000000000..bcd6adeb9a0334dece46f8be8c9296a9907c24ba
 --- /dev/null
 +++ b/i18n/fr.json
-@@ -0,0 +1,20 @@
+@@ -0,0 +1,22 @@
 +{
 +  "status.checking": "Vérification…",
 +  "status.absent": "Pas installé. Les onglets gardent les noms que Herdr leur donne.",
@@ -101,7 +103,9 @@ index 0000000000000000000000000000000000000000..589ecb854d8b1fb11bad28e1324bbce7
 +  "error.version": "La version de la release n'est pas valide.",
 +  "error.failed": "L'installation a échoué.",
 +  "error.unfinished": "L'onglet d'installation n'a pas terminé.",
-+  "error.missing": "La copie installée est introuvable."
++  "error.missing": "La copie installée est introuvable.",
++  "popup.title": "Auto Title",
++  "popup.esc": "Échap"
 +}
 diff --git a/install.ps1 b/install.ps1
 index 1242eefb2ee729ad34e98b54f828d5ae287bbd29..25d51d1073acbaee0af8c6b6528aac6610c9a2b5 100644
@@ -205,7 +209,7 @@ index 0000000000000000000000000000000000000000..f1319591afd115b82dbbcd1b197286c0
 +  }
 +}
 diff --git a/main.js b/main.js
-index 0147fdf903b188bbf7e3c9336cd38affce0c29a9..9370be9b1f27e592b712e7bccbbfbecf32a02bd3 100644
+index 0147fdf903b188bbf7e3c9336cd38affce0c29a9..077871496cd8c66ad8eda3f4a3d2ef9a74aab129 100644
 --- a/main.js
 +++ b/main.js
 @@ -4,8 +4,9 @@
@@ -276,6 +280,18 @@ index 0147fdf903b188bbf7e3c9336cd38affce0c29a9..9370be9b1f27e592b712e7bccbbfbecf
      }
  
      if (this.busy) {
+@@ -145,9 +147,9 @@ export default class AutoTitle extends View {
+           .items_center()
+           .child(div().size(8).rounded(4).flex_none().bg(t[tone]))
+           .child(
+-            div().flex_1().text_size(15).font_semibold().text_color(t.foreground).child("Auto Title"),
++            div().flex_1().text_size(15).font_semibold().text_color(t.foreground).child(tr("popup.title")),
+           )
+-          .child(div().text_size(11).text_color(t.dim).child("Esc")),
++          .child(div().text_size(11).text_color(t.dim).child(tr("popup.esc"))),
+       )
+       .child(
+         div()
 @@ -179,11 +181,11 @@ export default class AutoTitle extends View {
  function machineShown(machine) {
    switch (machine.kind) {

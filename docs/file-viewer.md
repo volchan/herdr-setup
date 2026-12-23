@@ -35,7 +35,9 @@ Close it like any pane: the **x** in its header, or **Cmd+Shift+W** on macOS (**
 - **Markdown** (`.md`, `.markdown`, `.mdx`): rendered, selectable and scrollable.
 - **Pictures** (png, jpg, jpeg, gif, webp, bmp, ico, svg, avif): fitted in the pane.
 - **Large files**: cut after 400,000 characters, with "… (file truncated)" at the end.
-- **Remote files**: text is read through Herdr on the space's machine; pictures are copied over `scp` first.
+- **Remote files**: text is read through Herdr on the space's machine; pictures are copied over `scp` first
+  (in SFTP mode, so a name with spaces or shell characters is taken as it is; through the Ports card's connection
+  when it is up).
 - **Protected folders on macOS**: files in Downloads, Documents or Desktop are read through herdr-core, so they open
   even though the app itself has no access to those folders.
 - Picture copies are deleted when the pane closes; leftovers older than a day are cleaned up.

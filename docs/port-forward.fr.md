@@ -25,8 +25,9 @@ connectée à Herdr, redirige chacun par ssh et les liste : un clic ouvre le po
   ssh -o BatchMode=yes <target> true
   ```
 
-- Sur une machine Linux : `ss` (paquet `iproute2`, présent sur la plupart des systèmes). Sur une machine Windows :
-  PowerShell.
+- Pour lister les ports, sur une machine Linux : `ss` (paquet `iproute2`, présent sur la plupart des systèmes), sinon
+  `netstat -p` (paquet `net-tools`, ou un BusyBox compilé avec). Sur une machine macOS : `lsof` (fourni). Sur une
+  machine Windows : PowerShell.
 
 ## Fonctionnalités
 
@@ -37,11 +38,14 @@ connectée à Herdr, redirige chacun par ssh et les liste : un clic ouvre le po
 - Toutes les 15 secondes (aussitôt pour une nouvelle machine), elle liste les ports en écoute sur chaque machine et
   garde :
   - les ports TCP à partir de 1024,
-  - ouverts par les programmes de l'utilisateur lui-même,
+  - ouverts par des programmes lancés depuis un terminal Herdr sur cette machine (ses services et applications,
+    Docker Desktop, éditeurs, AirPlay, démons système, restent à l'écart),
   - en écoute sur toutes les adresses ou sur `127.0.0.1` (les serveurs uniquement IPv6 fonctionnent aussi).
 - Les ports ouverts par Claude Code et les autres agents de code que Herdr connaît sont ignorés, pour que leurs
-  serveurs internes n'apparaissent pas.
-- Sur les machines Windows, seuls les ports ouverts par des programmes lancés depuis Herdr sont gardés.
+  serveurs internes n'apparaissent pas. Ceux de ssh (tunnels, redirections de cette carte sur une machine qui fait
+  tourner Herdr) et du proxy ssh de DevPod aussi.
+- Un serveur lancé autrement (une base de données démarrée par `docker compose`, un service système) n'est pas
+  redirigé : le lancer depuis un terminal Herdr, ou le rediriger à la main avec `ssh -L`.
 - Chaque port gardé est redirigé vers le même port sur cet ordinateur : `localhost:5173` atteint le port 5173 de la
   machine. Un port qui se ferme sur la machine est libéré ici.
 - Une seule connexion ssh par machine transporte tous ses ports. Elle est vérifiée chaque minute (et après une redirection en
@@ -52,14 +56,19 @@ connectée à Herdr, redirige chacun par ssh et les liste : un clic ouvre le po
 - En-tête : **Ports** et un compteur, « 3 redirigés » (toutes machines confondues).
 - Une ligne par machine : son nom, puis une pastille par port (`:3000`, `:5173`). Les noms longs sont coupés ;
   le survol affiche le nom complet.
-- Le survol d'une pastille affiche `http://localhost:5173` ; un clic ouvre la page dans le navigateur.
+- Le survol d'une pastille affiche `http://localhost:5173` ; un clic ouvre la page dans le navigateur.
 - Les machines sans port redirigé ne sont pas listées, sauf si leur connexion est coupée.
-- **Tunnel coupé** : le nom de la machine devient rouge avec une croix, et son infobulle indique « {nom} · tunnel coupé ».
+- **Tunnel coupé** : le nom de la machine devient rouge avec la marque d'échec (un rond plein barré d'une croix), et son infobulle indique « {nom} · tunnel coupé ».
   La carte continue d'essayer.
+- **Ports impossibles à lister** : le nom de la machine devient rouge avec la marque d'échec (un rond plein barré d'une croix), et son infobulle indique
+  « {nom} · impossible de lister les ports (ss, netstat ou lsof absent) ». Les ports déjà redirigés restent.
+- **Port déjà pris** : une pastille rouge avec la marque d'échec (`:3000`) quand ce port est déjà utilisé sur cet
+  ordinateur, souvent par le même port redirigé depuis une autre machine ; son infobulle la nomme (« Port 3000 déjà redirigé
+  ici depuis build-box : celui-ci suivra dès qu'il sera libre »). La carte réessaie à chaque relevé.
 - États vides : **Aucune machine distante** (aucune machine connectée), **Aucun port ouvert** (des machines sont
   connectées, aucune n'a de port à rediriger).
 
-![Une machine dont le tunnel est coupé (son nom en rouge avec une croix), et la carte vide avec « Aucun port ouvert »](images/port-forward-states.png)
+![Une machine dont le tunnel est coupé (son nom en rouge avec la marque d'échec), la carte vide avec « Aucun port ouvert », et une pastille rouge :3000 sur staging pour un port que build-box redirige déjà](images/port-forward-states.png)
 
 ### Ouvrir des pages depuis une machine distante
 
@@ -83,12 +92,14 @@ Aucun.
 - **Une machine en rouge, tunnel coupé** : la connexion ssh a échoué. Lancer `ssh -o BatchMode=yes <target> true` dans
   un terminal de cet ordinateur ; la commande doit réussir sans rien demander. Un workspace DevPod arrêté est injoignable : le
   démarrer.
-- **Un port manque alors que d'autres s'affichent** : le même port est probablement déjà utilisé sur cet ordinateur
-  (un autre programme, ou le même port sur une autre machine). Arrêter le programme local, ou démarrer le serveur
-  distant sur un port libre.
+- **Une pastille de port rouge** : ce port est déjà utilisé sur cet ordinateur, par un autre programme ou par le
+  même port redirigé depuis une autre machine (son info-bulle la nomme). La carte réessaie à chaque relevé et le
+  redirige dès qu'il se libère ; sinon arrêter le programme local, ou démarrer le serveur distant sur un autre port.
+- **Une machine en rouge, ports impossibles à lister** : installer `ss` (`iproute2`) ou `netstat` (`net-tools`) sur
+  cette machine Linux ; le `netstat` d'un BusyBox sans `-p` ne peut pas dire quel utilisateur a ouvert un port.
 - **Windows** : si rien n'est jamais redirigé, vérifier que `/usr/bin/ssh` existe dans Git Bash (`ls /usr/bin/ssh`).
 
 <!-- IMAGES:
 port-forward-card.png: the Ports card in the left column, header "Ports" + "4 forwarded", two fictive machines: "build-box" with :3000 :5173 :8080, "staging" with :4000. DevPod card visible above.
-port-forward-states.png: two crops: the card with "staging" in red with the cross (no tooltips); and the empty card "0 forwarded" with "No open port".
+port-forward-states.png: three crops: the card with "staging" in red with the failed mark (no tooltips); the empty card "0 forwarded" with "No open port"; and "4 forwarded" with build-box :3000 :5173 :8080 and staging :4000 plus a red :3000 chip (the port build-box already forwards).
 -->

@@ -16,7 +16,7 @@
   "ps.action.manual": "install {id} by hand (no winget), then run .\\install.ps1 again",
   "ps.action.lookPrereqs": "install Git and Python 3: running .\\install.ps1 without options installs them",
   "ps.action.git": "install Git for Windows (winget install Git.Git, may ask for elevation), then run .\\install.ps1 again",
-  "ps.action.python": "install Python 3 (winget install Python.Python.3.12 --scope user), then run .\\install.ps1 again",
+  "ps.action.python": "install Python 3.9 or later (winget install Python.Python.3.12 --scope user), then run .\\install.ps1 again",
   "ps.doneNewTerminal": "Done. Open a new terminal so the PATH is up to date.",
   "py.downloadFailed": "Downloading {repo} failed ({why}). Nothing was changed: check the connection, then run again.",
   "py.noAnswer": "no response",
@@ -50,5 +50,14 @@
   "py.checkFailed": "Check failed: {why}",
   "py.coreGuard": "This PC runs an SSH server: Windows asks once for permission to add the core guard (two tasks that keep the desktop Herdr reachable after a reboot)",
   "py.coreGuardRefused": "Core guard not added (permission refused). If Herdr says it cannot access its core after a reboot: run hc server stop in an administrator terminal, then Retry in Herdr. To add it later, run the installer again and accept the prompt ({guard})",
-  "py.coreGuardKept": "The core guard tasks stay (permission refused): delete \"Herdr core guard\" and \"Herdr core start\" in the Task Scheduler"
+  "py.coreGuardKept": "The core guard tasks stay (permission refused): delete \"Herdr core guard\" and \"Herdr core start\" in the Task Scheduler",
+  "sh.action.pythonOld": "install Python 3.9 or later (the python3 found is older), then run ./install.sh again",
+  "py.editReplaced": "{file}: changed here, with nothing to merge it with: the new version replaces it (the previous one stays in the backup)",
+  "py.staleKept": "{n} file(s) the new version no longer ships were changed here: kept ({files})",
+  "py.userFilesReplaced": "First install: {files} replaced by the setup's; the previous ones are in {path}",
+  "py.pythonOld": "Python {have} is too old: Volchan's Herd needs Python 3.9 or later. Install a newer Python 3, then run again",
+  "py.herdrOld": "Herdr {have} is too old: Volchan's Herd needs Herdr {need} or later. Update Herdr, then run again",
+  "py.argValue": "Option {arg} needs a value. Nothing was changed (options: configure.py --help)",
+  "py.badArg": "Unknown option: {arg}. Nothing was changed (options: configure.py --help)",
+  "py.tagOlder": "{tag} is not newer than the installed version ({installed}): update refused."
 }

@@ -2,14 +2,14 @@
 // (editor.js) and the settings (settings.js). temps.py runs on the devpod and caches its reads in atimeus.json there.
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, Popup } from "gpui-base";
-import { theme, props, shared, setShared, openOverlay, closeOverlay, readTextFile, appHome, notify, run, checking, layout, nextCommand } from "herdr";
+import { theme, props, shared, setShared, readTextFile, appHome, notify, run, checking, layout, nextCommand } from "herdr";
 import { dragPress, dragOver } from "./drag.js";
 import {
   MONTHS, lockOf, STYLES, TODAY, CONFIG, setConfigLocal, loadConfig, hhmm, evening, today, isoWeek, dayName, fmt, islandFill,
   runPy, readCache, dropStatus, setStatus, gatherCommits, unlinked, todoDays, dayKind, dayLabel, LONG_MONTH, shiftMonth, isoLocal, machineOf, offline,
   devpodUp, stopped, linkOf, modeOf,
 } from "./data.js";
-import { maxDialogH } from "./dialog.js";
+import { maxDialogH, openDialog, closeDialog, markDialog, unmarkDialog } from "./dialog.js";
 import { t as tr, loadStrings } from "./i18n.js";
 import { icon, stateIcon, button, iconButton, dropdown, menuList, legendCard } from "./ui.js";
 import { EDITOR } from "./editor.js";
@@ -39,52 +39,9 @@ function slideBlock(owner, cx, id, to, done) {
   });
 }
 
-// The dialogs are windows, so they can be moved; without a key they open centered every time. Under
-// them, a frameless window over the whole app dims it as a dialog's backdrop does (black at 35%)
-// and closes them when pressed. Module state: every view shares it.
-let modalId = null, backdropId = null, viewport = { width: 1440, height: 900 };
-
-const MODAL_KEY = "timesheet.modal";
-
-function openModal(width, height, p) {
-  // The veil already up (this mod's, another's, or one a window just closed is handing over) carries over to the
-  // new window: one veil the whole time, no flash between two windows.
-  const prev = shared("ui.modal");
-  const veil = prev?.backdrop && (prev.modal || (prev.until ?? 0) > Date.now()) ? prev.backdrop : null;
-  const before = [modalId, shared(MODAL_KEY)?.modal, prev?.modal, props()?.overlay]; // props().overlay: the dialog it reopens from
-  backdropId = veil ?? openOverlay({ mod: "timesheet", kind: "window", frame: "none", width: 1, height: 1, at: { x: 0, y: 0 }, props: { backdrop: true } });
-  modalId = openOverlay({ mod: "timesheet", kind: "window", width, height, props: { ...p, backdropId } });
-  for (const id of new Set(before)) if (id && id !== modalId && id !== backdropId) closeOverlay(id);
-  if (prev?.key && prev.key !== MODAL_KEY) setShared(prev.key, null);
-  setShared(MODAL_KEY, { modal: modalId, backdrop: backdropId });
-  setShared("ui.modal", { key: MODAL_KEY, modal: modalId, backdrop: backdropId });
-}
-
-function closeModal(keepVeil = false) {
-  // keepVeil: the next window (opened right after, by this mod or another) takes the veil over; unclaimed, it goes in 1.5 s.
-  const kept = shared(MODAL_KEY) ?? {}, u = shared("ui.modal"), veil = keepVeil ? u?.backdrop ?? null : null;
-  const current = u && (u.key === MODAL_KEY || u.backdrop === props()?.overlay);
-  const ids = [modalId, backdropId, kept.modal, kept.backdrop, props()?.overlay, props()?.backdropId, ...(current ? [u.modal, u.backdrop] : [])];
-  for (const id of new Set(ids)) if (id && id !== veil) closeOverlay(id);
-  modalId = backdropId = null;
-  if (kept.modal || kept.backdrop) setShared(MODAL_KEY, null);
-  if (current) {
-    if (u.key && u.key !== MODAL_KEY) setShared(u.key, null);
-    setShared("ui.modal", veil ? { key: null, modal: null, backdrop: veil, until: Date.now() + 1500 } : null);
-  }
-}
-
 export default class Timesheet extends View {
   init(_props, cx) {
-    // A backdrop closes itself once it isn't the open dialog's any more (closed some other way, mod reloaded).
-    if (props()?.backdrop) cx.timer.every(250, () => {
-      // Kept while it is the veil of the open window, or for the moment a window hands it over to the next one.
-      const u = shared("ui.modal"), id = props().overlay;
-      if (u?.backdrop === id && (u.modal || (u.until ?? 0) > Date.now())) return;
-      if (u?.backdrop === id) setShared("ui.modal", null);
-      closeOverlay(id);
-    });
-    if (props()?.backdrop) return;
+    if (props()?.popup) markDialog();
     if (!checking()) cx.spawn(async (cx) => { await loadStrings(); cx.notify(); });
     cx.spawn(async (cx) => { await loadConfig(); cx.notify(); });
     if (props()?.popup === "day") return this.initEditor(cx);
@@ -184,7 +141,7 @@ export default class Timesheet extends View {
   // Only the day dialog reads it: no shared write (which re-renders every mod) while it is closed.
   setLoading(on) {
     this.loading = on;
-    const want = on && Boolean(shared(MODAL_KEY)?.modal);
+    const want = on && shared("ui.modal")?.mod === "timesheet";
     if (Boolean(shared("timesheet.loading")) !== want) setShared("timesheet.loading", want);
   }
 
@@ -205,7 +162,7 @@ export default class Timesheet extends View {
     cx.spawn(async () => {
       let winH = 1410;
       try { winH = JSON.parse(await readTextFile(`${appHome()}/window.json`)).bounds[3]; } catch {}
-      openModal(680, Math.round(Math.min(0.85 * winH, 640)), { popup: "day", day, data: this.data, machine: machineOf() });
+      openDialog(680, Math.round(Math.min(0.85 * winH, 640)), { popup: "day", day, data: this.data, machine: machineOf() });
     });
   }
 
@@ -213,7 +170,7 @@ export default class Timesheet extends View {
   openSettings() {
     const projects = (this.data?.tasks ?? []).filter((x) => x.kind === "project");
     const h = projects.reduce((sum, p) => sum + 88 + (modeOf(p.taskId) === "auto" && !linkOf(p.taskId) ? 95 : 0), 425);
-    openModal(640, Math.min(maxDialogH(), h), { popup: "settings", data: this.data, machine: machineOf() });
+    openDialog(640, Math.min(maxDialogH(), h), { popup: "settings", data: this.data, machine: machineOf() });
   }
 
   // The one thing to do, by priority: a project without space, last month's missing days, late days, today, comments.
@@ -266,23 +223,20 @@ export default class Timesheet extends View {
     return dropdown(this, "month", trigger, list);
   }
 
-  closeModal() { closeModal(); }
+  closeModal() { closeDialog(); }
 
-  // Only a press on the header moves the window: the header marks its presses (children see them
-  // first), the root stops every other one.
+  close() { unmarkDialog(); }
+
   modal(el) {
-    return el.bg(theme().popover ?? theme().surface).on_mouse_down("left", (_e, cx) => { if (!this.headPress) cx.stop_propagation(); this.headPress = false; });
+    return el.bg(theme().popover ?? theme().surface);
   }
 
   render(cx) {
-    if (props()?.backdrop) return div().id("timesheet-backdrop").size_full().bg("#00000059").on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); closeModal(); });
     if (props()?.popup === "day") return this.modal(this.renderEditor(cx));
     if (props()?.popup === "settings") return this.modal(this.renderSettings());
-    try { viewport = globalThis.window.viewport_size(); } catch {}
     const t = theme(), d = this.data, now = today(), styles = STYLES(t);
     const hm = (ms) => { const x = new Date(ms); return `${x.getHours()}h${String(x.getMinutes()).padStart(2, "0")}`; };
     const month = this.viewed();
-    const monthLabel = LONG_MONTH(month) + (month.slice(0, 4) === now.slice(0, 4) ? "" : ` ${month.slice(0, 4)}`);
     const lock = lockOf(d?.status?.[month]); // the shown month's own state only: a neighbour day's month says nothing here
     const small = (id) => div().id(id).size(22).flex().items_center().justify_center().rounded(6).hover((s) => s.bg(t.hover ?? t.surface));
     const header = h_flex().h(34).flex_none().pl(12).pr(8).gap(4).items_center().cursor_grab().on_mouse_down("left", (e) => dragPress("timesheet", tr("panel.title"), e))

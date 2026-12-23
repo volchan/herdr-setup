@@ -48,7 +48,7 @@ L'installeur télécharge le mod à un commit enregistré et applique les modifi
 
 ![La fenêtre contextuelle, service actif et à jour](images/auto-title-popup.png)
 
-Une petite carte avec un point de couleur, **Auto Title**, **Esc**, une ligne d'état et au plus un bouton.
+Une petite carte avec un point de couleur, **Auto Title**, **Échap**, une ligne d'état et au plus un bouton.
 
 | Ligne d'état | Bouton |
 |--------------|--------|
@@ -100,6 +100,6 @@ d'origine.
 
 <!-- IMAGES:
 auto-title-tabs.png: the top bar with tabs named by the service, without position numbers: "acme-shop", "acme-shop › SHOP-142", a long task name cut with "…", and the active tab "Shell".
-auto-title-popup.png: the popup at the bottom right, blue dot, "Version 0.26.1 is running and names your tabs.", no button.
+auto-title-popup.png: the popup at the bottom right, blue dot, "Version 0.26.1 is running and names the tabs.", no button.
 auto-title-update.png: the popup with "Version 0.22.3 is running. Version 0.26.1 is out." and the "Update to 0.26.1" button.
 -->

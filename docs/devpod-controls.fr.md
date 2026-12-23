@@ -29,6 +29,7 @@ aussi ssh, et donc Herdr, de réveiller sans prévenir un workspace arrêté.
   ```
 
 - Au moins un fournisseur DevPod configuré dans l'application (Docker, par exemple).
+- macOS uniquement : le setup ne le propose que sous macOS.
 - Python 3 dans `/usr/bin/python3` pour la garde ssh (présent sous macOS une fois les outils en ligne de commande
   installés : `xcode-select --install`).
 

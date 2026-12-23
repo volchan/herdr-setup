@@ -49,7 +49,12 @@ const RV_STYLE = (t) => ({
 });
 
 const MERGE_LABEL = (m) => (["merge", "squash", "rebase", "rebaseMerge"].includes(m) ? tr(`merge.${m}`) : m);
-const PYTHON = () => (window()?.platform === "windows" ? "python" : "python3");
+// A bin script in UTF-8 (French errors stay readable on Windows), with Homebrew's and the system's folders added after
+// the PATH (an app started from the Dock may lack them).
+const PATH_SH = 'PATH="$PATH:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin" exec "$@"';
+const py = (script, args, opts) => (window()?.platform === "windows"
+  ? exec("python", ["-X", "utf8", script, ...args], opts)
+  : exec("sh", ["-c", PATH_SH, "sh", "python3", "-X", "utf8", script, ...args], opts));
 const CONFIG_PATH = () => `${appHome()}/mods/pull-requests/config.json`;
 
 const ACTION_PATCH = {
@@ -131,7 +136,7 @@ export default class PullRequests extends View {
         if (remote.code !== 0) throw new Error("@noRepo");
         url = remote.stdout.trim();
         wakeProject(url);
-        const r = await exec(PYTHON(), [`${appHome()}/bin/pr-status`, url], { timeout: 120000 });
+        const r = await py(`${appHome()}/bin/pr-status`, [url], { timeout: 120000 });
         data = JSON.parse(r.stdout);
       } catch (e) { data = { error: String(e?.message ?? e), mine: [], review: [] }; }
       if (seq !== this.seq) return;
@@ -254,7 +259,7 @@ export default class PullRequests extends View {
       try {
         const method = action === "auto-on" || action === "complete" ? [this.mergeOf(p) ?? "", p.head ?? ""]
           : action === "approve" ? ["", p.head ?? ""] : action === "reject" ? ["", p.head ?? "", tr("action.rejectBody")] : [];
-        const r = await exec(PYTHON(), [`${appHome()}/bin/pr-status`, "--action", action, this.remote, String(p.id), ...method], { timeout: 120000 });
+        const r = await py(`${appHome()}/bin/pr-status`, ["--action", action, this.remote, String(p.id), ...method], { timeout: 120000 });
         error = JSON.parse(r.stdout).error;
       } catch (e) { error = String(e?.message ?? e); }
       this.acting = null;

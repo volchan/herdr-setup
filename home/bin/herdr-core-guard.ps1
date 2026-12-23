@@ -1,33 +1,19 @@
-# At logon, elevated (task "Herdr core guard", installed by the setup on a PC that runs an SSH server): a core that
-# Herdr on another machine started over SSH before the logon runs in another Windows session, elevated, and the desktop
-# Herdr is refused its pipe. Stop it, then start it again unelevated in this session through the task "Herdr core start"
-# (an elevated process must not start the core). Nothing to do when the core already runs here or doesn't run.
-# -Start: what "Herdr core start" runs (unelevated). One line per run in %LOCALAPPDATA%\herdr-core\guard.log.
-param([switch]$Start, [string]$StartTask = "Herdr core start")
+# -Start: what the task "Herdr core start" runs, unelevated, in the desktop session. The setup installs it on a PC that
+# runs an SSH server, with the elevated task "Herdr core guard": at logon, that one stops a core Herdr on another machine
+# started over SSH before the logon (session 0, elevated: the desktop Herdr is refused its pipe), then runs this one,
+# which starts the core again here. One line per start in %LOCALAPPDATA%\herdr-core\guard.log.
+# The elevated task runs only Windows' own programs, never this file: without -Start (tasks of older versions ran it
+# elevated) it does nothing.
+param([switch]$Start)
+if (-not $Start) { exit }
 $ProgressPreference = "SilentlyContinue"
 $hc = Join-Path $env:LOCALAPPDATA "Programs\herdr-core\hc.exe"
 if (-not (Test-Path $hc)) { $hc = "hc" }
-if ($Start) { & $hc server start 2>$null | Out-Null; exit }
-
-$here = (Get-Process -Id $PID).SessionId
+& $hc server start 2>$null | Out-Null
 # On Windows, status never starts a core: its pid, or nothing.
-function Core {
-    $id = try { (& $hc server status --json 2>$null | ConvertFrom-Json).pid } catch { $null }
-    if ($id) { Get-Process -Id $id -ErrorAction SilentlyContinue }
-}
-function Await($test) { for ($i = 0; $i -lt 40 -and -not (& $test); $i++) { Start-Sleep -Milliseconds 500 } }
-
-$core = Core
-$line = if (-not $core) { "no core" } else { "core $($core.Id) in session $($core.SessionId) (this one: $here)" }
-# Herdr on the other machine may start it again over SSH between the stop and the start: up to 3 tries.
-for ($try = 0; $try -lt 3 -and $core -and $core.SessionId -ne $here; $try++) {
-    & $hc server stop 2>$null | Out-Null
-    Await { $core.HasExited }
-    if (-not $core.HasExited) { Stop-Process -Id $core.Id -Force }
-    Start-ScheduledTask -TaskName $StartTask
-    Await { ($script:core = Core) }
-    $line += "; stopped, now " + $(if ($core) { "core $($core.Id) in session $($core.SessionId)" } else { "no core" })
-}
+$id = try { (& $hc server status --json 2>$null | ConvertFrom-Json).pid } catch { $null }
+$core = if ($id) { Get-Process -Id $id -ErrorAction SilentlyContinue }
+$line = "core stopped outside this session, started again: " + $(if ($core) { "core $($core.Id) in session $($core.SessionId)" } else { "no core" })
 
 $log = Join-Path $env:LOCALAPPDATA "herdr-core\guard.log"
 New-Item -ItemType Directory -Force (Split-Path $log) | Out-Null

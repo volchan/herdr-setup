@@ -10,6 +10,7 @@ gh-project --check <url>: one small query, {"repo", "has": bool, "error"}: wheth
 """
 import json
 import re
+import shutil
 import subprocess
 import sys
 
@@ -38,7 +39,7 @@ ITEMS = """query($id:ID!,$c:String){node(id:$id){... on ProjectV2{items(first:10
 
 
 def gql(query, **variables):
-    argv = ["gh", "api", "graphql", "-f", f"query={query}"]
+    argv = [shutil.which("gh") or "gh", "api", "graphql", "-f", f"query={query}"]
     for k, v in variables.items():
         if v is not None:
             argv += ["-f", f"{k}={v}"]

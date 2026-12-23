@@ -14,6 +14,8 @@ orig_path=$PATH
 export PATH="$HOME/.local/bin:$PATH"
 
 need() { command -v "$1" >/dev/null 2>&1; }
+# A Python 3 the setup can run: 3.9 or later.
+py_ok() { need python3 && python3 -c 'import sys; sys.exit(sys.version_info < (3, 9))' >/dev/null 2>&1; }
 action() { echo "ACTION: $*"; exit 2; }
 # A message of setup/i18n/<lang>.json (one line each, read without jq), {cmd} filled in.
 msg() {
@@ -68,6 +70,7 @@ set -- "$@" --lang "$lang"
 case "${1:-}" in --list|--doctor|-h|--help)
   # Only looks: without Python there is nothing to run, so it says what to do instead of failing.
   need python3 && python3 -c 'import sys' >/dev/null 2>&1 || action "$(msg sh.action.python)"
+  py_ok || action "$(msg sh.action.pythonOld)"
   exec python3 setup/configure.py "$@" ;;
 esac
 
@@ -87,6 +90,7 @@ if ! need python3 || ! python3 -c 'import sys' >/dev/null 2>&1 || ! need git; th
   sudo_ok || action "$(msg sh.action.sudo "$cmd")"
   as_root sh -c "$cmd"
 fi
+py_ok || action "$(msg sh.action.pythonOld)"
 
 if ! need herdr-app; then
   msg sh.installingHerdr
@@ -99,9 +103,9 @@ fi
 
 python3 setup/configure.py "$@"
 
-case ":$orig_path:" in
-  *":$HOME/.local/bin:"*) ;;
-  *) msg sh.addPath ;;
-esac
+# Only when herdr-app or hc is reachable through ~/.local/bin alone.
+for c in herdr-app hc; do
+  if [ -x "$HOME/.local/bin/$c" ] && ! (PATH=$orig_path; command -v "$c" >/dev/null 2>&1); then msg sh.addPath; break; fi
+done
 herdr-app do layout.switch '{"name":"islands"}' >/dev/null 2>&1 || msg sh.openLayout
 msg sh.done

@@ -1,13 +1,6 @@
-diff --git a/check.svg b/check.svg
-new file mode 100644
-index 0000000000000000000000000000000000000000..d1fc94de5bcd0141283692bd24b8a3b0275329b1
---- /dev/null
-+++ b/check.svg
-@@ -0,0 +1 @@
-+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
 diff --git a/i18n.js b/i18n.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..41f0052b321a81cff9d53943752d5470747ec216
+index 0000000000000000000000000000000000000000..4543cc0ad668896b2f748ed77c8ac2c052d6a2f1
 --- /dev/null
 +++ b/i18n.js
 @@ -0,0 +1,35 @@
@@ -44,7 +37,7 @@ index 0000000000000000000000000000000000000000..41f0052b321a81cff9d53943752d5470
 +    : os === "windows" ? exec("reg", ["query", "HKCU\\Control Panel\\International", "/v", "LocaleName"], { timeout: 5000 })
 +    : exec("sh", ["-c", 'echo "${LC_ALL:-${LC_MESSAGES:-$LANG}}"'], { timeout: 5000 })).catch(() => null);
 +  const code = /(?:^|[\s"(])([a-z]{2})(?:[-_][A-Za-z]+)?(?=[\s".,]|$)/m.exec(r?.stdout ?? "")?.[1];
-+  return !code || code === "fr" ? "fr" : "en";
++  return code === "fr" ? "fr" : "en";
 +}
 diff --git a/i18n/en.json b/i18n/en.json
 new file mode 100644
@@ -110,7 +103,7 @@ index 0000000000000000000000000000000000000000..d6b870ddac3243eff339341c3f77e790
 +}
 diff --git a/i18n/fr.json b/i18n/fr.json
 new file mode 100644
-index 0000000000000000000000000000000000000000..5f61b5be40a30720151cb5c5491ed43e9bc98321
+index 0000000000000000000000000000000000000000..edfc7ddbf445c89c23f983ee5ce2f265fc6f8dc2
 --- /dev/null
 +++ b/i18n/fr.json
 @@ -0,0 +1,56 @@
@@ -121,8 +114,8 @@ index 0000000000000000000000000000000000000000..5f61b5be40a30720151cb5c5491ed43e
 +  "agent.idle": "inactif",
 +  "agent.waiting": "{space} · attend",
 +  "meter.7d": "7j",
-+  "account.pro": "Compte Claude : Pro (CLAUDE_CONFIG_DIR=~/.claude-pro)",
-+  "account.perso": "Compte Claude : Perso (~/.claude)",
++  "account.pro": "Compte Claude : Pro (CLAUDE_CONFIG_DIR=~/.claude-pro)",
++  "account.perso": "Compte Claude : Perso (~/.claude)",
 +  "router.label": "Routeur",
 +  "router.on": "actif",
 +  "router.off": "coupé",
@@ -527,24 +520,3 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..85a46ad9d611438d43aa026d9f5a7be7
        .child(div().flex_1().min_w(8))
        .children(right);
    }
-diff --git a/user.svg b/user.svg
-new file mode 100644
-index 0000000000000000000000000000000000000000..966da86ad284259b6390b4d4bbf2020aee489b12
---- /dev/null
-+++ b/user.svg
-@@ -0,0 +1,15 @@
-+<svg
-+  class="lucide lucide-user"
-+  xmlns="http://www.w3.org/2000/svg"
-+  width="24"
-+  height="24"
-+  viewBox="0 0 24 24"
-+  fill="none"
-+  stroke="currentColor"
-+  stroke-width="2"
-+  stroke-linecap="round"
-+  stroke-linejoin="round"
-+>
-+  <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
-+  <circle cx="12" cy="7" r="4" />
-+</svg>
