@@ -752,8 +752,8 @@ def install_from(src, home, keep, known, never, later, no_backup=False):
     skip = sorted(m["id"] for m in CATALOGUE["optional"] if m["id"] not in keep)
     known = sorted(known if known is not None else {m["id"] for m in CATALOGUE["optional"]})
     prev = read_setup(home)
-    # The agents chosen in Herdr stay. Nothing opens Volchan's Herd by itself: what is left to do marks its rail button.
-    kept = {k: prev[k] for k in ("agents", "main_agent") if k in prev} if prev is not None else {}
+    # The agents and Claude Code accounts chosen in Herdr stay. Nothing opens Volchan's Herd by itself: what is left to do marks its rail button.
+    kept = {k: prev[k] for k in ("agents", "main_agent", "claude_accounts_off") if k in prev} if prev is not None else {}
     write_setup(home, {"source": str(REPO), "version": VERSION, "lang": LANG, "skip": skip, "known": known,
                        "never": sorted(set(never) - keep), "later": sorted(set(later) - keep), "agents_found": agents_found(), **kept,
                        "files": shipped})

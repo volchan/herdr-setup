@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026.12.24.3
+- Claude Code accounts: an update keeps the accounts unchecked in Volchan's Herd, instead of giving them the setup's settings again.
+
 ## 2026.12.24.2
 - Browsers: a default browser per machine and folder exceptions (subfolders included, per link kind: Claude links, Plannotator, ports), a Browsers page in Volchan's Herd with the icons of the browsers found, "Browser…" in a space's menu, BROWSER exported for gh and other tools
 - Claude Code accounts: the setup goes into every account found (default folder, ~/.claude-*, shell profiles, programs.json), checked in Volchan's Herd › Agents; the session bar names the account when there are several

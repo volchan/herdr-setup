@@ -1,5 +1,8 @@
 # Journal des modifications
 
+## 2026.12.24.3
+- Comptes Claude Code : une mise à jour garde les comptes décochés dans Volchan's Herd, au lieu de leur remettre les réglages du setup.
+
 ## 2026.12.24.2
 - Navigateurs : un navigateur par défaut par machine et des exceptions par dossier (sous-dossiers compris, par type de lien : liens Claude, Plannotator, ports), page Navigateurs dans Volchan's Herd avec les icônes des navigateurs trouvés, « Navigateur… » dans le menu d'un space, BROWSER exporté pour gh et les autres outils
 - Comptes Claude Code : le setup va dans chaque compte trouvé (dossier par défaut, ~/.claude-*, profils shell, programs.json), à cocher dans Volchan's Herd › Agents ; la barre de session nomme le compte quand il y en a plusieurs
