@@ -143,9 +143,6 @@
       ],
       "needs": [
         [
-          "devpod"
-        ],
-        [
           "claude"
         ]
       ]

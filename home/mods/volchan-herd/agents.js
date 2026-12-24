@@ -1,10 +1,11 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { theme, appHome, shared, setShared } from "herdr";
+import { theme, appHome, home, shared, setShared } from "herdr";
 import { t } from "./i18n.js";
 import { closeDialog } from "./dialog.js";
 import { readJson, lastLine } from "./setup.js";
 import { machineWord } from "./herd.js";
+import { sameAccount } from "./claude-accounts.js";
 
 // Volchan's Herd's agents: the ones this machine uses and its main one, here and on a remote machine (props.remote).
 
@@ -42,6 +43,46 @@ export default {
     cx.notify();
   },
 
+  // Claude Code's accounts, with a choice when this installed copy has several: the setup goes into the checked ones,
+  // all by default (configure.py records the others in setup.json "claude_accounts_off"; one found later gets it).
+  accountChoice() { return !this.remote && this.local?.role === "install" && (this.accounts?.length ?? 0) > 1; },
+
+  accountsOn() {
+    if (this.accountPick) return this.accountPick;
+    const off = this.local?.answers?.claude_accounts_off ?? [];
+    return (this.accounts ?? []).filter((a) => !off.some((d) => sameAccount(d, a.path))).map((a) => a.path);
+  },
+
+  accountArgs(ids) { return this.accountChoice() && ids.includes("claude") ? ["--claude-accounts", this.accountsOn().join(",")] : []; },
+
+  toggleAccount(path, cx) {
+    const on = this.accountsOn();
+    this.accountPick = on.includes(path) ? on.filter((p) => p !== path) : (this.accounts ?? []).map((a) => a.path).filter((p) => p === path || on.includes(p));
+    cx.notify();
+  },
+
+  accountsApplied() {
+    const on = this.accountsOn(), names = this.accounts.filter((a) => on.includes(a.path)).map((a) => a.label);
+    return names.length ? t("accounts.applied", { n: names.length, accounts: names.join(", ") }) : t("accounts.appliedNone");
+  },
+
+  // Under Claude Code's row while it is checked: one row per account, its organisation and its folder.
+  accountRows() {
+    const th = theme(), { icon, sub, mono } = this.ui, on = this.accountsOn();
+    return [sub(t("accounts.hint")).pl(66).pr(8).pt(2).whitespace_normal(), ...this.accounts.map((a) => {
+      const checked = on.includes(a.path);
+      return h_flex().id(`vh-account-${a.path}`).flex_none().h(30).pl(42).pr(8).gap(10).items_center().rounded(7).cursor_pointer()
+        .hover((st) => st.bg(th.hover ?? th.foreground + "0d")).on_click((_e, cx) => this.toggleAccount(a.path, cx))
+        .tooltip(a.logged ? t("accounts.tip", { path: a.path }) : t("accounts.tipSignedOut", { path: a.path }))
+        .child(div().size(14).flex_none().flex().items_center().justify_center().rounded(4)
+          .when(checked, (el) => el.bg(th.accent).child(icon("check", 10, th.accent_foreground ?? th.background)))
+          .when(!checked, (el) => el.border_1().border_color(th.foreground + "55")))
+        .child(div().flex_none().max_w(220).truncate().text_size(12.5).child(a.label))
+        .child(div().flex_1().min_w(0).truncate().font_family(mono).text_size(10.5).text_color(th.dim).child(a.path.replace(home(), "~")))
+        .when(!a.logged, (el) => el.child(div().flex_none().text_size(11).text_color(th.ansi3).child(t("accounts.signedOut"))));
+    })];
+  },
+
   applyAgents(ids, main, cx) {
     if (this.applying) return;
     this.applying = true; this.applyError = null;
@@ -55,14 +96,14 @@ export default {
       let error = null, answers = this.local.answers;
       if (this.local.role === "install") {
         try {
-          const r = await this.setupRun(["--agents", ids.join(","), "--main", main]);
+          const r = await this.setupRun(["--agents", ids.join(","), "--main", main, ...this.accountArgs(ids)]);
           if (r.code !== 0) error = lastLine(r);
         } catch (e) { error = String(e?.message ?? e); }
         if (!error) answers = await readJson(`${appHome()}/setup.json`);
       }
       if (!error) setShared("herd.agents", { agents: ids, main });
       this.applying = false; this.applyError = error;
-      if (!error) { this.local = { ...this.local, answers }; this.editing = false; this.pick = null; this.main = null; this.expanded = false; }
+      if (!error) { this.local = { ...this.local, answers }; this.editing = false; this.pick = null; this.main = null; this.expanded = false; this.accountPick = null; }
       cx.notify();
     });
   },
@@ -73,7 +114,7 @@ export default {
   unsavedAgents() {
     if (this.remote || this.chosen() || this.local?.role !== "install") return [];
     const { installed } = this.agentLists(), pick = this.picked(installed);
-    return pick.length ? ["--agents", pick.join(","), "--main", this.mainOf(pick)] : [];
+    return pick.length ? ["--agents", pick.join(","), "--main", this.mainOf(pick), ...this.accountArgs(pick)] : [];
   },
 
   // The chosen agents in words, the main one marked when there are several.
@@ -131,7 +172,10 @@ export default {
           .child(button("vh-agents-change", t("agents.change"), (cx) => { this.editing = true; cx.notify(); }, { sm: true })))
         .children(gaps.map((id) => h_flex().gap(8).items_center().pl(28)
           .child(this.ui.agentIcon(known.get(id) ?? { icon: `icons/${id}.svg` }, 14))
-          .child(sub(t("agents.missingLine", { agent: this.agentName(id), items: this.defs[id].missing.map((k) => t(`missing.${k}`)).join("; ") })).whitespace_normal())));
+          .child(sub(t("agents.missingLine", { agent: this.agentName(id), items: this.defs[id].missing.map((k) => t(`missing.${k}`)).join("; ") })).whitespace_normal())))
+        .when(this.accountChoice() && ids.includes("claude"), (el) => el.child(h_flex().gap(8).items_center().pl(28)
+          .child(this.ui.agentIcon(known.get("claude") ?? { icon: "icons/claude.svg" }, 14))
+          .child(sub(this.accountsApplied()).whitespace_normal())));
     }
     if (!installed.length) {
       if (remote) return message(th.ansi3, "warning", t("remote.noneTitle", { machine: this.remote }), t("remote.noneText"));
@@ -143,7 +187,7 @@ export default {
     let title = t(multi || this.expanded ? `agents.title.${mac}` : `agents.titleOne.${mac}`), text = this.expanded && multi ? t("agents.pick") : this.foundText(installed);
     if (remote) { title = t("remote.title", { machine: this.remote }); text = t("remote.found", { n: installed.length }); }
     const body = card(true).gap(4).child(headOf(title, text))
-      .children(installed.map((a) => this.agentRow(a, { pick, main, multi })))
+      .children(installed.flatMap((a) => [this.agentRow(a, { pick, main, multi }), ...(a.key === "claude" && pick.includes("claude") && this.accountChoice() ? this.accountRows() : [])]))
       .when(this.expanded, (el) => el.child(div().h(1).mx(8).my(4).bg(th.foreground + "14"))
         .children(missing.map((a) => this.agentRow(a, { pick, main, multi: true, off: true })))
         .when(others > 0, (e2) => e2.child(sub(t("agents.moreKnown", { n: others })).pl(40).pt(2))))

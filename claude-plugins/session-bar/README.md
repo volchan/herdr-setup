@@ -5,7 +5,8 @@ see inside Claude Code, so this plugin sends the session's model, effort, contex
 and usage (`ctx`, `5h`, `7d`) to the bar.
 
 Inside a Herdr terminal (when `HC_TERMINAL_ID` is set) it writes them to
-`~/.local/state/herdr-session-bar/<terminal>.json`. It updates when a session starts, when
+`~/.local/state/herdr-session-bar/<terminal>.json`, with the session's `CLAUDE_CONFIG_DIR` (`configDir`, null
+for the default account) so the bar can name the account. It updates when a session starts, when
 a turn starts and ends, and when usage is measured.
 
 `./install.sh` at the repo root installs it together with the mod. By hand:
@@ -31,7 +32,7 @@ Inside Herdr it stays hidden, since the bar shows the same numbers.
 
 Shown effort comes from, in order: the effort `cc-model-router` picked (if installed and
 on), the effort of the latest model request, the `/config` effort row, the last one shown,
-and `effortLevel` in `~/.claude/settings.json`.
+and `effortLevel` in the account's `settings.json` (`$CLAUDE_CONFIG_DIR`, else `~/.claude`).
 
 ## With cc-model-router
 

@@ -19,10 +19,13 @@ configure.py --uninstall [--restart]
                              back to the config from before the setup (<home>.backup-before-volchan-herd); the current
                              one is kept in <home>.removed-<date>, the setup's Claude Code additions are taken out
                              (and on Windows the core guard's tasks)
-configure.py --agents a,b [--main a]
+configure.py --agents a,b [--main a] [--claude-accounts dir1,dir2]
                              the coding agents the setup works with (ids of setup/agents.json), the main one first by
                              default; records them in setup.json and applies what the setup adds for each, no reinstall
-                             (with --add: recorded once these mods are installed)
+                             (with --add: recorded once these mods are installed). Claude Code's additions go into each of
+                             its accounts (config folders: ~/.claude, ~/.claude-*, those a shell profile or programs.json
+                             sets CLAUDE_CONFIG_DIR to); --claude-accounts keeps them to these (the others are recorded
+                             in setup.json "claude_accounts_off" and cleaned; an account found later gets them)
 Also: --home <dir> (default: $HERDR_APP_HOME or ~/.config/herdr-app), --no-font, --lang fr|en (messages and mods;
 kept in setup.json; default: the language kept there, else the system's), --no-backup (an install that already has
 setup.json makes no new dated copy: the 2nd and later mods of a batch installed from Herdr).
@@ -802,8 +805,9 @@ def write_setup(home, data):
     (home / "setup.json").write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
-def set_agents(home, chosen, main):
-    """Records the agents the person uses and applies what the setup adds for each (Claude Code only, for now)."""
+def set_agents(home, chosen, main, accounts=None):
+    """Records the agents the person uses and applies what the setup adds for each (Claude Code only, for now).
+    accounts: the Claude Code accounts (folders) checked in Volchan's Herd; the others are recorded as left out."""
     setup = read_setup(home)
     if setup is None:
         sys.exit(msg("py.notInstalled", home=home))
@@ -812,11 +816,12 @@ def set_agents(home, chosen, main):
         sys.exit(msg("py.unknownAgents", agents=", ".join(unknown or [main]), known=", ".join(AGENTS)))
     main = main or (chosen[0] if chosen else None)
     setup.update(agents=chosen, main_agent=main, agents_found=agents_found())
+    if accounts is not None:
+        checked = {Path(os.path.expanduser(a)) for a in accounts}
+        setup["claude_accounts_off"] = [str(d) for d in claude_dirs(home) if d not in checked]
     write_setup(home, setup)
     if uses_claude(setup):
-        claude_open_here(home)
-        if (home / "mods" / "session-bar").is_dir():
-            install_claude_plugin()
+        claude_setup(home, (home / "mods" / "session-bar").is_dir())
     print(msg("py.agentsSet", agents=", ".join(chosen) or "-", main=main or "-"))
 
 
@@ -857,20 +862,80 @@ def install_font():
         subprocess.run(["fc-cache", "-f", str(target)], capture_output=True)
 
 
-def install_claude_plugin():
-    """session-bar's Claude Code half (it writes the meters the bar shows), from this repository's marketplace."""
-    claude = shutil.which("claude") or shutil.which(str(Path.home() / ".local/bin/claude"))
+def claude_bin():
+    return shutil.which("claude") or shutil.which(str(Path.home() / ".local/bin/claude"))
+
+
+# Claude Code's accounts: config folders, found the way the mods' claude-accounts.js finds them (keep both in step).
+CLAUDE_PROFILES = (".zshrc", ".zprofile", ".zshenv", ".bashrc", ".bash_profile", ".profile", ".config/fish/config.fish",
+                   ".config/powershell/Microsoft.PowerShell_profile.ps1", "Documents/PowerShell/Microsoft.PowerShell_profile.ps1",
+                   "Documents/WindowsPowerShell/Microsoft.PowerShell_profile.ps1")
+# CLAUDE_CONFIG_DIR=x (sh, env, programs.json), set -gx CLAUDE_CONFIG_DIR x (fish), $env:CLAUDE_CONFIG_DIR = 'x'
+# (PowerShell); not $CLAUDE_CONFIG_DIR or ${CLAUDE_CONFIG_DIR...}, which read it.
+CLAUDE_SETS = re.compile(r"""(?<![\w${])CLAUDE_CONFIG_DIR(?:[ \t]*=[ \t]*|[ \t]+)(?:"([^"\n]*)"|'([^'\n]*)'|([^\s"';|&)]+))""")
+
+
+def expand_dir(raw, h):
+    """A folder as a profile writes it, with the home put in; None when it can't be told (another variable, relative)."""
+    d = re.sub(r"^~(?=$|[\\/])", lambda _: str(h), raw.strip())
+    d = re.sub(r"\$\{HOME\}|\$HOME\b|\$env:(?:HOME|USERPROFILE)\b|%USERPROFILE%", lambda _: str(h), d, flags=re.I)
+    return None if re.search(r"[$%`]", d) or not re.match(r"(/|[a-z]:[\\/]|\\\\)", d, re.I) else Path(d)
+
+
+def claude_dirs(home):
+    """Claude Code's accounts here, ~/.claude first: each ~/.claude-* with its .claude.json, then each existing folder a
+    shell profile or programs.json sets CLAUDE_CONFIG_DIR to (a hook by folder, an alias, an env ... claude agent)."""
+    h = Path.home()
+    found = [h / ".claude", *sorted(p for p in h.glob(".claude-*") if (p / ".claude.json").is_file())]
+    for f in [*(h / p for p in CLAUDE_PROFILES), home / "programs.json"]:
+        try:
+            lines = f.read_text(encoding="utf-8").splitlines()
+        except (OSError, ValueError):
+            continue
+        for line in (l for l in lines if not l.lstrip().startswith("#")):
+            for m in CLAUDE_SETS.finditer(line):
+                d = expand_dir(next(g for g in m.groups() if g is not None), h)
+                if d and d.is_dir():
+                    found.append(d)
+    return [d for i, d in enumerate(found) if d not in found[:i]]
+
+
+def claude_env(d):
+    """The environment that runs Claude Code under account d: the default one with CLAUDE_CONFIG_DIR unset (set to
+    ~/.claude, it is another login on macOS)."""
+    env = {k: v for k, v in os.environ.items() if k != "CLAUDE_CONFIG_DIR"}
+    return env if d == Path.home() / ".claude" else {**env, "CLAUDE_CONFIG_DIR": str(d)}
+
+
+def claude_setup(home, plugin):
+    """What the setup adds to Claude Code, in each account not left out in Volchan's Herd; taken out of those left out."""
+    off = {Path(d) for d in (read_setup(home) or {}).get("claude_accounts_off", [])}
+    dirs = claude_dirs(home)
+    on = [d for d in dirs if d not in off]
+    for d in on:
+        claude_open_here(home, d)
+    if plugin:
+        install_claude_plugin(on)
+    if any(d in off for d in dirs):
+        unclaude(home, [d for d in dirs if d in off])
+
+
+def install_claude_plugin(dirs):
+    """session-bar's Claude Code half (it writes the meters the bar shows), from this repository's marketplace, in each
+    account."""
+    claude = claude_bin()
     if not claude:
         print(msg("py.noClaude"))
         return
-    run = lambda *a: subprocess.run([claude, "plugin", *a], capture_output=True, text=True, timeout=300)
-    run("marketplace", "add", (REPO / "claude-plugins").as_posix())  # fails harmlessly when already added
-    run("marketplace", "update", "herdr-setup")
-    r = run("install", "session-bar@herdr-setup")
-    if r.returncode:  # already installed: bring it to this repository's version
-        r = run("update", "session-bar@herdr-setup")
-    if r.returncode:
-        print(msg("py.pluginFailed", error=((r.stderr or r.stdout).strip().splitlines() or [""])[-1]))
+    for d in dirs:
+        run = lambda *a: subprocess.run([claude, "plugin", *a], capture_output=True, text=True, timeout=300, env=claude_env(d))
+        run("marketplace", "add", (REPO / "claude-plugins").as_posix())  # fails harmlessly when already added
+        run("marketplace", "update", "herdr-setup")
+        r = run("install", "session-bar@herdr-setup")
+        if r.returncode:  # already installed: bring it to this repository's version
+            r = run("update", "session-bar@herdr-setup")
+        if r.returncode:
+            print(msg("py.pluginFailed", error=((r.stderr or r.stdout).strip().splitlines() or [""])[-1]))
 
 
 # A Windows PC that runs an SSH server: a core started over SSH before logon locks the desktop Herdr out of its pipe.
@@ -940,14 +1005,16 @@ def uncore_guard():
         print(msg("py.coreGuardKept"))
 
 # Pages opened by Claude Code on this machine (artifacts, Plannotator's review) open where the person looks: on the
-# machine whose Herdr app shows the terminal (bin/herdr-open-url decides, the port-forward mod there opens them).
+# machine whose Herdr app shows the terminal (bin/herdr-open-url decides, the port-forward mod there opens them), in the
+# browser Volchan's Herd › Browsers chose for their folder. BROWSER too (gh, Python's webbrowser), on macOS and Linux:
+# Windows programs can't run a script as a browser command.
 OPEN_HOOK_MATCHER = "Artifact|mcp__.*artifacts.*__(publish_version|publish_files|edit_version|create_from_type)"
 OLD_OPEN_HOOKS = ("herdr-open-artifact", "herdr-open-url")
 
 
-def claude_open_here(home):
+def claude_open_here(home, account):
     node = shutil.which("node")
-    settings = Path.home() / ".claude" / "settings.json"
+    settings = account / "settings.json"
     if not node or not settings.parent.is_dir():
         return
     try:
@@ -960,6 +1027,8 @@ def claude_open_here(home):
     env = data.setdefault("env", {})
     env.pop("PLANNOTATOR_REMOTE", None)
     env.update(CLAUDE_CODE_ARTIFACT_AUTO_OPEN="0", PLANNOTATOR_PORT="19432", PLANNOTATOR_BROWSER=str(browser))
+    if os.name != "nt":
+        env["BROWSER"] = str(script)
     post = data.setdefault("hooks", {}).setdefault("PostToolUse", [])
     post[:] = [e for e in post if not any(w in json.dumps(e) for w in OLD_OPEN_HOOKS)]
     post.append({"matcher": OPEN_HOOK_MATCHER, "hooks": [{"type": "command", "command": (f'"{node}" ' if os.name == "nt" else "") + f'"{script}" --hook', "timeout": 5}]})
@@ -997,26 +1066,34 @@ def uninstall(home, restart=False):
         subprocess.run(["herdr-app", "do", "app.restart"], capture_output=True, timeout=30)
 
 
-def unclaude(home):
-    """Takes out of ~/.claude/settings.json what claude_open_here put there, and the session-bar plugin."""
-    settings = Path.home() / ".claude" / "settings.json"
-    try:
-        data = json.loads(settings.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        data = None
-    if data:
-        env = data.get("env", {})
-        if str(home) in env.get("PLANNOTATOR_BROWSER", ""):
-            for k in ("PLANNOTATOR_BROWSER", "PLANNOTATOR_PORT", "CLAUDE_CODE_ARTIFACT_AUTO_OPEN"):
-                env.pop(k, None)
-        post = data.get("hooks", {}).get("PostToolUse")
-        if post is not None:
-            post[:] = [e for e in post if not any(w in json.dumps(e) for w in OLD_OPEN_HOOKS)]
-        settings.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    claude = shutil.which("claude") or shutil.which(str(Path.home() / ".local/bin/claude"))
-    if claude:
-        for args in (["uninstall", "session-bar@herdr-setup"], ["marketplace", "remove", "herdr-setup"]):
-            subprocess.run([claude, "plugin", *args], capture_output=True, timeout=120)
+def unclaude(home, dirs=None):
+    """Takes out of each account's settings.json (every account by default) what claude_open_here put there, and the
+    session-bar plugin."""
+    claude = claude_bin()
+    for d in claude_dirs(home) if dirs is None else dirs:
+        if not d.is_dir():
+            continue
+        settings = d / "settings.json"
+        try:
+            data = json.loads(settings.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            data = None
+        if data:
+            env = data.get("env", {})
+            if str(home) in env.get("PLANNOTATOR_BROWSER", ""):
+                for k in ("PLANNOTATOR_BROWSER", "PLANNOTATOR_PORT", "CLAUDE_CODE_ARTIFACT_AUTO_OPEN"):
+                    env.pop(k, None)
+            if str(home) in env.get("BROWSER", ""):
+                env.pop("BROWSER")
+            post = data.get("hooks", {}).get("PostToolUse")
+            if post is not None:
+                post[:] = [e for e in post if not any(w in json.dumps(e) for w in OLD_OPEN_HOOKS)]
+            text = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+            if settings.read_text(encoding="utf-8") != text:
+                settings.write_text(text, encoding="utf-8")
+        if claude:
+            for args in (["uninstall", "session-bar@herdr-setup"], ["marketplace", "remove", "herdr-setup"]):
+                subprocess.run([claude, "plugin", *args], capture_output=True, timeout=120, env=claude_env(d))
 
 
 # Never a credential prompt or a browser window from the hourly background check: it fails instead.
@@ -1136,7 +1213,7 @@ def doctor(home):
 # Every option configure.py takes (Herdr's older versions included): those in VALUED take the next argument.
 FLAGS = {"-h", "--help", "--list", "--all", "--update", "--check", "--doctor", "--uninstall", "--restart", "--no-font",
          "--no-backup", "--detach", "--progress"}
-VALUED = {"--home", "--lang", "--mods", "--add", "--never", "--later", "--agents", "--main"}
+VALUED = {"--home", "--lang", "--mods", "--add", "--never", "--later", "--agents", "--main", "--claude-accounts"}
 
 
 def bad_arg(argv):
@@ -1187,10 +1264,11 @@ def main(argv):
             sys.exit(msg("py.repoDenied") if denied else msg("py.checkFailed", why=why))
         return
     agents = None
+    accounts = [a.strip() for a in argv[argv.index("--claude-accounts") + 1].split(",") if a.strip()] if "--claude-accounts" in argv else None
     if "--agents" in argv:
         agents = [a.strip() for a in argv[argv.index("--agents") + 1].split(",") if a.strip() and a.strip() != "-"]
         if "--add" not in argv:
-            return set_agents(home, agents, argv[argv.index("--main") + 1] if "--main" in argv else None)
+            return set_agents(home, agents, argv[argv.index("--main") + 1] if "--main" in argv else None, accounts)
     d = decisions(home)
     add, never, later = ids(argv, "--add"), ids(argv, "--never"), ids(argv, "--later")
     standalone_later = later if "--mods" not in argv and "--update" not in argv else set()
@@ -1245,12 +1323,10 @@ def main(argv):
         install_font()
     if agents is not None:
         # The setup page's install button: the agents checked there are recorded with the mods.
-        set_agents(home, agents, argv[argv.index("--main") + 1] if "--main" in argv else None)
+        set_agents(home, agents, argv[argv.index("--main") + 1] if "--main" in argv else None, accounts)
     setup = read_setup(home)
-    if agents is None and "session-bar" in keep and uses_claude(setup):
-        install_claude_plugin()
     if agents is None and uses_claude(setup):
-        claude_open_here(home)
+        claude_setup(home, "session-bar" in keep)
     if replaced:
         print(msg("py.userFilesReplaced", files=", ".join(replaced), path=home.with_name(f"{home.name}.backup-before-volchan-herd")))
     print(msg("py.installed", home=home, mods=", ".join(sorted(keep)) or msg("py.baseOnly")))
@@ -1397,6 +1473,53 @@ def demo():
                 pass
         finally:
             os.environ.update(saved)
+        # Claude Code's accounts: ~/.claude, ~/.claude-work (its .claude.json), and the folders a zsh hook by folder, fish,
+        # a PowerShell profile and programs.json set. The hook and the plugin go into each, under its own account (the
+        # default one with CLAUDE_CONFIG_DIR unset), out of one left out in Volchan's Herd, then out of all.
+        H, cbin = t / "claude-home", t / "claude-bin"
+        for d in (".claude", ".claude-work", ".claude-old", "hooked", "fish", "ps", "prog", ".config/fish", "Documents/PowerShell", "app/bin", "app/mods/session-bar"):
+            (H / d).mkdir(parents=True)
+        app, log = H / "app", t / "claude.log"
+        (H / ".claude-work/.claude.json").write_text("{}")
+        (H / ".claude/settings.json").write_text('{"model": "opus"}')
+        (H / ".zshrc").write_text('# export CLAUDE_CONFIG_DIR=/commented\nclaude_account() {\n  case "$PWD" in\n    "$HOME"/perso*) unset CLAUDE_CONFIG_DIR ;;\n'
+                                  '    *) export CLAUDE_CONFIG_DIR="$HOME/hooked" ;;\n  esac\n  echo "${CLAUDE_CONFIG_DIR:-none}" $CLAUDE_CONFIG_DIR\n}\n'
+                                  "alias c2='CLAUDE_CONFIG_DIR=~/.claude/ claude'\nalias c3='CLAUDE_CONFIG_DIR=$HOME/gone claude'\nalias c4='CLAUDE_CONFIG_DIR=$X/y claude'\n")
+        (H / ".config/fish/config.fish").write_text("set -gx CLAUDE_CONFIG_DIR ~/fish\nset -e CLAUDE_CONFIG_DIR\n")
+        (H / "Documents/PowerShell/Microsoft.PowerShell_profile.ps1").write_text('$env:CLAUDE_CONFIG_DIR = "$env:USERPROFILE/ps"\nRemove-Item Env:CLAUDE_CONFIG_DIR -ErrorAction SilentlyContinue\n')
+        (app / "programs.json").write_text(json.dumps({"programs": {"claude-prog": {"run": ["env", f"CLAUDE_CONFIG_DIR={H}/prog", "claude"]}}}))
+        (app / "bin/herdr-open-url").write_text("")
+        cbin.mkdir()
+        (cbin / "claude").write_text(f'#!/bin/sh\nprintf "%s %s\\n" "${{CLAUDE_CONFIG_DIR-default}}" "$*" >> "{log}"\n')
+        (cbin / "node").write_text("#!/bin/sh\n")
+        for b in ("claude", "node"):
+            (cbin / b).chmod(0o755)
+        saved = {k: os.environ.get(k) for k in ("PATH", "HOME", "CLAUDE_CONFIG_DIR")}
+        os.environ.update(PATH=f"{cbin}{os.pathsep}/usr/bin{os.pathsep}/bin", HOME=str(H), CLAUDE_CONFIG_DIR="/from/the/profile")
+        try:
+            dirs = [H / d for d in (".claude", ".claude-work", "hooked", "fish", "ps", "prog")]
+            assert claude_dirs(app) == dirs, claude_dirs(app)
+            hooked = lambda d: OPEN_HOOK_MATCHER in (d / "settings.json").read_text() if (d / "settings.json").exists() else False
+            calls = lambda: log.read_text().splitlines() if log.exists() else []
+            write_setup(app, {"version": "1", "lang": "fr"})
+            set_agents(app, ["claude"], None)
+            assert all(hooked(d) for d in dirs) and json.loads((H / ".claude/settings.json").read_text())["model"] == "opus"
+            browser_env = lambda d: json.loads((d / "settings.json").read_text()).get("env", {}).get("BROWSER")
+            assert all(browser_env(d) == (None if os.name == "nt" else str(app / "bin/herdr-open-url")) for d in dirs), [browser_env(d) for d in dirs]
+            assert {c.split(" ")[0] for c in calls() if c.endswith("install session-bar@herdr-setup")} == {"default", *map(str, dirs[1:])}, calls()
+            log.unlink()
+            set_agents(app, ["claude"], None, [str(d) for d in dirs if d.name != ".claude-work"])
+            assert read_setup(app)["claude_accounts_off"] == [str(H / ".claude-work")]
+            assert not hooked(H / ".claude-work") and all(hooked(d) for d in dirs if d.name != ".claude-work")
+            assert f"{H / '.claude-work'} plugin uninstall session-bar@herdr-setup" in calls() and f"{H / '.claude-work'} plugin install session-bar@herdr-setup" not in calls()
+            log.unlink()
+            unclaude(app)
+            assert not any(hooked(d) for d in dirs) and json.loads((H / ".claude/settings.json").read_text())["model"] == "opus"
+            assert not any(browser_env(d) for d in dirs if (d / "settings.json").exists())
+            assert {c.split(" ")[0] for c in calls() if c.endswith("uninstall session-bar@herdr-setup")} == {"default", *map(str, dirs[1:])}, calls()
+        finally:
+            for k, v in saved.items():
+                os.environ.pop(k, None) if v is None else os.environ.update({k: v})
         # A first install into an empty home leaves an empty first backup (--uninstall has something to put back);
         # two runs in the same second get two names.
         backup(t / "empty")

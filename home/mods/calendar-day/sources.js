@@ -1,9 +1,10 @@
 // Where the day's events come from (the macOS Calendar, iCal addresses, Outlook on Windows) and the
 // calendar setup, kept in data/calendar-day.json: iCal addresses are secrets, so never in the mod folder
 // (tracked, exported, and a write there reloads the mod).
-import { exec, hc, appHome, readTextFile, writeTextFile, window, settings } from "herdr";
+import { exec, hc, appHome, readTextFile, writeTextFile, window, settings, spaces } from "herdr";
 import { readIcs } from "./ical.js";
 import { t } from "./i18n.js";
+import { openLink } from "./open-url.js";
 
 const MIN = 60000;
 export const KINDS = () => [["10", t("kinds.10")], ["1", t("kinds.1")], ["now", t("kinds.now")], ["overlap", t("kinds.overlap"), t("kinds.overlapSub")]];
@@ -201,7 +202,13 @@ export async function readAll(cfg, cx) {
   };
 }
 
+// Through the browser chosen for the active space's folder (Volchan's Herd › Browsers), else as before.
 export function openUrl(url) {
+  const s = spaces().find((x) => x.active);
+  openLink(url, { kind: "all", folder: s?.folder || null, machine: s?.machine ?? null }, () => openDirect(url));
+}
+
+function openDirect(url) {
   const p = platform();
   // never cmd /c start: it reads & in a URL as a command separator
   const [cmd, args] = p === "windows" ? ["rundll32", ["url.dll,FileProtocolHandler", url]] : [p === "linux" ? "xdg-open" : "open", [url]];

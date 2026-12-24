@@ -4,6 +4,7 @@ import { exec, theme, props, appHome, checking, run, window, shared, setShared, 
 import { t, loadStrings, lang } from "./i18n.js";
 import { dialogKit, openDialog, closeDialog, markDialog, unmarkDialog } from "./dialog.js";
 import { HERD, tool, py, readJson, lastLine, readSetup, readDoctor, doctorMod } from "./setup.js";
+import { claudeAccounts } from "./claude-accounts.js";
 import { runFile, KNOWN, STATUS, GH_LOGIN, reachable, SECTIONS, CONNECTIONS, HERD_W, SIDEBAR_W, SIDEBAR_NARROW, NARROW_W, SENSOR_TOOLS, machineWord, failure, editSetup } from "./herd.js";
 import { wallpaper, PREVIEW_MAX } from "./wallpaper.js";
 
@@ -11,9 +12,10 @@ import wallpaperView from "./wallpaper.js";
 import reviveView from "./revive.js";
 import agentsView from "./agents.js";
 import modsView from "./mods.js";
+import browsersView from "./browsers.js";
 
 // The window of the shared setup, in sections along a sidebar: Overview (what is left to do, then what is in place),
-// Agents, Connections (GitHub, calendars, sensors), Appearance (wallpaper, islands opacity), Revive, Mods (catalogue and
+// Agents, Connections (GitHub, calendars, sensors), Browsers (this machine's default and exceptions by folder), Appearance (wallpaper, islands opacity), Revive, Mods (catalogue and
 // install), Machines (remote machines), Backup (the config from before the setup). Opened from the rail (marked while
 // something is left to do), from Mises à jour, and in small at the first launch of a space on a remote machine
 // (props.remote) to choose the agents installed there. props.page opens it on a section.
@@ -25,10 +27,11 @@ export default class VolchanHerd extends View {
     this.section = SECTIONS[props()?.page] ? props().page : "overview";
     this.local = null; this.catalogue = []; this.defs = {}; this.origins = {}; this.doctor = null; this.calendars = null; this.gh = null;
     this.known = shared(KNOWN)?.[this.remote ?? ""] ?? null; this.agentsChecking = true;
+    this.accounts = null; this.accountPick = null;
     this.pick = null; this.main = null; this.expanded = false; this.editing = false; this.applying = false; this.applyError = null;
     this.choice = {}; this.queue = []; this.results = {}; this.fresh = new Set(); this.busy = null;
     this.rvPending = {};
-    if (!this.remote) { this.initWallpaper(); this.initRevive(); }
+    if (!this.remote) { this.initWallpaper(); this.initRevive(); this.initBrowsers(); }
     if (checking()) return;
     this.start(cx);
   }
@@ -53,6 +56,8 @@ export default class VolchanHerd extends View {
 
   start(cx) {
     if (!this.remote) this.loadRevive(cx);
+    if (!this.remote) { if (this.section === "browsers") this.loadBrowsers(cx); else this.readBrowsers(cx); }
+    if (!this.remote) cx.spawn(async (cx) => { this.accounts = await claudeAccounts().catch(() => []); cx.notify(); });
     cx.spawn(async (cx) => {
       const d = await this.readLocal();
       // The last statuses (agents, mods, GitHub) stay in memory: the window shows them at once, whole, and
@@ -162,6 +167,7 @@ export default class VolchanHerd extends View {
     if (this.section === "mods" && section !== "mods" && !this.busy) this.queue = [];
     this.section = section; this.wpError = null;
     if (section === "revive") { this.rvError = null; this.rvNote = null; this.loadRevive(cx); }
+    if (section === "browsers") { this.br.drop = null; this.loadBrowsers(cx); }
     cx.notify();
   }
 
@@ -244,8 +250,10 @@ export default class VolchanHerd extends View {
       .track_focus(this.keys).on_key_down((e, cx) => {
         if (e.key !== "escape") return;
         cx.stop_propagation();
-        // Esc in a text area leaves it (the text stays); the next one closes.
+        // Esc in a text area leaves it (the text stays), an open list closes; the next one closes the window.
         if (this.rvTyping) { this.rvAreas[this.rvTyping].blur(); this.rvTyping = null; this.keys.focus(); cx.notify(); return; }
+        if (this.br?.drop) { this.br.drop = null; cx.notify(); return; }
+        if (this.br?.typing) { (this.br.typing === "try" ? this.brTry : this.brFolder).blur(); this.br.typing = null; this.keys.focus(); cx.notify(); return; }
         this.dismiss(cx);
       });
     return { ...k, mono, lbl: k.label, sec: k.section, TONE, miniTile, agentIcon, langSwitch, head, frame };
@@ -325,6 +333,7 @@ export default class VolchanHerd extends View {
       revive: rv.todo ? { state: "warning" } : rv.failed ? { state: "failed" } : rv.s ? { state: "success" } : null,
       mods: this.busy ? { state: "working" } : failed ? { state: "failed" } : undecided ? { count: undecided } : null,
       machines: later.length ? { dot: true } : null,
+      browsers: this.brMark?.() ?? null,
     };
     const shown = Object.keys(SECTIONS).filter((s) => (s !== "revive" || this.rv?.version != null || this.section === "revive") && (s !== "backup" || Boolean(this.local?.backup)));
     return { ready, source, installed, chosen, agentsTodo, noAgent, all, out, inMods, toAdd, undecided, failed, allIn, conn, connTodo, later, machines, rv, rows, open, marks, shown };
@@ -334,10 +343,10 @@ export default class VolchanHerd extends View {
     const m = this.model();
     if (!m.shown.includes(section)) section = "overview";
     const { head, footer, frame, sub } = this.ui;
-    const VIEWS = { overview: this.overviewView, agents: this.agentsView, connections: this.connectionsView, appearance: this.appearanceView, revive: this.reviveView,
+    const VIEWS = { overview: this.overviewView, agents: this.agentsView, connections: this.connectionsView, browsers: this.browsersView, appearance: this.appearanceView, revive: this.reviveView,
       mods: this.modsView, machines: this.machinesView, backup: this.backupView };
     // Sections fed by the setup's state wait for it; the wallpaper and Revive have their own.
-    const waits = !m.ready && !["appearance", "revive"].includes(section);
+    const waits = !m.ready && !["appearance", "revive", "browsers"].includes(section);
     const v = waits ? { state: t("state.checking"), tone: th.dim, body: [sub(t("state.checking"))] } : VIEWS[section].call(this, th, m);
     const header = head(null, v.state, v.tone, [v.right], v.mark, t(`nav.${section}`));
     return frame(header, v.body, footer(...(v.actions ?? [])), this.sidebar(th, m, section));
@@ -445,6 +454,7 @@ export default class VolchanHerd extends View {
     return {
       agents: m.chosen?.agents?.length ? this.agentNames(m.chosen) : m.noAgent ? t("st.noAgent") : null,
       connections: conn || (m.conn.length ? null : t("conn.none")),
+      browsers: this.brSummary?.() ?? null,
       appearance: t("sum.appearance", { wallpaper: c ? t(`row.wallpaperFit.${c.fit === "contain" ? "contain" : "cover"}`) : t("row.wallpaperTheme"), n: this.opacity.value() }),
       revive: m.rv.s ? m.rv.line : null,
       mods: m.all.length ? [t("sum.mods", { n: m.inMods.length }), never ? t("sum.never", { n: never }) : null].filter(Boolean).join(", ") : null,
@@ -491,4 +501,4 @@ export default class VolchanHerd extends View {
 
 }
 
-Object.assign(VolchanHerd.prototype, wallpaperView, reviveView, agentsView, modsView);
+Object.assign(VolchanHerd.prototype, wallpaperView, reviveView, agentsView, modsView, browsersView);

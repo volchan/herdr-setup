@@ -2,11 +2,11 @@
 
 [Français](volchan-herd.fr.md)
 
-The Volchan's Herd window is the home of the setup. A sidebar splits it into sections: **Overview** (what is left to
-do, then what is in place), **Agents**, **Connections** (GitHub, calendars, sensors), **Appearance** (wallpaper and
-islands opacity), **Revive**, **Mods** (the optional mods and their install), **Machines** (remote machines) and
-**Backup** (the way back to the Herdr folder from before the setup). It also switches every setup mod between English
-and French.
+The Volchan's Herd window is the home of the setup. A sidebar splits it into sections: **Overview** (what is left to do,
+then what is in place), **Agents**, **Connections** (GitHub, calendars, sensors), **Browsers** (which browser opens
+links, by folder), **Appearance** (wallpaper and islands opacity), **Revive**, **Mods** (the optional mods and their
+install), **Machines** (remote machines) and **Backup** (the way back to the Herdr folder from before the setup). It
+also switches every setup mod between English and French.
 
 ![The Volchan's Herd window after a first install](images/volchan-herd-welcome.png)
 
@@ -112,6 +112,12 @@ which ones the setup works with.
     actions that take only one, like resolving a mod conflict in [Updates](mod-updates.md).
   - **Use these N agents** applies the choice. When nothing is checked, it is disabled, with the tooltip **Check at
     least one agent**.
+- **Claude Code accounts**: with several accounts on this computer (see
+  [Several Claude Code accounts](../README.md#several-claude-code-accounts)), Claude Code's row, while checked, is
+  followed by "Claude Code accounts found: the setup applies to the checked ones" and one row per account: a
+  checkbox, its organisation and its folder (**Not signed in** in amber when it has no login yet; the tooltip gives the
+  folder). All are checked by default; the setup goes into the checked ones and is taken out of the others. After
+  applying, a line under the check mark says "Claude Code: accounts {names}" (or "no account checked").
 - **Show other agents** / **Hide agents not installed** toggles the list of agents the setup knows but that are not
   installed here (dimmed, **Not installed**), plus how many other agents Herdr knows without setup settings.
 - **No agent**: an amber card **No coding agent on this Mac**: Herdr works without one, but Revive and resolving
@@ -135,6 +141,47 @@ With none of these mods installed: "GitHub, calendars and sensors show here once
 | **Connect GitHub** | `gh` is installed and Pull requests or GitHub project is installed, but `gh` is not signed in | **Connect**: closes the window and opens a terminal at the bottom running `gh auth login` | **GitHub connected** |
 | **Choose calendars** | Today's calendar is installed | **Choose**: opens the calendar settings window | **N calendars active**, button **Change** |
 | **Install sensors** (optional) | Machine stats is installed and the temperature/fan tools are missing (`macmon` and iSMC on macOS, `sensors` on Linux, LibreHardwareMonitor on Windows) | **Install**: asks for the administrator password | If declined in Machine stats: **Sensors not installed**, a quiet line |
+
+### Browsers
+
+![The Browsers section: default browser, folder exceptions and a missing browser](images/volchan-herd-browsers.png)
+
+Which browser opens the links Herdr opens: pages of Claude Code and Plannotator, forwarded ports, links from the mods
+(calendar, git graph, file tree). Each machine that runs Herdr keeps its own list (`~/.local/state/herdr/browsers.json`,
+outside the setup's folder), so the section only shows this Mac's (or this PC's). Links clicked in a terminal are out of
+reach: Herdr opens them in the system browser.
+
+- **Default browser**: **System browser** (the system's choice, named on the right) or one of the browsers found on this
+  machine, with each of its profiles (Chromium family: Chrome, Helium, Brave, Edge, Vivaldi…; Firefox). Browsers are
+  looked for the first time the section shows, then kept; **Look again** after installing one. Each shows its own icon,
+  or its initial when it has none.
+- **Folder exceptions**: one row per exception, with its folder, the machine the folder is on, the links it covers
+  (**All links**, **Claude links**, **Plannotator**, **Forwarded ports**) and its browser and profile; the pencil edits
+  it, the bin removes it after a click on **Remove**. Subfolders are included; the deepest folder wins (at the same
+  depth, a given kind of link before **All links**), then the default browser, then the system browser.
+- **The folder of a link**: the folder of the program that opens it (Claude Code, Plannotator), else the active space's
+  folder (forwarded ports, mods). A link opened on a remote machine carries that machine's folder: an exception for it
+  names the machine.
+- **Missing browser**: when an exception's browser is no longer installed, its row is struck through and a red card says
+  "{browser} is no longer installed on this Mac", with **Choose another**; meanwhile its links follow the next rule. The
+  header shows "1 exception points to a missing browser" and the sidebar entry a dot.
+- **Add an exception**:
+
+  ![Adding an exception from a space's menu](images/volchan-herd-browsers-add.png)
+
+  - **Folder**: typed (`~` is the home folder of the machine chosen below) or picked with **Browse…** (this machine's
+    folders only); **Subfolders included** under it.
+  - **Machine the folder is on**: this Mac or one of Herdr's remote machines.
+  - **Links**: **All links**, **Claude links**, **Plannotator** or **Forwarded ports**.
+  - **Browser**: a list of the browsers found, each profile on its own line, **System browser** first.
+  - A line under it compares with the other exceptions: "Deeper than ~/code (Claude links, Helium): it wins for this
+    folder", "~/code/app stays deeper: its links keep Chrome", or "Replaces the exception already set on this folder for
+    these links".
+  - **Add the exception** (or **Save** when editing) writes the list; **Cancel** leaves it as it was.
+- **From a space**: **Browser…** in the [space menu](islands.md#right-click-menus) opens this section with a new
+  exception filled in from the space's folder and machine.
+- **Try a folder**: a folder, a machine and a kind of link give the browser that would open it and why ("Exception
+  ~/code/acme-shop (Claude links)", "No exception: this Mac's default browser").
 
 ### Appearance
 

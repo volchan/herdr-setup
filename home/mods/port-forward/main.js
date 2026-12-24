@@ -1,9 +1,10 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { shared, exec, home, theme, checking, run, layout, knownAgents } from "herdr";
+import { shared, exec, home, theme, checking, run, layout, knownAgents, spaces } from "herdr";
 import { dragPress, dragOver } from "./drag.js";
 import { t, loadStrings } from "./i18n.js";
 import { machineList, sockOf } from "./ssh.js";
+import { openLink } from "./open-url.js";
 
 // The islands' fill at the opacity set in islands-workspace-chrome/settings.json, like the islands mods.
 const islandFill = (c) => {
@@ -17,7 +18,8 @@ const islandFill = (c) => {
 // Forwards the TCP ports that user processes listen on, on each connected remote machine,
 // to 127.0.0.1 over one persistent ssh master per machine, and opens the ones in AUTO_OPEN
 // in the browser when they first appear (Plannotator's review server). Also opens here the URLs
-// remote programs queue in ~/.local/state/herdr/open-urls (Claude Code artifacts, see TAKE_URLS).
+// remote programs queue in ~/.local/state/herdr/open-urls (Claude Code artifacts, see TAKE_URLS). Every page opens
+// through bin/herdr-open-url, in the browser chosen for its kind and the folder it comes from on that machine.
 const AUTO_OPEN = new Set([19432]);
 const BLOCK = "ports", PAD_Y = 10;
 // Coding agents' own servers (IDE bridges, local MCP) aren't the person's: every agent Herdr knows, by command and process name.
@@ -26,14 +28,16 @@ const IGNORED_PROCESSES = new Set(["claude", "ssh", "devpod-cli"]);
 const OPTS = "-o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=15 -o ServerAliveCountMax=3";
 const dir = () => `${home()}/.local/state/herdr-ports`;
 
-// Listening TCP ports of processes started in Herdr terminals (under herdr-core), as `ss -ltnpH` rows: the machine's
+// Listening TCP ports of processes started in Herdr terminals (under herdr-core; on Linux also those that left that tree,
+// like Plannotator's detached server, found by their HC_TERMINAL_ID), as `ss -ltnpH` rows: the machine's
 // own services and apps stay out. Linux: ss, else netstat (net-tools, BusyBox); macOS: lsof; Windows (Git Bash's sh):
 // PowerShell and netstat. Exit 3: nothing here can list them.
 const LIST_PORTS = `u=$(uname -s 2>/dev/null)
 rows() { awk '{ a = $1; k = split(a, x, ":"); if (k > 2 && a !~ /^[[]/) a = "[" substr(a, 1, length(a) - length(x[k]) - 1) "]:" x[k]; printf "LISTEN 0 0 %s 0.0.0.0:* users:((\\"%s\\",pid=%s,fd=0))\\n", a, $2, $3 }'; }
-procs() { ps -axo pid=,ppid=,comm= 2>/dev/null || ps -o pid,ppid,comm 2>/dev/null; echo ---; }
+procs() { ps -axo pid=,ppid=,comm= 2>/dev/null || ps -o pid,ppid,comm 2>/dev/null; [ "$u" = Linux ] && grep -ls HC_TERMINAL_ID= /proc/[0-9]*/environ | sed 's|^/proc/\\([0-9]*\\)/.*|term \\1|'; echo ---; }
 herdr() { awk '
   $0 == "---" { ps = 1; for (n = 1; n;) { n = 0; for (k in up) if (!(k in mine) && (up[k] in mine)) { mine[k] = 1; n = 1 } } next }
+  !ps && $1 == "term" { mine[$2] = 1; next }
   !ps { up[$1] = $2; c = $0; sub(/^ *[0-9]+ +[0-9]+ +/, "", c); if (c ~ /herdr-core$/) mine[$1] = 1; next }
   { s = $0; while (match(s, /pid=[0-9]+/)) { p = substr(s, RSTART + 4, RLENGTH - 4); if (p in mine) { print; next } s = substr(s, RSTART + RLENGTH) } }'; }
 if [ "$u" = Linux ]; then
@@ -65,6 +69,17 @@ const TAKE_URLS_AND_PORTS = `(${TAKE_URLS})\necho; echo ${SEP}\n(${LIST_PORTS}\n
 // Any process on a remote machine can write the queue: only Claude's own https pages, no shell metacharacters.
 const QUEUED_URL = /^https:\/\/(?:claude\.ai|console\.anthropic\.com)\/[\w\-./?=&%#~:+]*$/;
 const URL_MS = 5000, PORTS_EVERY = 3, CHECK_MS = 60000;
+// A queue line: "url<TAB>kind<TAB>folder" (bin/herdr-open-url), or the URL alone. The folder: absolute, no control
+// characters, else none. A plannotator line opens nothing: it says from where the next :19432 comes (within PLAN_MS).
+const KINDS = new Set(["all", "claude", "plannotator", "ports"]), PLAN_MS = 30000;
+function queued(line) {
+  const [url = "", kind = "all", folder = ""] = line.split("\t");
+  const ok = folder.length < 4096 && !/[\x00-\x1f\x7f]/.test(folder) && (folder.startsWith("/") || /^[a-z]:[\\/]/i.test(folder));
+  return { url: url.trim(), kind: KINDS.has(kind) ? kind : "all", folder: ok ? folder : null };
+}
+// The active space's folder when it lives on that machine (where a clicked port most likely comes from).
+const spaceFolder = (machine) => { const s = spaces().find((x) => x.active); return s && (s.machine ?? null) === machine && s.folder ? s.folder : null; };
+const open = (cx, url, where) => openLink(url, where, () => cx.open_url(url));
 
 // `ss -ltnpH` rows: State Recv-Q Send-Q Local Peer Process. Only ports of a visible
 // (same-user) process count: that leaves out the machine's own services.
@@ -148,9 +163,10 @@ export default class PortForward extends View {
     st.target = m.target;
     this.machines.set(m.name, st);
     const remote = await exec("sh", ["-c", withPorts ? TAKE_URLS_AND_PORTS : TAKE_URLS], { on: m.name }).catch(() => null);
-    const [queued, listed] = (remote?.stdout ?? "").split(SEP);
-    for (const url of queued.split(/\r?\n/)) {
-      if (QUEUED_URL.test(url) && !opened.has(url)) { opened.add(url); cx.open_url(url); }
+    const [queue, listed] = (remote?.stdout ?? "").split(SEP);
+    for (const { url, kind, folder } of (queue ?? "").split(/\r?\n/).map(queued)) {
+      if (kind === "plannotator") { st.plannotator = { folder, at: Date.now() }; continue; }
+      if (QUEUED_URL.test(url) && !opened.has(url)) { opened.add(url); open(cx, url, { kind, folder, machine: m.name }); }
     }
     if (!withPorts) return;
     const sock = sockOf(m.name);
@@ -186,7 +202,9 @@ export default class PortForward extends View {
       if (r.code !== 0) { if (!st.failed.has(p)) st.checkedAt = 0; st.failed.add(p); continue; }
       st.failed.delete(p);
       st.forwarded.set(p, spec);
-      if (st.baselined && AUTO_OPEN.has(p)) cx.open_url(`http://localhost:${p}`);
+      if (!st.baselined || !AUTO_OPEN.has(p)) continue;
+      const plan = st.plannotator && Date.now() - st.plannotator.at < PLAN_MS ? st.plannotator.folder : null;
+      open(cx, `http://localhost:${p}`, { kind: "plannotator", folder: plan, machine: m.name });
     }
     st.baselined = true;
   }
@@ -197,7 +215,7 @@ export default class PortForward extends View {
     const mono = "JetBrainsMono Nerd Font";
     const chip = (name) => (port) =>
       div().id(`pf-${name}-${port}`).px(7).rounded_full().bg(th.ansi10 + "1a").font_family(mono).text_size(11).text_color(th.ansi10)
-        .cursor_pointer().hover((s) => s.bg(th.ansi10 + "33")).tooltip(`http://localhost:${port}`).on_click((_e, cx) => cx.open_url(`http://localhost:${port}`)).child(`:${port}`);
+        .cursor_pointer().hover((s) => s.bg(th.ansi10 + "33")).tooltip(`http://localhost:${port}`).on_click((_e, cx) => cx.spawn(async (cx) => open(cx, `http://localhost:${port}`, { kind: "ports", folder: spaceFolder(name), machine: name }))).child(`:${port}`);
     const total = rows.reduce((n, [, st]) => n + st.forwarded.size, 0);
     const shown = rows.filter(([, st]) => st.forwarded.size > 0 || st.failed.size > 0 || !st.up || st.listFailed);
     // A port another machine already forwards here can't be forwarded twice: its chip says which one holds it.

@@ -1462,18 +1462,25 @@ index ab8beab7fc4c7befff14811f942deba0106ebe48..b896b4d85e11b685c0f5d7e26c8a4942
  
    render(cx) { return this.part.render(cx); }
 diff --git a/menu.js b/menu.js
-index 49cbc22e83ae299a683d1d7dd811ef30217102b3..de838e218688f541ef570ee1b4ac509ef4c9b5fc 100644
+index 49cbc22e83ae299a683d1d7dd811ef30217102b3..5b3af95e2f08d3166ef6f0ae6b0e40b04970868e 100644
 --- a/menu.js
 +++ b/menu.js
-@@ -6,6 +6,7 @@ import { props, closeOverlay, notify, theme, run, exec } from "herdr";
+@@ -6,6 +6,8 @@ import { props, closeOverlay, notify, theme, run, exec } from "herdr";
  import { menuFor } from "./git.js";
  import { readCommitMessage } from "./copy-message.js";
  import { perform, openDialog, showChanges } from "./act.js";
 +import { t as tr } from "./i18n.js";
++import { openLink } from "./open-url.js";
  
  // A glyph of this mod, or another mod's icon by its path (Herdr's own Changes icon).
  export const icon = (name) => (name.includes("/") ? name : `mods/git-graph/icons/${name}.svg`);
-@@ -33,13 +34,13 @@ export class Menu {
+@@ -29,17 +31,18 @@ export class Menu {
+       run("tab.new", { folder: a.folder, ...(a.argv ? { name: a.name, argv: a.argv } : {}) });
+     } else if (a.type === "openUrl") {
+       closeOverlay(overlay);
+-      cx.open_url(a.url);
++      // The browser chosen for this repository (Volchan's Herd › Browsers), else the system's.
++      cx.spawn(async (cx) => openLink(a.url, { kind: "all", folder: ctx?.root ?? null, machine: ctx?.on ?? null }, () => cx.open_url(a.url)));
      } else if (a.type === "copy") {
        cx.write_to_clipboard(a.text);
        closeOverlay(overlay);
@@ -1490,7 +1497,7 @@ index 49cbc22e83ae299a683d1d7dd811ef30217102b3..de838e218688f541ef570ee1b4ac509e
        });
      } else if (a.type === "showChanges") {
        closeOverlay(overlay);
-@@ -63,6 +64,7 @@ export class Menu {
+@@ -63,6 +66,7 @@ export class Menu {
    }
  
    render(cx) {
@@ -1498,7 +1505,7 @@ index 49cbc22e83ae299a683d1d7dd811ef30217102b3..de838e218688f541ef570ee1b4ac509e
      const t = theme();
      return v_flex().id("git-graph-menu").track_focus(this.handle).w_full().min_h(0).p(5).bg(t.popover).text_size(12.8)
        .on_key_down((e, cx) => {
-@@ -82,6 +84,6 @@ export class Menu {
+@@ -82,6 +86,6 @@ export class Menu {
            .on_click((_e, cx) => this.choose(i, cx))
            // An agent's own icon keeps its colors when it isn't drawn tinted.
            .child(it.image ? image(it.icon).size(14).flex_none() : svg(icon(it.icon)).size(14).flex_none().text_color(it.action.type.startsWith("delete") ? t.ansi1 : t.muted))
@@ -1506,6 +1513,33 @@ index 49cbc22e83ae299a683d1d7dd811ef30217102b3..de838e218688f541ef570ee1b4ac509e
 +          .child(div().flex_1().min_w(0).truncate().child(this.busy === i ? tr("working") : it.label))));
    }
  }
+diff --git a/open-url.js b/open-url.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..5512d113fdbb6e3bb73a96fe7a0b206cd8311350
+--- /dev/null
++++ b/open-url.js
+@@ -0,0 +1,21 @@
++// Links open through bin/herdr-open-url: the browser Volchan's Herd › Browsers chose for where they come from (a folder
++// on a machine, a kind of link). The same file in every mod that opens links (mods can't import each other): edit
++// lib/open-url.js, then run bin/herdr-sync-helpers.
++import { exec, appHome, window } from "herdr";
++
++// The app's PATH, extended with brew's folders on macOS/Linux, where node often is.
++const PATH_SH = 'PATH="$PATH:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin" exec "$@"';
++
++// herdr-open-url with these arguments, run by node (argv only, no shell sees them).
++export function openUrlTool(args, timeout = 30000) {
++  const argv = [`${appHome()}/bin/herdr-open-url`, ...args];
++  return window()?.platform === "windows" ? exec("node", argv, { timeout }) : exec("sh", ["-c", PATH_SH, "sh", "node", ...argv], { timeout });
++}
++
++// kind: all, claude, plannotator or ports; folder: where the link comes from, on machine (null: this one).
++// fallback: the mod's own way (awaited), when the script can't run.
++export async function openLink(url, { kind = "all", folder = null, machine = null } = {}, fallback = () => {}) {
++  const args = ["--open", url, "--kind", kind, ...(folder ? ["--folder", folder] : []), ...(machine ? ["--machine", machine] : [])];
++  const r = await openUrlTool(args).catch(() => null);
++  if (r?.code !== 0) await fallback();
++}
 diff --git a/repos.js b/repos.js
 index 88e51ec29b1154d779c754f9d4f0ccec12f73f1c..860016c5b450ce4015ad6bf1b2afd0d75a334982 100644
 --- a/repos.js
@@ -1563,18 +1597,19 @@ index a50673e7b9c5d242899a351acc92d175a71df1b9..61d3d021a8f6606a24da981aaa73b003
            .flex().items_center().justify_center()
            .when(tags, (e) => e.child(svg(icon("check")).size(11).text_color(t.accent_foreground)))));
 diff --git a/update.js b/update.js
-index 8382269a6e2b81c159888e1e7f69db51a707f5c7..2feadf5a679de371bbdaa9efe70871c89c5211dc 100644
+index 8382269a6e2b81c159888e1e7f69db51a707f5c7..073419d0b475a087a25e1b3565621c24a3d65316 100644
 --- a/update.js
 +++ b/update.js
-@@ -5,6 +5,7 @@
+@@ -5,6 +5,8 @@
  import { div } from "gpui-kit";
  import { v_flex, h_flex, TextView } from "gpui-base";
  import { props, shared, setShared, closeOverlay, openOverlay, theme, settings } from "herdr";
 +import { t as tr } from "./i18n.js";
++import { openLink } from "./open-url.js";
  
  export const VERSION = "0.3.3";
  const CHECK = true;
-@@ -66,20 +67,20 @@ export class Update {
+@@ -66,20 +68,20 @@ export class Update {
        .hover((st) => st.opacity(0.88)).on_click(action).child(text);
      return v_flex().id("git-graph-update").track_focus(this.handle).size_full().min_h(0).p(18).bg(t.popover).text_color(t.foreground).text_size(12.8)
        .on_key_down((e, cx) => { if (e.key === "escape") { close(); cx.stop_propagation(); } })
@@ -1600,7 +1635,7 @@ index 8382269a6e2b81c159888e1e7f69db51a707f5c7..2feadf5a679de371bbdaa9efe70871c8
 -        .child(button("gu-page", "Release page", false, (_e, cx) => cx.open_url(latest?.url ?? `https://github.com/${REPO}/releases`)))
 -        .child(button("gu-copy", "Copy prompt", true, (_e, cx) => { cx.write_to_clipboard(PROMPT); close(); })));
 +        .child(button("gu-later", tr("update.later"), false, () => { save({ dismissed: latest?.tag }); close(); }))
-+        .child(button("gu-page", tr("update.page"), false, (_e, cx) => cx.open_url(latest?.url ?? `https://github.com/${REPO}/releases`)))
++        .child(button("gu-page", tr("update.page"), false, (_e, cx) => { const url = latest?.url ?? `https://github.com/${REPO}/releases`; cx.spawn(async (cx) => openLink(url, {}, () => cx.open_url(url))); }))
 +        .child(button("gu-copy", tr("update.copy"), true, (_e, cx) => { cx.write_to_clipboard(PROMPT); close(); })));
    }
  }

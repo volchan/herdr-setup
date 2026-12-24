@@ -27,7 +27,7 @@ function shownBlock(mod, prop) {
 }
 export const reachable = (cmd) => { const mod = cmd.split(".")[0]; return !(mod in LISTENER) || shownBlock(mod, LISTENER[mod]); };
 // The sections, top to bottom, with their Lucide icons.
-export const SECTIONS = { overview: "house", agents: "bot", connections: "plug", appearance: "image", revive: MOD_ICON.revive, mods: "package", machines: "server", backup: "archive" };
+export const SECTIONS = { overview: "house", agents: "bot", connections: "plug", browsers: "globe", appearance: "image", revive: MOD_ICON.revive, mods: "package", machines: "server", backup: "archive" };
 export const CONNECTIONS = ["gh", "calendars", "sensors"];
 // The window, clamped to the app less 40 px; under NARROW_W the sidebar keeps only its icons.
 export const HERD_W = 960, SIDEBAR_W = 216, SIDEBAR_NARROW = 56, NARROW_W = 760;

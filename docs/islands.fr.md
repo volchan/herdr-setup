@@ -222,8 +222,10 @@ ou **↑** / **↓** pour se déplacer, **Entrée** pour exécuter et **Échap**
   droite**, **Diviser en bas**, **Agrandir**, la destination des clics droits, **Fermer le pane** (rouge).
 - **Menu d'un space** (clic droit sur une tuile ou une ligne de space) : **Renommer** ; quand le dossier du space est
   dans un dépôt git, **Nouveau worktree** et **Ouvrir un worktree** ; quand c'est un worktree lié, **Retirer le
-  worktree** ; puis **Fermer le space** (rouge, Herdr demande une confirmation). Les entrées worktree ouvrent le
-  dialogue worktree de Herdr. Elles apparaissent un instant après l'ouverture du menu, une fois que git a répondu.
+  worktree** ; **Navigateur…** (ouvre [Volchan's Herd › Navigateurs](volchan-herd.fr.md#navigateurs) avec une exception
+  pour le dossier du space) ; puis **Fermer le space** (rouge, Herdr demande une confirmation). Les entrées worktree
+  ouvrent le dialogue worktree de Herdr. Elles apparaissent un instant après l'ouverture du menu, une fois que git a
+  répondu.
 
 ## Notifications
 
@@ -324,7 +326,7 @@ islands-rail-foot.png: the drawer open on the rail foot, labels visible (Docker 
 islands-topbar.png: the top bar alone: space name "acme-shop", tabs "auth refactor" (active, with x), "release notes" (waiting mark), "flaky tests" (done mark), "server", then +, and on the right the Commands box with ⇧⌘P.
 islands-pane-headers.png: a tab split in two: left Claude Code pane header "Claude Code · Refactor auth middleware", ~/code/acme-shop, working mark; right zsh pane in ~/code/acme-shop/packages/server, hovered so the four buttons show; the left pane focused with its outline.
 islands-changes.png: the Files island on the Changes tab for a demo repo: 5 files (one A new, three M, one D), +/- counts, the first file's diff shown, commit message typed in the field, Commit enabled. The segment shows "Changes 5".
-islands-menu-space.png: the space menu opened on a space in a git repository: Rename (Shift F2 chip), New worktree, Open a worktree, Close space in red; keyboard highlight on New worktree.
+islands-menu-space.png: the space menu opened on a space in a git repository: Rename (Shift F2 chip), New worktree, Open a worktree, Browser…, Close space in red; keyboard highlight on New worktree.
 islands-toast.png: two notifications stacked: the info "Volchan's Herd update" with Open and its time bar, and a red error notification without bar.
 islands-drag.png: mid-drag of the Pull requests block: the dashed outline in the left column under the Files island, a ghost card of the block (no pointer shown).
 -->

@@ -79,15 +79,21 @@ Affiché seulement quand le pane actif fait tourner Claude Code.
   un pourcentage. Une jauge passe en ambre à 80 % et en rouge à 95 %. Sur une barre étroite, seule ctx est affichée.
 - **Pastille Routeur** : seulement si le plugin Claude Code tiers cc-model-router est installé : « Routeur actif »,
   « coupé » ou « désactivé », avec une infobulle qui explique l'état.
-- **Pastille de compte** : affichée seulement quand un fichier `~/.local/state/herdr-session-bar/<terminal id>.account`
-  contient un nom de compte (écrit par exemple par une ligne d'état Claude Code personnalisée). Rien dans le setup ne
-  l'écrit.
+- **Pastille de compte** : avec plusieurs comptes Claude Code sur la machine (voir
+  [Plusieurs comptes Claude Code](../README.fr.md#plusieurs-comptes-claude-code)), le compte de la session, nommé
+  d'après son organisation, avec l'infobulle « Compte Claude : {nom} ({dossier}) ». Le plugin écrit le dossier de
+  config de la session ; avec un seul compte, la pastille reste cachée. Un fichier
+  `~/.local/state/herdr-session-bar/<terminal id>.account` qui contient un nom (écrit par exemple par une ligne d'état
+  Claude Code personnalisée) passe avant l'organisation, et c'est la seule source pour un terminal sur une machine
+  distante.
 - Un clic sur le modèle, une jauge ou la pastille Routeur ouvre une carte : **CLAUDE CODE**, le modèle, l'effort et la
   taille du contexte, une ligne par jauge, et « mis à jour il y a N min ».
 
 ![La carte Claude Code : modèle, effort, taille du contexte et jauges](images/session-bar-claude.png)
 
-Les valeurs viennent du plugin Claude Code, qui les écrit au début d'une session et après chaque tour.
+Les valeurs viennent du plugin Claude Code, qui les écrit au début d'une session et après chaque tour. Le setup
+installe le plugin dans chaque compte Claude Code ; l'effort de dernier recours est celui du `settings.json` de ce
+compte.
 
 ### Tailles
 

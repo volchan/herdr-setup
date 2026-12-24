@@ -1,13 +1,13 @@
 // Timesheet panel: the last weeks of the Atiméüs timesheet (one row per week, one square per weekday), the day editor
-// (editor.js) and the settings (settings.js). temps.py runs on the devpod and caches its reads in atimeus.json there.
+// (editor.js) and the settings (settings.js). temps.py runs here and caches its reads in ~/.local/state/herdr/atimeus-<month>.json.
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, Popup } from "gpui-base";
 import { theme, props, shared, setShared, readTextFile, appHome, notify, run, checking, layout, nextCommand } from "herdr";
 import { dragPress, dragOver } from "./drag.js";
 import {
   MONTHS, lockOf, STYLES, TODAY, CONFIG, setConfigLocal, loadConfig, hhmm, evening, today, isoWeek, dayName, fmt, islandFill,
-  runPy, readCache, dropStatus, setStatus, gatherCommits, unlinked, todoDays, dayKind, dayLabel, LONG_MONTH, shiftMonth, isoLocal, machineOf, offline,
-  devpodUp, stopped, linkOf, modeOf,
+  runPy, readCache, dropStatus, setStatus, gatherCommits, placesOf, unlinked, todoDays, dayKind, dayLabel, LONG_MONTH, shiftMonth, isoLocal,
+  linkOf, modeOf, expired, signIn, pickAccount, sawAtimeus,
 } from "./data.js";
 import { maxDialogH, openDialog, closeDialog, markDialog, unmarkDialog } from "./dialog.js";
 import { t as tr, loadStrings } from "./i18n.js";
@@ -56,7 +56,6 @@ export default class Timesheet extends View {
     // timesheet.settings (Volchan's Herd's Mod settings) opens the settings, as the gear does.
     if (!checking()) cx.spawn(async () => { for (;;) if (await nextCommand() === "settings") this.openSettings(); });
     cx.timer.every(60000, (cx) => this.read(cx));
-    cx.timer.every(10000, (cx) => { if (this.waiting && !this.loading && Date.now() >= (this.retryAt ?? 0)) this.refresh(cx); }); // the machine was away: try again
     this.read(cx);
   }
 
@@ -94,8 +93,7 @@ export default class Timesheet extends View {
     cx.spawn(async (cx) => {
       await loadConfig();
       const month = this.viewed(), current = !this.month;
-      // The cache on the machine changes when a refresh runs (here, or another computer's timesheet panel):
-      // read it every 10 minutes; the checks below are local and run each minute.
+      // The cache changes when a refresh runs: read it every 10 minutes; the checks below run each minute.
       if (this.data?.month !== month || Date.now() - (this.readAt ?? 0) > 600000) {
         try {
           const d = await readCache(month);
@@ -117,17 +115,13 @@ export default class Timesheet extends View {
     cx.spawn(async (cx) => {
       const month = this.viewed(), first = new Date(`${month}-01T12:00:00`);
       first.setDate(first.getDate() - 7);
-      const commits = await devpodUp().then(() => gatherCommits(this.data?.month === month ? this.data.days[0] : isoLocal(first))).catch(() => ({}));
-      const r = await runPy(["state", JSON.stringify({ commits, month })]);
-      this.waiting = null;
+      await pickAccount().catch(() => {});
+      const commits = await gatherCommits(this.data?.month === month ? this.data.days[0] : isoLocal(first)).catch(() => ({}));
+      const r = await runPy(["state", JSON.stringify({ commits, month, places: placesOf() })]);
       if (month !== this.viewed()) r.error = null; // another month was picked meanwhile: its own read follows
-      else if (r.error && offline(r.error)) { // retried every 10 s, every minute while the devpod is stopped
-        this.error = null; this.waiting = tr("panel.connecting", { machine: machineOf() ?? tr("panel.theMachine") }); this.tried = null;
-        this.retryAt = Date.now() + (stopped() ? 55000 : 0);
-      }
       else if (r.error) this.error = r.error;
       else {
-        this.data = r; this.error = null; setShared("timesheet.data", r);
+        this.data = r; this.error = null; setShared("timesheet.data", r); sawAtimeus();
         dropStatus("saved", "unchanged"); // fresh data now says what's saved
         const n = todoDays(r).length + (r.pastTodo?.length ?? 0);
         if (remind && CONFIG.remind !== false && n) notify({ title: tr("notify.title"), body: tr("notify.body", { n }), level: "warning", timeout: 15000 });
@@ -162,15 +156,15 @@ export default class Timesheet extends View {
     cx.spawn(async () => {
       let winH = 1410;
       try { winH = JSON.parse(await readTextFile(`${appHome()}/window.json`)).bounds[3]; } catch {}
-      openDialog(680, Math.round(Math.min(0.85 * winH, 640)), { popup: "day", day, data: this.data, machine: machineOf() });
+      openDialog(680, Math.round(Math.min(0.85 * winH, 640)), { popup: "day", day, data: this.data });
     });
   }
 
-  // The window fits its content: header, schedule, footer ~425, a project card ~88, its "no space" card ~95 more (its text wraps to two lines).
+  // The window fits its content: header, agent, schedule, footer ~565, a project card ~88, its "no space" card ~95 more (its text wraps to two lines).
   openSettings() {
     const projects = (this.data?.tasks ?? []).filter((x) => x.kind === "project");
-    const h = projects.reduce((sum, p) => sum + 88 + (modeOf(p.taskId) === "auto" && !linkOf(p.taskId) ? 95 : 0), 425);
-    openDialog(640, Math.min(maxDialogH(), h), { popup: "settings", data: this.data, machine: machineOf() });
+    const h = projects.reduce((sum, p) => sum + 88 + (modeOf(p.taskId) === "auto" && !linkOf(p.taskId) ? 95 : 0), 565);
+    openDialog(640, Math.min(maxDialogH(), h), { popup: "settings", data: this.data });
   }
 
   // The one thing to do, by priority: a project without space, last month's missing days, late days, today, comments.
@@ -253,12 +247,17 @@ export default class Timesheet extends View {
         .anchor("top_right").when(Boolean(this.legend), (el) => el.content(div().id("timesheet-legend-card").mt(6)
           .on_hover((on, cx) => { if (!on) { this.legend = false; cx.notify(); } }).child(legendCard(t)))))
       .child(small("timesheet-settings-btn").cursor_pointer().tooltip(tr("panel.settings")).on_click(() => this.openSettings()).child(icon("settings", 13, t.dim)));
-    // The island takes the height of what it shows (5 or 6 weeks, a waiting or error line).
+    // The island takes the height of what it shows (5 or 6 weeks, an error line).
     const fit = (h, cx) => { const px = Math.ceil(h) + 2; if (checking() || px === this.fittedPx) return; this.fittedPx = px; slideBlock(this, cx, "timesheet", px); };
     const card = (...body) => v_flex().on_mouse_move((e) => dragOver("timesheet", e)).size_full().min_h(0).rounded(13).overflow_hidden().bg(islandFill(t.chrome)).border_1().border_color(t.border)
       .text_color(t.foreground).text_size(13)
       .child(v_flex().id("timesheet-content").flex_none().pb(12).on_size_change((size, cx) => fit(size.height, cx)).child(header).children(body));
-    if (!d?.entries) return card(div().px(16).py(10).text_size(12).text_color(this.error ? t.blocked : t.dim).child(this.error ?? this.waiting ?? tr("panel.reading")));
+    // An expired Claude login comes with its way out: a terminal that signs the account in again.
+    const errorLine = (pt) => h_flex().px(16).pt(pt).gap(8).items_center()
+      .child(div().id("timesheet-error").flex_1().min_w(0).truncate().text_size(11).text_color(t.blocked).tooltip(this.error).child(this.error))
+      .when(expired(this.error), (el) => el.child(div().id("timesheet-signin").flex_none().px(8).rounded_full().bg(t.blocked + "26").text_size(11)
+        .text_color(t.blocked).cursor_pointer().hover((s) => s.opacity(0.85)).on_click(() => signIn(CONFIG.agent?.configDir ?? "")).child(tr("panel.signIn"))));
+    if (!d?.entries) return card(this.error ? errorLine(10) : div().px(16).py(10).text_size(12).text_color(t.dim).child(tr("panel.reading")));
 
     const locked = new Set(d.locked ?? []), late = new Set(todoDays(d, now).filter((x) => x < now));
     const cell = (x) => {
@@ -293,7 +292,7 @@ export default class Timesheet extends View {
       .when(Boolean(h.act), (el) => el.child(div().flex_none().px(8).rounded_full().bg(h.color + "26").text_size(11).text_color(h.color).child(h.act)));
 
     const grid = v_flex().px(12).pt(8).gap(4).children(weeks.map(weekRow));
-    return card(hero, grid, ...(this.waiting ? [div().px(16).pt(4).text_size(11).text_color(t.dim).truncate().child(this.waiting)] : []), ...(this.error ? [div().px(16).pt(4).text_size(11).text_color(t.blocked).truncate().child(this.error)] : []));
+    return card(hero, grid, ...(this.error ? [errorLine(4)] : []));
   }
 }
 

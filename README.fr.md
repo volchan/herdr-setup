@@ -33,7 +33,7 @@ sur macOS (Apple silicon), Linux (x86_64, arm64) et Windows (x86_64), en anglais
 
 | Mod | Ce qu'il fait |
 |-----|---------------|
-| [Volchan's Herd](docs/volchan-herd.fr.md) | L'accueil du setup : agents, connexions, apparence, Revive, mods optionnels, machines, sauvegarde et désinstallation |
+| [Volchan's Herd](docs/volchan-herd.fr.md) | L'accueil du setup : agents, connexions, navigateurs par dossier, apparence, Revive, mods optionnels, machines, sauvegarde et désinstallation |
 | [Mises à jour](docs/mod-updates.fr.md) | Mises à jour du setup et de chaque mod externe qu'il suit, avec ce qui a changé |
 | [Fond d'écran](docs/wallpaper.fr.md) | L'image de fond de la fenêtre, son ajustement et l'opacité des îlots |
 | [Islands](docs/islands.fr.md) | L'apparence en îlots : barre latérale, rail, onglets, spaces, liste des agents, panes, menus, notifications |
@@ -134,7 +134,7 @@ Après l'installation, ouvrir la fenêtre **Volchan's Herd** avec l'icône de pa
 petite marque tant qu'il reste quelque chose à faire (agents à choisir, réglages, mods optionnels à décider ; les mods
 réglés sur **Jamais** ne comptent pas ; agents et mods même avant la première ouverture de la fenêtre). La fenêtre
 s'ouvre sur **Aperçu**, qui liste ce qui reste sous **À faire**, puis ce qui est déjà en place ; une barre latérale
-mène à chaque volet (Agents, Connexions, Apparence, Revive, Mods, Machines, Sauvegarde). La fenêtre ne s'ouvre pas
+mène à chaque volet (Agents, Connexions, Navigateurs, Apparence, Revive, Mods, Machines, Sauvegarde). La fenêtre ne s'ouvre pas
 d'elle-même, sauf pour suivre une installation qui tourne encore après un rechargement, ou pour demander les agents
 d'une nouvelle machine distante.
 
@@ -152,6 +152,11 @@ d'une nouvelle machine distante.
 
 La fenêtre reste disponible ensuite : c'est là que se changent les agents, que s'ajoute un mod écarté, que se trouve
 la première sauvegarde et que se fait la désinstallation. Voir [docs/volchan-herd.fr.md](docs/volchan-herd.fr.md).
+
+Son volet **Navigateurs** choisit le navigateur qui ouvre les liens de Herdr (pages de Claude Code et de Plannotator,
+ports transférés, liens des mods), avec des exceptions par dossier et par machine ; chaque machine qui fait tourner
+Herdr garde sa propre liste. Les liens ouverts par Cmd-clic (Ctrl-clic) dans un terminal ne sont pas couverts : ils
+s'ouvrent dans le navigateur du système.
 
 ## Mises à jour
 
@@ -174,8 +179,8 @@ Après confirmation, le setup :
 
 1. remet en place le dossier Herdr d'avant le setup (`~/.config/herdr-app.backup-before-volchan-herd`),
 2. garde le dossier actuel à côté, dans `~/.config/herdr-app.removed-<date>` : rien n'est supprimé,
-3. retire ce que le setup avait ajouté à Claude Code (hooks, environnement, plugin de la barre de session) et, sur
-   Windows, les tâches de la garde du core (une demande d'autorisation),
+3. retire ce que le setup avait ajouté à Claude Code dans chacun de ses comptes (hooks, environnement, plugin de la
+   barre de session) et, sur Windows, les tâches de la garde du core (une demande d'autorisation),
 4. redémarre Herdr.
 
 À la main : `python3 setup/configure.py --uninstall --restart`.
@@ -194,6 +199,33 @@ Pour revenir au setup, relancer la commande d'installation.
   fichiers installés) ; un fichier modifié ici reste, et la mise à jour le signale.
 - `AGENTS.local.md` (les notes que chaque agent lit) n'est installé que s'il manque et n'est jamais remplacé. Il en
   va de même pour `CLAUDE.md`, sauf si c'est une copie livrée par une ancienne version du setup.
+
+## Plusieurs comptes Claude Code
+
+Claude Code range un compte dans un dossier de config : `~/.claude` par défaut, un autre quand il est lancé avec
+`CLAUDE_CONFIG_DIR` (par exemple un compte de travail dans `~/.claude-work`). Le setup trouve les comptes de la machine
+de la même façon partout :
+
+- `~/.claude`, le compte par défaut ;
+- chaque dossier `~/.claude-*` qui contient un `.claude.json` ;
+- chaque dossier qu'un profil shell donne à `CLAUDE_CONFIG_DIR` : `.zshrc`, `.zprofile`, `.zshenv`, `.bashrc`,
+  `.bash_profile`, `.profile`, le `config.fish` de fish et le profil PowerShell, y compris un hook qui choisit le compte
+  selon le dossier ;
+- chaque dossier cité dans le `programs.json` de Herdr (un agent lancé par `env CLAUDE_CONFIG_DIR=… claude`).
+
+Ce que le setup en fait :
+
+- L'installeur ajoute ses réglages Claude Code (pages ouvertes sur la machine qui affiche, plugin de la barre de
+  session) à chaque compte, et la désinstallation les retire de chaque compte. Avec plusieurs comptes, la fenêtre
+  Volchan's Herd les liste sous Claude Code dans [Agents](docs/volchan-herd.fr.md#agents), chacun avec une case, tous
+  cochés par défaut : le setup va dans ceux qui sont cochés et sort des autres. Un compte trouvé plus tard reçoit les
+  réglages à l'installation ou à la mise à jour suivante.
+- La [barre de session](docs/session-bar.fr.md) nomme le compte d'une session Claude Code (son organisation) quand il
+  y en a plusieurs.
+- La [feuille de temps](docs/timesheet.fr.md) les liste dans ses réglages Agent, chacun avec son accès à Atiméüs, et
+  appelle Atiméüs avec celui choisi.
+- Claude Code tourne sous le compte par défaut avec `CLAUDE_CONFIG_DIR` effacé (sur macOS, le régler sur `~/.claude`
+  est une autre connexion), sous les autres avec la variable réglée, quoi que le profil shell exporte.
 
 ## Mods externes
 
@@ -214,6 +246,7 @@ chacun est décrit dans sa documentation.
 | `python3 setup/configure.py --add a,b` | Installer ces mods optionnels |
 | `python3 setup/configure.py --never a,b` | Ne plus proposer ces mods |
 | `python3 setup/configure.py --agents claude,codex --main claude` | Choisir les agents avec lesquels le setup travaille |
+| `… --claude-accounts ~/.claude,~/.claude-work` | Avec `--agents` : les comptes Claude Code dans lesquels le setup va (voir [Plusieurs comptes Claude Code](#plusieurs-comptes-claude-code)) |
 | `python3 setup/configure.py --check` | Chercher une version plus récente (JSON) |
 | `python3 setup/configure.py --update` | Mettre à jour, en gardant les mods installés et les choix précédents |
 | `python3 setup/configure.py --doctor` | Afficher ce qui est installé et ce dont chaque mod a encore besoin (JSON) |

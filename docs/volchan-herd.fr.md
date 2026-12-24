@@ -3,10 +3,10 @@
 [English](volchan-herd.md)
 
 La fenêtre Volchan's Herd est l'accueil du setup. Une barre latérale la partage en volets : **Aperçu** (ce qui reste à
-faire, puis ce qui est déjà en place), **Agents**, **Connexions** (GitHub, agendas, capteurs), **Apparence** (fond
-d'écran et opacité des îlots), **Revive**, **Mods** (les mods optionnels et leur installation), **Machines** (machines
-distantes) et **Sauvegarde** (le chemin du retour vers le dossier Herdr d'avant le setup). Elle bascule aussi chaque
-mod du setup entre l'anglais et le français.
+faire, puis ce qui est déjà en place), **Agents**, **Connexions** (GitHub, agendas, capteurs), **Navigateurs** (le
+navigateur qui ouvre les liens, par dossier), **Apparence** (fond d'écran et opacité des îlots), **Revive**, **Mods**
+(les mods optionnels et leur installation), **Machines** (machines distantes) et **Sauvegarde** (le chemin du retour
+vers le dossier Herdr d'avant le setup). Elle bascule aussi chaque mod du setup entre l'anglais et le français.
 
 ![La fenêtre Volchan's Herd après une première installation](images/volchan-herd-welcome.png)
 
@@ -118,6 +118,13 @@ ceux avec lesquels le setup travaille.
     [Mises à jour](mod-updates.fr.md).
   - **Utiliser ces N agents** applique le choix. Le bouton est désactivé, avec l'infobulle **Cocher au moins un
     agent**, quand rien n'est coché.
+- **Comptes Claude Code** : avec plusieurs comptes sur la machine (voir
+  [Plusieurs comptes Claude Code](../README.fr.md#plusieurs-comptes-claude-code)), la ligne de Claude Code, tant
+  qu'elle est cochée, est suivie de « Comptes Claude Code trouvés : le setup s'applique à ceux qui sont cochés » et
+  d'une ligne par compte : une case, son organisation et son dossier (**Pas connecté** en ambre s'il n'a pas encore de
+  connexion ; l'infobulle donne le dossier). Tous sont cochés par défaut ; le setup va dans ceux qui sont cochés et
+  sort des autres. Après application, une ligne sous la coche indique « Claude Code : comptes {noms} » (ou « aucun
+  compte coché »).
 - **Voir les autres agents** / **Masquer les agents pas installés** affiche ou masque les agents que le setup connaît
   mais qui ne sont pas installés ici (estompés, **Pas installé**), et combien d'autres agents Herdr connaît sans réglage du setup.
 - **Aucun agent** : une carte ambre **Aucun agent de code sur ce Mac** : Herdr fonctionne sans, mais Revive et la
@@ -143,6 +150,49 @@ agendas et les capteurs s'affichent ici une fois leurs mods installés ».
 | **Connecter GitHub** | `gh` est installé et Pull requests ou Projet GitHub est installé, mais `gh` n'est pas connecté | **Connecter** : ferme la fenêtre et ouvre en bas un terminal qui lance `gh auth login` | **GitHub connecté** |
 | **Choisir les agendas** | Calendrier du jour est installé | **Choisir** : ouvre la fenêtre de réglage des agendas | **N agendas actifs**, bouton **Modifier** |
 | **Installer les capteurs** (facultatif) | Stats machine est installé et les outils de température et de ventilateurs manquent (`macmon` et iSMC sur macOS, `sensors` sur Linux, LibreHardwareMonitor sur Windows) | **Installer** : demande le mot de passe administrateur | S'ils ont été refusés dans Stats machine : **Capteurs pas installés**, une ligne discrète |
+
+### Navigateurs
+
+![Le volet Navigateurs : navigateur par défaut, exceptions par dossier et un navigateur absent](images/volchan-herd-browsers.png)
+
+Le navigateur qui ouvre les liens qu'ouvre Herdr : pages de Claude Code et de Plannotator, ports transférés, liens des
+mods (calendrier, graphe git, arborescence). Chaque machine qui fait tourner Herdr garde sa propre liste
+(`~/.local/state/herdr/browsers.json`, hors du dossier du setup) : le volet ne montre que celle de ce Mac (ou de ce PC).
+Les liens cliqués dans un terminal restent hors de portée : Herdr les ouvre dans le navigateur du système.
+
+- **Navigateur par défaut** : **Navigateur du système** (le choix du système, nommé à droite) ou l'un des navigateurs
+  trouvés sur cette machine, avec chacun de ses profils (famille Chromium : Chrome, Helium, Brave, Edge, Vivaldi… ;
+  Firefox). Les navigateurs sont cherchés au premier affichage du volet, puis gardés ; **Chercher à nouveau** après en
+  avoir installé un. Chacun montre sa propre icône, ou son initiale s'il n'en a pas.
+- **Exceptions par dossier** : une ligne par exception, avec son dossier, la machine où vit le dossier, les liens
+  qu'elle couvre (**Tous les liens**, **Liens Claude**, **Plannotator**, **Ports transférés**) et son navigateur et son
+  profil ; le crayon la modifie, la corbeille la retire après un clic sur **Retirer**. Les sous-dossiers sont compris ;
+  le dossier le plus profond gagne (à profondeur égale, un type de lien précis avant **Tous les liens**), puis le
+  navigateur par défaut, puis celui du système.
+- **Le dossier d'un lien** : celui du programme qui l'ouvre (Claude Code, Plannotator), sinon celui du space actif
+  (ports transférés, mods). Un lien ouvert sur une machine distante porte le dossier de cette machine : une exception
+  pour lui nomme la machine.
+- **Navigateur absent** : quand le navigateur d'une exception n'est plus installé, sa ligne est barrée et une carte
+  rouge indique « {navigateur} n'est plus installé sur ce Mac », avec **Choisir un autre** ; en attendant, ses liens
+  suivent la règle suivante. L'en-tête affiche « 1 exception vise un navigateur absent » et l'entrée de la barre
+  latérale un point.
+- **Ajouter une exception** :
+
+  ![Ajout d'une exception depuis le menu d'un space](images/volchan-herd-browsers-add.png)
+
+  - **Dossier** : saisi (`~` est le dossier personnel de la machine choisie dessous) ou choisi avec **Parcourir…**
+    (seulement les dossiers de cette machine) ; **Sous-dossiers compris** dessous.
+  - **Machine où vit le dossier** : ce Mac ou l'une des machines distantes de Herdr.
+  - **Liens** : **Tous les liens**, **Liens Claude**, **Plannotator** ou **Ports transférés**.
+  - **Navigateur** : une liste des navigateurs trouvés, chaque profil sur sa ligne, **Navigateur du système** en tête.
+  - Une ligne dessous compare avec les autres exceptions : « Plus profonde que ~/code (Liens Claude, Helium) : elle
+    gagne pour ce dossier », « ~/code/app reste plus profonde : ses liens gardent Chrome » ou « Remplace l'exception
+    déjà posée sur ce dossier pour ces liens ».
+  - **Ajouter l'exception** (ou **Enregistrer** en modification) écrit la liste ; **Annuler** la laisse telle quelle.
+- **Depuis un space** : **Navigateur…** dans le [menu d'un space](islands.fr.md#menus-du-clic-droit) ouvre ce volet avec
+  une nouvelle exception remplie à partir du dossier et de la machine du space.
+- **Essayer un dossier** : un dossier, une machine et un type de lien donnent le navigateur qui l'ouvrirait et pourquoi
+  (« Exception ~/code/acme-shop (Liens Claude) », « Aucune exception : navigateur par défaut de ce Mac »).
 
 ### Apparence
 

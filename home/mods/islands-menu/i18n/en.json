@@ -15,5 +15,6 @@
   "pane.menuClicks": "Use Herdr's right-click menu",
   "pane.programClicks": "Send right-clicks to the program",
   "pane.sendBack": "Send back to {name}",
-  "pane.close": "Close pane"
+  "pane.close": "Close pane",
+  "space.browser": "Browser…"
 }

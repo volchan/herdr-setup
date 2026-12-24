@@ -4,7 +4,7 @@ import { v_flex, h_flex, Scrollbar, TextareaState, Textarea } from "gpui-base";
 import { theme, props, shared, setShared, checking, window } from "herdr";
 import {
   QTYS, QTY_LABELS, lockOf, TODAY, STYLES, round, fmt, today, dayName, longDay, isoWeek, isLeave, dataOf, setStatus, statusOf, statusText,
-  modeOf, commitsOn, runPy, split, rowsKey, todoDays, dayKind,
+  modeOf, commitsOn, runPy, placesOf, split, rowsKey, todoDays, dayKind,
 } from "./data.js";
 import { t as tr, loadStrings } from "./i18n.js";
 import { icon, stateIcon, button, iconButton, segmented, dropdown, menuList } from "./ui.js";
@@ -91,7 +91,7 @@ export const EDITOR = {
     cx.spawn(async (cx) => {
       try {
         const lines = await commitsOn(taskId, day);
-        const r = lines.length ? await runPy(["suggest", JSON.stringify({ key, lines })], 300000) : { error: tr("editor.noCommit") };
+        const r = lines.length ? await runPy(["suggest", JSON.stringify({ key, lines, place: placesOf()[taskId] ?? {} })], 300000) : { error: tr("editor.noCommit") };
         if (r.error || !r.text) this.suggestError[key] = r.error ?? tr("editor.noSuggestion");
         else this.suggested[key] = { text: r.text, n: lines.length };
       } catch (e) { this.suggestError[key] = String(e); }

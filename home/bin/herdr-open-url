@@ -1,14 +1,31 @@
 #!/usr/bin/env node
-// Opens a page on the machine whose Herdr app shows this terminal.
-//   herdr-open-url <url>    Plannotator's browser (PLANNOTATOR_BROWSER), or any program's
+// Opens a page on the machine whose Herdr app shows this terminal, in the browser chosen for where it comes from.
+//   herdr-open-url <url>    Plannotator's browser (PLANNOTATOR_BROWSER), $BROWSER (gh, Python's webbrowser), any program's
 //   herdr-open-url --hook   Claude Code PostToolUse hook for artifact publishes (CLAUDE_CODE_ARTIFACT_AUTO_OPEN=0)
-// Reached from another machine's Herdr (a herdr-core under sshd, or a plain ssh login): artifact pages go to
-// ~/.local/state/herdr/open-urls, which that Herdr's port-forward mod drains and opens; Plannotator's
-// localhost:19432 is forwarded and opened by the same mod. A Herdr app running here also opens it here.
+//   herdr-open-url --open <url> --kind all|claude|plannotator|ports [--folder F] [--machine M] [--dry]
+//                           what the mods call: resolves the browser, then opens it here (--dry: prints the resolution)
+//   herdr-open-url --detect the browsers of this machine, as JSON (icons into the app's data/browser-icons)
+//   herdr-open-url --self-test
+// Reached from another machine's Herdr (a herdr-core under sshd, or a plain ssh login): pages go to
+// ~/.local/state/herdr/open-urls as "url<TAB>kind<TAB>folder" lines, which that Herdr's port-forward mod drains and opens
+// with --open --machine; Plannotator's localhost:19432 is forwarded and opened by the same mod (its line only says from
+// which folder). A Herdr app running here also opens it here.
+// The rules: ~/.local/state/herdr/browsers.json, each machine its own (Volchan's Herd › Browsers writes it):
+//   { "default": { "browser", "profile" } | null, "rules": [{ "folder", "machine", "kind", "browser", "profile" }] }
 // Set up by the herdr-setup installer (setup/configure.py, claude_open_here).
 const fs = require("fs"), path = require("path"), os = require("os"), { spawn, execFileSync } = require("child_process");
 
+const STATE = path.join(os.homedir(), ".local", "state", "herdr");
+const RULES = path.join(STATE, "browsers.json"), DETECTED = path.join(STATE, "browsers-detected.json");
+// image() in the mods only loads files under the Herdr home: the icons go to its data/ (out of git).
+const ICONS = path.join(process.env.HERDR_APP_HOME || path.join(__dirname, ".."), "data", "browser-icons");
+const KINDS = ["all", "claude", "plannotator", "ports"];
+const PLANNOTATOR = /^http:\/\/(localhost|127\.0\.0\.1):19432(\/|$)/;
+const WEB = /^https?:\/\/\S+$/;
+
 const PS = `Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,Name | % { $_.ProcessId, $_.ParentProcessId, ($_.Name -replace '\\.exe$','') -join ' ' }`;
+const powershell = (script, env = {}) => execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(script, "utf16le").toString("base64")],
+  { encoding: "utf8", timeout: 20000, windowsHide: true, env: { ...process.env, ...env } });
 
 function processes() {
   const out = process.platform === "win32"
@@ -28,32 +45,273 @@ function viewers() {
   return { remote, local: local || !remote };
 }
 
-function openHere(url) {
-  const [cmd, args] = process.platform === "win32" ? ["rundll32", ["url.dll,FileProtocolHandler", url]]
-    : [process.platform === "darwin" ? "open" : "xdg-open", [url]];
-  spawn(cmd, args, { detached: true, stdio: "ignore", windowsHide: true }).unref();
+// The system's own choice (also what any failure falls back to).
+function systemArgv(url) {
+  if (process.platform === "win32") return ["rundll32", "url.dll,FileProtocolHandler", url];
+  return [process.platform === "darwin" ? "open" : "xdg-open", url];
+}
+
+// Resolves once the program started (true) or could not start (false). argv only: no shell ever sees the URL.
+function launch([cmd, ...args]) {
+  return new Promise((done) => {
+    const child = spawn(cmd, args, { detached: true, stdio: "ignore", windowsHide: true });
+    child.on("error", () => done(false));
+    child.on("spawn", () => { child.unref(); done(true); });
+  });
+}
+
+// ---------- folders and rules ----------
+
+// Folders compare "/"-separated, without a trailing "/"; Windows paths (C:\…) case-insensitively.
+const winPath = (p) => /^[a-z]:[\\/]/i.test(p);
+function norm(p) {
+  let s = String(p).replace(/\\/g, "/");
+  if (s.length > 1) s = s.replace(/\/+$/, "") || "/";
+  return winPath(p) ? s.toLowerCase() : s;
+}
+const depth = (f) => norm(f).split("/").filter(Boolean).length;
+const within = (folder, top) => { const f = norm(folder), r = norm(top); return f === r || f.startsWith(r === "/" ? "/" : `${r}/`); };
+// A folder that came from another program or machine: absolute, no control characters; else none.
+const cleanFolder = (f) => (typeof f === "string" && f.length < 4096 && !/[\x00-\x1f\x7f]/.test(f) && (f.startsWith("/") || winPath(f)) ? f : null);
+
+function readJson(file) { try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return null; } }
+function readRules() {
+  const c = readJson(RULES) ?? {};
+  return { default: c.default?.browser ? c.default : null, rules: Array.isArray(c.rules) ? c.rules.filter((r) => r && cleanFolder(r.folder) && KINDS.includes(r.kind) && r.browser) : [] };
+}
+
+// The browser for a link: the deepest rule of the same machine whose folder holds it, for its kind or all (same depth:
+// its own kind first), then the machine's default, then the system's. A rule whose browser is gone is passed over;
+// a rule may name "system" (the system's browser, under a folder whose parent has another).
+function resolve(cfg, browsers, { kind = "all", folder = null, machine = null } = {}) {
+  const found = (id) => browsers.find((b) => b.id === id) ?? null;
+  const profileOf = (b, dir) => (dir && b.profiles?.some((p) => p.dir === dir) ? dir : null);
+  const rules = folder ? cfg.rules.map((r, i) => ({ r, i, d: depth(r.folder) }))
+    .filter(({ r }) => (r.machine || null) === (machine || null) && (r.kind === kind || r.kind === "all") && within(folder, r.folder))
+    .sort((a, b) => b.d - a.d || (b.r.kind === kind) - (a.r.kind === kind) || a.i - b.i) : [];
+  const skipped = [];
+  for (const { r } of rules) {
+    if (r.browser === "system") return { level: "rule", rule: r, browser: browsers.find((b) => b.system) ?? null, profile: null, system: true, skipped };
+    const b = found(r.browser);
+    if (b) return { level: "rule", rule: r, browser: b, profile: profileOf(b, r.profile), skipped };
+    skipped.push(r);
+  }
+  const d = cfg.default && found(cfg.default.browser);
+  if (d) return { level: "default", rule: null, browser: d, profile: profileOf(d, cfg.default.profile), skipped };
+  return { level: "system", rule: null, browser: browsers.find((b) => b.system) ?? null, profile: null, skipped };
+}
+
+// How each system starts a browser on a profile.
+const profileArgs = (b, dir) => (!dir ? [] : b.family === "chromium" ? [`--profile-directory=${dir}`] : b.family === "firefox" ? ["-P", dir] : []);
+function browserArgv(res, url, platform = process.platform) {
+  const b = res.browser;
+  if (res.level === "system" || res.system || !b) return systemArgv(url);
+  const extra = profileArgs(b, res.profile);
+  if (platform === "darwin") return extra.length ? ["open", "-na", b.path, "--args", ...extra, url] : ["open", "-b", b.id, url];
+  if (platform === "win32") return [b.path, ...extra, url];
+  // Linux: the .desktop Exec line, its URL field code filled, the others dropped.
+  const exec = Array.isArray(b.exec) && b.exec.length ? b.exec : [b.path, "%u"];
+  const out = [exec[0], ...extra];
+  let placed = false;
+  for (const a of exec.slice(1)) {
+    if (/^%[uUfF]$/.test(a)) { if (!placed) out.push(url); placed = true; }
+    else if (!/^%[a-zA-Z]$/.test(a)) out.push(a.replace(/%%/g, "%"));
+  }
+  if (!placed) out.push(url);
+  return out;
+}
+
+// ---------- detection ----------
+
+// Chromium-family profile folders, by system: macOS Application Support, Windows %LOCALAPPDATA%, Linux ~/.config.
+const CHROMIUM = [
+  { mac: "com.google.Chrome", win: /\\Google\\Chrome\\Application\\/i, linux: /^google-chrome(-stable)?$/, dir: ["Google/Chrome", "Google/Chrome/User Data", "google-chrome"] },
+  { mac: "com.google.Chrome.beta", win: /\\Google\\Chrome Beta\\/i, linux: /^google-chrome-beta$/, dir: ["Google/Chrome Beta", "Google/Chrome Beta/User Data", "google-chrome-beta"] },
+  { mac: "com.google.Chrome.dev", win: /\\Google\\Chrome Dev\\/i, linux: /^google-chrome-unstable$/, dir: ["Google/Chrome Dev", "Google/Chrome Dev/User Data", "google-chrome-unstable"] },
+  { mac: "com.google.Chrome.canary", win: /\\Google\\Chrome SxS\\/i, linux: /^$/, dir: ["Google/Chrome Canary", "Google/Chrome SxS/User Data", ""] },
+  { mac: "org.chromium.Chromium", win: /\\Chromium\\Application\\/i, linux: /^chromium(-browser)?$/, dir: ["Chromium", "Chromium/User Data", "chromium"] },
+  { mac: "net.imput.helium", win: /\\Helium\\/i, linux: /helium/i, dir: ["net.imput.helium", "imput/Helium/User Data", "net.imput.helium"] },
+  { mac: "com.brave.Browser", win: /\\Brave-Browser\\/i, linux: /^brave-browser$/, dir: ["BraveSoftware/Brave-Browser", "BraveSoftware/Brave-Browser/User Data", "BraveSoftware/Brave-Browser"] },
+  { mac: "com.microsoft.edgemac", win: /\\Microsoft\\Edge\\Application\\/i, linux: /^microsoft-edge$/, dir: ["Microsoft Edge", "Microsoft/Edge/User Data", "microsoft-edge"] },
+  { mac: "com.vivaldi.Vivaldi", win: /\\Vivaldi\\/i, linux: /^vivaldi(-stable)?$/, dir: ["Vivaldi", "Vivaldi/User Data", "vivaldi"] },
+];
+const FIREFOX = { mac: "org.mozilla.firefox", win: /\\Mozilla Firefox\\firefox\.exe$/i, linux: /^firefox(-esr)?$/ };
+
+function chromiumProfiles(dir) {
+  const cache = readJson(path.join(dir, "Local State"))?.profile?.info_cache;
+  return cache ? Object.entries(cache).map(([d, v]) => ({ dir: d, name: String(v?.name ?? d) })) : [];
+}
+function firefoxProfiles(dir) {
+  let ini = "";
+  try { ini = fs.readFileSync(path.join(dir, "profiles.ini"), "utf8"); } catch { return []; }
+  return ini.split(/^\[/m).filter((s) => /^Profile\d+\]/.test(s)).map((s) => /^Name=(.+)$/m.exec(s)?.[1]?.trim()).filter(Boolean).map((n) => ({ dir: n, name: n }));
+}
+
+// A browser's family and profiles, found by its bundle id (macOS), exe path (Windows) or .desktop name (Linux).
+function profilesOf(b) {
+  const home = os.homedir(), p = process.platform, i = p === "darwin" ? 0 : p === "win32" ? 1 : 2;
+  const base = [path.join(home, "Library", "Application Support"), process.env.LOCALAPPDATA ?? path.join(home, "AppData", "Local"), process.env.XDG_CONFIG_HOME ?? path.join(home, ".config")][i];
+  const is = (e) => (i === 0 ? e.mac === b.id : i === 1 ? e.win.test(b.path ?? "") : e.linux.test(b.id.replace(/\.desktop$/, "")));
+  const c = CHROMIUM.find(is);
+  if (c && c.dir[i]) return { family: "chromium", profiles: chromiumProfiles(path.join(base, c.dir[i])) };
+  if (is(FIREFOX)) {
+    const ff = [path.join(base, "Firefox"), path.join(process.env.APPDATA ?? path.join(home, "AppData", "Roaming"), "Mozilla", "Firefox"), path.join(home, ".mozilla", "firefox")][i];
+    return { family: "firefox", profiles: firefoxProfiles(ff) };
+  }
+  return { family: null, profiles: [] };
+}
+
+const iconFile = (id) => path.join(ICONS, `${id.replace(/[^\w.-]/g, "_")}.png`);
+
+// macOS: the https handlers that also open web pages (xhtml: leaves terminals out), the default one, 64 px icons.
+const MAC_DETECT = `ObjC.import('AppKit');
+function run(argv) {
+  const ws = $.NSWorkspace.sharedWorkspace, u = $.NSURL.URLWithString('https://example.com');
+  const def = ws.URLForApplicationToOpenURL(u), defPath = def.isNil() ? '' : def.path.js;
+  const apps = ws.URLsForApplicationsToOpenURL(u), out = [];
+  for (let i = 0; i < apps.count; i++) {
+    const p = apps.objectAtIndex(i).path.js, b = $.NSBundle.bundleWithPath(p);
+    if (b.isNil() || b.bundleIdentifier.isNil()) continue;
+    const info = b.infoDictionary, docs = JSON.stringify(ObjC.deepUnwrap(info.objectForKey('CFBundleDocumentTypes')) || []);
+    if (!/xhtml/i.test(docs)) continue;
+    const id = b.bundleIdentifier.js, name = ObjC.unwrap(info.objectForKey('CFBundleDisplayName')) || ObjC.unwrap(info.objectForKey('CFBundleName')) || p.split('/').pop().replace(/\\.app$/, '');
+    const file = argv[0] + '/' + id.replace(/[^\\w.-]/g, '_') + '.png';
+    const rep = $.NSBitmapImageRep.alloc.initWithBitmapDataPlanesPixelsWidePixelsHighBitsPerSampleSamplesPerPixelHasAlphaIsPlanarColorSpaceNameBytesPerRowBitsPerPixel(null, 64, 64, 8, 4, true, false, $.NSCalibratedRGBColorSpace, 0, 0);
+    $.NSGraphicsContext.saveGraphicsState;
+    $.NSGraphicsContext.setCurrentContext($.NSGraphicsContext.graphicsContextWithBitmapImageRep(rep));
+    ws.iconForFile(p).drawInRectFromRectOperationFraction($.NSMakeRect(0, 0, 64, 64), $.NSZeroRect, $.NSCompositingOperationSourceOver, 1);
+    $.NSGraphicsContext.restoreGraphicsState;
+    const ok = rep.representationUsingTypeProperties($.NSBitmapImageFileTypePNG, $()).writeToFileAtomically(file, true);
+    out.push({ id, name: String(name), path: p, icon: ok ? file : null, system: p === defPath });
+  }
+  return JSON.stringify(out);
+}`;
+
+// Windows: StartMenuInternet (user, machine, 32-bit), the https UserChoice, icons from the exe. Paths come in by env.
+const WIN_DETECT = `$ErrorActionPreference = 'SilentlyContinue'
+Add-Type -AssemblyName System.Drawing
+$choice = (Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\Shell\\Associations\\UrlAssociations\\https\\UserChoice').ProgId
+$seen = @{}; $list = @()
+foreach ($root in 'HKCU:\\SOFTWARE\\Clients\\StartMenuInternet', 'HKLM:\\SOFTWARE\\Clients\\StartMenuInternet', 'HKLM:\\SOFTWARE\\WOW6432Node\\Clients\\StartMenuInternet') {
+  foreach ($k in Get-ChildItem -LiteralPath $root) {
+    $id = $k.PSChildName
+    if ($seen[$id]) { continue }
+    $seen[$id] = 1
+    $name = (Get-ItemProperty -LiteralPath $k.PSPath).'(default)'
+    $cmd = (Get-ItemProperty -LiteralPath (Join-Path $k.PSPath 'shell\\open\\command')).'(default)'
+    if ($cmd -match '^\\s*"([^"]+)"') { $exe = $Matches[1] } else { $exe = ($cmd -split '\\s+')[0] }
+    if (-not $exe -or -not (Test-Path -LiteralPath $exe)) { continue }
+    $prog = (Get-ItemProperty -LiteralPath (Join-Path $k.PSPath 'Capabilities\\URLAssociations')).https
+    $icon = $null
+    try {
+      $file = Join-Path $env:HERDR_ICONS (($id -replace '[^\\w.-]', '_') + '.png')
+      $bmp = New-Object System.Drawing.Bitmap 64, 64
+      $g = [System.Drawing.Graphics]::FromImage($bmp)
+      $g.InterpolationMode = 'HighQualityBicubic'
+      $g.DrawImage([System.Drawing.Icon]::ExtractAssociatedIcon($exe).ToBitmap(), 0, 0, 64, 64)
+      $bmp.Save($file, [System.Drawing.Imaging.ImageFormat]::Png)
+      $icon = $file
+    } catch {}
+    if (-not $name) { $name = $id }
+    $list += [pscustomobject]@{ id = $id; name = [string]$name; path = $exe; icon = $icon; system = [bool]($prog -and $choice -and $prog -eq $choice) }
+  }
+}
+ConvertTo-Json -InputObject @($list) -Compress`;
+
+// Linux: the .desktop entries that take https URLs, the default from xdg-settings, an icon when a PNG is found.
+function desktopExec(line) {
+  const out = [];
+  for (const m of line.matchAll(/"((?:[^"\\]|\\.)*)"|(\S+)/g)) out.push(m[1] !== undefined ? m[1].replace(/\\(.)/g, "$1") : m[2]);
+  return out;
+}
+function linuxBrowsers() {
+  const home = os.homedir(), data = process.env.XDG_DATA_HOME ?? path.join(home, ".local", "share");
+  const dirs = [data, ...(process.env.XDG_DATA_DIRS ?? "/usr/local/share:/usr/share").split(":"), "/var/lib/flatpak/exports/share", path.join(data, "flatpak", "exports", "share"), "/var/lib/snapd/desktop"]
+    .map((d) => path.join(d, "applications"));
+  let def = "";
+  try { def = execFileSync("xdg-settings", ["get", "default-web-browser"], { encoding: "utf8", timeout: 4000 }).trim(); } catch {}
+  const seen = new Map();
+  for (const dir of dirs) {
+    let files = [];
+    try { files = fs.readdirSync(dir).filter((f) => f.endsWith(".desktop")); } catch { continue; }
+    for (const f of files) {
+      if (seen.has(f)) continue;
+      let text = "";
+      try { text = fs.readFileSync(path.join(dir, f), "utf8"); } catch { continue; }
+      const entry = text.split(/^\[/m).find((s) => s.startsWith("Desktop Entry]")) ?? "";
+      const get = (k) => new RegExp(`^${k}=(.*)$`, "m").exec(entry)?.[1]?.trim() ?? "";
+      const exec = desktopExec(get("Exec"));
+      const ok = get("MimeType").split(";").includes("x-scheme-handler/https") && get("NoDisplay") !== "true" && get("Hidden") !== "true" && exec.length;
+      seen.set(f, ok ? { id: f, name: get("Name") || f.replace(/\.desktop$/, ""), path: exec[0], exec, iconName: get("Icon"), system: f === def } : null);
+    }
+  }
+  return [...seen.values()].filter(Boolean).map(({ iconName, ...b }) => {
+    const sizes = ["64x64", "128x128", "48x48", "256x256"];
+    const candidates = path.isAbsolute(iconName) ? [iconName] : [...sizes.map((s) => `/usr/share/icons/hicolor/${s}/apps/${iconName}.png`), `/usr/share/pixmaps/${iconName}.png`];
+    const src = candidates.find((p) => p.endsWith(".png") && fs.existsSync(p));
+    let icon = null;
+    if (src) { try { fs.copyFileSync(src, iconFile(b.id)); icon = iconFile(b.id); } catch {} }
+    return { ...b, icon };
+  });
+}
+
+function detect() {
+  fs.mkdirSync(ICONS, { recursive: true });
+  let list = [];
+  try {
+    if (process.platform === "darwin") list = JSON.parse(execFileSync("osascript", ["-l", "JavaScript", "-e", MAC_DETECT, ICONS], { encoding: "utf8", timeout: 20000 }));
+    else if (process.platform === "win32") list = JSON.parse(powershell(WIN_DETECT, { HERDR_ICONS: ICONS }) || "[]");
+    else list = linuxBrowsers();
+  } catch { list = []; }
+  const browsers = (Array.isArray(list) ? list : [list]).filter((b) => b?.id && b.path).map((b) => ({ ...b, ...profilesOf(b) }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  fs.mkdirSync(STATE, { recursive: true });
+  fs.writeFileSync(DETECTED, JSON.stringify({ at: Date.now(), browsers }, null, 2) + "\n");
+  return browsers;
+}
+
+// The last detection, made again when a browser the rules name isn't in it or an app moved.
+function browsersFor(cfg) {
+  const cached = readJson(DETECTED)?.browsers;
+  if (!Array.isArray(cached)) return detect();
+  const wanted = [cfg.default?.browser, ...cfg.rules.map((r) => r.browser)].filter((id) => id && id !== "system");
+  const stale = cached.some((b) => b.path && !fs.existsSync(b.path)) || wanted.some((id) => !cached.some((b) => b.id === id));
+  return stale ? detect() : cached;
+}
+
+async function openResolved(url, where) {
+  const cfg = readRules(), plain = !cfg.default && !cfg.rules.length;
+  const res = plain ? { level: "system", browser: null, profile: null } : resolve(cfg, browsersFor(cfg), where);
+  if (!(await launch(browserArgv(res, url)))) await launch(systemArgv(url));
+}
+
+// ---------- the queue and the hook ----------
+
+// A queue line: "url<TAB>kind<TAB>folder"; an old line is the URL alone.
+function queueLine(url, kind, folder) { return [url, kind, cleanFolder(folder) ?? ""].join("\t"); }
+function parseLine(line) {
+  const [url = "", kind = "all", folder = ""] = line.replace(/\r$/, "").split("\t");
+  return { url, kind: KINDS.includes(kind) ? kind : "all", folder: cleanFolder(folder) };
+}
+
+async function deliver(url, kind, folder) {
+  const { remote, local } = viewers();
+  if (remote) {
+    fs.mkdirSync(STATE, { recursive: true });
+    fs.appendFileSync(path.join(STATE, "open-urls"), queueLine(url, kind, folder) + "\n");
+  }
+  if (local) await openResolved(url, { kind, folder: cleanFolder(folder), machine: null });
 }
 
 // An artifact opens at its first publish only: its later revisions (often dozens) leave the open page alone.
 function firstTime(url) {
-  const file = path.join(os.homedir(), ".local", "state", "herdr", "opened-artifacts");
+  const file = path.join(STATE, "opened-artifacts");
   let seen = [];
   try { seen = fs.readFileSync(file, "utf8").split("\n").filter(Boolean); } catch {}
   if (seen.includes(url)) return false;
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, [...seen.slice(-499), url].join("\n") + "\n");
   return true;
-}
-
-function deliver(url) {
-  const plannotator = /^http:\/\/(localhost|127\.0\.0\.1):19432(\/|$)/.test(url);
-  const { remote, local } = viewers();
-  if (remote && !plannotator) {
-    const dir = path.join(os.homedir(), ".local", "state", "herdr");
-    fs.mkdirSync(dir, { recursive: true });
-    fs.appendFileSync(path.join(dir, "open-urls"), url + "\n");
-  }
-  if (local) openHere(url);
 }
 
 // The page a publish made: the result's own "url", never one it merely lists (the type it came from,
@@ -77,12 +335,85 @@ function published(hook) {
   return /https:\/\/claude\.ai\/(?:code\/)?artifact\/[\w-]+/.exec(JSON.stringify(hook.tool_response ?? ""))?.[0] ?? null;
 }
 
-if (process.argv[2] === "--hook") {
+// ---------- self-test (opens nothing) ----------
+
+function selfTest() {
+  const assert = require("assert");
+  const B = [
+    { id: "com.apple.Safari", name: "Safari", path: "/Applications/Safari.app", system: true, family: null, profiles: [] },
+    { id: "net.imput.helium", name: "Helium", path: "/Applications/Helium.app", family: "chromium", profiles: [{ dir: "Default", name: "Me" }, { dir: "Profile 1", name: "Work" }] },
+    { id: "org.mozilla.firefox", name: "Firefox", path: "/Applications/Firefox.app", family: "firefox", profiles: [{ dir: "perso", name: "perso" }] },
+  ];
+  const cfg = { default: { browser: "org.mozilla.firefox", profile: "perso" }, rules: [
+    { folder: "/u/code", machine: null, kind: "claude", browser: "net.imput.helium", profile: null },
+    { folder: "/u/code/work", machine: null, kind: "all", browser: "net.imput.helium", profile: "Profile 1" },
+    { folder: "/u/code/work", machine: null, kind: "ports", browser: "com.apple.Safari", profile: null },
+    { folder: "/u/code/old", machine: null, kind: "all", browser: "gone.browser", profile: null },
+    { folder: "/home/x", machine: "nas", kind: "all", browser: "com.apple.Safari", profile: null },
+    { folder: "C:\\Users\\X\\Code", machine: null, kind: "all", browser: "com.apple.Safari", profile: null },
+  ] };
+  const r = (where) => { const x = resolve(cfg, B, where); return [x.level, x.browser?.id ?? null, x.profile]; };
+  assert.deepStrictEqual(r({ kind: "claude", folder: "/u/code/blog" }), ["rule", "net.imput.helium", null]);
+  assert.deepStrictEqual(r({ kind: "claude", folder: "/u/code" }), ["rule", "net.imput.helium", null]);
+  assert.deepStrictEqual(r({ kind: "all", folder: "/u/code/blog" }), ["default", "org.mozilla.firefox", "perso"], "a claude rule leaves other links");
+  assert.deepStrictEqual(r({ kind: "claude", folder: "/u/codex" }), ["default", "org.mozilla.firefox", "perso"], "a sibling folder");
+  assert.deepStrictEqual(r({ kind: "claude", folder: "/u/code/work/app" }), ["rule", "net.imput.helium", "Profile 1"], "deeper wins over kind");
+  assert.deepStrictEqual(r({ kind: "ports", folder: "/u/code/work/" }), ["rule", "com.apple.Safari", null], "same depth: own kind first");
+  assert.deepStrictEqual(r({ kind: "claude", folder: "/u/code/old/x" }), ["rule", "net.imput.helium", null], "missing browser: next level");
+  assert.deepStrictEqual(r({ kind: "all", folder: "/home/x/y" }), ["default", "org.mozilla.firefox", "perso"], "another machine's rule");
+  assert.deepStrictEqual(r({ kind: "all", folder: "/home/x/y", machine: "nas" }), ["rule", "com.apple.Safari", null]);
+  assert.deepStrictEqual(r({ kind: "all", folder: "c:/users/x/code/app" }), ["rule", "com.apple.Safari", null], "Windows paths");
+  assert.deepStrictEqual(r({ kind: "claude" }), ["default", "org.mozilla.firefox", "perso"], "no folder");
+  const sys = resolve({ default: cfg.default, rules: [{ folder: "/u/x", kind: "all", browser: "system" }] }, B, { folder: "/u/x/y" });
+  assert.deepStrictEqual([sys.level, sys.browser.id, browserArgv(sys, "https://a.b/", "darwin")], ["rule", "com.apple.Safari", ["open", "https://a.b/"]], "a system rule");
+  assert.strictEqual(resolve({ default: null, rules: [] }, B, { kind: "all", folder: "/u" }).level, "system");
+  assert.strictEqual(resolve({ default: { browser: "gone" }, rules: [] }, B, {}).browser.id, "com.apple.Safari", "system: the detected default");
+  assert.strictEqual(resolve({ default: { browser: "net.imput.helium", profile: "Nope" }, rules: [] }, B, {}).profile, null, "unknown profile dropped");
+  const url = "https://claude.ai/artifact/x";
+  assert.deepStrictEqual(browserArgv({ level: "rule", browser: B[1], profile: "Profile 1" }, url, "darwin"), ["open", "-na", "/Applications/Helium.app", "--args", "--profile-directory=Profile 1", url]);
+  assert.deepStrictEqual(browserArgv({ level: "rule", browser: B[0], profile: null }, url, "darwin"), ["open", "-b", "com.apple.Safari", url]);
+  assert.deepStrictEqual(browserArgv({ level: "rule", browser: B[2], profile: "perso" }, url, "darwin"), ["open", "-na", "/Applications/Firefox.app", "--args", "-P", "perso", url]);
+  assert.deepStrictEqual(browserArgv({ level: "rule", browser: { ...B[1], path: "C:\\h\\chrome.exe" }, profile: "Default" }, url, "win32"), ["C:\\h\\chrome.exe", "--profile-directory=Default", url]);
+  assert.deepStrictEqual(browserArgv({ level: "rule", browser: { ...B[2], exec: ["/usr/bin/firefox", "--new-window", "%u", "%i"] }, profile: "perso" }, url, "linux"), ["/usr/bin/firefox", "-P", "perso", "--new-window", url]);
+  assert.deepStrictEqual(browserArgv({ level: "rule", browser: { id: "x.desktop", exec: ["/opt/x"] }, profile: null }, url, "linux"), ["/opt/x", url]);
+  assert.deepStrictEqual(desktopExec('"/opt/my app/x" --a "b c" %U'), ["/opt/my app/x", "--a", "b c", "%U"]);
+  assert.deepStrictEqual(parseLine(url), { url, kind: "all", folder: null }, "an old line");
+  assert.deepStrictEqual(parseLine(queueLine(url, "claude", "/u/code")), { url, kind: "claude", folder: "/u/code" });
+  assert.deepStrictEqual(parseLine(`${url}\tweird\trelative/x`), { url, kind: "all", folder: null });
+  assert.strictEqual(queueLine(url, "claude", "/u/a\nb"), `${url}\tclaude\t`, "control characters dropped");
+  assert.strictEqual(within("/u/codex", "/u/code"), false);
+  assert.strictEqual(within("/u/code", "/"), true);
+  console.log("herdr-open-url: self-test ok");
+}
+
+// ---------- command line ----------
+
+const opt = (name) => { const i = process.argv.indexOf(name); return i > 2 ? process.argv[i + 1] ?? null : null; };
+
+const cmd = process.argv[2] ?? "";
+if (cmd === "--hook") {
   let input = "";
   process.stdin.on("data", (c) => (input += c)).on("end", () => {
     let hook = {};
     try { hook = JSON.parse(input); } catch {}
     const url = published(hook);
-    if (url && firstTime(url)) deliver(url);
+    if (url && firstTime(url)) deliver(url, "claude", hook.cwd ?? process.cwd());
   });
-} else if (/^https?:\/\//.test(process.argv[2] ?? "")) deliver(process.argv[2]);
+} else if (cmd === "--detect") {
+  process.stdout.write(JSON.stringify(detect()) + "\n");
+} else if (cmd === "--self-test") {
+  selfTest();
+} else if (cmd === "--open") {
+  const url = process.argv[3] ?? "", kind = opt("--kind") ?? "all";
+  if (!WEB.test(url) || !KINDS.includes(kind)) { console.error("herdr-open-url: --open needs an http(s) URL and --kind all|claude|plannotator|ports"); process.exit(2); }
+  const where = { kind, folder: cleanFolder(opt("--folder")), machine: opt("--machine") || null };
+  if (process.argv.includes("--dry")) {
+    const cfg = readRules(), res = resolve(cfg, browsersFor(cfg), where);
+    process.stdout.write(JSON.stringify({ ...res, argv: browserArgv(res, url) }) + "\n");
+  } else openResolved(url, where);
+} else if (WEB.test(cmd)) {
+  deliver(cmd, PLANNOTATOR.test(cmd) ? "plannotator" : "all", process.cwd());
+} else if (/^[a-z][\w+.-]*:/i.test(cmd) && viewers().local) {
+  // Other schemes ($BROWSER may get file: or mailto:): the system's own handler, here.
+  launch(systemArgv(cmd));
+}

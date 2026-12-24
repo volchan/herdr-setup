@@ -1,5 +1,11 @@
 # Journal des modifications
 
+## 2026.12.24.2
+- Navigateurs : un navigateur par défaut par machine et des exceptions par dossier (sous-dossiers compris, par type de lien : liens Claude, Plannotator, ports), page Navigateurs dans Volchan's Herd avec les icônes des navigateurs trouvés, « Navigateur… » dans le menu d'un space, BROWSER exporté pour gh et les autres outils
+- Comptes Claude Code : le setup va dans chaque compte trouvé (dossier par défaut, ~/.claude-*, profils shell, programs.json), à cocher dans Volchan's Herd › Agents ; la barre de session nomme le compte quand il y en a plusieurs
+- Temps : Atiméüs appelé depuis cet ordinateur, commentaires rédigés sur le space lié ; réglages Agent avec un compte par rangée et son état, ouverture immédiate ; connexion Claude expirée signalée avec « Se reconnecter »
+- Ports : les serveurs Linux détachés de leur terminal Herdr (Plannotator) sont redirigés
+
 ## 2026.12.24.1
 - Sécurité : clé de l'éditeur vérifiée par sa partie publique, fusion exacte du commit relu, versions plus anciennes refusées, tâche Windows sans code modifiable en admin, page HTML distante servie derrière un jeton, copies scp en SFTP.
 Mises à jour : modifications du setup gardées dans les mods renommés, fichiers retirés supprimés, désinstallation possible après une première installation, Python 3.9 et Herdr 0.1.21 minimum.

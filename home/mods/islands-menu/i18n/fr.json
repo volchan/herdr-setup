@@ -15,5 +15,6 @@
   "pane.menuClicks": "Utiliser le menu du clic droit de Herdr",
   "pane.programClicks": "Envoyer les clics droits au programme",
   "pane.sendBack": "Renvoyer sous {name}",
-  "pane.close": "Fermer le pane"
+  "pane.close": "Fermer le pane",
+  "space.browser": "Navigateur…"
 }

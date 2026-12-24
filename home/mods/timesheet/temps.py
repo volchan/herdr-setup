@@ -30,8 +30,10 @@ from pathlib import Path
 
 STATE = Path.home() / ".local/state/herdr"
 DRAFTS = STATE / "temps-drafts.json"
-HERE = Path(__file__).resolve().parent
 CLAUDE = shutil.which("claude") or str(Path.home() / ".local/bin/claude")
+HC = shutil.which("hc") or str(Path.home() / ".local/bin/hc")
+# Comments are written on the machine of the space linked to the project, by the claude signed in there.
+REMOTE_CLAUDE = 'c=$(command -v claude || echo "$HOME/.local/bin/claude"); "$c" -p "$1" --model haiku --tools "" --strict-mcp-config </dev/null'
 GET = "mcp__claude_ai_atimeus__get_timesheet"
 
 
@@ -45,8 +47,12 @@ def claude_calls(tools: list[str], prompt: str) -> list[tuple[str, dict, str]]:
         if out or not refused:
             break
     if not out:
-        err = (f"Connecteur « {refused} » refusé : connexion à refaire sur claude.ai" if refused
-               else (stderr.strip().splitlines() or ["claude -p sans résultat"])[-1])
+        if refused:
+            err = f"Connecteur « {refused} » refusé : connexion à refaire sur claude.ai"
+        elif "claude auth login" in stderr:
+            err = "Connexion Claude expirée : se reconnecter (claude auth login)"
+        else:
+            err = (stderr.strip().splitlines() or ["claude -p sans résultat"])[-1]
         raise SystemExit(json.dumps({"error": err}))
     return out
 
@@ -55,13 +61,17 @@ def claude_once(tools: list[str], prompt: str) -> tuple[list[tuple[str, dict, st
     p = subprocess.run(
         [CLAUDE, "-p", prompt, "--model", "haiku", "--tools", "", "--allowedTools", *tools,
          "--output-format", "stream-json", "--verbose"],
-        capture_output=True, text=True, timeout=240, cwd=STATE, stdin=subprocess.DEVNULL)
-    uses, out, refused = {}, [], None
+        # claude.ai connectors connect in the background by default: the reply could come before Atiméüs is there.
+        capture_output=True, text=True, timeout=240, cwd=STATE, stdin=subprocess.DEVNULL,
+        env={**os.environ, "MCP_CONNECTION_NONBLOCKING": "false"})
+    uses, out, refused, failed = {}, [], None, ""
     for line in p.stdout.splitlines():
         try:
             ev = json.loads(line)
         except ValueError:
             continue
+        if isinstance(ev, dict) and ev.get("type") == "result" and ev.get("is_error"):
+            failed = str(ev.get("result") or "")
         msg = ev.get("message") if isinstance(ev, dict) else None
         for c in (msg.get("content") or [] if isinstance(msg, dict) else []):
             if not isinstance(c, dict):
@@ -78,7 +88,7 @@ def claude_once(tools: list[str], prompt: str) -> tuple[list[tuple[str, dict, st
                 body = c.get("content")
                 text = "".join(b.get("text", "") for b in body) if isinstance(body, list) else str(body)
                 out.append((*uses[c["tool_use_id"]], text.replace("\r", "")))
-    return out, refused, p.stderr
+    return out, refused, "\n".join(x for x in (p.stderr.strip(), failed) if x)
 
 
 def claude(tool: str, prompt: str) -> list[tuple[dict, str]]:
@@ -121,7 +131,7 @@ def draft(day: str) -> list[dict]:
 def default_task() -> dict | None:
     """The first project task of tasks.json (written by `temps.py tasks`): used for days typed by hand."""
     try:
-        t = json.loads((HERE / "tasks.json").read_text(encoding="utf-8"))["projectTasks"][0]
+        t = json.loads((STATE / "tasks.json").read_text(encoding="utf-8"))["projectTasks"][0]
         return {"taskId": t["taskId"], "label": f'{t.get("project", "")} · {t.get("name", "")}'}
     except (FileNotFoundError, ValueError, KeyError, IndexError):
         return None
@@ -164,7 +174,7 @@ def timesheets(months: list[tuple[int, int]], required: list[tuple[int, int]] | 
 def tasks_known() -> list[dict]:
     """The declarable tasks of tasks.json (written by `temps.py tasks`), project tasks first."""
     try:
-        t = json.loads((HERE / "tasks.json").read_text(encoding="utf-8"))
+        t = json.loads((STATE / "tasks.json").read_text(encoding="utf-8"))
     except (FileNotFoundError, ValueError):
         return []
     return ([{"taskId": x["taskId"], "label": f'{x.get("project", "")} · {x.get("name", "")}', "group": x.get("project") or "Projets", "kind": "project"}
@@ -178,37 +188,62 @@ def entry_row(e: dict, labels: dict) -> dict:
     return {"workId": e["workId"], "taskId": e["taskId"], "label": label, "qty": float(e.get("quantity") or 0), "comment": e.get("comment") or ""}
 
 
-def summarize_many(items: dict[str, list[str]], force: bool = False) -> dict[str, str]:
-    """One comment per key from its commit lines, in a single claude -p call; cached by key and commit list.
-    `force`: written again even when cached (a new suggestion asked from the editor)."""
+def write_comments(missing: dict[str, list[str]], place: dict) -> tuple[dict, str | None]:
+    """{key: comment} for `missing`, written by claude on `place`'s machine (this computer when it has none), in one call.
+    Commit subjects are untrusted text: the call gets no tool and no MCP server at all."""
+    prompt = ("Pour chaque clé du JSON ci-dessous, écris UN commentaire de saisie de temps en français (une à trois phrases "
+              "courtes, style télégraphique, sans retour à la ligne) à partir des commits du jour (ticket puis sujet). "
+              "Regroupe par thème (Corrections, Migration, Auth, Outillage...), cite les tickets entre parenthèses, ignore le "
+              "bruit (style, merge, docs). Réponds uniquement par un objet JSON {clé: commentaire}, mêmes clés.\n\n"
+              + json.dumps(missing, ensure_ascii=False))
+    machine, folder = place.get("machine"), place.get("folder") or ""
+    if machine:
+        cmd = [HC, "exec", "--on", machine, "--timeout", "240", *(["--cwd", folder] if folder else []), "--", "bash", "-lc", REMOTE_CLAUDE, "_", prompt]
+        cwd = STATE
+    else:
+        cmd = [CLAUDE, "-p", prompt, "--model", "haiku", "--tools", "", "--strict-mcp-config"]
+        cwd = folder if folder and Path(folder).is_dir() else STATE
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=300, cwd=cwd, stdin=subprocess.DEVNULL)
+        out, err = p.stdout, p.stderr
+    except (OSError, subprocess.TimeoutExpired) as e:
+        out, err = "", str(e)
+    try:
+        return json.loads(out[out.index("{"):out.rindex("}") + 1]), None
+    except ValueError:
+        where = machine or "cet ordinateur"
+        if "claude auth login" in out + err:
+            return {}, f"Connexion Claude expirée sur {where} : lancer claude auth login dans un de ses terminaux"
+        return {}, f"Pas de suggestion de {where} : " + ((out + err).strip().splitlines() or ["aucune réponse"])[-1][:160]
+
+
+def summarize_many(items: dict[str, list[str]], places: dict | None = None, force: bool = False) -> tuple[dict[str, str], str | None]:
+    """One comment per key ("taskId|day") from its commit lines, one claude call per machine; cached by key and commit list.
+    `places`: {taskId: {"machine", "folder"}} of the spaces linked to the projects. `force`: written again even when cached
+    (a new suggestion asked from the editor). Returns the comments and a machine's failure, if any."""
     cache_file = STATE / "temps-propositions-projets.json"
     try:
         cache = json.loads(cache_file.read_text(encoding="utf-8"))
     except (FileNotFoundError, ValueError):
         cache = {}
     missing = dict(items) if force else {k: v for k, v in items.items() if cache.get(k, {}).get("key") != "\n".join(v)}
-    if missing:
-        prompt = ("Pour chaque clé du JSON ci-dessous, écris UN commentaire de saisie de temps en français (une à trois phrases "
-                  "courtes, style télégraphique, sans retour à la ligne) à partir des commits du jour (ticket puis sujet). "
-                  "Regroupe par thème (Corrections, Migration, Auth, Outillage...), cite les tickets entre parenthèses, ignore le "
-                  "bruit (style, merge, docs). Réponds uniquement par un objet JSON {clé: commentaire}, mêmes clés.\n\n"
-                  + json.dumps(missing, ensure_ascii=False))
-        # Commit subjects are untrusted text: this call gets no tool and no MCP server at all.
-        p = subprocess.run([CLAUDE, "-p", prompt, "--model", "haiku", "--tools", "", "--strict-mcp-config"], capture_output=True, text=True,
-                           timeout=240, cwd=STATE, stdin=subprocess.DEVNULL)
-        out = p.stdout
-        try:
-            got = json.loads(out[out.index("{"):out.rindex("}") + 1])
-        except ValueError:
-            got = {}
+    groups: dict[str, tuple[dict, dict]] = {}
+    for k, v in missing.items():
+        place = (places or {}).get(k.split("|")[0]) or {}
+        groups.setdefault(json.dumps(place, sort_keys=True), (place, {}))[1][k] = v
+    error = None
+    for place, group in groups.values():
+        got, failed = write_comments(group, place)
+        error = failed or error
         for k, text in got.items():
-            if k in missing and isinstance(text, str) and text.strip():
-                cache[k] = {"key": "\n".join(missing[k]), "text": text.strip().replace("\n", " ")}
+            if k in group and isinstance(text, str) and text.strip():
+                cache[k] = {"key": "\n".join(group[k]), "text": text.strip().replace("\n", " ")}
+    if groups:
         cache_file.write_text(json.dumps(cache, ensure_ascii=False, indent=1), encoding="utf-8")
-    return {k: cache[k]["text"] for k in items if k in cache and cache[k].get("key") == "\n".join(items[k])}
+    return {k: cache[k]["text"] for k in items if k in cache and cache[k].get("key") == "\n".join(items[k])}, error
 
 
-def project_proposals(commits: dict, days: list[str]) -> dict:
+def project_proposals(commits: dict, days: list[str], places: dict | None = None) -> dict:
     """{day: {taskId: {"n": commits, "text": comment}}}: commits come from the spaces linked to each project (gathered by
     the panel on their machines); comments are written only for `days`."""
     out = {}
@@ -216,7 +251,7 @@ def project_proposals(commits: dict, days: list[str]) -> dict:
         for day, lines in (by_day or {}).items():
             if lines:
                 out.setdefault(day, {})[task_id] = {"n": len(lines)}
-    texts = summarize_many({f"{t}|{d}": commits[t][d] for d in days for t in out.get(d, {})})
+    texts, _ = summarize_many({f"{t}|{d}": commits[t][d] for d in days for t in out.get(d, {})}, places)
     for key, text in texts.items():
         t, d = key.split("|")
         out[d][t]["text"] = text
@@ -230,7 +265,7 @@ def state(opts: dict | None = None) -> dict:
     shown = (int(month[:4]), int(month[5:7]))
     current = shown == (now.year, now.month)
     previous = (shown[0] - (shown[1] == 1), shown[1] - 1 or 12)
-    tasks_file = HERE / "tasks.json"
+    tasks_file = STATE / "tasks.json"
     age = time.time() - tasks_file.stat().st_mtime if tasks_file.exists() else None
     # New projects show up within a week; an unusable list is retried hourly without blocking the refresh.
     if age is None or age > 7 * 86400 or (not tasks_known() and age > 3600):
@@ -269,7 +304,7 @@ def state(opts: dict | None = None) -> dict:
     return {"month": month, "days": days, "today": today, "pastTodo": past_todo, "status": status, "editable": editable,
             "locked": [d for d in days if not editable.get(d[:7])], "openDays": open_days, "declared": declared,
             "entries": entries, "tasks": task_list, "defaultTask": default_task(), "drafts": drafts,
-            "projects": project_proposals(commits, sorted(set(want) | {today})),
+            "projects": project_proposals(commits, sorted(set(want) | {today}), opts.get("places")),
             "at": int(time.time() * 1000)}
 
 
@@ -359,6 +394,22 @@ def demo():
         ([b], [{"taskId": "B", "qty": 0.25, "comment": ""}])
     assert plan([a], []) == ([a], [])
     assert validate("d", [{"taskId": "A", "qty": 0.75}, {"taskId": "B", "qty": 0.5}]) == ["d: somme des qty > 1"]
+    # One comment call per machine of the linked spaces, failures kept, comments cached.
+    global STATE, write_comments
+    import tempfile
+    real_state, real_write, calls = STATE, write_comments, []
+    STATE = Path(tempfile.mkdtemp())
+
+    def write_comments(missing, place):
+        calls.append((place.get("machine"), sorted(missing)))
+        return ({}, "off") if place.get("machine") == "off" else ({k: f"c {k}" for k in missing}, None)
+    try:
+        texts, error = summarize_many({"A|d": ["x"], "B|d": ["y"], "C|d": ["z"]}, {"A": {"machine": "pod"}, "B": {"machine": "pod"}, "C": {"machine": "off"}})
+        assert sorted(calls) == [("off", ["C|d"]), ("pod", ["A|d", "B|d"])] and texts == {"A|d": "c A|d", "B|d": "c B|d"} and error == "off"
+        calls.clear()
+        assert summarize_many({"A|d": ["x"]}, {"A": {"machine": "pod"}})[0] == {"A|d": "c A|d"} and not calls
+    finally:
+        STATE, write_comments = real_state, real_write
 
 
 def timesheet(day: str) -> dict:
@@ -376,16 +427,20 @@ def tasks() -> dict:
     # A connector error comes back as text: never let it replace the task list.
     if not isinstance(data, dict) or not (data.get("projectTasks") or data.get("activities")):
         raise SystemExit(json.dumps({"error": "Liste des projets Atiméüs illisible : " + text.strip()[:160]}, ensure_ascii=False))
-    tmp = HERE / "tasks.json.tmp"
+    tmp = STATE / "tasks.json.tmp"
     tmp.write_text(text, encoding="utf-8")
-    tmp.replace(HERE / "tasks.json")
+    tmp.replace(STATE / "tasks.json")
     return data
 
 
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "state"
     extra = json.loads(sys.argv[3]) if len(sys.argv) > 3 else None
-    suggest = lambda a: {"text": summarize_many({a["key"]: a["lines"]}, force=True).get(a["key"])} if a.get("lines") else {"error": "aucun commit ce jour-là"}
+    def suggest(a):
+        if not a.get("lines"):
+            return {"error": "aucun commit ce jour-là"}
+        texts, error = summarize_many({a["key"]: a["lines"]}, {a["key"].split("|")[0]: a.get("place") or {}}, force=True)
+        return {"text": texts[a["key"]]} if a["key"] in texts else {"error": error or "aucune suggestion"}
     actions = {"suggest": lambda: suggest(json.loads(sys.argv[2])), "state": lambda: state(json.loads(sys.argv[2]) if len(sys.argv) > 2 else None), "tasks": tasks, "demo": demo,
                "save": lambda: save(sys.argv[2], extra or [])}
     if cmd not in actions:

@@ -33,7 +33,7 @@ for git, pull requests, calendars, machines, containers and more. It runs on mac
 
 | Mod | What it does |
 |-----|--------------|
-| [Volchan's Herd](docs/volchan-herd.md) | The setup's home: agents, connections, appearance, Revive, optional mods, machines, backup and uninstall |
+| [Volchan's Herd](docs/volchan-herd.md) | The setup's home: agents, connections, browsers by folder, appearance, Revive, optional mods, machines, backup and uninstall |
 | [Updates](docs/mod-updates.md) | Setup updates and every external mod the setup follows, with what changed |
 | [Wallpaper](docs/wallpaper.md) | The window's background image, how it fits, and the islands' opacity |
 | [Islands](docs/islands.md) | The islands look: sidebar, rail, tabs, spaces, agents list, panes, menus, toasts |
@@ -128,7 +128,7 @@ After the install, open the **Volchan's Herd** window with the package icon at t
 carries a small mark while something is left to do (agents to choose, settings, optional mods to decide; mods set to
 **Never** don't count; agents and mods even before the window was ever opened). The window opens on **Overview**,
 which lists what is left under **To do**, then what is already in place; a sidebar leads to each section (Agents,
-Connections, Appearance, Revive, Mods, Machines, Backup). The window doesn't open by itself, except to follow an
+Connections, Browsers, Appearance, Revive, Mods, Machines, Backup). The window doesn't open by itself, except to follow an
 install still running after a reload, or to ask a new remote machine's agents.
 
 ![The Volchan's Herd window](docs/images/volchan-herd-welcome.png)
@@ -145,6 +145,10 @@ install still running after a reload, or to ask a new remote machine's agents.
 
 The window stays available afterwards: it is where to change agents, add a skipped mod, find the first backup or uninstall.
 See [docs/volchan-herd.md](docs/volchan-herd.md).
+
+Its **Browsers** section picks the browser that opens Herdr's links (Claude Code and Plannotator pages, forwarded
+ports, links from the mods), with exceptions by folder and machine; each machine that runs Herdr keeps its own list.
+Links Cmd-clicked (Ctrl-clicked) in a terminal are not covered: they open in the system browser.
 
 ## Updates
 
@@ -166,7 +170,8 @@ In the Volchan's Herd window, in the **Backup** section, click **Uninstall the s
 
 1. puts back the Herdr folder from before the setup (`~/.config/herdr-app.backup-before-volchan-herd`),
 2. keeps the current one next to it, in `~/.config/herdr-app.removed-<date>`: nothing is deleted,
-3. removes what the setup added to Claude Code (hooks, environment, the session-bar plugin) and, on Windows, the core
+3. removes what the setup added to Claude Code in each of its accounts (hooks, environment, the session-bar plugin)
+   and, on Windows, the core
    guard's tasks (one permission prompt),
 4. restarts Herdr.
 
@@ -187,6 +192,32 @@ To return to the setup, run the install command again.
 - `AGENTS.local.md` (the notes every agent reads) is installed only when missing and never replaced. The same goes
   for `CLAUDE.md`, unless it is a copy shipped by an older version of the setup.
 
+## Several Claude Code accounts
+
+Claude Code keeps an account in a config folder: `~/.claude` by default, another one when it runs with
+`CLAUDE_CONFIG_DIR` set (for example a work account in `~/.claude-work`). The setup finds the accounts of this computer
+the same way everywhere:
+
+- `~/.claude`, the default account;
+- each `~/.claude-*` folder that holds a `.claude.json`;
+- each folder a shell profile sets `CLAUDE_CONFIG_DIR` to: `.zshrc`, `.zprofile`, `.zshenv`, `.bashrc`, `.bash_profile`,
+  `.profile`, fish's `config.fish` and the PowerShell profile, a hook that picks the account by folder included;
+- each folder named in Herdr's `programs.json` (an agent started as `env CLAUDE_CONFIG_DIR=… claude`).
+
+What the setup does with them:
+
+- The installer adds its Claude Code settings (pages open on the viewing machine, the session-bar plugin) to every
+  account, and uninstalling removes them from every account. With several accounts, the Volchan's Herd window lists
+  them under Claude Code in [Agents](docs/volchan-herd.md#agents), each with a checkbox, all checked by default: the
+  setup goes into the checked ones and is taken out of the others. An account found later gets the settings at the
+  next install or update.
+- The [session bar](docs/session-bar.md) names the account a Claude Code session runs under (its organisation) when
+  there are several.
+- The [timesheet](docs/timesheet.md) lists them in its Agent settings, each with whether it reaches Atiméüs, and calls
+  Atiméüs with the one picked.
+- Claude Code runs under the default account with `CLAUDE_CONFIG_DIR` unset (on macOS, setting it to `~/.claude` is
+  another login), under the others with it set, whatever the shell profile exports.
+
 ## External mods
 
 Some mods come from other projects: filetree, file-icons, session-bar, git-graph, auto-title and the islands mods
@@ -205,6 +236,7 @@ Run from the clone (`python` on Windows).
 | `python3 setup/configure.py --add a,b` | Install these optional mods |
 | `python3 setup/configure.py --never a,b` | Stop offering these mods |
 | `python3 setup/configure.py --agents claude,codex --main claude` | Set the agents the setup works with |
+| `… --claude-accounts ~/.claude,~/.claude-work` | With `--agents`: the Claude Code accounts the setup goes into (see [Several Claude Code accounts](#several-claude-code-accounts)) |
 | `python3 setup/configure.py --check` | Check for a newer version (JSON) |
 | `python3 setup/configure.py --update` | Update, keeping the installed mods and earlier choices |
 | `python3 setup/configure.py --doctor` | Show what is installed and what each mod still needs (JSON) |

@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026.12.24.2
+- Browsers: a default browser per machine and folder exceptions (subfolders included, per link kind: Claude links, Plannotator, ports), a Browsers page in Volchan's Herd with the icons of the browsers found, "Browser…" in a space's menu, BROWSER exported for gh and other tools
+- Claude Code accounts: the setup goes into every account found (default folder, ~/.claude-*, shell profiles, programs.json), checked in Volchan's Herd › Agents; the session bar names the account when there are several
+- Timesheet: Atiméüs called from this computer, comments written on the linked space; Agent settings with one row per account and its state, instant to open; expired Claude login shown with "Sign in again"
+- Ports: Linux servers detached from their Herdr terminal (Plannotator) are forwarded
+
 ## 2026.12.24.1
 - Security: publisher key checked by its public half, exact merge of the reviewed commit, older versions refused, Windows task without admin-editable code, remote HTML page served behind a token, scp copies over SFTP.
 Updates: setup changes kept in renamed mods, removed files deleted, uninstall possible after a first install, Python 3.9 and Herdr 0.1.21 minimum.

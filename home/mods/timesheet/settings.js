@@ -1,13 +1,21 @@
 // Settings dialog: every change is written to config.json at once and shared with the panel.
 import { div } from "gpui-kit";
 import { v_flex, h_flex, InputState } from "gpui-base";
-import { theme, setShared, spaces } from "herdr";
-import { CONFIG, setConfigLocal, loadConfig, saveConfig, hhmm, shiftTime, parseTime, dataOf, linkOf, modeOf, linkedTo, linkPlace, placeOf } from "./data.js";
+import { theme, setShared, spaces, home } from "herdr";
+import {
+  CONFIG, setConfigLocal, loadConfig, saveConfig, hhmm, shiftTime, parseTime, dataOf, linkOf, modeOf, linkedTo, linkPlace, placeOf,
+  AGENTS, installedAgents, claudeAccounts, chosenAccount, signIn, readChecks, checkAtimeus, openConnectors,
+} from "./data.js";
 import { dropdown, menuList } from "./ui.js";
 import { dialogKit, APPLIED_MS } from "./dialog.js";
 import { t as tr } from "./i18n.js";
 
 const TIMES = ["refresh", "askToday"];
+const ago = (ms) => {
+  const m = Math.round((Date.now() - ms) / 60000);
+  if (m < 1) return tr("settings.ago.now");
+  return m < 60 ? tr("settings.ago.min", { n: m }) : tr("settings.ago.h", { n: Math.round(m / 60) });
+};
 
 export const SETTINGS = {
   // One field per time, typed as 17:30, 17h30 or 1730: saved as soon as it's valid, tidied on blur or Enter.
@@ -26,7 +34,88 @@ export const SETTINGS = {
       this.times[key] = f;
     }
     cx.spawn(async (cx) => { await loadConfig(); for (const key of TIMES) this.times[key].set_value(hhmm(CONFIG[key])); cx.notify(); });
+    this.checkAgents(cx);
     this.focus.focus();
+  },
+
+  // The last answers at once, then which accounts are signed in (0.1 s each), then the chosen account's connector
+  // (up to 12 s, skipped when Atiméüs answered within the hour unless forced).
+  checkAgents(cx, force = false) {
+    cx.spawn(async (cx) => {
+      const checks = await readChecks();
+      if (!this.accounts) {
+        this.accounts = Object.entries(checks).filter(([, c]) => c.label).map(([dir, c]) => ({ dir, logged: c.atimeus !== "signedOut", atimeus: null, at: null, ...c }));
+        if (this.accounts.length) cx.notify();
+      }
+      try { this.agents = await installedAgents(); } catch { this.agents = ["claude"]; }
+      try { this.accounts = await claudeAccounts(checks); } catch { this.accounts = []; }
+      this.found = true;
+      cx.notify();
+      await this.checkOne(chosenAccount(this.accounts), cx, force);
+    });
+  },
+
+  async checkOne(a, cx, force = false) {
+    if (!a?.logged) return;
+    this.checking = a.dir; cx.notify();
+    let next = a;
+    try { next = await checkAtimeus(a, force); } catch {}
+    this.accounts = (this.accounts ?? []).map((x) => (x.dir === a.dir ? { ...x, ...next } : x));
+    if (this.checking === a.dir) this.checking = null;
+    if (!CONFIG.agent && next.atimeus === "ok") this.setAccount(next, cx);
+    cx.notify();
+  },
+
+  setAccount(a, cx) {
+    this.openDrop = null; this.linksChanged = true;
+    this.setConfig({ agent: { id: "claude", ...(a.dir ? { configDir: a.dir } : {}) } }, cx);
+    if (a.atimeus !== "ok" || Date.now() - (a.at ?? 0) > 3600000) cx.spawn(async (cx) => this.checkOne(a, cx));
+  },
+
+  agentSection(th, k) {
+    const name = (id) => AGENTS.find(([x]) => x === id)?.[1] ?? id;
+    const trigger = (id, text) => h_flex().id(id).h(26).px(10).gap(6).flex_none().items_center().rounded(8).bg(th.foreground + "12").text_size(12).font_semibold()
+      .cursor_pointer().hover((s) => s.opacity(0.9)).child(text).child(k.icon("chevron-down", 12, th.dim));
+    const option = (id, text, on, { off = false, why = null } = {}) => h_flex().id(id).h(28).px(10).gap(8).items_center().rounded(6)
+      .when(off, (el) => el.opacity(0.45).cursor_default().when(Boolean(why), (e2) => e2.tooltip(why)))
+      .when(!off, (el) => el.cursor_pointer().hover((s) => s.bg(th.hover)).on_click((_e, cx) => on(cx)))
+      .child(div().flex_1().min_w(0).truncate().text_size(12.5).child(text))
+      .when(off, (el) => el.child(div().flex_none().text_size(10.5).text_color(th.dim).child(tr("settings.atimeus.absent.short"))));
+    // Only Claude Code reaches Atiméüs (a claude.ai connector): the other agents are shown, not pickable.
+    const agents = (this.agents ?? ["claude"]).filter((id) => AGENTS.some(([x]) => x === id));
+    const agentPicker = dropdown(this, "agent", trigger("agent-btn", name(CONFIG.agent?.id ?? "claude")), menuList(th, 220).children(agents.map((id) =>
+      option(`agent-${id}`, name(id), (cx) => { this.openDrop = null; cx.notify(); }, { off: id !== "claude", why: tr("settings.agentNoAtimeus") }))));
+    const accounts = this.accounts ?? [], current = chosenAccount(accounts), many = accounts.length > 1;
+    const TONE = { ok: th.ansi2, reconnect: th.ansi3, signedOut: th.ansi1 }, MARK = { ok: "success", reconnect: "warning", signedOut: "failed" };
+    const state = (a) => {
+      const busy = this.checking === a.dir, st = a.atimeus ?? "unknown";
+      return h_flex().flex_none().gap(6).items_center()
+        .child(k.mark(busy ? "refreshing" : MARK[st] ?? "none", 13))
+        .child(div().text_size(11.5).text_color(TONE[st] ?? th.dim).child(busy && !a.atimeus ? tr("settings.checkingOne") : tr(`settings.atimeus.${st}.short`)));
+    };
+    const action = (a) => {
+      if (a.atimeus === "signedOut") return k.button(`signin-${a.dir || "default"}`, tr("settings.signIn"), () => { this.closeSettings(); signIn(a.dir); }, { kind: "soft", sm: true });
+      if (a.atimeus === "reconnect" && a === current) return k.button("connectors", tr("settings.openConnectors"), () => openConnectors(), { kind: "soft", sm: true });
+      return null;
+    };
+    const radio = (on) => div().size(14).flex_none().rounded_full().border_1().border_color(on ? th.accent : th.dim).flex().items_center().justify_center()
+      .when(on, (el) => el.child(div().size(6).rounded_full().bg(th.accent)));
+    const accountRow = (a) => {
+      const on = a === current, id = `account-${a.dir || "default"}`;
+      return k.row(id, {
+        title: a.dir ? a.label : `${a.label} · ${tr("settings.defaultAccount")}`, desc: div().truncate().font_family(k.MONO).text_size(10.5).text_color(th.dim).child(a.path.replace(home(), "~")),
+        lead: many ? radio(on) : null, controls: [state(a), action(a)],
+      }).when(many && on, (el) => el.bg(th.accent + "1f")).when(many && !on, (el) => el.cursor_pointer().hover((s) => s.bg(th.hover)).on_click((_e, cx) => this.setAccount(a, cx)));
+    };
+    const at = current?.at && !this.checking ? tr("settings.checkedAgo", { time: ago(current.at) }) : null;
+    const head = h_flex().flex_none().gap(8).items_center().child(div().flex_1().child(k.label(tr("settings.agentSection"))))
+      .when(Boolean(this.checking) || Boolean(at), (el) => el.child(div().font_family(k.MONO).text_size(10.5).text_color(th.dim).child(this.checking ? tr("settings.checkingOne") : at)))
+      .child(k.iconButton("agent-recheck", k.mark(this.checking ? "refreshing" : "refresh", 13), tr("settings.recheck"), (cx) => this.checkAgents(cx, true)));
+    const note = current && current.atimeus && current.atimeus !== "ok" && k.help(tr(`settings.atimeus.${current.atimeus}`), TONE[current.atimeus] ?? th.dim);
+    return v_flex().flex_none().gap(8).child(head)
+      .child(k.list(k.row("set-agent", { title: tr("settings.agent"), desc: tr("settings.agentSub"), controls: [agentPicker] }), accounts.map(accountRow)))
+      .when(this.found && !accounts.length, (el) => el.child(k.message(th.ansi1, "failed", tr("settings.noClaude"))))
+      .when(Boolean(note), (el) => el.child(note));
   },
 
   setConfig(patch, cx) {
@@ -106,6 +195,7 @@ export const SETTINGS = {
     if (Date.now() - (this.appliedAt ?? 0) < APPLIED_MS) head = { state: tr("settings.applied"), tone: th.ansi2, stateMark: "success" };
     const body = [
       this.settingsError ? k.message(th.ansi1, "failed", this.settingsError) : null,
+      this.agentSection(th, k),
       k.section(tr("settings.schedule"),
         k.list(
           k.row("set-refresh", { title: tr("settings.refresh"), desc: tr("settings.refreshSub"), controls: [time("refresh")] }),

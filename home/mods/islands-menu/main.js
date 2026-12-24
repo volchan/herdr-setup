@@ -2,11 +2,12 @@
 // props { tab: "pane" | "tab" | "space" | "global", target }. Set as the islands layout's terminal_menu, it also
 // opens on terminal right-clicks: copy, paste and select all first, then Herdr's own pane items.
 // ↑/↓ move, Enter runs, Esc closes. An item is [label, command, args];
-// a command "worktree" opens the worktree dialog instead.
+// a command "worktree" opens the worktree dialog instead, "browsers" Volchan's Herd's Browsers page with a new exception
+// filled in for the space's folder and machine (the rule is a folder on a machine: a space's id changes when reopened).
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { run, props, closeOverlay, openOverlay, theme, keys, window, spaces, panes, terminals, exec, checking } from "herdr";
+import { run, props, closeOverlay, openOverlay, theme, keys, window, spaces, panes, terminals, exec, checking, shared } from "herdr";
 import { t as tr, loadStrings } from "./i18n.js";
 
 // Where a space is now: its first terminal's live folder, else where it was made.
@@ -54,6 +55,7 @@ function items(p, git) {
         [tr("rename"), "space.rename", { id: tg.id }],
         ...(git ? [[tr("space.newWorktree"), "worktree", { space: tg.id, action: "new" }], [tr("space.openWorktree"), "worktree", { space: tg.id, action: "open" }]] : []),
         ...(git === "linked" ? [[tr("space.removeWorktree"), "worktree", { space: tg.id, action: "remove" }]] : []),
+        [tr("space.browser"), "browsers", { space: tg.id }],
         [tr("space.close"), "space.close", { id: tg.id }],
       ];
     default:
@@ -61,7 +63,16 @@ function items(p, git) {
   }
 }
 
-const OWN_ICONS = { "terminal.copy": "copy", "terminal.paste": "clipboard-paste", "terminal.select_all": "text-select" };
+// Volchan's Herd on its Browsers page, as its other openers size it (960 x 720, less 40 px than the app).
+function openBrowsers(id) {
+  const s = spaces().find((x) => x.id === id);
+  if (!s) return;
+  const v = shared("app.viewport") ?? { width: 1440, height: 900 }, width = Math.min(960, v.width - 40);
+  const prefill = { folder: place(s) || "~", machine: s.machine ?? null, space: s.name };
+  openOverlay({ mod: "volchan-herd", kind: "dialog", width, height: Math.min(720, v.height - 40), props: { page: "browsers", prefill, width } });
+}
+
+const OWN_ICONS = { "terminal.copy": "copy", "terminal.paste": "clipboard-paste", "terminal.select_all": "text-select", browsers: "globe" };
 
 function menuIcon(command, args) {
   if (OWN_ICONS[command]) return `mods/islands-menu/${OWN_ICONS[command]}.svg`;
@@ -151,6 +162,7 @@ export default class Menu extends View {
     // Copy and paste act on the focused terminal: the clicked one is focused first.
     const term = props()?.target?.terminal;
     if ((it[1] === "terminal.copy" || it[1] === "terminal.paste") && term) cx.spawn(async () => { await run("pane.focus", { terminal: term }); await run(it[1], {}); });
+    else if (it[1] === "browsers") openBrowsers(it[2].space);
     else if (it[1] === "worktree") openOverlay({ mod: "worktree", kind: "dialog", ...(it[2].action === "open" ? { width: 560, height: 480 } : { width: 440, height: 260 }), props: it[2] });
     else run(it[1], it[2]);
   }
@@ -177,7 +189,7 @@ export default class Menu extends View {
       .children(
         list.map((it, i) =>
           v_flex()
-            .when(i > 0 && (it[1].endsWith(".close") || (it[1] === "pane.rename" && list[i - 1][1].startsWith("terminal.")) || it[1] === "app.help" || (it[1] === "app.theme" && list[i - 1][1] !== "app.theme")), el => el.child(div().mx(6).my(4).h(1).bg(t.foreground + "14")))
+            .when(i > 0 && (it[1].endsWith(".close") || it[1] === "browsers" || (it[1] === "pane.rename" && list[i - 1][1].startsWith("terminal.")) || it[1] === "app.help" || (it[1] === "app.theme" && list[i - 1][1] !== "app.theme")), el => el.child(div().mx(6).my(4).h(1).bg(t.foreground + "14")))
             .child(h_flex()
             .id(`mi-${i}`)
             .h(28)

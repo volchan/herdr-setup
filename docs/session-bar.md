@@ -73,14 +73,20 @@ Shown only when the focused pane runs Claude Code.
   A meter turns amber at 80% and red at 95%. On a narrow bar only ctx is shown.
 - **Router chip**: only when the third-party Claude Code plugin cc-model-router is installed: "Router on", "off" or
   "disabled", with a tooltip explaining the state.
-- **Account chip**: shown only when a file `~/.local/state/herdr-session-bar/<terminal id>.account` holds an account
-  name (written by a custom Claude Code status line, for example). Nothing in the setup writes it.
+- **Account chip**: with several Claude Code accounts on this computer (see
+  [Several Claude Code accounts](../README.md#several-claude-code-accounts)), the account the session runs under, named
+  after its organisation, with the tooltip "Claude account: {name} ({folder})". The plugin writes the session's
+  config folder; the chip stays hidden with a single account. A file
+  `~/.local/state/herdr-session-bar/<terminal id>.account` that holds a name (written by a custom Claude Code status
+  line, for example) wins over the organisation, and is the only source for a terminal on a remote machine.
 - Clicking the model, a meter or the router chip opens a card: **CLAUDE CODE**, the model, effort and context size, one row
   per meter, and "updated N min ago".
 
 ![The Claude Code card: model, effort, context size and the meters](images/session-bar-claude.png)
 
-The values come from the Claude Code plugin, which writes them at the start of a session and after each turn.
+The values come from the Claude Code plugin, which writes them at the start of a session and after each turn. The
+setup installs the plugin in every Claude Code account; the effort it falls back on is the one in that account's
+`settings.json`.
 
 ### Sizes
 

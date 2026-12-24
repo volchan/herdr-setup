@@ -48,11 +48,17 @@ async function userHome($: EngineInterface): Promise<string | null> {
   return (await $.env.get('HOME')) || (await $.env.get('USERPROFILE')) || null
 }
 
-// The effort the user set in settings.json: the last resort, for a model whose requests
-// carry none yet and a /config menu with no effort row.
+// The account's config folder as the session runs with it: CLAUDE_CONFIG_DIR, null for the default one (~/.claude).
+async function configDir($: EngineInterface): Promise<string | null> {
+  return (await $.env.get('CLAUDE_CONFIG_DIR').catch(() => null)) || null
+}
+
+// The effort the user set in the account's settings.json: the last resort, for a model whose
+// requests carry none yet and a /config menu with no effort row.
 async function settingsEffort($: EngineInterface): Promise<string | null> {
   const home = await userHome($).catch(() => null)
-  const text = home === null ? null : await $.fs.read(`${home}/.claude/settings.json`).catch(() => null)
+  const dir = (await configDir($)) ?? (home === null ? null : `${home}/.claude`)
+  const text = dir === null ? null : await $.fs.read(`${dir}/settings.json`).catch(() => null)
 
   try {
     const level = typeof text === 'string' ? (JSON.parse(text) as { effortLevel?: unknown }).effortLevel : undefined
@@ -102,7 +108,8 @@ async function shareWithHerdr($: EngineInterface, info: Info): Promise<void> {
   const path = await herdrPath($)
 
   if (path !== null) {
-    await $.fs.write(path, JSON.stringify({ ...info, at: Date.now() })).catch(() => undefined)
+    // configDir tells the bar which Claude Code account the session runs under.
+    await $.fs.write(path, JSON.stringify({ ...info, configDir: await configDir($), at: Date.now() })).catch(() => undefined)
   }
 }
 

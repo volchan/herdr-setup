@@ -9,7 +9,7 @@ const LIST_PORTS = literal("LIST_PORTS");
 
 const bin = fs.mkdtempSync(path.join(os.tmpdir(), "ports-check-"));
 const fake = (name, out, code = 0) => fs.writeFileSync(path.join(bin, name), `#!/bin/sh\ncat <<'EOF'\n${out}\nEOF\nexit ${code}\n`, { mode: 0o755 });
-for (const tool of ["awk", "cat"]) fs.symlinkSync(execFileSync("/bin/sh", ["-c", `command -v ${tool}`]).toString().trim(), path.join(bin, tool));
+for (const tool of ["awk", "cat", "sed"]) fs.symlinkSync(execFileSync("/bin/sh", ["-c", `command -v ${tool}`]).toString().trim(), path.join(bin, tool));
 const list = (uname) => { fake("uname", uname); return spawnSync("/bin/sh", ["-c", LIST_PORTS], { env: { PATH: bin } }); };
 
 // Only processes under herdr-core (started in Herdr terminals) count: not launchd's postgres, VS Code's helper or docker-proxy.
@@ -25,7 +25,10 @@ fake("ps", `    1     0 /sbin/launchd
  1404    11 2.1.357
 59531    11 python3
     7    11 node
-  900     1 docker-proxy`);
+  900     1 docker-proxy
+ 4242   800 plannotator`);
+// Detached from its terminal (systemd-run, setsid) but still carrying HC_TERMINAL_ID: counts on Linux.
+fake("grep", "/proc/4242/environ");
 fake("netstat", `Active Internet connections (only servers)
 Proto Recv-Q Send-Q Local Address           Foreign Address         State       PID/Program name
 tcp        0      0 127.0.0.1:20150         0.0.0.0:*               LISTEN      59530/python3
@@ -34,10 +37,11 @@ tcp        0      0 127.0.0.1:38427         0.0.0.0:*               LISTEN      
 tcp        0      0 127.0.0.1:36557         0.0.0.0:*               LISTEN      1404/2.1.357
 tcp6       0      0 ::1:20151               :::*                    LISTEN      59531/python3
 tcp6       0      0 :::5173                 :::*                    LISTEN      7/node
-tcp        0      0 0.0.0.0:3001            0.0.0.0:*               LISTEN      900/docker-proxy`);
+tcp        0      0 0.0.0.0:3001            0.0.0.0:*               LISTEN      900/docker-proxy
+tcp        0      0 127.0.0.1:19432         0.0.0.0:*               LISTEN      4242/plannotator`);
 let r = list("Linux");
 assert.equal(r.status, 0);
-assert.deepEqual([...parsePorts(r.stdout.toString())], [[20150, "127.0.0.1"], [20151, "[::1]"], [5173, "[::1]"]]);
+assert.deepEqual([...parsePorts(r.stdout.toString())], [[20150, "127.0.0.1"], [20151, "[::1]"], [5173, "[::1]"], [19432, "127.0.0.1"]]);
 
 fake("netstat", "netstat: invalid option -- 'p'", 1);
 assert.equal(list("Linux").status, 3, "a netstat without -p is a failure, not an empty list");
