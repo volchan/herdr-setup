@@ -16,5 +16,9 @@
   "pane.programClicks": "Send right-clicks to the program",
   "pane.sendBack": "Send back to {name}",
   "pane.close": "Close pane",
-  "space.browser": "Browser…"
+  "space.browser": "Browser…",
+  "space.cleanBranches": "Clean up branches…",
+  "space.claude": "Claude account…",
+  "space.claudeOut": "{account}, not signed in",
+  "space.claudeDefault": "Default account"
 }

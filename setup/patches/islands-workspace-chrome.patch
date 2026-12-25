@@ -72,6 +72,64 @@ index 8803baf2c93bed2edb8de9c92ad69a7913435dba..00000000000000000000000000000000
 ->
 -  <path d="m9 18 6-6-6-6" />
 -</svg>
+diff --git a/chrome.check.mjs b/chrome.check.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..2ea18974f470e33d9d6c602e0509519fb23ddc15
+--- /dev/null
++++ b/chrome.check.mjs
+@@ -0,0 +1,52 @@
++// Self-check of the setup's code in main.js (layout fills, foot height, container version compare): node mods/islands-workspace-chrome/chrome.check.mjs
++// @ts-nocheck: a Node script (fs, assert, import.meta.url), not Herdr runtime code: the mod's jsconfig has no Node types.
++import fs from "fs"; import assert from "assert";
++
++const src = fs.readFileSync(new URL("./main.js", import.meta.url), "utf8");
++const pick = (re) => re.exec(src)[0];
++const state = { shared: {} };
++const shared = (k) => state.shared[k];
++const parts = [
++  /const reviews = .*;/, /const footH = .*;/, /const fade = [\s\S]*?;\n/, /const LAYOUT_ISLANDS = .*;/, /const wanted = .*;/,
++  /const stale = [\s\S]*?;\n/, /function withWanted[\s\S]*?\n}\n/, /function find[\s\S]*?\n}\n/,
++].map(pick).join("\n");
++const { footH, fade, wanted, stale, withWanted } = new Function("shared", `${parts}; return { footH, fade, wanted, stale, withWanted };`)(shared);
++const newer = new Function(`${pick(/const newer = \(a, b\) => \{[\s\S]*?\n {4}\};/)} return newer;`)();
++
++// #rrggbb at an opacity: alpha appended below 1, other colours and full opacity untouched.
++assert.equal(fade("#112233", 0.5), "#11223380");
++assert.equal(fade("#112233", 0), "#11223300");
++assert.equal(fade("#112233", 1), "#112233");
++assert.equal(fade("#112233", undefined), "#112233");
++assert.equal(fade("background", 0.5), "background");
++
++// The foot: 200 px, 246 with Containers, 38 more while a review waits.
++assert.equal(footH(false), 200);
++assert.equal(footH(true), 246);
++state.shared["reviews.queue"] = [{ id: "r1" }];
++assert.equal(footH(true), 284);
++state.shared["reviews.queue"] = undefined;
++
++// Only the layout islands and the main pane whose fill differs from the wanted one change, in a copy.
++const root = { id: "root", children: [
++  { id: "sidebar", background: "#000000" }, { id: "topbar", background: "#101010f2" },
++  { id: "main", content: { pane: { background: "background" } } }, { id: "other", background: "#000000" }] };
++assert.equal(withWanted(root), null);
++wanted.islands = "#101010f2"; wanted.main = "background";
++assert.deepEqual(stale(root).map(([n]) => n.id), ["sidebar"]);
++const next = withWanted(root);
++assert.equal(next.children[0].background, "#101010f2");
++assert.equal(next.children[3].background, "#000000");
++assert.equal(root.children[0].background, "#000000");
++wanted.main = "#0b0b0bcc";
++assert.equal(withWanted(root).children[2].content.pane.background, "#0b0b0bcc");
++
++// Container engine versions: numeric per part; an unknown installed version is never older.
++assert.equal(newer("2.10.1", "2.9.3"), true);
++assert.equal(newer("2.9.3", "2.10.1"), false);
++assert.equal(newer("1.2", "1.2.0"), false);
++assert.equal(newer("1.2.1", "1.2"), true);
++assert.equal(newer("1.0.0", ""), false);
++assert.equal(newer("1.0.0", undefined), false);
++
++console.log("chrome check: ok");
 diff --git a/circle-check.svg b/circle-check.svg
 deleted file mode 100644
 index 5cf37a4b4f85db4ee31c5094151316c8a91dc577..0000000000000000000000000000000000000000
@@ -93,6 +151,27 @@ index 5cf37a4b4f85db4ee31c5094151316c8a91dc577..00000000000000000000000000000000
 -  <circle cx="12" cy="12" r="10" />
 -  <path d="m16 9-5.5 5.5L8 12" />
 -</svg>
+diff --git a/clipboard-check.svg b/clipboard-check.svg
+new file mode 100644
+index 0000000000000000000000000000000000000000..83ab3518d99d6820dd1e3b0c0f28cd890f9443ae
+--- /dev/null
++++ b/clipboard-check.svg
+@@ -0,0 +1,15 @@
++<svg
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="currentColor"
++  stroke-width="2"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
++  <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
++  <path d="m9 14 2 2 4-4" />
++</svg>
 diff --git a/clock.svg b/clock.svg
 deleted file mode 100644
 index 63d400ad0ea3ba1824aa2e313516dd8e93129990..0000000000000000000000000000000000000000
@@ -197,30 +276,47 @@ index 046918ba783ac98cd2dc7d1c8a56c535225c96dd..00000000000000000000000000000000
 -</svg>
 diff --git a/i18n.js b/i18n.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..cd556a2703af93be885e63afe919bb6204922dba
+index 0000000000000000000000000000000000000000..e6c9f3408c595675e7a442aae7fec33e5b80593e
 --- /dev/null
 +++ b/i18n.js
-@@ -0,0 +1,35 @@
+@@ -0,0 +1,53 @@
 +// The same file in every Volchan's Herd mod but for I18N_MOD (mods can't import each other). Texts come from
 +// i18n/<lang>.json; the language is Volchan's Herd's FR / EN switch (shared "i18n.lang", every mod redraws at once),
 +// else setup.json's "lang", else the system's (French when it can't be told).
 +import { readTextFile, appHome, exec, window, shared } from "herdr";
 +
 +const I18N_MOD = "islands-workspace-chrome";
-+let LANG = "fr", STRS = null, SYS_LANG = null;
++/** @typedef {"fr" | "en"} Lang */
++/** @typedef {Record<string, string>} Strings one language's texts: flat dotted keys */
++/** @type {Lang} */
++let LANG = "fr";
++/** @type {{ fr: Strings, en: Strings } | null} */
++let STRS = null;
++/** @type {Lang | null} */
++let SYS_LANG = null;
 +
-+export const lang = () => (shared("i18n.lang") === "en" || shared("i18n.lang") === "fr" ? shared("i18n.lang") : LANG);
++/** @returns {Lang} */
++export const lang = () => (shared("i18n.lang") === "en" || shared("i18n.lang") === "fr" ? /** @type {Lang} */ (shared("i18n.lang")) : LANG);
 +
-+// t("key", { name }) fills {name}; with { n } it takes "key.one" or "key.other" when they exist.
++/**
++ * t("key", { name }) fills {name}; with { n } it takes "key.one" or "key.other" when they exist.
++ * @param {string} key
++ * @param {Record<string, unknown>} [vars] n: a count (a number, or one already formatted: "0,5")
++ * @returns {string}
++ */
 +export const t = (key, vars = {}) => {
 +  if (!STRS) return "";
 +  const l = lang(), STR = STRS[l];
-+  const n = vars.n, form = n === undefined ? key : `${key}.${(l === "fr" ? n < 2 : n === 1) ? "one" : "other"}`;
++  const n = /** @type {number} the comparisons coerce a formatted count */ (vars.n), form = n === undefined ? key : `${key}.${(l === "fr" ? n < 2 : n === 1) ? "one" : "other"}`;
 +  return (STR[form] ?? STR[key] ?? key).replace(/\{(\w+)\}/g, (m, k) => String(vars[k] ?? m));
 +};
 +
-+// Once per view, every await before the strings change (a render never sees half of them).
++/**
++ * Once per view, every await before the strings change (a render never sees half of them).
++ * @returns {Promise<void>}
++ */
 +export async function loadStrings() {
++  /** @type {(p: string) => Promise<any>} JSON, null when missing or broken */
 +  const read = async (p) => { try { return JSON.parse(await readTextFile(p)); } catch { return null; } };
 +  let lang = (await read(`${appHome()}/setup.json`))?.lang;
 +  if (lang !== "fr" && lang !== "en") lang = SYS_LANG ??= await systemLang();
@@ -228,20 +324,21 @@ index 0000000000000000000000000000000000000000..cd556a2703af93be885e63afe919bb62
 +  LANG = lang; STRS = { fr: fr ?? {}, en: en ?? {} };
 +}
 +
++/** @returns {Promise<Lang>} */
 +async function systemLang() {
 +  const os = window()?.platform;
 +  const r = await (os === "macos" ? exec("defaults", ["read", "-g", "AppleLanguages"], { timeout: 5000 })
 +    : os === "windows" ? exec("reg", ["query", "HKCU\\Control Panel\\International", "/v", "LocaleName"], { timeout: 5000 })
-+    : exec("sh", ["-c", 'echo "${LC_ALL:-${LC_MESSAGES:-$LANG}}"'], { timeout: 5000 })).catch(() => null);
++    : exec("sh", ["-c", 'echo "${LC_ALL:-${LC_MESSAGES:-$LANG}}"'], { timeout: 5000 })).catch(() => /** @type {null} */ (null));
 +  const code = /(?:^|[\s"(])([a-z]{2})(?:[-_][A-Za-z]+)?(?=[\s".,]|$)/m.exec(r?.stdout ?? "")?.[1];
 +  return code === "fr" ? "fr" : "en";
 +}
 diff --git a/i18n/en.json b/i18n/en.json
 new file mode 100644
-index 0000000000000000000000000000000000000000..9b8baf08e982b651c39960912d210adb50044ed4
+index 0000000000000000000000000000000000000000..93a11fbfbd2707e64b0530b3527d3f806196b43e
 --- /dev/null
 +++ b/i18n/en.json
-@@ -0,0 +1,13 @@
+@@ -0,0 +1,22 @@
 +{
 +  "rail.runtime.orbstack": "OrbStack",
 +  "rail.runtime.desktop": "Docker Desktop",
@@ -253,14 +350,23 @@ index 0000000000000000000000000000000000000000..9b8baf08e982b651c39960912d210adb
 +  "top.commands": "Commands",
 +  "notify.setupUpdate.title": "Volchan's Herd update",
 +  "notify.setupUpdate.body": "Version {latest} available (installed: {current})",
-+  "rail.revive": "Revive"
++  "rail.revive": "Revive",
++  "rail.reviews.one": "{n} review waiting",
++  "rail.reviews.other": "{n} reviews waiting",
++  "title.plan": "Plan: {name}",
++  "title.review": "Code review: {name}",
++  "title.annotate": "Annotate {name}",
++  "title.goal": "Goal setup: {name}",
++  "age.now": "now",
++  "age.min": "{n} min",
++  "age.h": "{n} h"
 +}
 diff --git a/i18n/fr.json b/i18n/fr.json
 new file mode 100644
-index 0000000000000000000000000000000000000000..9a9dcc80e688c28e34bbd5e4ecf7871ee5c7c826
+index 0000000000000000000000000000000000000000..03c54cdae913cce0cdf75aa9b6175875b2ecf92c
 --- /dev/null
 +++ b/i18n/fr.json
-@@ -0,0 +1,13 @@
+@@ -0,0 +1,22 @@
 +{
 +  "rail.runtime.orbstack": "OrbStack",
 +  "rail.runtime.desktop": "Docker Desktop",
@@ -272,7 +378,16 @@ index 0000000000000000000000000000000000000000..9a9dcc80e688c28e34bbd5e4ecf7871e
 +  "top.commands": "Commandes",
 +  "notify.setupUpdate.title": "Mise à jour de Volchan's Herd",
 +  "notify.setupUpdate.body": "Version {latest} disponible (installée : {current})",
-+  "rail.revive": "Revive"
++  "rail.revive": "Revive",
++  "rail.reviews.one": "{n} relecture en attente",
++  "rail.reviews.other": "{n} relectures en attente",
++  "title.plan": "Plan : {name}",
++  "title.review": "Revue de code : {name}",
++  "title.annotate": "Annoter {name}",
++  "title.goal": "Objectif : {name}",
++  "age.now": "à l'instant",
++  "age.min": "{n} min",
++  "age.h": "{n} h"
 +}
 diff --git a/jsconfig.json b/jsconfig.json
 new file mode 100644
@@ -335,20 +450,39 @@ index 5eaf658e72a0dda6d69ccdcac36b45b5333dbec3..00000000000000000000000000000000
 -  <path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17" />
 -</svg>
 diff --git a/main.js b/main.js
-index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..c8567b0e64aa5141abe376a99737a6267d2e68d8 100644
+index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..6296d1bcd3e7925602ac6378338bf979bfad59ae 100644
 --- a/main.js
 +++ b/main.js
-@@ -1,43 +1,106 @@
+@@ -1,43 +1,131 @@
 -import { View, div, image, svg } from "gpui-kit";
 +import { View, div, svg } from "gpui-kit";
  import { h_flex, v_flex } from "gpui-base";
 -import { theme, run, props, window, shared, setShared, updates, layout, appHome, readTextFile, watchFolder } from "herdr";
 +import { theme, run, props, window, shared, setShared, updates, layout, appHome, openOverlay, readTextFile, watchFolder, exec, notify, spaces, checking, nextCommand } from "herdr";
 +import { t as tr, loadStrings } from "./i18n.js";
++import { startReviewQueue, reviewTitle, age } from "./reviews-queue.js";
++
++/** @typedef {import("./reviews-queue.js").ReviewItem} ReviewItem */
++/** @typedef {import("gpui-kit").Color} Color */
++/** @typedef {import("gpui-kit").Context} Context */
++/** @typedef {import("gpui-kit").AsyncContext} AsyncContext */
++/** @typedef {import("gpui-kit").Element} Element */
++/** @typedef {Record<string, any>} LayoutNode a node of the layout JSON (the host types layout() as unknown) */
++/** @typedef {{ update?: boolean, new?: number, role?: string, latest?: string, current?: string, offer?: { id: string }[] } | null} SetupUpdate configure.py --check, shared as "setup.update" */
++/** @typedef {{ source?: string, never?: string[], agents?: unknown, agents_found?: string[] }} SetupJson the installer's setup.json */
++/** @returns {ReviewItem[]} the waiting reviews (lib/reviews-queue.js) */
++const reviews = () => /** @type {ReviewItem[]} */ (shared("reviews.queue") ?? []);
++/**
++ * The foot's height: Containers and Reviews add a button each when shown.
++ * @param {boolean} ctr
++ * @returns {number}
++ */
++const footH = (ctr) => (ctr ? 246 : 200) + (reviews().length ? 38 : 0);
 +
 +// Volchan's Herd, a dialog: 960 x 720 (sidebar and sections), smaller only when the window is. The rail's foot shares
 +// the app's size as "app.viewport" for the mods that open it from a dialog of their own (Revive, Updates).
 +const viewport = () => globalThis.window?.viewport_size?.() ?? { width: 1440, height: 900 };
++/** @param {{ page?: string }} [p] the section to open on */
 +const openHerd = (p) => {
 +  const v = viewport(), width = Math.min(960, v.width - 40);
 +  openOverlay({ mod: "volchan-herd", kind: "dialog", width, height: Math.min(720, v.height - 40), props: { ...p, width } });
@@ -378,23 +512,27 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..c8567b0e64aa5141abe376a99737a626
 +}`;
  
  // A #rrggbb color at an opacity (0..1), as #rrggbbaa. Other colors stay as they are.
++/** @param {string} c @param {unknown} o @returns {string} */
  const fade = (c, o) => typeof o !== "number" || o >= 1 || !/^#[0-9a-f]{6}$/i.test(c)
    ? c : c + Math.round(Math.max(0, o) * 255).toString(16).padStart(2, "0");
  // The islands' fill at "opacity" in this mod's settings.json (1 when unset).
 -// With the background picker's see-through panes, at the panes' opacity instead.
 -const islandFill = (c) => fade(c, wallpaperOpacity() ?? shared("islands.opacity"));
++/** @param {string} c */
 +const islandFill = (c) => fade(c, shared("islands.opacity"));
 +
 +// The islands the layout draws itself (rail, top bar, files) take the same fill as the mods' islands:
 +// the theme's chrome at the islands' opacity, so they look alike and follow the setting.
 +const LAYOUT_ISLANDS = ["sidebar", "topbar", "files-island"];
 +// The only layout fields this mod owns: the layout islands' fill and the main pane's background.
-+const wanted = { islands: null, main: null };
++const wanted = /** @type {{ islands: string | null, main: string | null }} */ ({ islands: null, main: null });
 +
 +// The nodes of `root` whose background differs from the wanted one, with that value.
++/** @param {LayoutNode} root */
 +const stale = (root) => [...LAYOUT_ISLANDS.map((id) => [find(root, id), wanted.islands]), [find(root, "main")?.content?.pane, wanted.main]]
 +  .filter(([node, want]) => node && want !== null && node.background !== want);
 +// A copy of `root` with the wanted backgrounds; null when nothing differs.
++/** @param {LayoutNode} root @returns {LayoutNode | null} */
 +function withWanted(root) {
 +  if (!stale(root).length) return null;
 +  const next = JSON.parse(JSON.stringify(root));
@@ -409,24 +547,26 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..c8567b0e64aa5141abe376a99737a626
 +// Volchan's Herd writes the whole layout too (the wallpaper): both take the shared "layout.lock". While it holds it,
 +// this waits for the render its release causes; this one keeps it 1.5 s after its write, for layout() to show it.
 +const LAYOUT_LOCK = "layout.lock", LOCK_ID = "islands-workspace-chrome";
-+let writing = false, failed = { key: null, at: 0 };
++let writing = false, failed = /** @type {{ key: string | null, at: number }} */ ({ key: null, at: 0 });
 +async function writeLayout() {
 +  if (writing) return;
 +  writing = true;
 +  try {
 +    for (;;) {
-+      const lock = shared(LAYOUT_LOCK);
++      const lock = /** @type {{ id: string, until: number } | null} */ (shared(LAYOUT_LOCK));
 +      if (lock && lock.id !== LOCK_ID && lock.until > Date.now()) return;
 +      const key = JSON.stringify(wanted), root = layout();
 +      const next = root && withWanted(root);
 +      if (!next || (failed.key === key && Date.now() - failed.at < 30000)) return;
 +      setShared(LAYOUT_LOCK, { id: LOCK_ID, until: Date.now() + 35000 });
++      /** @type {string[]} */
 +      const hidden = [];
++      /** @param {LayoutNode} n */
 +      const walk = (n) => { if (n.hidden) { hidden.push(n.id); delete n.hidden; } (n.children ?? []).forEach(walk); };
 +      walk(next);
 +      let ok = false;
 +      try { ok = (await exec("herdr-app", ["do", "layout.set", JSON.stringify({ layout: next })], { timeout: 30000 })).code === 0; } catch {}
-+      if (shared(LAYOUT_LOCK)?.id === LOCK_ID) setShared(LAYOUT_LOCK, { id: LOCK_ID, until: Date.now() + 1500 });
++      if (/** @type {{ id: string } | null} */ (shared(LAYOUT_LOCK))?.id === LOCK_ID) setShared(LAYOUT_LOCK, { id: LOCK_ID, until: Date.now() + 1500 });
 +      if (ok) for (const block of hidden) run("layout.hide", { id: block });
 +      failed = ok ? { key: null, at: 0 } : { key, at: Date.now() };
 +      if (!ok || JSON.stringify(wanted) === key) return; // else a newer wish came while writing: one more round
@@ -472,7 +612,7 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..c8567b0e64aa5141abe376a99737a626
  }
  
  function find(node, id) {
-@@ -49,98 +112,380 @@ function find(node, id) {
+@@ -49,98 +137,442 @@ function find(node, id) {
    return null;
  }
  
@@ -489,8 +629,12 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..c8567b0e64aa5141abe376a99737a626
 -  return Number.isFinite(o) ? Math.min(1, Math.max(0, o)) : null;
 +// Herdr's layout doesn't animate: resizes block `id` to `to` px by steps (220 ms, ease-out) so its neighbours
 +// slide. Starts from the block's current size; a newer slide on the same owner stops this one. The first one is instant.
++/**
++ * @param {import("gpui-kit").View & { slideTask?: import("gpui-kit").Task | null, slid?: boolean }} owner the view that slides it
++ * @param {Context} cx @param {string} id @param {number} to @param {() => void} [done]
++ */
 +function slideBlock(owner, cx, id, to, done) {
-+  owner.slideTask?.cancel();
++  owner.slideTask?.cancel(); owner.slideTask = null;
 +  const from = find(layout(), id)?.size?.px ?? to, start = Date.now();
 +  if (!owner.slid || from === to) { owner.slid = true; run("layout.resize", { id, px: to }); return done?.(); }
 +  owner.slideTask = cx.timer.every(16, () => {
@@ -510,13 +654,14 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..c8567b0e64aa5141abe376a99737a626
 -  return Number.isFinite(o) && o < 1 ? Math.max(0, o) : null;
 +// The sidebar's rail goes by its width, not a flag: dragging its edge narrows it too.
 +// Slides the rail to `to` px in about 180 ms (ease-out). A newer slide, from either rail mod, stops this one.
++/** @param {Context} cx @param {number} to */
 +function slideRail(cx, to) {
 +  // Always takes the token, even with nothing to slide: a mod's layout() can lag behind a slide the other rail mod
 +  // is running, and that slide must still stop.
 +  const token = Date.now() + Math.random(), start = Date.now(), ms = 180;
 +  setShared("rail.anim", token);
 +  const from = find(layout(), "sidebar")?.size?.px ?? to;
-+  const task = cx.timer.every(16, () => {
++  const task = cx.timer.every(16, (cx) => {
 +    if (shared("rail.anim") !== token) { task.cancel(); return; }
 +    const k = Math.min(1, (Date.now() - start) / ms), eased = 1 - Math.pow(1 - k, 3);
 +    run("layout.resize", { id: "sidebar", px: Math.round(from + (to - from) * eased) });
@@ -545,6 +690,7 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..c8567b0e64aa5141abe376a99737a626
 -  setShared("sidebar.collapsed", !narrow());
 -  run("layout.resize", { id: "sidebar", px: narrow() ? (shared("sidebar.width") ?? 268) : window()?.platform === "macos" ? 78 : 44 });
 +// Folds the drawer back to the rail, whoever unfolded it.
++/** @param {Context} cx */
 +function foldRail(cx) {
 +  setShared("rail.spaces", false); setShared("rail.footer", false);
 +  if (!shared("rail.opened")) return;
@@ -555,19 +701,22 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..c8567b0e64aa5141abe376a99737a626
  export default class WorkspaceChrome extends View {
    // The header copy reads settings.json and shares both opacities with every islands mod,
    // again whenever the file changes.
++  /** @param {{ footer?: boolean, top?: boolean, lights?: boolean } | undefined} p @param {Context} cx */
    init(p, cx) {
 -    if (p?.footer) return;
 -    const dir = `${appHome()}/mods/islands-workspace-chrome`;
-+    if (!checking() && (p?.footer || props()?.footer || p?.top || props()?.top)) cx.spawn(async (cx) => { await loadStrings(); cx.notify(); });
-+    if (p?.footer || props()?.footer) { this.watchPending(cx); this.watchSetup(cx); this.watchContainers(cx); this.watchHerd(cx); this.listen(cx); return; }
++    if (!checking() && (p?.footer || props()?.footer || p?.top || props()?.top)) cx.spawn(async (/** @type {AsyncContext} */ cx) => { await loadStrings(); cx.notify(); });
++    if (p?.footer || props()?.footer) { this.watchPending(cx); this.watchSetup(cx); this.watchContainers(cx); this.watchHerd(cx); this.watchReviews(cx); this.listen(cx); return; }
 +    if (p?.lights || props()?.lights) return;
 +    // This machine's choice (Volchan's Herd's opacity slider) lives in data/, over the shipped settings.json: a write
 +    // under mods/ would reload every copy of this mod.
 +    const shipped = `${appHome()}/mods/islands-workspace-chrome/settings.json`, mine = `${appHome()}/data/islands-workspace-chrome`;
++    /** @param {unknown} v */
      const clamp = (v) => (typeof v === "number" ? Math.min(1, Math.max(0, v)) : 1);
 -    cx.spawn(async () => {
++    /** @param {string} path @returns {Promise<Record<string, unknown>>} */
 +    const read = async (path) => { try { return JSON.parse((await readTextFile(path)) ?? "{}") ?? {}; } catch { return {}; } };
-+    cx.spawn(async (cx) => {
++    cx.spawn(async (/** @type {AsyncContext} */ cx) => {
        for (;;) {
 -        let s = {};
 -        try { s = JSON.parse((await readTextFile(`${dir}/settings.json`)) ?? "{}"); } catch {}
@@ -587,11 +736,14 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..c8567b0e64aa5141abe376a99737a626
 -      .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(action).child(label);
 +  // Mods with an upstream update, from the daily check's pending.json; read on the first draw, then every 20 s.
 +  // An installed copy of the shared setup (setup.json, written by its installer) checks its GitHub repository every 10 min.
++  /** @param {Context} cx */
 +  watchSetup(cx) {
 +    const py = () => (window()?.platform === "windows" ? "python" : "python3");
++    /** @param {string} path */
 +    const readJson = async (path) => { try { return JSON.parse(await readTextFile(path)); } catch { return null; } }; // null when missing
 +    // Only an installed copy (setup.json) checks, every 10 min (one git fetch). The source Mac runs the published version.
 +    let fetched = 0;
++    /** @param {AsyncContext} cx */
 +    const check = async (cx) => {
 +      const setup = await readJson(`${appHome()}/setup.json`);
 +      if (!setup?.source || Date.now() - fetched < 600000) return;
@@ -612,21 +764,23 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..c8567b0e64aa5141abe376a99737a626
 +      cx.notify();
 +    };
 +    cx.spawn(check);
-+    cx.timer.every(60000, (cx) => cx.spawn(check));
++    cx.timer.every(60000, (/** @type {AsyncContext} */ cx) => cx.spawn(check));
 +  }
 +  // The Containers button follows the active space: shown when its machine has the docker command (OrbStack,
 +  // Docker Desktop or a Docker engine), or when it is a devcontainer without one whose host (this computer) has it,
 +  // as the Containers window then falls back to the host. this.ctrOn names the machine whose engine the window
 +  // shows, this.ctrRuntime what runs it ({ kind, version }).
++  /** @param {Context} cx */
 +  watchContainers(cx) {
 +    this.ctr = false; this.ctrOn = ""; this.ctrRuntime = null;
 +    this.watchContainersUpdate(cx);
 +    if (checking()) return;
++    /** @param {string | null} on the machine, null: this computer */
 +    const probe = async (on) => {
 +      try {
 +        if (!on && window()?.platform === "windows") {
 +          if ((await exec("where", ["docker"])).code !== 0) return { docker: false };
-+          const v = /(\d+\.\d+(\.\d+)?)/.exec((await exec("docker", ["desktop", "version"]).catch(() => null))?.stdout ?? "")?.[1];
++          const v = /(\d+\.\d+(\.\d+)?)/.exec((await exec("docker", ["desktop", "version"]).catch(() => /** @type {null} */ (null)))?.stdout ?? "")?.[1];
 +          return { docker: true, runtime: v ? { kind: "desktop", version: v } : { kind: "engine", version: null } };
 +        }
 +        const out = (await exec("sh", ["-c", `command -v docker >/dev/null 2>&1 && { ${RUNTIME}
@@ -636,7 +790,9 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..c8567b0e64aa5141abe376a99737a626
 +      } catch { return { docker: false }; }
 +    };
 +    const known = new Map();
++    /** @type {string | null | undefined} */
 +    let last;
++    /** @param {AsyncContext} cx @param {boolean} force */
 +    const check = async (cx, force) => {
 +      const machine = spaces().find((s) => s.active)?.machine ?? null;
 +      if (!force && machine === last) return;
@@ -648,28 +804,33 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..c8567b0e64aa5141abe376a99737a626
 +      }
 +      if (machine !== last) return; // the space changed again while probing
 +      const { found, on, runtime } = known.get(machine);
-+      if (found !== this.ctr) slideBlock(this, cx, "sidebar-footer", found ? 246 : 200);
++      if (found !== this.ctr) slideBlock(this, cx, "sidebar-footer", footH(found));
 +      this.ctr = found; this.ctrOn = on; this.ctrRuntime = runtime;
 +      cx.notify();
 +    };
-+    // A layout.set (a block dragged elsewhere, a layout file edit) puts the footer back at its file size.
++    // A layout.set (a block dragged elsewhere, a layout file edit) puts the footer back at its file size; the Reviews
++    // button coming or going slides it within a second.
++    /** @param {AsyncContext} cx */
 +    const refit = (cx) => {
-+      const want = this.ctr ? 246 : 200;
-+      if (!this.slideTask && find(layout(), "sidebar-footer")?.size?.px !== want) slideBlock(this, cx, "sidebar-footer", want);
++      const want = footH(this.ctr);
++      if (!/** @type {{ slideTask?: unknown }} */ (this).slideTask && find(layout(), "sidebar-footer")?.size?.px !== want) slideBlock(this, cx, "sidebar-footer", want);
 +    };
-+    cx.spawn((cx) => check(cx, true));
-+    cx.timer.every(1000, (cx) => { refit(cx); cx.spawn((cx) => check(cx, false)); });
-+    cx.timer.every(60000, (cx) => cx.spawn((cx) => check(cx, true)));
++    cx.spawn((/** @type {AsyncContext} */ cx) => check(cx, true));
++    cx.timer.every(1000, (/** @type {AsyncContext} */ cx) => { refit(cx); cx.spawn((cx) => check(cx, false)); });
++    cx.timer.every(60000, (/** @type {AsyncContext} */ cx) => cx.spawn((cx) => check(cx, true)));
 +  }
 +  // The palette's Wallpaper and Revive settings entries (mod.json): Volchan's Herd opens on that section. Only the rail's foot listens.
++  /** @param {Context} cx */
 +  listen(cx) {
 +    if (checking()) return;
++    /** @type {Record<string, string>} */
 +    const PAGES = { wallpaper: "appearance", "revive-settings": "revive" };
 +    cx.spawn(async () => { for (;;) { const page = PAGES[await nextCommand()]; if (page) openHerd({ page }); } });
 +  }
 +  // Volchan's Herd never opens by itself at launch: what is left to do marks its rail button. Only an install it started,
 +  // still running after a reload, brings it back to follow it. Its compact dialog opens at the first launch of a space on a
 +  // remote machine whose agents aren't chosen yet.
++  /** @param {Context} cx */
 +  watchHerd(cx) {
 +    if (checking()) return;
 +    cx.spawn(async () => {
@@ -680,36 +841,41 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..c8567b0e64aa5141abe376a99737a626
 +      // A run that stopped writing for 15 min died with its process (Volchan's Herd's own rule).
 +      if (install?.state === "running" && Date.now() / 1000 - (install.at ?? 0) <= 900) openHerd();
 +    });
-+    const has = async (id) => (await readTextFile(`${appHome()}/mods/${id}/mod.json`).catch(() => null)) !== null;
++    /** @param {string} id */
++    const has = async (id) => (await readTextFile(`${appHome()}/mods/${id}/mod.json`).catch(() => /** @type {null} */ (null))) !== null;
 +    // The optional mods the setup's last check offers (configure.py --check, shared as "setup.update" by the check
 +    // above and by Mod updates), less those installed or refused since.
++    /** @param {SetupJson | null} setup @returns {Promise<number>} */
 +    const offers = async (setup) => {
 +      let n = 0;
-+      for (const m of shared("setup.update")?.offer ?? []) if (!(setup?.never ?? []).includes(m.id) && !(await has(m.id))) n++;
++      for (const m of /** @type {SetupUpdate} */ (shared("setup.update"))?.offer ?? []) if (!(setup?.never ?? []).includes(m.id) && !(await has(m.id))) n++;
 +      return n;
 +    };
 +    // Agents found by the installer but none chosen yet: Volchan's Herd's "choose the agents" row, before its window opens.
++    /** @param {SetupJson | null} setup */
 +    const agentsTodo = (setup) => Boolean(setup && !setup.agents && setup.agents_found?.length && !shared("herd.agents"));
 +    // What marks the button (offers, agents) and whether the Revive button shows. Read at launch, then every 30 s.
++    /** @param {AsyncContext} cx */
 +    const look = async (cx) => {
 +      let setup = null;
 +      try { setup = JSON.parse(await readTextFile(`${appHome()}/setup.json`)); } catch {}
 +      const herdOffers = await offers(setup), agents = agentsTodo(setup);
 +      const revive = await has("revive");
 +      if (herdOffers === this.herdOffers && agents === this.agentsTodo && revive === this.revive) return;
++      /** @type {number} optional mods still undecided */
 +      this.herdOffers = herdOffers; this.agentsTodo = agents; this.revive = revive;
 +      cx.notify();
 +    };
-+    cx.spawn((cx) => look(cx));
-+    cx.timer.every(30000, (cx) => cx.spawn((cx) => look(cx)));
++    cx.spawn((/** @type {AsyncContext} */ cx) => look(cx));
++    cx.timer.every(30000, (/** @type {AsyncContext} */ cx) => cx.spawn((cx) => look(cx)));
 +    // A space opened on a machine never seen: a small window asks which of its agents the setup uses.
 +    const asked = new Set();
 +    cx.timer.every(2000, () => {
-+      const v = viewport(), was = shared("app.viewport");
++      const v = viewport(), was = /** @type {{ width: number, height: number } | null} */ (shared("app.viewport"));
 +      if (v.width !== was?.width || v.height !== was?.height) setShared("app.viewport", { width: v.width, height: v.height });
 +      const m = spaces().find((s) => s.active)?.machine;
-+      if (!m || asked.has(m) || (shared("herd.machines") ?? {})[m] || window()?.visible === false) return;
-+      if (shared("ui.modal")?.modal) return;
++      if (!m || asked.has(m) || /** @type {Record<string, unknown>} */ (shared("herd.machines") ?? {})[m] || window()?.visible === false) return;
++      if (/** @type {{ modal?: string } | null} */ (shared("ui.modal"))?.modal) return;
 +      asked.add(m);
 +      openOverlay({ mod: "volchan-herd", kind: "dialog", width: 640, height: 480, props: { remote: m, width: 640 } });
 +    });
@@ -717,6 +883,7 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..c8567b0e64aa5141abe376a99737a626
 +  // Container engine updates, hourly and when the active space's machine changes: OrbStack against its update feed
 +  // (installed through Homebrew or not), Docker Desktop through its own CLI, a Linux engine through apt or dnf's
 +  // cached package lists. Shared as { "<machine>|": {...} } for the Containers window, which runs the update.
++  /** @param {Context} cx */
 +  watchContainersUpdate(cx) {
 +    if (checking()) return;
 +    const SCRIPT = String.raw`command -v docker >/dev/null 2>&1 || exit 0
@@ -731,12 +898,14 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..c8567b0e64aa5141abe376a99737a626
 +if command -v apt >/dev/null 2>&1; then v=$(apt list --upgradable 2>/dev/null | sed -n 's#^docker-ce/[^ ]* \([^ ]*\) .*#\1#p' | head -1); [ -n "$v" ] && echo "engine $v apt"; exit 0; fi
 +if command -v dnf >/dev/null 2>&1; then v=$(dnf -q check-update docker-ce 2>/dev/null | awk '/^docker-ce/{print $2; exit}'); [ -n "$v" ] && echo "engine $v dnf"; fi`;
 +    // "2.10.1" > "2.9.3"; an unknown installed version never counts as older.
++    /** @param {string} a @param {string | undefined} b */
 +    const newer = (a, b) => {
 +      if (!b) return false;
 +      const x = a.split(".").map(Number), y = b.split(".").map(Number);
 +      for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) > (y[i] ?? 0);
 +      return false;
 +    };
++    /** @param {string | null} on */
 +    const check = async (on) => {
 +      try {
 +        const r = on || window()?.platform !== "windows" ? await exec("sh", ["-c", SCRIPT], { on, timeout: 60000 })
@@ -751,10 +920,12 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..c8567b0e64aa5141abe376a99737a626
 +    };
 +    // Per machine, at most hourly: switching spaces back and forth reuses the last answer.
 +    // containers.recheck: a time (an upgrade in a pane asks for a look once it has had time to finish).
++    /** @type {Map<string, { at: number, value: unknown }>} */
 +    const seen = new Map();
 +    let busy = false;
 +    // The keys of the mod's id before it became containers.
 +    if (shared("docker.update") != null) { setShared("docker.update", null); setShared("docker.recheck", null); }
++    /** @param {AsyncContext} cx */
 +    const tick = async (cx) => {
 +      if (busy) return;
 +      const machine = spaces().find((s) => s.active)?.machine ?? null, re = shared("containers.recheck");
@@ -771,12 +942,23 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..c8567b0e64aa5141abe376a99737a626
 +      setShared("containers.update", Object.fromEntries(keys.filter((k) => seen.get(k)?.value).map((k) => [k, seen.get(k).value])));
 +      cx.notify();
 +    };
-+    cx.spawn((cx) => tick(cx));
-+    cx.timer.every(5000, (cx) => cx.spawn((cx) => tick(cx)));
++    cx.spawn((/** @type {AsyncContext} */ cx) => tick(cx));
++    cx.timer.every(5000, (/** @type {AsyncContext} */ cx) => cx.spawn((cx) => tick(cx)));
    }
++  // The Plannotator reviews waiting on every machine ("reviews.queue", lib/reviews-queue.js): the foot is always shown.
++  /**
++   * @param {Context} cx
++   * @returns {void}
++   */
++  watchReviews(cx) {
++    if (!checking()) startReviewQueue(cx);
++  }
++  /** @param {Context} cx */
 +  watchPending(cx) {
++    /** @type {string[]} mods with an upstream update */
 +    this.pending = [];
 +    const read = async () => {
++      /** @type {string[]} */
 +      let n = [];
 +      try { n = JSON.parse((await readTextFile(`${appHome()}/data/mod-update/pending.json`)) ?? "{}").pending ?? []; } catch {}
 +      if (n.join() !== this.pending.join()) { this.pending = n; cx.notify(); }
@@ -787,8 +969,10 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..c8567b0e64aa5141abe376a99737a626
 +  // Hover intent (same in islands-spaces): the rail unfolds once the pointer rests on it for 350 ms, after
 +  // being seen moving on it for a while. A sweep through to the left (to another screen) gives one to three moves
 +  // in a few ms, often fast and leftward; the window hears nothing once the pointer has left it.
++  /** @param {import("gpui-kit").MouseMoveEvent} e @param {Context} cx */
 +  rest(e, cx) {
 +    const now = Date.now();
++    /** @type {{ x: number, t: number }[]} recent pointer moves on the foot */
 +    this.railMoves = [...(this.railMoves ?? []).filter((m) => now - m.t < 600), { x: e.position.x, t: now }];
 +    if (!narrow() || shared("rail.opened")) return;
 +    // Back on the rail while it folded: the drawer said "left" as it went and the rail, drawn under a
@@ -807,13 +991,15 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..c8567b0e64aa5141abe376a99737a626
 +    const at = globalThis.window?.mouse_position?.();
 +    return !at || at.x >= 14;
 +  }
++  /** @param {Context} cx */
 +  open(cx) {
 +    if (!shared(MINE) || shared("rail.opened") || !this.intends()) return;
 +    setShared("rail.opened", true);
-+    slideRail(cx, shared("sidebar.width") ?? 300);
++    slideRail(cx, /** @type {number} */ (shared("sidebar.width") ?? 300));
 +  }
 +  // Leaving folds the drawer after 250 ms unless the pointer went to the rail's other part. Kept beside the
 +  // watchdog (islands-spaces), which lets the pointer stay above the rail (window buttons) and 12 px past the drawer.
++  /** @param {boolean} h hovered @param {Context} cx */
 +  unfold(h, cx) {
 +    setShared(MINE, h);
 +    this.railTask?.cancel();
@@ -826,6 +1012,7 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..c8567b0e64aa5141abe376a99737a626
 +  // traffic lights, where the rail keeps their room; the glyphs show while the pointer is over them.
 +  windowButtons() {
 +    const w = window();
++    /** @param {string} id @param {Color} color @param {string} icon @param {string} action a Herdr command */
 +    const light = (id, color, icon, action) => div().id(id).size(12).flex_none().rounded_full().bg(color).flex().items_center().justify_center()
 +      .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(() => run(action))
 +      .when(Boolean(this.lightsHover), (el) => el.child(svg(`mods/islands-workspace-chrome/${icon}.svg`).size(8).text_color("#00000099")));
@@ -855,13 +1042,27 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..c8567b0e64aa5141abe376a99737a626
 -          .when(Boolean(updates().app.ready), el => el.child(div().size(6).rounded_full().bg(t.accent))))
 -        .child(row("machine", "plus", "Add machine", true, () => run("mod.open", { name: "machine-add" })));
 +      // The rail's foot: 44 × 36 px icon buttons, at the same place folded or unfolded (the drawer only adds the labels).
-+      const n = (this.pending?.length ?? 0) + ((shared("setup.update")?.update || shared("setup.update")?.new > 0) && shared("setup.update")?.role !== "source" ? 1 : 0);
++      const n = (this.pending?.length ?? 0) + ((/** @type {SetupUpdate} */ (shared("setup.update"))?.update || /** @type {SetupUpdate} */ (shared("setup.update"))?.new > 0) && /** @type {SetupUpdate} */ (shared("setup.update"))?.role !== "source" ? 1 : 0);
 +      const inset = Math.round((railW() - 2) / 2 - 22);
 +      // Volchan's Herd: a mark while something still needs setting up (agents, GitHub, calendars…).
 +      const herdTodo = shared("herd.todo") === true || this.herdOffers > 0 || this.agentsTodo;
++      // A count on a button (Reviews, Updates), in the button's colour.
++      const countPill = (/** @type {number} */ n, /** @type {`#${string}`} */ color) => div().absolute().top(1).right(4).min_w(15).h(15).px(3).rounded(8).bg(color)
++        .text_color(/** @type {Color} */ (t.background)).text_size(10).font_bold().flex().items_center().justify_center().child(String(n));
++      // Reviews waiting: violet, amber when only unreachable machines' rows are left; one review names itself.
++      const rev = reviews(), revColor = /** @type {`#${string}`} */ (rev.length && rev.every((r) => r.stale) ? t.ansi3 : t.accent);
++      const revTip = rev.length === 1 ? [reviewTitle(rev[0], tr), rev[0].spaceName, age(rev[0].startedAt, tr)].filter(Boolean).join(", ")
++        : tr("rail.reviews", { n: rev.length });
++      const openReviews = () => openOverlay({ mod: "reviews", kind: "popup", width: 460, height: Math.min(84 + 66 * rev.length, 440) });
++      /**
++       * @param {string} id @param {string} icon @param {string} tip
++       * @param {(e: import("gpui-kit").ClickEvent, cx: Context) => void} action
++       * @param {Color | null} [color] the icon and label colour, else dim / muted
++       * @param {Element | null} [badge] a mark over the icon
++       */
 +      const btn = (id, icon, tip, action, color, badge) => h_flex().id(id).h(36).gap(4).items_center().rounded(10)
 +        .when(collapsed, (el) => el.w(44)).when(!collapsed, (el) => el.w_full().pr(10))
-+        .text_color(color ?? (collapsed ? t.dim : t.muted)).cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground))
++        .text_color(/** @type {Color} */ (color ?? (collapsed ? t.dim : t.muted))).cursor_pointer().hover((s) => s.bg(/** @type {Color} */ (t.hover)).text_color(/** @type {Color} */ (t.foreground)))
 +        // A dialog covers the drawer, which then never hears the mouse leave: fold it before opening one.
 +        .on_click((e, cx) => { foldRail(cx); action(e, cx); })
 +        .when(collapsed, (el) => el.tooltip(tip))
@@ -871,22 +1072,23 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..c8567b0e64aa5141abe376a99737a626
 +        .when(!collapsed, (el) => el.child(div().flex_1().min_w(0).truncate().text_size(12.5).child(tip)));
 +      return v_flex().id("rail-foot").size_full().justify_end().gap(2).pb(8).pl(inset).when(!collapsed, (el) => el.pr(8))
 +        .on_hover((h, cx) => this.unfold(h, cx)).on_mouse_move((e, cx) => this.rest(e, cx))
++        .when(rev.length > 0, (el) => el.child(btn("reviews", "clipboard-check", revTip, openReviews, revColor, countPill(rev.length, revColor)).bg(`${revColor}26`)))
 +        .when(Boolean(this.ctr), (el) => {
-+          const update = shared("containers.update")?.[this.ctrOn], rt = this.ctrRuntime;
++          const update = /** @type {Record<string, { latest: string }> | null} */ (shared("containers.update"))?.[this.ctrOn], rt = this.ctrRuntime;
 +          const name = tr(`rail.runtime.${rt?.kind ?? "engine"}`);
 +          const tip = update ? tr("rail.containersUpdate", { name, version: update.latest.replace(/^\d+:/, "").split("-")[0] })
 +            : rt?.version ? `${name} ${rt.version}` : name;
 +          return el.child(btn("containers", rt?.kind === "orbstack" ? "orbit" : "docker", tip, () => run("mod.open", { name: "containers" }), null,
-+            update ? svg("state-icons/info.svg").absolute().top(4).right(7).size(10).text_color(t.accent) : null));
++            update ? svg("state-icons/info.svg").absolute().top(4).right(7).size(10).text_color(/** @type {Color} */ (t.accent)) : null));
 +        })
-+        .child(btn("volchan-herd", "package-check", "Volchan's Herd", () => openHerd(), herdTodo ? t.accent : null,
-+          herdTodo ? svg("state-icons/info.svg").absolute().top(4).right(7).size(10).text_color(t.accent) : null))
++        .child(btn("volchan-herd", "package-check", "Volchan's Herd", () => openHerd(), herdTodo ? /** @type {Color} */ (t.accent) : null,
++          herdTodo ? svg("state-icons/info.svg").absolute().top(4).right(7).size(10).text_color(/** @type {Color} */ (t.accent)) : null))
 +        .when(Boolean(this.revive), (el) => el.child(btn("revive", "rotate-ccw-clock", tr("rail.revive"), () => run("mod.open", { name: "revive" }))))
-+        .child(btn("mod-updates", "refresh", tr("rail.modUpdates"), () => run("mod.open", { name: "mod-updates" }), n > 0 ? t.accent : null,
-+          n > 0 ? div().absolute().top(1).right(4).min_w(15).h(15).px(3).rounded(8).bg(t.accent).text_color(t.background).text_size(10).font_bold().flex().items_center().justify_center().child(String(n)) : null))
++        .child(btn("mod-updates", "refresh", tr("rail.modUpdates"), () => run("mod.open", { name: "mod-updates" }), n > 0 ? /** @type {Color} */ (t.accent) : null,
++          n > 0 ? countPill(n, /** @type {`#${string}`} */ (t.accent)) : null))
 +        .child(btn("machine", "monitor", tr("rail.addMachine"), () => run("mod.open", { name: "machine-add" })))
 +        .child(btn("settings", "settings", tr("rail.settings"), () => run("app.settings"), null,
-+          updates().app.ready ? svg("state-icons/info.svg").absolute().top(4).right(7).size(10).text_color(t.accent) : null));
++          updates().app.ready ? svg("state-icons/info.svg").absolute().top(4).right(7).size(10).text_color(/** @type {Color} */ (t.accent)) : null));
      }
 -    // A narrow sidebar drops the logo, then search, so nothing overlaps.
 -    // Room needed: left padding, logo 20, buttons 26 each, gaps 4, right padding 10, plus the card border.
@@ -910,8 +1112,8 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..c8567b0e64aa5141abe376a99737a626
 +    // command box (the palette); the date lives in the calendar island.
 +    if (props()?.lights) return window()?.buttons ? this.windowButtons() : div().size_full();
 +    if (props()?.top) return h_flex().size_full().pr(14).gap(14).items_center().justify_end()
-+      .child(h_flex().id("commands").w(250).h(30).px(10).gap(8).items_center().rounded(8).bg(t.foreground + "0a").border_1().border_color(t.foreground + "1a")
-+        .text_size(12.5).text_color(t.dim).cursor_pointer().hover((s) => s.text_color(t.foreground))
++      .child(h_flex().id("commands").w(250).h(30).px(10).gap(8).items_center().rounded(8).bg(/** @type {Color} */ (t.foreground + "0a")).border_1().border_color(/** @type {Color} */ (t.foreground + "1a"))
++        .text_size(12.5).text_color(/** @type {Color} */ (t.dim)).cursor_pointer().hover((s) => s.text_color(/** @type {Color} */ (t.foreground)))
 +        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
 +        .on_click(() => run("app.palette"))
 +        .child(svg("mods/islands-workspace-chrome/search.svg").size(14))
@@ -1090,6 +1292,370 @@ index 0000000000000000000000000000000000000000..8154f0fcad89a4641548bc907cb8d481
 +  <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" />
 +  <path d="M8 16H3v5" />
 +</svg>
+diff --git a/reviews-queue.js b/reviews-queue.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..88b31a5b5fc4a12165c387ca7f6155d696735a57
+--- /dev/null
++++ b/reviews-queue.js
+@@ -0,0 +1,358 @@
++// The Plannotator reviews waiting on every machine, shared as "reviews.queue" (the rail's Reviews button, the reviews
++// popup, the violet mark on space tiles). The same file in every mod that uses it (mods can't import each other):
++// edit lib/reviews-queue.js, then run bin/herdr-sync-helpers.
++// A waiting review is a ~/.plannotator/sessions/<pid>.json file of a live process. Each new one is read once more:
++// its command line (--gate), the terminal it was started from (HC_TERMINAL_ID, from its environment: Linux and macOS
++// only), its folder and its plan (GET <url>/api/plan: first heading, gate, agent).
++import { exec, home, machines, panes, agents, spaces, setShared, window, watchFolder } from "herdr";
++
++/**
++ * @typedef {object} SessionFile what Plannotator writes in ~/.plannotator/sessions/<pid>.json
++ * @property {number} pid
++ * @property {number} port
++ * @property {string} url
++ * @property {string} mode plan, review, annotate, annotate-last, goal-setup or archive
++ * @property {string} project
++ * @property {string} startedAt ISO time
++ * @property {string} label e.g. "plan-boutique", "review-api", "annotate-notes.md"
++ */
++/**
++ * @typedef {object} Enrichment read once per review
++ * @property {string} args its command line
++ * @property {string | null} term HC_TERMINAL_ID, on its own machine
++ * @property {string | null} cwd its folder
++ * @property {string | null} heading the plan's first heading
++ * @property {boolean} planGate GET /api/plan said gate: true
++ * @property {string | null} origin the agent that started it (claude-code, codex…)
++ * @property {number} version the plan's version (0: none)
++ * @property {string | null} projectRoot
++ */
++/**
++ * @typedef {object} SessionBlock one review in the script's output
++ * @property {SessionFile} session
++ * @property {Enrichment | null} enrich null when its pid was already known
++ */
++/**
++ * @typedef {object} ReviewItem one waiting review, as shared in "reviews.queue"
++ * @property {string} key "<machine or ''>|<pid>"
++ * @property {string | null} machine null: this computer
++ * @property {number} pid
++ * @property {number} port its port on its machine
++ * @property {string} url
++ * @property {string} mode
++ * @property {string} label
++ * @property {string} project
++ * @property {number} startedAt ms since the epoch
++ * @property {string | null} heading
++ * @property {boolean} gate the agent waits for approve or deny (else for feedback)
++ * @property {string | null} origin
++ * @property {number} version
++ * @property {string | null} projectRoot
++ * @property {string | null} terminal the agent's terminal address ("t3", "nas/t3") when Herdr shows it
++ * @property {string | null} space the space id it belongs to
++ * @property {string | null} spaceName
++ * @property {string | null} agent "Claude Code"…
++ * @property {boolean} stale its machine stopped answering: the last known row
++ * @property {number | null} seenAt when a stale row's machine last answered
++ */
++/** @typedef {(key: string, vars?: Record<string, string | number>) => string} Translate */
++/** @typedef {{ pane: string, terminal: string | null, tab: string }} PaneLike */
++/** @typedef {{ address: string, program?: { name?: string } }} AgentLike */
++/** @typedef {{ id: string, name: string, folder: string, machine: string | null, tabs: { id: string }[] }} SpaceLike */
++
++const POLL_MS = 10000, HIDDEN_MS = 60000;
++/** @type {Record<string, string>} Plannotator's agent ids, as people know them */
++const AGENT_NAMES = { "claude-code": "Claude Code", codex: "Codex", opencode: "OpenCode", pi: "Pi", "gemini-cli": "Gemini CLI", droid: "Droid", amp: "Amp" };
++
++// On Windows (no other process's environment there): the command line and the plan only. KNOWN: pids already read.
++const SESSIONS_PS = String.raw`$known = ' @KNOWN@ '
++$base = if ($env:PLANNOTATOR_DATA_DIR) { $env:PLANNOTATOR_DATA_DIR } else { Join-Path $HOME '.plannotator' }
++Get-ChildItem -Path (Join-Path $base 'sessions') -Filter '*.json' -ErrorAction SilentlyContinue | ForEach-Object {
++  $p = $_.BaseName
++  if ($p -notmatch '^\d+$' -or -not (Get-Process -Id ([int]$p) -ErrorAction SilentlyContinue)) { return }
++  $raw = Get-Content -Raw -LiteralPath $_.FullName
++  if ($raw -match '"mode":\s*"archive"') { return }
++  "@@ $p"; $raw
++  if ($known.Contains(" $p ")) { return }
++  "@@args"; (Get-CimInstance Win32_Process -Filter "ProcessId=$p").CommandLine
++  "@@cwd"
++  "@@plan"
++  try { $u = ($raw | ConvertFrom-Json).url; if ($u -like 'http://*') { (Invoke-WebRequest -UseBasicParsing -TimeoutSec 2 -Uri "$u/api/plan").Content } } catch {}
++}`;
++
++// Linux and macOS (and Git's sh on Windows, which hands over to SESSIONS_PS). Steady state: the session files only.
++// An archive (Plannotator's browser of past plans) waits for nobody: left out.
++const SESSIONS_SH = String.raw`known=" @KNOWN@ "
++case "$(uname -s 2>/dev/null)" in MINGW*|MSYS*|CYGWIN*) exec powershell.exe -NoProfile -NonInteractive -Command - <<'PS'
++@PS@
++PS
++;; esac
++d="$PLANNOTATOR_DATA_DIR"; [ -n "$d" ] || d="$HOME/.plannotator"
++for f in "$d"/sessions/*.json; do
++  [ -f "$f" ] || continue
++  p=$(basename "$f" .json)
++  case "$p" in ''|*[!0-9]*) continue;; esac
++  kill -0 "$p" 2>/dev/null || continue
++  grep -q '"mode": *"archive"' "$f" && continue
++  echo "@@ $p"; cat "$f"; echo
++  case "$known" in *" $p "*) continue;; esac
++  echo "@@args"; ps -o args= -p "$p" 2>/dev/null
++  echo "@@term"
++  if [ -r "/proc/$p/environ" ]; then tr '\0' '\n' < "/proc/$p/environ" | sed -n 's/^HC_TERMINAL_ID=//p' | head -1
++  else ps -wwE -o command= -p "$p" 2>/dev/null | tr ' ' '\n' | sed -n 's/^HC_TERMINAL_ID=//p' | head -1; fi
++  echo "@@cwd"; readlink "/proc/$p/cwd" 2>/dev/null || lsof -a -p "$p" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p' | head -1
++  echo "@@plan"; url=$(sed -n 's/.*"url": *"\([^"]*\)".*/\1/p' "$f" | head -1)
++  case "$url" in http://*) curl -fsS --max-time 2 "$url/api/plan" 2>/dev/null | head -c 4000000;; esac
++  echo
++done
++exit 0`;
++
++/**
++ * The script that lists a machine's reviews.
++ * @param {number[]} known pids already read (whole numbers only)
++ * @param {"sh" | "ps"} kind sh (Linux, macOS, Git's sh) or PowerShell (this computer on Windows)
++ * @returns {string}
++ */
++export function sessionsScript(known, kind = "sh") {
++  const pids = known.filter((p) => Number.isInteger(p) && p > 0).join(" ");
++  const ps = SESSIONS_PS.replace("@KNOWN@", () => pids);
++  return kind === "ps" ? ps : SESSIONS_SH.replace("@KNOWN@", () => pids).replace("@PS@", () => ps);
++}
++
++/**
++ * The plan's first heading (#, ## or ###).
++ * @param {unknown} plan
++ * @returns {string | null}
++ */
++function firstHeading(plan) {
++  if (typeof plan !== "string") return null;
++  return /^#{1,3}[ \t]+(.+?)[ \t#]*$/m.exec(plan)?.[1] ?? null;
++}
++
++/**
++ * Reads the script's output: "@@ <pid>", the session file, then for a new pid "@@args", "@@term", "@@cwd", "@@plan".
++ * @param {string} out
++ * @returns {SessionBlock[]}
++ */
++export function parseSessions(out) {
++  /** @type {{ pid: number, file: string, args: string | null, term: string | null, cwd: string | null, plan: string | null }[]} */
++  const raw = [];
++  /** @type {typeof raw[number] | null} */
++  let cur = null;
++  /** @type {"file" | "args" | "term" | "cwd" | "plan"} */
++  let sec = "file";
++  for (const line of out.split(/\r?\n/)) {
++    const head = /^@@ (\d+)$/.exec(line);
++    if (head) { cur = { pid: Number(head[1]), file: "", args: null, term: null, cwd: null, plan: null }; raw.push(cur); sec = "file"; continue; }
++    const mark = /^@@(args|term|cwd|plan)$/.exec(line);
++    if (!cur) continue;
++    if (mark) { sec = /** @type {typeof sec} */ (mark[1]); cur[sec] = ""; continue; }
++    cur[sec] = cur[sec] ? `${cur[sec]}\n${line}` : line;
++  }
++  /** @type {SessionBlock[]} */
++  const blocks = [];
++  for (const r of raw) {
++    /** @type {SessionFile} */
++    let session;
++    try { session = JSON.parse(r.file); } catch { continue; }
++    // archive: Plannotator's browser of past plans, nothing waits on it.
++    if (!session || typeof session !== "object" || typeof session.url !== "string" || session.mode === "archive") continue;
++    session.pid = r.pid;
++    if (r.args === null) { blocks.push({ session, enrich: null }); continue; }
++    /** @type {any} */
++    let plan = null;
++    try { plan = JSON.parse((r.plan ?? "").trim() || "null"); } catch {}
++    blocks.push({ session, enrich: {
++      args: r.args.trim(),
++      term: r.term?.trim() || null,
++      cwd: r.cwd?.trim() || null,
++      heading: firstHeading(plan?.plan),
++      planGate: plan?.gate === true,
++      origin: typeof plan?.origin === "string" ? plan.origin : null,
++      version: typeof plan?.versionInfo?.version === "number" ? plan.versionInfo.version : 0,
++      projectRoot: typeof plan?.projectRoot === "string" ? plan.projectRoot : null,
++    } });
++  }
++  return blocks;
++}
++
++/**
++ * Whether the agent waits for approve or deny: plan and goal-setup always, others with --gate (or a hook).
++ * @param {string} mode
++ * @param {string} args its command line
++ * @param {boolean} planGate GET /api/plan answered gate: true
++ * @returns {boolean}
++ */
++export function isGate(mode, args, planGate) {
++  return mode === "plan" || mode === "goal-setup" || /(^|\s)--(gate|hook)(\s|$)/.test(args ?? "") || planGate === true;
++}
++
++/**
++ * A row from a session and what was read of it once.
++ * @param {string | null} machine
++ * @param {SessionFile} s
++ * @param {Enrichment} e
++ * @returns {ReviewItem}
++ */
++export function toItem(machine, s, e) {
++  return {
++    key: `${machine ?? ""}|${s.pid}`, machine, pid: s.pid, port: Number(s.port) || 0, url: s.url, mode: String(s.mode ?? ""),
++    label: String(s.label ?? ""), project: String(s.project ?? ""), startedAt: Date.parse(s.startedAt) || 0,
++    heading: e.heading, gate: isGate(String(s.mode ?? ""), e.args, e.planGate), origin: e.origin, version: e.version,
++    projectRoot: e.projectRoot ?? e.cwd, terminal: e.term ? (machine ? `${machine}/${e.term}` : e.term) : null,
++    space: null, spaceName: null, agent: null, stale: false, seenAt: null,
++  };
++}
++
++/**
++ * A folder compared across systems: "\" as "/", no trailing "/", case ignored on Windows drives.
++ * @param {string} f
++ * @returns {string}
++ */
++const normFolder = (f) => { const s = f.replace(/\\/g, "/").replace(/\/+$/, ""); return /^[a-z]:/i.test(s) ? s.toLowerCase() : s; };
++
++/**
++ * Where a review belongs: its terminal's pane, tab and space; without one (Windows, a closed terminal) the space on
++ * its machine whose folder holds its project, the deepest first.
++ * @param {ReviewItem} item
++ * @param {{ panes: PaneLike[], agents: AgentLike[], spaces: SpaceLike[] }} live
++ * @returns {ReviewItem}
++ */
++export function locate(item, live) {
++  const pane = item.terminal ? live.panes.find((p) => p.terminal === item.terminal) : null;
++  let space = pane ? live.spaces.find((s) => s.tabs.some((t) => t.id === pane.tab)) : null;
++  if (!space && item.projectRoot) {
++    const root = normFolder(item.projectRoot);
++    const holds = (/** @type {SpaceLike} */ s) => { const f = normFolder(s.folder); return Boolean(f) && (root === f || root.startsWith(f + "/")); };
++    space = live.spaces.filter((s) => (s.machine ?? null) === item.machine && holds(s))
++      .sort((a, b) => normFolder(b.folder).length - normFolder(a.folder).length)[0] ?? null;
++  }
++  const agent = (pane && live.agents.find((a) => a.address === item.terminal)?.program?.name) || AGENT_NAMES[item.origin ?? ""] || item.origin || null;
++  return { ...item, terminal: pane ? item.terminal : null, space: space?.id ?? null, spaceName: space?.name ?? (item.project || null), agent };
++}
++
++/**
++ * Machines that answer first, then the review waiting longest.
++ * @param {ReviewItem[]} items
++ * @returns {ReviewItem[]}
++ */
++export const sortQueue = (items) => [...items].sort((a, b) => Number(a.stale) - Number(b.stale) || a.startedAt - b.startedAt || a.key.localeCompare(b.key));
++
++/**
++ * The review's title: "Plan: <first heading>", "Code review: <repo>", "Annotate <file>"…
++ * @param {ReviewItem} item
++ * @param {Translate} t the mod's i18n (keys title.plan, title.review, title.annotate, title.goal)
++ * @returns {string}
++ */
++export function reviewTitle(item, t) {
++  const name = item.label.replace(/^(?:[a-z]+-)?(?:plan|review|annotate(?:-last)?|goal-setup)-/, "") || item.project || item.label;
++  if (item.mode === "plan") return t("title.plan", { name: item.heading ?? name });
++  if (item.mode === "review") return t("title.review", { name });
++  if (item.mode === "annotate" || item.mode === "annotate-last") return t("title.annotate", { name });
++  if (item.mode === "goal-setup") return t("title.goal", { name });
++  return item.heading ?? item.label;
++}
++
++/**
++ * A short age: "now", "4 min", "2 h".
++ * @param {number} since ms since the epoch
++ * @param {Translate} t the mod's i18n (keys age.now, age.min, age.h)
++ * @param {number} [now]
++ * @returns {string}
++ */
++export function age(since, t, now = Date.now()) {
++  const min = Math.floor(Math.max(0, now - since) / 60000);
++  if (min < 1) return t("age.now");
++  return min < 60 ? t("age.min", { n: min }) : t("age.h", { n: Math.floor(min / 60) });
++}
++
++/**
++ * Starts collecting (the rail's foot, always shown): this computer when its sessions folder changes and every 10 s,
++ * each ready remote machine every 10 s through its core (every 60 s while the window is hidden). Shares the queue
++ * only when it changed.
++ * @param {import("gpui-kit").Context} cx the view's context (timer, spawn)
++ * @returns {void}
++ */
++export function startReviewQueue(cx) {
++  /** @type {Map<string, { startedAt: string, enrich: Enrichment }>} "<machine>|<pid>" -> what was read once */
++  const cache = new Map();
++  /** @type {Map<string, ReviewItem[]>} machine ("" here) -> its rows, before locate() */
++  const rows = new Map();
++  /** @type {Map<string, number>} machine -> when it last answered */
++  const okAt = new Map();
++  let busy = false, again = false, lastFull = 0, shared = "";
++
++  /**
++   * @param {string | null} machine
++   * @returns {Promise<ReviewItem[] | null>} null when the machine didn't answer
++   */
++  const collect = async (machine) => {
++    const prefix = `${machine ?? ""}|`;
++    const known = [...cache.keys()].filter((k) => k.startsWith(prefix)).map((k) => Number(k.slice(prefix.length)));
++    const local = machine === null && window()?.platform === "windows";
++    const r = await (local
++      ? exec("powershell", ["-NoProfile", "-NonInteractive", "-Command", sessionsScript(known, "ps")], { timeout: 15000 })
++      : exec("sh", ["-c", sessionsScript(known)], { on: machine, timeout: 15000 })).catch(() => /** @type {null} */ (null));
++    if (!r || r.code !== 0) return null;
++    /** @type {ReviewItem[]} */
++    const items = [];
++    const alive = new Set();
++    for (const { session, enrich } of parseSessions(r.stdout)) {
++      const k = prefix + session.pid;
++      alive.add(k);
++      const was = cache.get(k);
++      if (enrich) cache.set(k, { startedAt: session.startedAt, enrich });
++      else if (!was || was.startedAt !== session.startedAt) { cache.delete(k); continue; } // a reused pid: read it next time
++      items.push(toItem(machine, session, cache.get(k).enrich));
++    }
++    for (const k of [...cache.keys()]) if (k.startsWith(prefix) && !alive.has(k)) cache.delete(k);
++    return items;
++  };
++
++  /**
++   * @param {boolean} remote also ask the remote machines
++   * @returns {Promise<void>}
++   */
++  const poll = async (remote) => {
++    if (busy) { again = true; return; }
++    busy = true;
++    try {
++      const list = machines().filter((m) => m.name !== null);
++      const names = new Set(list.map((m) => m.name));
++      for (const k of [...rows.keys()]) if (k && !names.has(k)) rows.delete(k);
++      const ask = [null, ...(remote ? list.filter((m) => m.layout !== "loading").map((m) => m.name) : [])];
++      await Promise.all(ask.map(async (name) => {
++        const down = name !== null && list.find((m) => m.name === name)?.layout === "unavailable";
++        const got = down ? null : await collect(name);
++        const k = name ?? "";
++        if (got) { rows.set(k, got); okAt.set(k, Date.now()); return; }
++        rows.set(k, (rows.get(k) ?? []).map((it) => ({ ...it, stale: true, seenAt: okAt.get(k) ?? null })));
++      }));
++      const live = { panes: panes(), agents: agents(), spaces: spaces() };
++      const queue = sortQueue([...rows.values()].flat().map((it) => locate(it, live)));
++      const json = JSON.stringify(queue);
++      if (json !== shared) { shared = json; setShared("reviews.queue", queue); }
++    } finally {
++      busy = false;
++    }
++    if (again) { again = false; await poll(false); }
++  };
++
++  cx.spawn(async () => { lastFull = Date.now(); await poll(true); });
++  cx.timer.every(POLL_MS, () => {
++    if (window()?.visible === false && Date.now() - lastFull < HIDDEN_MS) return;
++    lastFull = Date.now();
++    cx.spawn(() => poll(true));
++  });
++  const dir = `${home()}/.plannotator/sessions`;
++  // No sessions folder yet (Plannotator never ran here): the 10 s poll covers it until one appears.
++  cx.spawn(async (cx) => {
++    for (;;) {
++      /** @type {string[]} */
++      let changed;
++      try { changed = await watchFolder(dir); } catch { await cx.sleep(POLL_MS); continue; }
++      if (!changed.length) await cx.sleep(1000); // a reclaimed watch
++      await poll(false);
++    }
++  });
++}
 diff --git a/rotate-ccw-clock.svg b/rotate-ccw-clock.svg
 new file mode 100644
 index 0000000000000000000000000000000000000000..67152e4fbda9c61602d11985f3f1fa74136f00d7

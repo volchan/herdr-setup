@@ -35,8 +35,10 @@ for git, pull requests, calendars, machines, containers and more. It runs on mac
 |-----|--------------|
 | [Volchan's Herd](docs/volchan-herd.md) | The setup's home: agents, connections, browsers by folder, appearance, Revive, optional mods, machines, backup and uninstall |
 | [Updates](docs/mod-updates.md) | Setup updates and every external mod the setup follows, with what changed |
+| [Reviews](docs/reviews.md) | Plannotator reviews waiting on every machine, in a rail button, with a violet mark on their space |
 | [Wallpaper](docs/wallpaper.md) | The window's background image, how it fits, and the islands' opacity |
 | [Islands](docs/islands.md) | The islands look: sidebar, rail, tabs, spaces, agents list, panes, menus, toasts |
+| [Branch clean-up](docs/branch-cleanup.md) | From the space menu: delete a repository's merged branches, branches gone from the remote and old worktrees, safe ones checked |
 
 **Optional, offered in the Volchan's Herd window**
 
@@ -171,7 +173,8 @@ In the Volchan's Herd window, in the **Backup** section, click **Uninstall the s
 
 1. puts back the Herdr folder from before the setup (`~/.config/herdr-app.backup-before-volchan-herd`),
 2. keeps the current one next to it, in `~/.config/herdr-app.removed-<date>`: nothing is deleted,
-3. removes what the setup added to Claude Code in each of its accounts (hooks, environment, the session-bar plugin)
+3. removes what the setup added to Claude Code in each of its accounts (hooks, environment, the session-bar plugin,
+   the Plannotator line in `CLAUDE.md` when it is still as written)
    and, on Windows, the core
    guard's tasks (one permission prompt),
 4. restarts Herdr.
@@ -207,8 +210,12 @@ the same way everywhere:
 
 What the setup does with them:
 
-- The installer adds its Claude Code settings (pages open on the viewing machine, the session-bar plugin) to every
-  account, and uninstalling removes them from every account. With several accounts, the Volchan's Herd window lists
+- The installer adds its Claude Code settings (pages open on the viewing machine, a free port for each Plannotator
+  review, the session-bar plugin) to every account, and uninstalling removes them from every account. When Plannotator
+  is installed, it also adds one line to the account's `CLAUDE.md`, so agents read a review's address instead of
+  assuming a port: "Never pick or assume a Plannotator port: read the review's URL (`url`) in
+  `~/.plannotator/sessions/<pid>.json`." A line that already mentions `~/.plannotator/sessions` or `PLANNOTATOR_PORT`,
+  edited or not, is left as it is and nothing is added. With several accounts, the Volchan's Herd window lists
   them under Claude Code in [Agents](docs/volchan-herd.md#agents), each with a checkbox, all checked by default: the
   setup goes into the checked ones and is taken out of the others. An account found later gets the settings at the
   next install or update.
@@ -217,7 +224,29 @@ What the setup does with them:
 - The [timesheet](docs/timesheet.md) lists them in its Agent settings, each with whether it reaches Atiméüs, and calls
   Atiméüs with the one picked.
 - Claude Code runs under the default account with `CLAUDE_CONFIG_DIR` unset (on macOS, setting it to `~/.claude` is
-  another login), under the others with it set, whatever the shell profile exports.
+  another login), under the others with it set. A session gets whatever its environment holds when `claude` starts: a
+  shell profile's export, a tool such as direnv or mise, or the rules by folder below.
+
+### Account by folder
+
+Volchan's Herd's [Claude accounts](docs/volchan-herd.md#claude-accounts) page gives folders an account: an agent started
+below `~/work/acme` runs on `~/.claude-acme`, the other folders on the default account. The deepest folder wins. Rules
+are kept per machine, remote machines included (they are written from the Mac or PC that runs Herdr, over its SSH
+link), in `~/.local/state/herdr/claude-accounts.json`.
+
+- They apply wherever `claude` starts: Herdr's new agent and Revive, a terminal and an editor's terminal. The page
+  writes `claude-accounts.sh` (and `claude-accounts.ps1` on Windows) next to the rules, and one line at the top of
+  `.zshenv`, `.bashrc` (when bash is used), the first of `.bash_profile` / `.bash_login` / `.profile`, and the
+  PowerShell profiles loads it. The line ends with `# herdr claude accounts`; uninstalling removes it.
+- A `CLAUDE_CONFIG_DIR` set from outside (a personal export, direnv, a command run as
+  `CLAUDE_CONFIG_DIR=… claude`) wins over the rules.
+- A running Claude Code session keeps its account: the shells it starts (status line, hooks, its Bash tool) don't
+  follow the folder they run in.
+- Another way that already picks the account by folder (direnv, mise, a hook in a shell profile, a tool such as
+  claudenv, the Claude Accounts mod) is named in [Agents](docs/volchan-herd.md#agents) and kept: its folders can be
+  copied into the rules, its files are not touched. Account swappers (which change who is signed in to one config
+  folder) leave the rules off by default: together, a folder can open on the wrong account.
+- An account given to a folder gets the setup's settings (`--claude-on`). fish is not covered.
 
 ## External mods
 
@@ -238,6 +267,7 @@ Run from the clone (`python` on Windows).
 | `python3 setup/configure.py --never a,b` | Stop offering these mods |
 | `python3 setup/configure.py --agents claude,codex --main claude` | Set the agents the setup works with |
 | `… --claude-accounts ~/.claude,~/.claude-work` | With `--agents`: the Claude Code accounts the setup goes into (see [Several Claude Code accounts](#several-claude-code-accounts)) |
+| `python3 setup/configure.py --claude-on ~/.claude-acme` | Add the setup's settings to these Claude Code accounts (the Claude accounts page runs it for an account given to a folder) |
 | `python3 setup/configure.py --check` | Check for a newer version (JSON) |
 | `python3 setup/configure.py --update` | Update, keeping the installed mods and earlier choices |
 | `python3 setup/configure.py --doctor` | Show what is installed and what each mod still needs (JSON) |

@@ -27,30 +27,47 @@ index 0000000000000000000000000000000000000000..79d8f66f72df21cd18da43276093a42b
 +</svg>
 diff --git a/i18n.js b/i18n.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..61822d84f157c0534e7ec00e2a6ce464cc4fd909
+index 0000000000000000000000000000000000000000..bf629abcec1601a8089088f4c1059616e3e89c0f
 --- /dev/null
 +++ b/i18n.js
-@@ -0,0 +1,35 @@
+@@ -0,0 +1,53 @@
 +// The same file in every Volchan's Herd mod but for I18N_MOD (mods can't import each other). Texts come from
 +// i18n/<lang>.json; the language is Volchan's Herd's FR / EN switch (shared "i18n.lang", every mod redraws at once),
 +// else setup.json's "lang", else the system's (French when it can't be told).
 +import { readTextFile, appHome, exec, window, shared } from "herdr";
 +
 +const I18N_MOD = "islands-pane";
-+let LANG = "fr", STRS = null, SYS_LANG = null;
++/** @typedef {"fr" | "en"} Lang */
++/** @typedef {Record<string, string>} Strings one language's texts: flat dotted keys */
++/** @type {Lang} */
++let LANG = "fr";
++/** @type {{ fr: Strings, en: Strings } | null} */
++let STRS = null;
++/** @type {Lang | null} */
++let SYS_LANG = null;
 +
-+export const lang = () => (shared("i18n.lang") === "en" || shared("i18n.lang") === "fr" ? shared("i18n.lang") : LANG);
++/** @returns {Lang} */
++export const lang = () => (shared("i18n.lang") === "en" || shared("i18n.lang") === "fr" ? /** @type {Lang} */ (shared("i18n.lang")) : LANG);
 +
-+// t("key", { name }) fills {name}; with { n } it takes "key.one" or "key.other" when they exist.
++/**
++ * t("key", { name }) fills {name}; with { n } it takes "key.one" or "key.other" when they exist.
++ * @param {string} key
++ * @param {Record<string, unknown>} [vars] n: a count (a number, or one already formatted: "0,5")
++ * @returns {string}
++ */
 +export const t = (key, vars = {}) => {
 +  if (!STRS) return "";
 +  const l = lang(), STR = STRS[l];
-+  const n = vars.n, form = n === undefined ? key : `${key}.${(l === "fr" ? n < 2 : n === 1) ? "one" : "other"}`;
++  const n = /** @type {number} the comparisons coerce a formatted count */ (vars.n), form = n === undefined ? key : `${key}.${(l === "fr" ? n < 2 : n === 1) ? "one" : "other"}`;
 +  return (STR[form] ?? STR[key] ?? key).replace(/\{(\w+)\}/g, (m, k) => String(vars[k] ?? m));
 +};
 +
-+// Once per view, every await before the strings change (a render never sees half of them).
++/**
++ * Once per view, every await before the strings change (a render never sees half of them).
++ * @returns {Promise<void>}
++ */
 +export async function loadStrings() {
++  /** @type {(p: string) => Promise<any>} JSON, null when missing or broken */
 +  const read = async (p) => { try { return JSON.parse(await readTextFile(p)); } catch { return null; } };
 +  let lang = (await read(`${appHome()}/setup.json`))?.lang;
 +  if (lang !== "fr" && lang !== "en") lang = SYS_LANG ??= await systemLang();
@@ -58,11 +75,12 @@ index 0000000000000000000000000000000000000000..61822d84f157c0534e7ec00e2a6ce464
 +  LANG = lang; STRS = { fr: fr ?? {}, en: en ?? {} };
 +}
 +
++/** @returns {Promise<Lang>} */
 +async function systemLang() {
 +  const os = window()?.platform;
 +  const r = await (os === "macos" ? exec("defaults", ["read", "-g", "AppleLanguages"], { timeout: 5000 })
 +    : os === "windows" ? exec("reg", ["query", "HKCU\\Control Panel\\International", "/v", "LocaleName"], { timeout: 5000 })
-+    : exec("sh", ["-c", 'echo "${LC_ALL:-${LC_MESSAGES:-$LANG}}"'], { timeout: 5000 })).catch(() => null);
++    : exec("sh", ["-c", 'echo "${LC_ALL:-${LC_MESSAGES:-$LANG}}"'], { timeout: 5000 })).catch(() => /** @type {null} */ (null));
 +  const code = /(?:^|[\s"(])([a-z]{2})(?:[-_][A-Za-z]+)?(?=[\s".,]|$)/m.exec(r?.stdout ?? "")?.[1];
 +  return code === "fr" ? "fr" : "en";
 +}
@@ -131,16 +149,18 @@ index 0000000000000000000000000000000000000000..f1319591afd115b82dbbcd1b197286c0
 +  }
 +}
 diff --git a/main.js b/main.js
-index 0749c616ba93b0ede9d3c31b74c578d420ba0a74..5d9e59effb05595934ad4954199c04e154360e22 100644
+index 0749c616ba93b0ede9d3c31b74c578d420ba0a74..ae3c5e59cd72757ca670c8da00d4e2f920592967 100644
 --- a/main.js
 +++ b/main.js
-@@ -6,41 +6,20 @@
+@@ -6,41 +6,22 @@
  
  import { View, div, svg, image } from "gpui-kit";
  import { h_flex } from "gpui-base";
 -import { panes, props, run, theme, home, shared, layout } from "herdr";
 +import { panes, props, run, theme, home, shared, layout, openOverlay, checking } from "herdr";
 +import { t as tr, loadStrings } from "./i18n.js";
++/** @typedef {import("gpui-kit").Color} Color */
++/** @typedef {import("gpui-kit").Context} Context */
  
  // The header at "main_opacity" in islands-workspace-chrome/settings.json (1 when unset), like the pane under it.
 -// Over a background picture with see-through terminals, at the terminals' opacity instead.
@@ -178,20 +198,22 @@ index 0749c616ba93b0ede9d3c31b74c578d420ba0a74..5d9e59effb05595934ad4954199c04e1
    const c = find(layout(), "main")?.content?.pane?.border?.color;
    return PICKER_BORDERS.includes(c) ? c : t.border;
  };
-@@ -59,6 +38,8 @@ function icon(p, size, color) {
+@@ -59,6 +40,9 @@ function icon(p, size, color) {
    return p.tint ? svg(p.icon).size(size).flex_none().text_color(color) : image(p.icon).w(size).h(size).flex_none();
  }
  
++/** @param {import("herdr").PaneInfo} p */
 +const isNvim = (p) => p.program?.key === "nvim";
 +
  function folder(cwd) {
    if (!cwd) return "";
    const h = home();
-@@ -66,7 +47,10 @@ function folder(cwd) {
+@@ -66,7 +50,11 @@ function folder(cwd) {
  }
  
  export default class Pane extends View {
 -  init() { this.hovered = false; }
++  /** @param {unknown} _props @param {Context} cx */
 +  init(_props, cx) {
 +    this.hovered = false;
 +    if (!checking()) cx.spawn(async (cx) => { await loadStrings(); cx.notify(); });
@@ -199,7 +221,7 @@ index 0749c616ba93b0ede9d3c31b74c578d420ba0a74..5d9e59effb05595934ad4954199c04e1
  
    me() {
      return panes().find((p) => p.pane === props()?.pane);
-@@ -83,7 +67,7 @@ export default class Pane extends View {
+@@ -83,7 +71,7 @@ export default class Pane extends View {
          cx.stop_propagation();
          run(command, args);
        })
@@ -208,7 +230,7 @@ index 0749c616ba93b0ede9d3c31b74c578d420ba0a74..5d9e59effb05595934ad4954199c04e1
    }
  
    render(cx) {
-@@ -92,7 +76,7 @@ export default class Pane extends View {
+@@ -92,7 +80,7 @@ export default class Pane extends View {
      if (!p) return div();
      // A name the pane was given (pane.rename) wins, so a mod pane can say "Chat" instead of its folder name.
      const name = p.name || ((p.program?.agent || p.program?.shell) && p.program.name) || p.title || p.program?.name || "shell";
@@ -217,7 +239,7 @@ index 0749c616ba93b0ede9d3c31b74c578d420ba0a74..5d9e59effb05595934ad4954199c04e1
      const st = p.status;
      const pane = p.pane;
      return h_flex()
-@@ -108,15 +92,21 @@ export default class Pane extends View {
+@@ -108,15 +96,21 @@ export default class Pane extends View {
        .on_hover((hovered, cx) => { this.hovered = hovered; cx.notify(); })
        .on_click(() => run("pane.focus", { pane }))
        .when(Boolean(pic), (el) => el.child(pic))
@@ -226,14 +248,14 @@ index 0749c616ba93b0ede9d3c31b74c578d420ba0a74..5d9e59effb05595934ad4954199c04e1
 -      .when(st === "working", el => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
 -      .when(st === "blocked", el => el.child(div().flex_none().px(6).h(18).flex().items_center().rounded(5).bg(t.blocked + "26").text_size(10.5).font_semibold().text_color(t.blocked).child("Needs you")))
 -      .when(st === "done", el => el.child(div().size(7).flex_none().rounded(4).bg(t.done)))
-+      .child(div().flex_none().truncate().max_w(260).text_color(t.foreground).child(name))
-+      .when(Boolean(p.program?.agent && p.title && p.title !== name), el => el.child(div().flex_none().max_w(320).truncate().text_color(t.dim).child(`· ${p.title}`)))
-+      .child(div().flex_1().min_w(0).truncate().font_family("JetBrainsMono Nerd Font").text_size(11.5).text_color(t.dim).child(folder(p.cwd)))
-+      .when(["working", "blocked", "done"].includes(st), el => el.child(h_flex().flex_none().gap(6).items_center().text_color(st === "blocked" ? t.blocked : t.dim)
-+        .child(svg(`state-icons/${st === "blocked" ? "waiting" : st}.svg`).size(12).flex_none().text_color(t[st]))
++      .child(div().flex_none().truncate().max_w(260).text_color(/** @type {Color} */ (t.foreground)).child(name))
++      .when(Boolean(p.program?.agent && p.title && p.title !== name), el => el.child(div().flex_none().max_w(320).truncate().text_color(/** @type {Color} */ (t.dim)).child(`· ${p.title}`)))
++      .child(div().flex_1().min_w(0).truncate().font_family("JetBrainsMono Nerd Font").text_size(11.5).text_color(/** @type {Color} */ (t.dim)).child(folder(p.cwd)))
++      .when(["working", "blocked", "done"].includes(st), el => el.child(h_flex().flex_none().gap(6).items_center().text_color(/** @type {Color} */ (st === "blocked" ? t.blocked : t.dim))
++        .child(svg(`state-icons/${st === "blocked" ? "waiting" : st}.svg`).size(12).flex_none().text_color(/** @type {Color} */ (t[st])))
 +        .child(tr(`agent.${st}`))))
-+      .when(isNvim(p), el => el.child(div().id(`ph-k-${pane}`).flex_none().h(20).px(7).gap(5).flex().items_center().rounded(5).cursor_pointer().text_size(11).text_color(t.dim)
-+        .hover((s) => s.bg(t.hover).text_color(t.foreground))
++      .when(isNvim(p), el => el.child(div().id(`ph-k-${pane}`).flex_none().h(20).px(7).gap(5).flex().items_center().rounded(5).cursor_pointer().text_size(11).text_color(/** @type {Color} */ (t.dim))
++        .hover((s) => s.bg(/** @type {Color} */ (t.hover)).text_color(/** @type {Color} */ (t.foreground)))
 +        .tooltip(tr("nvim.tip"))
 +        .on_click((_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "filetree", kind: "dialog", width: 540, height: 620, props: { nvimKeys: true } }); })
 +        .child(svg("mods/filetree/keyboard.svg").size(13).flex_none()).child(tr("nvim.label"))))

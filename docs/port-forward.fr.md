@@ -72,7 +72,13 @@ connectée à Herdr, redirige chacun par ssh et les liste : un clic ouvre le po
 
 ### Ouvrir des pages depuis une machine distante
 
-- Le port 19432 (la page de relecture de l'outil Plannotator) s'ouvre tout seul dans le navigateur quand il apparaît.
+- Une page de relecture de l'outil Plannotator s'ouvre toute seule dans le navigateur quand elle apparaît. Elle est
+  reconnue à son programme, quel que soit son port (chaque relecture en prend un libre). Quand ce port est déjà utilisé
+  sur cet ordinateur, la page s'ouvre sur le suivant qui est libre (jusqu'à 8 plus loin) et sa pastille montre les deux,
+  `:52114 → :52115`.
+- Un programme qui a quitté son terminal (le serveur de Plannotator, un agent en arrière-plan) est quand même trouvé sous
+  Linux et macOS, grâce au terminal d'où il vient. Sur une machine Windows, seuls les programmes encore sous le core de
+  Herdr sont trouvés.
 - Une machine distante peut demander à cet ordinateur d'ouvrir une page claude.ai ou console.anthropic.com : écrire
   l'adresse seule sur sa ligne dans `~/.local/state/herdr/open-urls` sur cette machine. La carte lit le fichier toutes les 5
   secondes, ouvre chaque adresse une fois, puis le vide. Le setup s'en sert pour que les liens que Claude Code affiche

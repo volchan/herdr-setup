@@ -4,7 +4,7 @@
 
 The Volchan's Herd window is the home of the setup. A sidebar splits it into sections: **Overview** (what is left to do,
 then what is in place), **Agents**, **Connections** (GitHub, calendars, sensors), **Browsers** (which browser opens
-links, by folder), **Appearance** (wallpaper and islands opacity), **Revive**, **Mods** (the optional mods and their
+links, by folder), **Claude accounts** (which Claude Code account an agent starts on, by folder), **Appearance** (wallpaper and islands opacity), **Revive**, **Mods** (the optional mods and their
 install), **Machines** (remote machines) and **Backup** (the way back to the Herdr folder from before the setup). It
 also switches every setup mod between English and French.
 
@@ -118,6 +118,36 @@ which ones the setup works with.
   checkbox, its organisation and its folder (**Not signed in** in amber when it has no login yet; the tooltip gives the
   folder). All are checked by default; the setup goes into the checked ones and is taken out of the others. After
   applying, a line under the check mark says "Claude Code: accounts {names}" (or "no account checked").
+- **Pick the account by folder**: under Claude Code's row, when it is checked, with the
+  [Claude accounts](#claude-accounts) rules in one step.
+
+  ![Agents: picking the account by folder](images/volchan-herd-agents-folder-rules.png)
+
+  - With several accounts and nothing that picks one by folder: a switch "Pick the account by folder", on by default.
+    Up to three rows give a folder (typed or picked with the folder button, the explorer of
+    [Add a rule](#claude-accounts)) an account; **Add a folder** adds one, the cross removes
+    one; **Every other folder** gives the rest their account. **Use these N agents** (or the mods' install button)
+    writes the rules, then "N folder rules" follows the accounts line after applying. Off: nothing is written.
+  - Another way already picks the account by folder (direnv, mise, a hook in a shell profile, a tool such as
+    claudenv): it is named ("direnv already picks the account in 2 folders") with the files it was found in, and the
+    switch is off. **Keep direnv as it is** changes nothing; **Also copy its folders into Herdr** copies them into the
+    rules (its files stay). A tool that acts only in a terminal shell gets an amber card: agents Herdr starts itself
+    (new agent, Revive) skip the shell and start on the default account in those folders.
+
+    ![Agents: direnv already picks the account](images/volchan-herd-agents-direnv.png)
+
+  - The Claude Accounts mod is named the same way; **Keep the mod** stays, moving its folders into the rules is not
+    offered yet.
+  - An account swapper (cswap, caam…) changes who is signed in to one config folder for every folder: an amber card
+    says so, and the switch starts off ("Off while cswap is in use. Can still be turned on").
+  - Aliases that pick an account by command (`alias claude-work=…`) are listed; they stay. A `CLAUDE_CONFIG_DIR`
+    exported for every shell is pointed out: it wins over the rules in terminals.
+  - Rules already set on this machine: "N folder rules on this machine: changed on the Claude accounts page" and a
+    button to that page instead of the rows.
+  - With a single account: a quiet question "Another Claude account for some folders?" (**No** / **Yes**). **Yes**
+    asks for a name, its config folder (`~/.claude-<name>`, editable) and the folder it is for; **Sign in to this
+    account** opens Claude Code's sign-in in a terminal. Until then: "Not signed in yet: agents there will ask to sign
+    in first".
 - **Show other agents** / **Hide agents not installed** toggles the list of agents the setup knows but that are not
   installed here (dimmed, **Not installed**), plus how many other agents Herdr knows without setup settings.
 - **No agent**: an amber card **No coding agent on this Mac**: Herdr works without one, but Revive and resolving
@@ -169,8 +199,8 @@ reach: Herdr opens them in the system browser.
 
   ![Adding an exception from a space's menu](images/volchan-herd-browsers-add.png)
 
-  - **Folder**: typed (`~` is the home folder of the machine chosen below) or picked with **Browse…** (this machine's
-    folders only); **Subfolders included** under it.
+  - **Folder**: typed (`~` is the home folder of the machine chosen below) or picked with **Browse…**, the folder
+    explorer of [Add a rule](#claude-accounts), on that machine (remote ones too); **Subfolders included** under it.
   - **Machine the folder is on**: this Mac or one of Herdr's remote machines.
   - **Links**: **All links**, **Claude links**, **Plannotator** or **Forwarded ports**.
   - **Browser**: a list of the browsers found, each profile on its own line, **System browser** first.
@@ -182,6 +212,51 @@ reach: Herdr opens them in the system browser.
   exception filled in from the space's folder and machine.
 - **Try a folder**: a folder, a machine and a kind of link give the browser that would open it and why ("Exception
   ~/code/acme-shop (Claude links)", "No exception: this Mac's default browser").
+
+### Claude accounts
+
+![The Claude accounts page: accounts, folder rules and a signed-out account](images/volchan-herd-claude-accounts.png)
+
+Which Claude Code account an agent starts on, by folder (see
+[Account by folder](../README.md#account-by-folder)). Each machine keeps its own accounts and rules: a bar at the top
+switches between this Mac (or this PC) and Herdr's remote machines (macOS and Linux; a machine without `sh` says so).
+Rules apply when an agent starts: running agents keep their account.
+
+- **Accounts on {machine}**: one row per Claude Code config folder, with its organisation, its folder, **Default** on
+  the one that starts every agent no rule covers, **Make default** on the others, and **Signed in** or **Sign in** (a
+  terminal opens Claude Code's sign-in; on a remote machine it opens in a space on that machine, so one must be open).
+  **Sign in to another account** asks for a name, creates `~/.claude-<name>` and opens the sign-in. **Look again**
+  reads the accounts again.
+- **Folder rules**: one row per rule, with its folder and its account (the pencil edits it, the bin removes it).
+  Subfolders are included; the deepest folder wins, then the machine's default account. With none: "No rule: every
+  agent starts on the default account". A rule whose account is not signed in turns amber: "{account} is not signed in
+  on {machine}. Agents started in {folder} will ask to sign in first", and the sidebar entry gets a dot.
+- **Add a rule**:
+
+  ![Adding a folder rule from a space's menu](images/volchan-herd-claude-accounts-add.png)
+
+  - **Folder** (typed, `~` is the home of the machine below, or picked with **Browse…**), **Machine the folder
+    is on** and **Account** (the accounts of that machine, or a new one).
+  - **Browse…** unfolds a folder explorer under the field, on the machine chosen below (this Mac or a remote machine,
+    Windows included): the path in clickable steps (`build-box › ~ › code`), the folders of the spaces open on that
+    machine as shortcuts, then the subfolders (a click enters one, `..` goes up; **Show hidden** adds the hidden ones).
+    It starts at the folder already typed, else the home. **Use ~/code/infra** fills the field and folds it, **Close**
+    folds it. Keyboard: ↑/↓ select a folder, Enter enters it, Backspace goes up, Esc folds the explorer. A machine
+    that can't be reached says so in the explorer, and the field stays free to type.
+
+    ![The folder explorer of a rule on a remote machine](images/volchan-herd-claude-accounts-browse.png)
+
+  - A line compares with the rules in place: "Today agents here start on Personal, from the rule ~/work", "No rule
+    above this folder…" or "A rule already covers this folder: saving replaces it". A folder that doesn't exist on
+    that machine is refused.
+  - **Add the rule** (or **Save**) writes the rules and the shell files (see the README), and gives an account that
+    lacks them the setup's settings (`--claude-on`; on a remote machine without the setup, a line says so).
+- **From a space**: **Claude account…** in the [space menu](islands.md#right-click-menus) opens this page on the rule
+  of the space's folder, or a new one filled in from it.
+- **Other ways found**: a line names another way that also sets an account (direnv, mise, a hook, a tool), an alias
+  that picks an account by command, an account swapper, or a `CLAUDE_CONFIG_DIR` exported for every shell.
+- **Try a folder**: a folder gives the account an agent started there would use, and why ("From the rule ~/work/acme",
+  "This Mac's default account").
 
 ### Appearance
 
@@ -331,6 +406,10 @@ Everything is set from the window itself. The language and the choices are store
   this window.
 
 <!-- IMAGES:
+volchan-herd-claude-accounts.png: the Claude accounts page on this Mac: Personal (~/.claude, Default, Signed in), Acme Corp (~/.claude-acme, Signed in), Globex Labs (~/.claude-globex, Sign in); rules ~/work/acme → Acme Corp, ~/work/globex → Globex Labs in amber with its card; try field on ~/work/acme/api.
+volchan-herd-claude-accounts-add.png: a new rule as the space menu's Claude account… fills it: folder ~/code/docs-site/blog on this Mac, hint naming the rule it overrides (~/code/docs-site → Personal), account picker closed, two folder rules below.
+volchan-herd-agents-folder-rules.png: Agents with Claude Code checked and three accounts: "Pick the account by folder" on, rows ~/work/acme → Acme Corp, ~/work/globex → Globex Labs, Every other folder → Personal.
+volchan-herd-agents-direnv.png: Agents with direnv found: "direnv already picks the account in 2 folders", Keep / Also copy radios, the amber shell-only card.
 volchan-herd-welcome.png: the whole window on Overview right after a first install, English, dark theme. Sidebar with counts (Overview 3, Mods 3) and accent dots (Agents, Connections), Revive with a green mark, FR/EN switch at the bottom. Header "Overview", "Base installed. 3 things to do". TO DO: "Choose the agents on this Mac", "Connect GitHub", "3 optional mods to decide"; ALREADY IN PLACE: Appearance, Revive, Machines. Footer with the Esc hint only.
 volchan-herd-overview.png: the whole window on Overview with one thing to do ("Choose the agents on build-box", put off) and ALREADY IN PLACE: Agents, Connections, Appearance, Revive, Mods. Machines with an accent dot. Footer with the Esc hint only.
 volchan-herd-agents.png: the Agents section on a first install: the agents found (Claude Code, OpenCode), both checked, Claude Code as Main, "Show other agents" and "Use these 2 agents".

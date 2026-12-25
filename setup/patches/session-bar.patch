@@ -1,10 +1,64 @@
+diff --git a/bar-state.check.mjs b/bar-state.check.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..d1be161f9417c2e330aa2bc0c929fd2047b2fa63
+--- /dev/null
++++ b/bar-state.check.mjs
+@@ -0,0 +1,48 @@
++// Self-check of the remote git state (GIT_STATE run in a scratch repo, then refresh()'s split) and tilde(): node mods/session-bar/bar-state.check.mjs
++// @ts-nocheck: a Node script (fs, assert, child_process, import.meta.url), not Herdr runtime code: the mod's jsconfig has no Node types.
++import fs from "fs"; import os from "os"; import path from "path"; import assert from "assert"; import { execFileSync } from "child_process";
++
++const src = fs.readFileSync(new URL("./main.js", import.meta.url), "utf8");
++const grab = (re) => { const m = re.exec(src); assert(m, `not found in main.js: ${re}`); return m[0]; };
++const READ = new Function(`${grab(/const READ = .*;/)} return READ;`)();
++const GIT_STATE = new Function("READ", `${grab(/const GIT_STATE = `[\s\S]*?`;/)} return GIT_STATE;`)(READ);
++const parseStatus = new Function(`${grab(/function parseStatus[\s\S]*?\n}\n/)} return parseStatus;`)();
++// refresh()'s remote branch: the root, the status records, the stash count, out of one stdout.
++const split = new Function("r", `let top, status, stash; ${grab(/const nl = r\.stdout\.indexOf[^\n]*/)} ${grab(/top = r\.stdout\.slice\(0, nl\);[^\n]*/)} return { top, status, stash };`);
++const tilde = new Function(`${grab(/const tilde = .*;/)} return tilde;`)();
++
++const repo = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "bar-state-")));
++const git = (...args) => execFileSync("git", ["-c", "user.name=check", "-c", "user.email=check@example.invalid", "-c", "commit.gpgsign=false", ...args], { cwd: repo, stdio: "pipe" }).toString();
++const state = () => split({ stdout: execFileSync("/bin/sh", ["-c", GIT_STATE], { cwd: repo }).toString() });
++try {
++  git("init", "-q", "-b", "main");
++  fs.writeFileSync(path.join(repo, "a.txt"), "one\n");
++  git("add", "a.txt"); git("commit", "-q", "-m", "first");
++
++  // Clean repo, no stash: the count line is empty.
++  let s = state();
++  assert.equal(s.top, repo); assert.equal(s.stash, 0);
++  assert.deepEqual(parseStatus(s.status), { branch: "main", upstream: "", ahead: 0, behind: 0, changed: 0, staged: 0, untracked: 0, conflicts: 0 });
++
++  // Two stashes, one staged file, one untracked file with a space in its name.
++  for (const n of ["two", "three"]) { fs.writeFileSync(path.join(repo, "a.txt"), `${n}\n`); git("stash", "-q"); }
++  fs.writeFileSync(path.join(repo, "b.txt"), "b\n"); git("add", "b.txt");
++  fs.writeFileSync(path.join(repo, "new file.txt"), "n\n");
++  s = state();
++  assert.equal(s.top, repo); assert.equal(s.stash, 2);
++  assert.deepEqual(parseStatus(s.status), { branch: "main", upstream: "", ahead: 0, behind: 0, changed: 2, staged: 1, untracked: 1, conflicts: 0 });
++
++  // Not a repository: GIT_STATE fails, refresh() then clears the git state.
++  const out = fs.mkdtempSync(path.join(os.tmpdir(), "bar-state-norepo-"));
++  assert.throws(() => execFileSync("/bin/sh", ["-c", GIT_STATE], { cwd: out, stdio: "pipe", env: { ...process.env, GIT_CEILING_DIRECTORIES: path.dirname(out) } }));
++  fs.rmSync(out, { recursive: true, force: true });
++} finally { fs.rmSync(repo, { recursive: true, force: true }); }
++
++assert.equal(tilde("/Users/me/code/app"), "~/code/app");
++assert.equal(tilde("/home/me"), "~");
++assert.equal(tilde("C:\\Users\\x\\code"), "~\\code");
++assert.equal(tilde("/srv/app"), "/srv/app");
++assert.equal(tilde(null), null);
++assert.equal(tilde(""), null);
++
++console.log("bar-state check: ok");
 diff --git a/claude-accounts.js b/claude-accounts.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..11a6cfa739f662e3969b2f545e48586dc331590a
+index 0000000000000000000000000000000000000000..e09c5fbe05f99fe002b281d0db32109438b32876
 --- /dev/null
 +++ b/claude-accounts.js
-@@ -0,0 +1,116 @@
-+import { exec, readTextFile, home, appHome, window, run } from "herdr";
+@@ -0,0 +1,512 @@
++import { exec, readTextFile, writeTextFile, home, appHome, window, run } from "herdr";
 +
 +// Claude Code's accounts on this computer, the same list in every mod (mods can't import each other: edit
 +// lib/claude-accounts.js, then run bin/herdr-sync-helpers). The installer finds the same one (configure.py, claude_dirs).
@@ -12,11 +66,34 @@ index 0000000000000000000000000000000000000000..11a6cfa739f662e3969b2f545e48586d
 +// is another login on macOS), else the folder Claude Code runs with in CLAUDE_CONFIG_DIR. Found, without duplicates:
 +// ~/.claude, each ~/.claude-* holding a .claude.json, each folder a shell profile or programs.json sets
 +// CLAUDE_CONFIG_DIR to (a hook by folder, an alias, an `env CLAUDE_CONFIG_DIR=… claude` agent), and the extra ones given.
++// Rules by folder (Volchan's Herd › Claude accounts): each machine keeps its own in RULES, with a generated sh (or
++// PowerShell) file beside it that one marked line at the top of ~/.zshenv, ~/.bashrc and a login file (or the PowerShell
++// profiles) sources. It defines claude(), which picks the account of the current folder (the deepest rule, then the
++// default) unless CLAUDE_CONFIG_DIR came from elsewhere, and runs once when the shell starts, so agents Herdr starts in a
++// folder (menus, Revive) get it too. ponytail: fish isn't covered; add a conf.d file if someone needs it.
 +
++/**
++ * @typedef {object} ClaudeAccount one Claude Code login on this computer
++ * @property {string} dir "" for the default one (CLAUDE_CONFIG_DIR unset), else its config folder
++ * @property {string} path the folder (~/.claude for the default)
++ * @property {string} label the organisation, else the folder's name
++ * @property {string | null} org
++ * @property {boolean} logged signed in
++ * @property {number | null} expiresAt when the login ends (ms)
++ * @property {string} [mcp] with opts.mcp: the connector's `claude mcp list` line, "" when it has none
++ */
++/** @typedef {{ loggedIn?: boolean, orgName?: string, loginExpiresAt?: string }} AuthStatus `claude auth status`'s JSON (what is read of it) */
++/** A rule: agents started in folder (or below) run on account dir ("" = the default one); label: the account's, for when it isn't found. @typedef {{ folder: string, dir: string, label?: string }} AccountRule */
++/** RULES as read: the default account ("" = ~/.claude) and the rules. @typedef {{ default: string, rules: AccountRule[] }} AccountRules */
++/** The account a folder gets: from a rule, else the default. @typedef {{ level: "rule" | "default", rule: AccountRule | null, dir: string }} RuleHit */
++/** Where it runs: on that machine (a space's `machine`), this one by default. @typedef {{ on?: string | null }} OnOpts */
++
++/** @returns {boolean} */
 +const windows = () => window()?.platform === "windows";
 +
 +// Relative to the home. ponytail: a Documents folder moved elsewhere (OneDrive) hides the PowerShell profiles; add
 +// [Environment]::GetFolderPath('MyDocuments') if someone needs it.
++/** @type {string[]} */
 +export const PROFILES = [".zshrc", ".zprofile", ".zshenv", ".bashrc", ".bash_profile", ".profile", ".config/fish/config.fish",
 +  ".config/powershell/Microsoft.PowerShell_profile.ps1", "Documents/PowerShell/Microsoft.PowerShell_profile.ps1",
 +  "Documents/WindowsPowerShell/Microsoft.PowerShell_profile.ps1"];
@@ -25,40 +102,84 @@ index 0000000000000000000000000000000000000000..11a6cfa739f662e3969b2f545e48586d
 +// (PowerShell); not `$CLAUDE_CONFIG_DIR` or `${CLAUDE_CONFIG_DIR…}`, which read it.
 +const SETS = /(?<![\w${])CLAUDE_CONFIG_DIR(?:[ \t]*=[ \t]*|[ \t]+)(?:"([^"\n]*)"|'([^'\n]*)'|([^\s"';|&)]+))/g;
 +
-+// A folder as written there, with the home put in; null when it can't be told here (another variable, relative).
++/**
++ * A folder as written there, with the home put in; null when it can't be told here (another variable, relative).
++ * @param {unknown} raw
++ * @param {string} [h] the home
++ * @returns {string | null}
++ */
 +export const expandDir = (raw, h = home()) => {
 +  const d = String(raw).trim().replace(/^~(?=$|[\\/])/, h).replace(/\$\{HOME\}|\$HOME\b|\$env:(?:HOME|USERPROFILE)\b|%USERPROFILE%/gi, h);
 +  return /[$%`]/.test(d) || !/^(\/|[a-z]:[\\/]|\\\\)/i.test(d) ? null : d.replace(/(?<=.)[\\/]+$/, "");
 +};
 +
-+// The folders these texts set CLAUDE_CONFIG_DIR to, in order (commented lines left out).
++/**
++ * The folders these texts set CLAUDE_CONFIG_DIR to, in order (commented lines left out).
++ * @param {(string | null | undefined)[]} texts
++ * @param {string} [h] the home
++ * @returns {string[]}
++ */
 +export const dirsIn = (texts, h = home()) => texts.flatMap((text) => String(text ?? "").split("\n").filter((l) => !/^\s*#/.test(l))
 +  .flatMap((l) => [...l.matchAll(SETS)].map((m) => expandDir(m[1] ?? m[2] ?? m[3], h)))).filter(Boolean);
 +
-+// The account a folder is: "" for ~/.claude (however written), else the folder.
-+const keyOf = (d, h = home()) => {
-+  const k = (s) => { const v = String(s ?? "").replace(/\\/g, "/").replace(/(?<=.)\/+$/, ""); return windows() ? v.toLowerCase() : v; };
++/**
++ * The account a folder is: "" for ~/.claude (however written), else the folder.
++ * @param {string | null | undefined} d
++ * @param {string} [h] the home
++ * @param {boolean} [win] compared without case
++ * @returns {string}
++ */
++const keyOf = (d, h = home(), win = windows()) => {
++  /** @type {(s: string) => string} */
++  const k = (s) => { const v = String(s ?? "").replace(/\\/g, "/").replace(/(?<=.)\/+$/, ""); return win ? v.toLowerCase() : v; };
 +  return !d || k(d) === k(`${h}/.claude`) ? "" : k(d);
 +};
++/** @type {(a: string | null | undefined, b: string | null | undefined) => boolean} */
 +export const sameAccount = (a, b) => keyOf(a) === keyOf(b);
++/** @type {<A extends { dir: string } = ClaudeAccount>(accounts: A[], dir: string | null | undefined) => A | null} */
 +export const findAccount = (accounts, dir) => accounts.find((a) => sameAccount(a.dir, dir)) ?? null;
 +
-+// The folders to ask about, without duplicates: the default one, then ~/.claude-*, the profiles, programs.json, extra.
-+export async function accountDirs(extra = []) {
-+  const h = home();
-+  const listed = await (windows()
++/** @type {Record<string, string>} */
++const homes = {};
++/**
++ * That machine's home (asked once per machine), this one's without `on`; null when it has no sh or doesn't answer.
++ * @param {string | null | undefined} on
++ * @returns {Promise<string | null>}
++ */
++export async function homeOf(on) {
++  if (!on) return home();
++  if (!homes[on]) {
++    const r = await exec("sh", ["-c", 'printf %s "$HOME"'], { on, timeout: 15000 }).catch(() => /** @type {null} */ (null));
++    if (r?.code === 0 && r.stdout.startsWith("/")) homes[on] = r.stdout;
++  }
++  return homes[on] ?? null;
++}
++
++/**
++ * The folders to ask about, without duplicates: the default one, then ~/.claude-*, the profiles, programs.json, the
++ * rules by folder, extra. on: another machine's (macOS or Linux: its home, sh).
++ * @param {string[]} [extra]
++ * @param {OnOpts} [opts]
++ * @returns {Promise<string[]>}
++ */
++export async function accountDirs(extra = [], { on = null } = {}) {
++  const h = await homeOf(on), win = !on && windows();
++  if (!h) return [];
++  const listed = await (win
 +    ? exec("powershell", ["-NoProfile", "-NonInteractive", "-Command",
 +      "[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); Get-ChildItem -LiteralPath $HOME -Directory -Force -Filter '.claude-*' | ? { Test-Path -LiteralPath (Join-Path $_.FullName '.claude.json') } | % FullName"], { timeout: 20000 })
-+    : exec("sh", ["-c", 'for d in "$HOME"/.claude-*; do [ -f "$d/.claude.json" ] && printf "%s\\n" "$d"; done; true'], { timeout: 20000 })).catch(() => ({ stdout: "" }));
-+  const texts = await Promise.all([...PROFILES.map((p) => `${h}/${p}`), `${appHome()}/programs.json`].map((p) => readTextFile(p).catch(() => null)));
-+  const seen = new Set(), out = [];
-+  for (const d of ["", ...listed.stdout.split(/\r?\n/).filter(Boolean), ...dirsIn(texts, h), ...extra.map((e) => expandDir(e, h)).filter(Boolean)]) {
-+    const k = keyOf(d, h);
++    : exec("sh", ["-c", 'for d in "$HOME"/.claude-*; do [ -f "$d/.claude.json" ] && printf "%s\\n" "$d"; done; true'], { on, timeout: 20000 })).catch(() => ({ stdout: "" }));
++  const files = [`${h}/${RULES}`, ...PROFILES.map((p) => `${h}/${p}`), `${on ? `${h}/.config/herdr-app` : appHome()}/programs.json`];
++  const [rules, ...texts] = await Promise.all(files.map((p) => readTextFile(p, { on }).catch(() => /** @type {null} */ (null))));
++  const cfg = parseRules(rules), seen = new Set(), out = [];
++  for (const d of ["", ...listed.stdout.split(/\r?\n/).filter(Boolean), ...dirsIn(texts, h), cfg.default, ...cfg.rules.map((r) => r.dir), ...extra.map((e) => expandDir(e, h)).filter(Boolean)]) {
++    const k = keyOf(d, h, win);
 +    if (!seen.has(k)) { seen.add(k); out.push(k ? d : ""); }
 +  }
 +  return out;
 +}
 +
++/** @type {(s: string) => string} a PowerShell single-quoted string (the curly quotes PowerShell also ends one on, doubled) */
 +const psQuote = (s) => "'" + String(s).replace(/['\u2018\u2019\u201A\u201B]/g, "$&$&") + "'";
 +
 +// Per folder (missing ones skipped), one line: folder, `claude auth status`, and the `claude mcp list` line with mcp in
@@ -73,6 +194,7 @@ index 0000000000000000000000000000000000000000..11a6cfa739f662e3969b2f545e48586d
 +  case "$s" in *'"loggedIn": true'*|*'"loggedIn":true'*) [ -n "$p" ] && { l=$("$c" mcp list 2>/dev/null | grep -i -F -- "$p"); m=$(printf '%s\\n' "$l" | grep -i -m1 'connected$' || printf '%s\\n' "$l" | head -1); } ;; esac
 +  printf '%s\\t%s\\t%s\\n' "$d" "$s" "$m"
 +done`;
++/** @type {(dirs: string[], p: string) => string} */
 +const statusPs = (dirs, p) => `[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 +$c = (Get-Command claude -ErrorAction SilentlyContinue).Source; if (-not $c) { $c = Join-Path $HOME '.local\\bin\\claude.exe' }
 +if (-not (Test-Path -LiteralPath $c)) { exit 0 }
@@ -88,20 +210,28 @@ index 0000000000000000000000000000000000000000..11a6cfa739f662e3969b2f545e48586d
 +// name), org, logged, expiresAt (ms, or null), mcp (with opts.mcp: the connector's line, "" when it has none) }].
 +// [] when Claude Code isn't installed. opts.extra: other folders (a setting); opts.mcp: a connector name to look for
 +// (`claude mcp list` takes seconds: ask it of one account, with opts.dirs); opts.dirs: only these accounts ("" = default).
-+export async function claudeAccounts({ extra = [], mcp = "", dirs = null, timeout = 180000 } = {}) {
-+  const h = home();
-+  dirs = dirs ? dirs.map((d) => (keyOf(d, h) ? d : "")) : await accountDirs(extra);
-+  const r = await (windows()
++// opts.on: another machine's accounts (macOS or Linux), [] when it has no sh or doesn't answer.
++/**
++ * @param {{ extra?: string[], mcp?: string, dirs?: string[] | null, timeout?: number, on?: string | null }} [opts]
++ * @returns {Promise<ClaudeAccount[]>}
++ */
++export async function claudeAccounts({ extra = [], mcp = "", dirs = null, timeout = 180000, on = null } = {}) {
++  const h = await homeOf(on), win = !on && windows();
++  if (!h) return [];
++  dirs = dirs ? dirs.map((d) => (keyOf(d, h, win) ? d : "")) : await accountDirs(extra, { on });
++  const r = await (win
 +    ? exec("powershell", ["-NoProfile", "-NonInteractive", "-Command", statusPs(dirs, mcp)], { timeout })
-+    : exec("sh", ["-c", STATUS_SH, "sh", mcp, ...dirs], { timeout })).catch(() => ({ stdout: "" }));
++    : exec("sh", ["-c", STATUS_SH, "sh", mcp, ...dirs], { on, timeout })).catch(() => ({ stdout: "" }));
++  /** @type {ClaudeAccount[]} */
 +  const out = [];
 +  for (const line of r.stdout.split(/\r?\n/).filter(Boolean)) {
 +    const [dir, status, found = ""] = line.split("\t");
++    /** @type {AuthStatus} */
 +    let st = {};
 +    try { st = JSON.parse(status); } catch {}
 +    let org = st.orgName || null;
 +    if (!org) {
-+      try { org = JSON.parse(await readTextFile(dir ? `${dir}/.claude.json` : `${h}/.claude.json`))?.oauthAccount?.organizationName || null; } catch {}
++      try { org = JSON.parse(await readTextFile(dir ? `${dir}/.claude.json` : `${h}/.claude.json`, { on }))?.oauthAccount?.organizationName || null; } catch {}
 +    }
 +    const path = dir || `${h}/.claude`, expires = Date.parse(st.loginExpiresAt ?? "");
 +    out.push({ dir, path, label: org ?? path.split(/[\\/]/).pop(), org, logged: st.loggedIn === true, expiresAt: Number.isNaN(expires) ? null : expires,
@@ -111,41 +241,378 @@ index 0000000000000000000000000000000000000000..11a6cfa739f662e3969b2f545e48586d
 +}
 +
 +// sh that runs the rest under an account, whatever the profile exported: `${useAccountSh('"$1"')}; claude …`.
++/** @type {(v: string) => string} */
 +export const useAccountSh = (v) => `if [ -n ${v} ]; then export CLAUDE_CONFIG_DIR=${v}; else unset CLAUDE_CONFIG_DIR; fi`;
 +
 +// A terminal tab that signs the account in again, opened in the account's folder. The account is set in the command
 +// (no profile loaded on Windows), so a profile that picks the account by folder can't swap it.
 +const SIGN_IN_SH = `${useAccountSh('"$1"')}; c=$(command -v claude || echo "$HOME/.local/bin/claude"); exec "$c" auth login`;
++/** @type {(dir: string | null, win?: boolean) => string[]} */
 +export const signInArgv = (dir, win = windows()) => (win
 +  ? ["powershell", "-NoProfile", "-Command", `${dir ? `$env:CLAUDE_CONFIG_DIR = ${psQuote(dir)}` : "Remove-Item Env:CLAUDE_CONFIG_DIR -ErrorAction SilentlyContinue"}; claude auth login`]
 +  : ["sh", "-c", SIGN_IN_SH, "sh", dir ?? ""]);
++/** @type {(dir: string | null) => null} */
 +export const signIn = (dir) => run("terminal.open", { argv: signInArgv(dir), folder: dir || home(), name: "Claude" });
++
++// ---------- rules by folder ----------
++
++// Relative to the machine's home.
++export const RULES = ".local/state/herdr/claude-accounts.json";
++const SH_FILE = ".local/state/herdr/claude-accounts.sh", PS_FILE = ".local/state/herdr/claude-accounts.ps1";
++export const MARK = "# herdr claude accounts";
++export const HOOK_SH = `[ -f "$HOME/${SH_FILE}" ] && . "$HOME/${SH_FILE}" ${MARK}`;
++export const HOOK_PS = `if (Test-Path "$HOME\\${PS_FILE.replace(/\//g, "\\")}") { . "$HOME\\${PS_FILE.replace(/\//g, "\\")}" } ${MARK}`;
++const PS_PROFILES = ["Documents/PowerShell/Microsoft.PowerShell_profile.ps1", "Documents/WindowsPowerShell/Microsoft.PowerShell_profile.ps1"];
++
++/** @param {string} p @returns {boolean} */
++export const winPath = (p) => /^[a-z]:[\\/]/i.test(p);
++/** A folder compared: forward slashes, no trailing one, lower case on Windows. @param {string} p @returns {string} */
++export const norm = (p) => { let s = String(p).replace(/\\/g, "/"); if (s.length > 1) s = s.replace(/\/+$/, "") || "/"; return winPath(p) ? s.toLowerCase() : s; };
++/** @param {string} folder @param {string} top @returns {boolean} */
++export const within = (folder, top) => { const f = norm(folder), r = norm(top); return f === r || f.startsWith(r === "/" ? "/" : `${r}/`); };
++/** @param {string} f @returns {number} */
++export const depth = (f) => norm(f).split("/").filter(Boolean).length;
++/** @param {string} f @returns {boolean} */
++export const absolute = (f) => !/[\x00-\x1f\x7f]/.test(f) && (f.startsWith("/") || winPath(f));
++
++/**
++ * RULES's text as used: absolute folders, accounts "" or absolute.
++ * @param {string | null | undefined} raw
++ * @returns {AccountRules}
++ */
++export function parseRules(raw) {
++  /** @type {{ default?: unknown, rules?: unknown } | null} */
++  let c = null;
++  try { c = JSON.parse(raw ?? ""); } catch {}
++  const ok = (/** @type {unknown} */ d) => typeof d === "string" && (d === "" || absolute(d));
++  const rules = Array.isArray(c?.rules) ? /** @type {Partial<AccountRule>[]} */ (c.rules) : [];
++  return { default: ok(c?.default) ? /** @type {string} */ (c.default) : "",
++    rules: rules.filter((r) => typeof r?.folder === "string" && absolute(r.folder) && ok(r.dir))
++      .map((r) => ({ folder: r.folder, dir: r.dir, ...(r.label ? { label: String(r.label) } : {}) })) };
++}
++
++/** The rules, deepest folder first (same depth: as written). @param {AccountRules} cfg @returns {AccountRule[]} */
++const deepestFirst = (cfg) => [...cfg.rules].sort((a, b) => depth(b.folder) - depth(a.folder));
++
++/**
++ * The account an agent started in folder gets: the deepest rule above it, else the default.
++ * @param {AccountRules} cfg
++ * @param {string | null | undefined} folder
++ * @returns {RuleHit}
++ */
++export function ruleFor(cfg, folder) {
++  const rule = folder ? deepestFirst(cfg).find((r) => within(folder, r.folder)) ?? null : null;
++  return rule ? { level: "rule", rule, dir: rule.dir } : { level: "default", rule: null, dir: cfg.default };
++}
++
++/** @type {(s: string) => string} a sh single-quoted string */
++const shQuote = (s) => `'${String(s).replace(/'/g, "'\\''")}'`;
++
++/**
++ * The sh file (zsh, bash, dash) for the Unix rules: claude() and the account of the current folder, set at load.
++ * Shells a running Claude Code starts (CLAUDECODE=1: status line, hooks, Bash tool) keep its account, whatever their folder.
++ * @param {AccountRules} cfg
++ * @returns {string}
++ */
++export function shellOf(cfg) {
++  const arms = deepestFirst(cfg).filter((r) => !winPath(r.folder)).map((r) => `    ${shQuote(`${norm(r.folder).replace(/\/$/, "")}/`)}*) __herdr_d=${shQuote(r.dir)} ;;`);
++  return `# Volchan's Herd › Claude accounts writes this file from claude-accounts.json: changes here are lost.
++__herdr_claude_account() {
++  if [ -n "\${CLAUDECODE-}" ]; then return 0; fi
++  if [ -n "\${CLAUDE_CONFIG_DIR+x}" ] && [ "$CLAUDE_CONFIG_DIR" != "\${__HERDR_CLAUDE_DIR-}" ]; then return 0; fi
++  case "$(pwd -P 2>/dev/null)/" in
++${[...arms, `    *) __herdr_d=${shQuote(winPath(cfg.default) ? "" : cfg.default)} ;;`].join("\n")}
++  esac
++  if [ -n "$__herdr_d" ]; then CLAUDE_CONFIG_DIR=$__herdr_d; export CLAUDE_CONFIG_DIR; else unset CLAUDE_CONFIG_DIR; fi
++  __HERDR_CLAUDE_DIR=\${CLAUDE_CONFIG_DIR-}; export __HERDR_CLAUDE_DIR; unset __herdr_d
++}
++claude() { __herdr_claude_account; command claude "$@"; }
++__herdr_claude_account
++`;
++}
++
++/**
++ * The PowerShell file for the Windows rules (compared without case, the folder's wildcards escaped).
++ * @param {AccountRules} cfg
++ * @returns {string}
++ */
++export function psOf(cfg) {
++  const pat = (/** @type {string} */ f) => psQuote(`${f.replace(/\//g, "\\").replace(/\\+$/, "").replace(/[`*?[\]]/g, "`$&")}\\*`);
++  const arms = deepestFirst(cfg).filter((r) => winPath(r.folder)).map((r, i) => `  ${i ? "elseif" : "if"} ($p -like ${pat(r.folder)}) { $d = ${psQuote(r.dir)} }`);
++  return `# Volchan's Herd › Claude accounts writes this file from claude-accounts.json: changes here are lost.
++function global:__HerdrClaudeAccount {
++  if ($env:CLAUDECODE) { return }
++  if ($env:CLAUDE_CONFIG_DIR -and $env:CLAUDE_CONFIG_DIR -ne $env:__HERDR_CLAUDE_DIR) { return }
++  $p = "$((Get-Location).ProviderPath)\\"
++  $d = ${psQuote(winPath(cfg.default) ? cfg.default : "")}
++${arms.join("\n")}
++  if ($d) { $env:CLAUDE_CONFIG_DIR = $d } else { Remove-Item Env:CLAUDE_CONFIG_DIR -ErrorAction SilentlyContinue }
++  $env:__HERDR_CLAUDE_DIR = $d
++}
++function global:claude {
++  __HerdrClaudeAccount
++  $c = Get-Command claude -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
++  if ($c) { & $c.Source @args } else { Write-Error "claude: not found" }
++}
++__HerdrClaudeAccount
++`;
++}
++
++/**
++ * The rules of a machine (this one by default): the text as read (null: none) and what is used of it.
++ * @param {OnOpts} [opts]
++ * @returns {Promise<{ raw: string | null, cfg: AccountRules }>}
++ */
++export async function readRules({ on = null } = {}) {
++  const h = await homeOf(on);
++  const raw = h ? await readTextFile(`${h}/${RULES}`, { on }).catch(() => /** @type {null} */ (null)) : null;
++  return { raw, cfg: parseRules(raw) };
++}
++
++/**
++ * A folder as that machine names it for good (symbolic links followed); null when it isn't one there.
++ * @param {string} folder
++ * @param {OnOpts} [opts]
++ * @returns {Promise<string | null>}
++ */
++export async function realFolder(folder, { on = null } = {}) {
++  if (!on && windows()) {
++    const r = await exec("powershell", ["-NoProfile", "-NonInteractive", "-Command", `[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); (Resolve-Path -LiteralPath ${psQuote(folder)} -ErrorAction Stop).ProviderPath`], { timeout: 20000 }).catch(() => /** @type {null} */ (null));
++    return r?.code === 0 && r.stdout.trim() ? norm(r.stdout.trim()) : null;
++  }
++  const r = await exec("sh", ["-c", 'cd -- "$1" 2>/dev/null && pwd -P', "sh", folder], { on, timeout: 20000 }).catch(() => /** @type {null} */ (null));
++  return r?.code === 0 && r.stdout.trim().startsWith("/") ? r.stdout.trim() : null;
++}
++
++// The rules file and the sh file, written through temp files; the marked line put first in ~/.zshenv, in ~/.bashrc
++// (when there is one or bash is the shell) and the first login file bash reads, where it isn't yet. An rc file is
++// rewritten in place (cat >), which keeps a symbolic link to managed dotfiles.
++const WRITE_SH = `d="$HOME/.local/state/herdr"; line=$3; mark=$4; mkdir -p "$d" || exit 1
++printf '%s' "$1" > "$d/.claude-accounts.json.tmp" && mv -f "$d/.claude-accounts.json.tmp" "$d/claude-accounts.json" || exit 1
++printf '%s' "$2" > "$d/.claude-accounts.sh.tmp" && mv -f "$d/.claude-accounts.sh.tmp" "$d/claude-accounts.sh" || exit 1
++add() {
++  grep -qF "$mark" "$1" 2>/dev/null && return 0
++  { printf '%s\\n' "$line"; cat "$1" 2>/dev/null || :; } > "$d/.rc.tmp" && cat "$d/.rc.tmp" > "$1"; r=$?; rm -f "$d/.rc.tmp"; return $r
++}
++add "$HOME/.zshenv" || exit 1
++if [ -f "$HOME/.bashrc" ] || [ "\${SHELL##*/}" = bash ]; then add "$HOME/.bashrc" || exit 1; fi
++for f in .bash_profile .bash_login .profile; do if [ -f "$HOME/$f" ]; then add "$HOME/$f" || exit 1; break; fi; done`;
++
++/**
++ * Writes a machine's rules (this one by default) and what applies them; rejects when it couldn't.
++ * @param {AccountRules} cfg
++ * @param {OnOpts} [opts]
++ * @returns {Promise<void>}
++ */
++export async function writeRules(cfg, { on = null } = {}) {
++  const json = `${JSON.stringify({ default: cfg.default, rules: cfg.rules }, null, 2)}\n`;
++  if (on || !windows()) {
++    const r = await exec("sh", ["-c", WRITE_SH, "sh", json, shellOf(cfg), HOOK_SH, MARK], { on, timeout: 30000 });
++    if (r.code !== 0) throw new Error(r.stderr.trim() || `exit ${r.code}`);
++    return;
++  }
++  const h = home(), dirs = [`${h}/.local/state/herdr`, ...PS_PROFILES.map((p) => `${h}/${p.replace(/\/[^/]+$/, "")}`)];
++  await exec("powershell", ["-NoProfile", "-NonInteractive", "-Command", `New-Item -ItemType Directory -Force -Path ${dirs.map(psQuote).join(", ")} | Out-Null`], { timeout: 20000 });
++  /** @type {(p: string, text: (old: string | null) => string | null) => Promise<void>} */
++  const put = async (p, text) => { const old = await readTextFile(p).catch(() => /** @type {null} */ (null)), next = text(old); if (next !== null) await writeTextFile(p, next, old); };
++  await put(`${h}/${RULES}`, () => json);
++  // PowerShell 5.1 reads a file without a BOM as ANSI.
++  await put(`${h}/${PS_FILE}`, () => `\uFEFF${psOf(cfg)}`);
++  for (const p of PS_PROFILES) await put(`${h}/${p}`, (old) => (old?.includes(MARK) ? null : `\uFEFF${HOOK_PS}\r\n${(old ?? "").replace(/^\uFEFF/, "")}`));
++}
++
++// ---------- other ways that pick an account ----------
++
++/**
++ * Something else that picks the Claude Code account. kind: direnv, mise, hook (a profile's hook by folder), tool (one
++ * that picks by folder: kept), swapper (swaps who is signed in: warned about), cca (the Claude Accounts mod), alias (by
++ * command), export (one value for every shell). folders: what it sets per folder, when it can be read (copied into
++ * rules on demand); shellOnly: it acts only in an interactive shell, so agents Herdr starts itself skip it.
++ * @typedef {object} OtherWay
++ * @property {"direnv" | "mise" | "hook" | "tool" | "swapper" | "cca" | "alias" | "export"} kind
++ * @property {string} tool its name (the command, "direnv", the alias names for alias)
++ * @property {string[]} where the files (or folders) it was found in
++ * @property {AccountRule[] | null} folders
++ * @property {string | null} [fallback] a hook's account for the other folders ("" = the default one)
++ * @property {boolean} shellOnly
++ */
++
++// Tools that pick by folder in a shell, and swappers (they change who is signed in to a config folder).
++const BY_FOLDER = ["csw", "claudenv", "claude-profile", "claude-code-profiles", "cloak", "claudewho"];
++const SWAPPERS = ["cswap", "ccswap", "caam", "aisw"];
++// One line per finding: kind, file, the line that sets it (direnv's allowed .envrc files, mise's trusted configs), the
++// commands found, the Claude Accounts mod's folder.
++const WAYS_SH = `PATH="$PATH:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin"
++grab() { grep -E 'CLAUDE_CONFIG_DIR' "$2" 2>/dev/null | while IFS= read -r l; do printf '%s\\t%s\\t%s\\n' "$1" "$2" "$l"; done; }
++for f in "\${XDG_DATA_HOME:-$HOME/.local/share}"/direnv/allow/*; do [ -f "$f" ] || continue; e=$(head -n 1 "$f"); [ -f "$e" ] && grab direnv "$e"; done
++for f in "$HOME"/.local/state/mise/trusted-configs/*; do [ -e "$f" ] || continue; r=$(readlink "$f" 2>/dev/null || printf %s "$f"); grab mise "$r"; done
++for t in ${[...BY_FOLDER, ...SWAPPERS].join(" ")}; do command -v "$t" >/dev/null 2>&1 && printf 'cmd\\t%s\\t\\n' "$t"; done
++[ -d "$HOME/.claude-accounts" ] && printf 'cca\\t%s\\t\\n' "$HOME/.claude-accounts"
++true`;
++
++/**
++ * A line's account: "" for unset or ~/.claude, the folder it sets, null when it can't be told.
++ * @param {string} line
++ * @param {string} h the home
++ * @returns {string | null}
++ */
++const lineDir = (line, h) => {
++  if (/\bunset\s+CLAUDE_CONFIG_DIR\b|set\s+-e\s+CLAUDE_CONFIG_DIR|Remove-Item\s+Env:CLAUDE_CONFIG_DIR/.test(line)) return "";
++  const d = dirsIn([line], h)[0];
++  return d ? (keyOf(d, h, false) ? d : "") : null;
++};
++
++// The folder a config sits in, for a mise file (~/x/.mise.toml, ~/x/.config/mise.toml, ~/x/mise/config.toml…).
++/** @param {string} f @returns {string} */
++const configFolder = (f) => f.replace(/\/[^/]+$/, "").replace(/\/(\.config\/mise|\.mise|\.config|mise)$/, "");
++
++/**
++ * A case "$PWD" hook's arms, read when simple: `pattern[|pattern]) unset… | export CLAUDE_CONFIG_DIR=…`; `*)` is the
++ * fallback. ponytail: a pattern like ~/perso* becomes the folder ~/perso (it also matches ~/personal); read by hand
++ * past that.
++ * @param {string} text
++ * @param {string} h the home
++ * @returns {{ folders: AccountRule[], fallback: string | null }}
++ */
++export function caseArms(text, h) {
++  /** @type {AccountRule[]} */
++  const folders = [];
++  /** @type {string | null} */
++  let fallback = null, inside = false;
++  for (const line of text.split("\n")) {
++    if (/\bcase\s+"?\$\{?PWD\}?"?\s+in\b/.test(line)) { inside = true; continue; }
++    if (!inside) continue;
++    if (/^\s*esac\b/.test(line)) { inside = false; continue; }
++    const m = line.match(/^\s*\(?([^)]+)\)\s*(.*?);;/);
++    const dir = m ? lineDir(m[2], h) : null;
++    if (dir === null) continue;
++    for (const raw of m[1].split("|").map((p) => p.trim().replace(/["']/g, ""))) {
++      if (raw === "*") { fallback = dir; continue; }
++      const f = raw.replace(/^~(?=\/|$)/, h).replace(/\$\{HOME\}|\$HOME\b/g, h).replace(/\*$/, "").replace(/(?<=.)\/+$/, "");
++      if (f.startsWith("/") && !/[*?[\]$]/.test(f) && !folders.some((x) => x.folder === f)) folders.push({ folder: f, dir });
++    }
++  }
++  return { folders, fallback };
++}
++
++/**
++ * What the profiles tell: a hook by folder (with its arms), aliases by command, one export for every shell, tools named.
++ * @param {{ file: string, text: string | null }[]} profiles
++ * @param {string} h the home
++ * @returns {OtherWay[]}
++ */
++export function profileWays(profiles, h) {
++  /** @type {OtherWay[]} */
++  const out = [];
++  /** @type {string[]} */
++  const aliases = [];
++  /** @type {string[]} */
++  const aliasFiles = [];
++  for (const { file, text } of profiles) {
++    if (!text || !text.includes("CLAUDE_CONFIG_DIR") && !/\b(csw hook|claudenv|\.claude-profile|cloak)\b/.test(text)) continue;
++    const lines = text.split("\n").filter((l) => !/^\s*#/.test(l)), short = file.replace(h, "~");
++    for (const l of lines) {
++      const a = l.match(/^\s*alias\s+([\w.-]+)=.*CLAUDE_CONFIG_DIR/);
++      if (a) { aliases.push(a[1]); if (!aliasFiles.includes(short)) aliasFiles.push(short); }
++    }
++    const body = lines.filter((l) => !/^\s*alias\s/.test(l)).join("\n");
++    if (/CLAUDE_CONFIG_DIR/.test(body) && /\b(chpwd|precmd|PROMPT_COMMAND|function\s+prompt)\b|case\s+"?\$\{?PWD/.test(body)) {
++      const { folders, fallback } = caseArms(body, h);
++      out.push({ kind: "hook", tool: "hook", where: [short], folders: folders.length ? folders : null, fallback, shellOnly: true });
++    } else if (lines.some((l) => /^(export\s+|set\s+-gx\s+|\$env:)?CLAUDE_CONFIG_DIR\s*=?\s*\S/.test(l))) {
++      out.push({ kind: "export", tool: "export", where: [short], folders: null, shellOnly: false });
++    }
++    for (const [re, tool] of /** @type {[RegExp, string][]} */ ([[/\bcsw hook\b/, "csw"], [/\bclaudenv\b/, "claudenv"], [/\.claude-profile\b/, "claude-code-profiles"], [/\bcloak\b/, "cloak"]])) {
++      if (re.test(body)) out.push({ kind: "tool", tool, where: [short], folders: null, shellOnly: true });
++    }
++  }
++  if (aliases.length) out.push({ kind: "alias", tool: aliases.join(", "), where: aliasFiles, folders: null, shellOnly: false });
++  return out;
++}
++
++/**
++ * The findings of WAYS_SH, merged by tool (one direnv for every .envrc, one entry per command).
++ * @param {string} stdout
++ * @param {string} h the home
++ * @returns {OtherWay[]}
++ */
++export function parseWays(stdout, h) {
++  /** @type {Map<string, OtherWay>} */
++  const by = new Map();
++  for (const line of stdout.split(/\r?\n/).filter(Boolean)) {
++    const [kind, where = "", raw = ""] = line.split("\t");
++    if (kind === "direnv" || kind === "mise") {
++      const w = by.get(kind) ?? { kind, tool: kind, where: [], folders: [], shellOnly: true };
++      const folder = kind === "direnv" ? where.replace(/\/[^/]+$/, "") : configFolder(where), dir = lineDir(raw, h);
++      if (!w.where.includes(where.replace(h, "~"))) w.where.push(where.replace(h, "~"));
++      if (dir !== null && folder.startsWith("/") && !w.folders.some((f) => f.folder === folder)) w.folders.push({ folder, dir });
++      by.set(kind, w);
++    } else if (kind === "cmd") {
++      const swapper = SWAPPERS.includes(where), tool = where === "claude-profile" ? "claude-code-profiles" : where;
++      if (!by.has(tool)) by.set(tool, { kind: swapper ? "swapper" : "tool", tool, where: [], folders: null, shellOnly: !swapper });
++    } else if (kind === "cca") by.set("cca", { kind: "cca", tool: "Claude Accounts", where: [where.replace(h, "~")], folders: null, shellOnly: false });
++  }
++  return [...by.values()];
++}
++
++/**
++ * The other ways that pick an account on a machine (this one by default): direnv, mise, a profile's hook, tools by
++ * folder, swappers, the Claude Accounts mod, aliases, a global export. On Windows: what the profiles say.
++ * @param {OnOpts} [opts]
++ * @returns {Promise<OtherWay[]>}
++ */
++export async function otherWays({ on = null } = {}) {
++  const h = await homeOf(on);
++  if (!h) return [];
++  const files = PROFILES.map((p) => `${h}/${p}`);
++  const texts = await Promise.all(files.map((f) => readTextFile(f, { on }).catch(() => /** @type {null} */ (null))));
++  const found = !on && windows() ? [] : parseWays((await exec("sh", ["-c", WAYS_SH], { on, timeout: 20000 }).catch(() => ({ stdout: "" }))).stdout, h);
++  const profile = profileWays(files.map((file, i) => ({ file, text: texts[i] })), h);
++  return [...found, ...profile.filter((p) => p.kind !== "tool" || !found.some((f) => f.tool === p.tool))];
++}
 diff --git a/i18n.js b/i18n.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..4543cc0ad668896b2f748ed77c8ac2c052d6a2f1
+index 0000000000000000000000000000000000000000..7a6ef66fab0407630f0655430c41531da0bb85f9
 --- /dev/null
 +++ b/i18n.js
-@@ -0,0 +1,35 @@
+@@ -0,0 +1,53 @@
 +// The same file in every Volchan's Herd mod but for I18N_MOD (mods can't import each other). Texts come from
 +// i18n/<lang>.json; the language is Volchan's Herd's FR / EN switch (shared "i18n.lang", every mod redraws at once),
 +// else setup.json's "lang", else the system's (French when it can't be told).
 +import { readTextFile, appHome, exec, window, shared } from "herdr";
 +
 +const I18N_MOD = "session-bar";
-+let LANG = "fr", STRS = null, SYS_LANG = null;
++/** @typedef {"fr" | "en"} Lang */
++/** @typedef {Record<string, string>} Strings one language's texts: flat dotted keys */
++/** @type {Lang} */
++let LANG = "fr";
++/** @type {{ fr: Strings, en: Strings } | null} */
++let STRS = null;
++/** @type {Lang | null} */
++let SYS_LANG = null;
 +
-+export const lang = () => (shared("i18n.lang") === "en" || shared("i18n.lang") === "fr" ? shared("i18n.lang") : LANG);
++/** @returns {Lang} */
++export const lang = () => (shared("i18n.lang") === "en" || shared("i18n.lang") === "fr" ? /** @type {Lang} */ (shared("i18n.lang")) : LANG);
 +
-+// t("key", { name }) fills {name}; with { n } it takes "key.one" or "key.other" when they exist.
++/**
++ * t("key", { name }) fills {name}; with { n } it takes "key.one" or "key.other" when they exist.
++ * @param {string} key
++ * @param {Record<string, unknown>} [vars] n: a count (a number, or one already formatted: "0,5")
++ * @returns {string}
++ */
 +export const t = (key, vars = {}) => {
 +  if (!STRS) return "";
 +  const l = lang(), STR = STRS[l];
-+  const n = vars.n, form = n === undefined ? key : `${key}.${(l === "fr" ? n < 2 : n === 1) ? "one" : "other"}`;
++  const n = /** @type {number} the comparisons coerce a formatted count */ (vars.n), form = n === undefined ? key : `${key}.${(l === "fr" ? n < 2 : n === 1) ? "one" : "other"}`;
 +  return (STR[form] ?? STR[key] ?? key).replace(/\{(\w+)\}/g, (m, k) => String(vars[k] ?? m));
 +};
 +
-+// Once per view, every await before the strings change (a render never sees half of them).
++/**
++ * Once per view, every await before the strings change (a render never sees half of them).
++ * @returns {Promise<void>}
++ */
 +export async function loadStrings() {
++  /** @type {(p: string) => Promise<any>} JSON, null when missing or broken */
 +  const read = async (p) => { try { return JSON.parse(await readTextFile(p)); } catch { return null; } };
 +  let lang = (await read(`${appHome()}/setup.json`))?.lang;
 +  if (lang !== "fr" && lang !== "en") lang = SYS_LANG ??= await systemLang();
@@ -153,20 +620,21 @@ index 0000000000000000000000000000000000000000..4543cc0ad668896b2f748ed77c8ac2c0
 +  LANG = lang; STRS = { fr: fr ?? {}, en: en ?? {} };
 +}
 +
++/** @returns {Promise<Lang>} */
 +async function systemLang() {
 +  const os = window()?.platform;
 +  const r = await (os === "macos" ? exec("defaults", ["read", "-g", "AppleLanguages"], { timeout: 5000 })
 +    : os === "windows" ? exec("reg", ["query", "HKCU\\Control Panel\\International", "/v", "LocaleName"], { timeout: 5000 })
-+    : exec("sh", ["-c", 'echo "${LC_ALL:-${LC_MESSAGES:-$LANG}}"'], { timeout: 5000 })).catch(() => null);
++    : exec("sh", ["-c", 'echo "${LC_ALL:-${LC_MESSAGES:-$LANG}}"'], { timeout: 5000 })).catch(() => /** @type {null} */ (null));
 +  const code = /(?:^|[\s"(])([a-z]{2})(?:[-_][A-Za-z]+)?(?=[\s".,]|$)/m.exec(r?.stdout ?? "")?.[1];
 +  return code === "fr" ? "fr" : "en";
 +}
 diff --git a/i18n/en.json b/i18n/en.json
 new file mode 100644
-index 0000000000000000000000000000000000000000..9638f6322c7e34f347d5f411f2e9d77a99deab8c
+index 0000000000000000000000000000000000000000..eed798f6dd428a74a197441eea0a1cfaed31bed9
 --- /dev/null
 +++ b/i18n/en.json
-@@ -0,0 +1,56 @@
+@@ -0,0 +1,57 @@
 +{
 +  "agent.blocked": "asking",
 +  "agent.done": "done",
@@ -176,6 +644,7 @@ index 0000000000000000000000000000000000000000..9638f6322c7e34f347d5f411f2e9d77a
 +  "meter.7d": "7d",
 +  "account.tip": "Claude account: {name} ({path})",
 +  "account.tipName": "Claude account: {name}",
++  "account.ruleOther": "Started on {account} before the rule. New agents in this folder start on {rule}",
 +  "router.label": "Router",
 +  "router.on": "on",
 +  "router.off": "off",
@@ -225,10 +694,10 @@ index 0000000000000000000000000000000000000000..9638f6322c7e34f347d5f411f2e9d77a
 +}
 diff --git a/i18n/fr.json b/i18n/fr.json
 new file mode 100644
-index 0000000000000000000000000000000000000000..0e59d7350083cbc1d34fb52bf12490648fa2e3b7
+index 0000000000000000000000000000000000000000..1146797ebe15977130a2e770f3f21e960549c38c
 --- /dev/null
 +++ b/i18n/fr.json
-@@ -0,0 +1,56 @@
+@@ -0,0 +1,57 @@
 +{
 +  "agent.blocked": "attend une réponse",
 +  "agent.done": "terminé",
@@ -238,6 +707,7 @@ index 0000000000000000000000000000000000000000..0e59d7350083cbc1d34fb52bf1249064
 +  "meter.7d": "7j",
 +  "account.tip": "Compte Claude : {name} ({path})",
 +  "account.tipName": "Compte Claude : {name}",
++  "account.ruleOther": "Démarré sur {account} avant la règle. Les nouveaux agents de ce dossier démarrent sur {rule}",
 +  "router.label": "Routeur",
 +  "router.on": "actif",
 +  "router.off": "coupé",
@@ -324,10 +794,10 @@ index 0000000000000000000000000000000000000000..f1319591afd115b82dbbcd1b197286c0
 +  }
 +}
 diff --git a/main.js b/main.js
-index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..fee57e4f834bd5d4b9ef1fe5dbcf00ac04ec50ac 100644
+index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..691389d2a1d3c9823c431f229844bad87eb8d3fe 100644
 --- a/main.js
 +++ b/main.js
-@@ -6,13 +6,31 @@
+@@ -6,13 +6,44 @@
  // Chips act: changed opens filetree's Changed view, ↑ ↓ open a push / pull menu, the
  // Claude chips open a card with every number. Colors come from theme().
  import { View, div, svg } from "gpui-kit";
@@ -336,20 +806,33 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..fee57e4f834bd5d4b9ef1fe5dbcf00ac
 +import { v_flex, h_flex, HoverCard } from "gpui-base";
 +import { agents, spaces, panes, focused, exec, readTextFile, watchFolder, theme, home, layout, props, run, notify, openOverlay, closeOverlay, shared, setShared, window, checking } from "herdr";
 +import { t as tr, loadStrings } from "./i18n.js";
-+import { claudeAccounts, findAccount } from "./claude-accounts.js";
++import { claudeAccounts, findAccount, sameAccount, readRules, ruleFor } from "./claude-accounts.js";
++
++/** @typedef {import("gpui-kit").Color} Color */
++/** @typedef {import("gpui-kit").Context} Context */
++/** @typedef {import("gpui-kit").AsyncContext} AsyncContext */
++/** @typedef {import("herdr").AgentInfo} AgentInfo */
++/** @typedef {import("herdr").ExecResult} ExecResult */
++/** @typedef {import("./claude-accounts.js").ClaudeAccount} ClaudeAccount */
++/** @typedef {Record<string, Color>} Theme theme()'s tokens: the host types them as plain strings, they are #rrggbb colours */
++/** @typedef {{ icon?: string, iconColor?: string, color?: string, tip?: string, onClick?: (cx: Context) => void, pill?: boolean }} ChipOptions */
 +
 +// Copy of islands-tabs' helper: the islands' fill at islands-workspace-chrome's opacity (`islands.opacity`, 1 when unset).
++/** @param {Color} c @returns {Color} */
 +const islandFill = (c) => {
 +  const o = shared("islands.opacity");
 +  if (typeof o !== "number" || o >= 1 || !/^#[0-9a-f]{6}$/i.test(c)) return c;
-+  return c + Math.round(Math.max(0, o) * 255).toString(16).padStart(2, "0");
++  return `${c}${Math.round(Math.max(0, o) * 255).toString(16).padStart(2, "0")}`;
 +};
  
  const NAME = "session-bar";
  const ICON = (name) => `mods/${NAME}/${name}.svg`;
++/** @type {Record<string, number>} */
 +const AGENT_RANK = { blocked: 0, done: 1, working: 2, idle: 3 };
 +const byUrgency = () => agents().slice().sort((a, b) => AGENT_RANK[a.status] - AGENT_RANK[b.status] || b.seq - a.seq);
++/** @param {AgentInfo} a */
 +const agentDetail = (a) => [a.address.includes("/") ? a.address.split("/")[0] : null, a.pane_name || a.tab_name || a.title].filter(Boolean).join(" · ");
++/** @param {AgentInfo} a */
 +const focusAgent = (a) => run("pane.focus", { pane: a.pane });
  const READ = ["--no-optional-locks", "-c", "core.fsmonitor=false"];
  const METER = { ctx: "ansi6", "5h": "ansi5", "7d": "ansi2" };
@@ -361,29 +844,31 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..fee57e4f834bd5d4b9ef1fe5dbcf00ac
  const infoDir = () => `${home()}/.local/state/herdr-session-bar`;
  // cc-model-router (a Claude Code plugin) writes its switch here, one file per terminal.
  const routerDir = () => `${home()}/.local/state/herdr-model-router`;
-@@ -27,6 +45,8 @@ function where() {
+@@ -27,6 +58,9 @@ function where() {
  const folderName = (cwd) => (!cwd ? null : cwd === home() ? "~" : cwd.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || "/");
  
  // "claude-opus-4-8[1m]" → "Opus 4.8"; anything else as given.
++/** @param {string | null | undefined} p @returns {string | null} */
 +const tilde = (p) => (p ? p.replace(/^\/(?:Users|home)\/[^/]+/, "~").replace(/^[A-Za-z]:\\Users\\[^\\]+/, "~") : null);
 +
  function modelName(id) {
    const m = /(opus|sonnet|haiku|fable)[-_ ]?(\d+)?(?:[-.](\d+))?/i.exec(id ?? "");
    if (!m) return id ?? "";
-@@ -94,10 +114,27 @@ function revealMod(mod) {
+@@ -94,10 +128,40 @@ function revealMod(mod) {
  export default class SessionBar extends View {
    init(_props, cx) {
      this.popup = props()?.popup ?? null;
-+    if (!checking()) cx.spawn(async (cx) => { await loadStrings(); cx.notify(); });
++    if (!checking()) cx.spawn(async (/** @type {AsyncContext} */ cx) => { await loadStrings(); cx.notify(); });
      if (this.popup) return;
 -    this.git = null; this.info = null; this.width = 1000;
 -    cx.timer.every(8000, (cx) => this.refresh(cx));
-+    this.git = null; this.info = null; this.width = 1000; this.accounts = [];
++    this.git = null; this.info = null; this.width = 1000; this.accounts = /** @type {ClaudeAccount[]} */ ([]);
 +    // A watched local repo refreshes on its own changes: the timer is then a once-a-minute safety net.
-+    cx.timer.every(4000, (cx) => {
++    cx.timer.every(4000, (/** @type {AsyncContext} */ cx) => {
 +      if (window()?.visible === false) return;
 +      const { on } = where(), every = on ? 20000 : this.watched && this.watched === this.git?.top ? 60000 : 8000;
 +      if (Date.now() - (this.polledAt ?? 0) >= every - 500) this.refresh(cx);
++      if (Date.now() - (this.rulesAt ?? 0) >= 60000) this.readRules(cx);
 +    });
      this.watchInfo(cx);
 +    if (!checking()) this.readAccounts(cx);
@@ -391,16 +876,28 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..fee57e4f834bd5d4b9ef1fe5dbcf00ac
 +
 +  // This computer's Claude Code accounts: the account chip shows only with several. Read again when a session runs
 +  // under a folder not in the list (at most once a minute).
++  /** @param {Context} cx */
 +  readAccounts(cx) {
 +    this.accountsAt = Date.now();
 +    cx.spawn(async (cx) => {
-+      const list = await claudeAccounts().catch(() => null);
++      const list = await claudeAccounts().catch(() => /** @type {null} */ (null));
 +      if (list && JSON.stringify(list) !== JSON.stringify(this.accounts)) { this.accounts = list; cx.notify(); }
++    });
++  }
++
++  // This computer's Claude account rules by folder (Volchan's Herd › Claude accounts), once a minute; null: no rules file.
++  /** @param {Context | AsyncContext} cx */
++  readRules(cx) {
++    this.rulesAt = Date.now();
++    cx.spawn(async (/** @type {AsyncContext} */ cx) => {
++      const { raw, cfg } = await readRules();
++      const rules = raw === null ? null : cfg;
++      if (JSON.stringify(rules) !== JSON.stringify(this.rules ?? null)) { this.rules = rules; cx.notify(); }
 +    });
    }
  
    // ── git ──────────────────────────────────────────────────────────────────────────────
-@@ -106,24 +143,35 @@ export default class SessionBar extends View {
+@@ -106,24 +170,35 @@ export default class SessionBar extends View {
      if (!cwd) { this.git = null; return; }
      if (this.loading) { this.again = true; return; }
      const key = JSON.stringify([cwd, on]);
@@ -420,17 +917,17 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..fee57e4f834bd5d4b9ef1fe5dbcf00ac
 -        this.git = { ...parseStatus(status.stdout), stash: stash?.code === 0 ? Number(stash.stdout.trim()) || 0 : 0, top: top.stdout.trim(), cwd, on };
 +        let top, status, stash;
 +        if (on) {
-+          const r = await exec("sh", ["-c", GIT_STATE], { cwd, on }).catch(() => null);
++          const r = await exec("sh", ["-c", GIT_STATE], { cwd, on }).catch(() => /** @type {null} */ (null));
 +          if (r?.code !== 0) { if (this.key === key) this.git = null; return; }
 +          const nl = r.stdout.indexOf("\n"), rest = r.stdout.slice(nl + 1), end = rest.lastIndexOf("\0") + 1;
 +          top = r.stdout.slice(0, nl); status = rest.slice(0, end); stash = Number(rest.slice(end).trim()) || 0;
 +        } else {
-+          const g = (args) => exec("git", [...READ, ...args], { cwd, on });
-+          const t = await g(["rev-parse", "--show-toplevel"]).catch(() => null);
++          const g = (/** @type {string[]} */ args) => exec("git", [...READ, ...args], { cwd, on });
++          const t = await g(["rev-parse", "--show-toplevel"]).catch(() => /** @type {null} */ (null));
 +          if (t?.code !== 0) { if (this.key === key) this.git = null; return; }
 +          const [s, st] = await Promise.all([
 +            g(["status", "--porcelain=v1", "-z", "-b", "--untracked-files=normal"]),
-+            g(["rev-list", "--walk-reflogs", "--count", "refs/stash"]).catch(() => null),
++            g(["rev-list", "--walk-reflogs", "--count", "refs/stash"]).catch(() => /** @type {null} */ (null)),
 +          ]);
 +          if (s.code !== 0) return;
 +          top = t.stdout.trim(); status = s.stdout; stash = st?.code === 0 ? Number(st.stdout.trim()) || 0 : 0;
@@ -447,16 +944,16 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..fee57e4f834bd5d4b9ef1fe5dbcf00ac
        }
      });
    }
-@@ -150,6 +198,8 @@ export default class SessionBar extends View {
+@@ -150,6 +225,8 @@ export default class SessionBar extends View {
      });
      // Whether the plugin is enabled at all lives in Claude Code's settings.
      cx.timer.every(30000, (cx) => this.readPlugin(cx));
 +    // Remote machines have no folder watch here: poll their state file.
-+    cx.timer.every(10000, (cx) => { if (where().terminal?.includes("/")) this.readInfo(cx); });
++    cx.timer.every(10000, (/** @type {AsyncContext} */ cx) => { if (where().terminal?.includes("/")) this.readInfo(cx); });
      this.readPlugin(cx);
    }
  
-@@ -157,7 +207,8 @@ export default class SessionBar extends View {
+@@ -157,7 +234,8 @@ export default class SessionBar extends View {
      cx.spawn(async (cx) => {
        let enabled = null;
        try {
@@ -466,7 +963,7 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..fee57e4f834bd5d4b9ef1fe5dbcf00ac
          const key = Object.keys(plugins).find((k) => k.startsWith("cc-model-router@"));
          enabled = key ? plugins[key] === true : null;
        } catch {}
-@@ -167,13 +218,26 @@ export default class SessionBar extends View {
+@@ -167,13 +245,26 @@ export default class SessionBar extends View {
  
    readInfo(cx) {
      const { terminal, pane } = where();
@@ -498,7 +995,7 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..fee57e4f834bd5d4b9ef1fe5dbcf00ac
        cx.notify();
      });
    }
-@@ -192,11 +256,12 @@ export default class SessionBar extends View {
+@@ -192,11 +283,12 @@ export default class SessionBar extends View {
    // settings, then that session's own /router on|off. Null when the plugin isn't installed.
    routerState() {
      if (this.routerPlugin === null || this.routerPlugin === undefined) return null;
@@ -515,34 +1012,37 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..fee57e4f834bd5d4b9ef1fe5dbcf00ac
    }
  
    // ── actions ──────────────────────────────────────────────────────────────────────────
-@@ -210,8 +275,9 @@ export default class SessionBar extends View {
+@@ -210,8 +302,10 @@ export default class SessionBar extends View {
    }
  
    // ── drawing ──────────────────────────────────────────────────────────────────────────
 -  chip(id, t, R, { icon, iconColor, color, tip, onClick }, ...kids) {
 -    return h_flex().id(id).h(20).px(7).gap(5).flex_none().items_center().rounded(R)
++  /** @param {string} id @param {Record<string, string>} t @param {number} R @param {ChipOptions} opts @param {...any} kids */
 +  chip(id, t, R, { icon, iconColor, color, tip, onClick, pill }, ...kids) {
 +    return h_flex().id(id).h(20).px(7).gap(5).flex_none().items_center().rounded(pill ? 999 : R)
-+      .when(Boolean(pill), (el) => el.bg(t.foreground + "0d"))
++      .when(Boolean(pill), (el) => el.bg(/** @type {Color} */ (t.foreground + "0d")))
        .text_size(11.5).text_color(color ?? t.muted)
        .when(Boolean(tip), (el) => el.tooltip(tip))
        .when(Boolean(onClick), (el) => el.cursor_pointer().hover((s) => s.bg(t.hover)).on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => { onClick(cx); cx.notify(); }))
-@@ -219,31 +285,59 @@ export default class SessionBar extends View {
+@@ -219,31 +313,61 @@ export default class SessionBar extends View {
        .children(kids.filter((k) => k !== null && k !== undefined && k !== ""));
    }
  
++  /** @param {Theme} t @param {AgentInfo} a */
 +  agentIcon(t, a) {
-+    const state = { working: "working", blocked: "waiting", done: "done" }[a.status] ?? "idle";
-+    return svg(`state-icons/${state}.svg`).size(11).flex_none().text_color({ working: t.working, waiting: t.blocked, done: t.done }[state] ?? t.idle ?? t.dim);
++    const state = /** @type {Record<string, string>} */ ({ working: "working", blocked: "waiting", done: "done" })[a.status] ?? "idle";
++    return svg(`state-icons/${state}.svg`).size(11).flex_none().text_color(/** @type {Record<string, Color>} */ ({ working: t.working, waiting: t.blocked, done: t.done })[state] ?? t.idle ?? t.dim);
 +  }
 +
 +  // Agents that need a look (asking, done, working), most urgent first; the rest folds into "+n".
 +  // Resting the pointer on them shows every agent in a card above the bar.
++  /** @param {Theme} t @param {number} R @param {number} max */
 +  agentChips(t, R, max) {
 +    const all = byUrgency(), shown = all.filter((a) => a.status !== "idle").slice(0, max), rest = all.length - shown.length;
 +    if (!all.length) return [];
 +    const chips = shown.map((a) => this.chip(`sb-ag-${a.address}`, t, R, { color: t[a.status], onClick: () => focusAgent(a) },
-+      this.agentIcon(t, a), div().max_w(140).truncate().child(a.status === "blocked" ? tr("agent.waiting", { space: a.space_name }) : a.space_name)).bg(t[a.status] + "1f").rounded(999));
++      this.agentIcon(t, a), div().max_w(140).truncate().child(a.status === "blocked" ? tr("agent.waiting", { space: a.space_name }) : a.space_name)).bg(`${t[a.status]}1f`).rounded(999));
 +    if (rest > 0) chips.push(this.chip("sb-ag-more", t, R, { pill: true }, `+${rest}`));
 +    // The same card as the stats and calendar ones, 6 px off the bar's island (the 20 px chips sit 6 px inside its 32 px):
 +    // a margin under the card is lost above the bar, so a clear frame carries the gap.
@@ -565,7 +1065,7 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..fee57e4f834bd5d4b9ef1fe5dbcf00ac
  
    track(t, pct, color, w = 46, h = 4) {
 -    return div().w(w).h(h).flex_none().bg(t.raised).child(div().h_full().w(Math.max(pct > 0 ? 2 : 0, (w * pct) / 100)).bg(color));
-+    return div().w(w).h(h).flex_none().rounded(2).bg(t.foreground + "14").child(div().h_full().rounded(2).w(Math.max(pct > 0 ? 2 : 0, (w * pct) / 100)).bg(color));
++    return div().w(w).h(h).flex_none().rounded(2).bg(/** @type {Color} */ (t.foreground + "14")).child(div().h_full().rounded(2).w(Math.max(pct > 0 ? 2 : 0, (w * pct) / 100)).bg(color));
    }
  
    renderPopup() {
@@ -573,7 +1073,7 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..fee57e4f834bd5d4b9ef1fe5dbcf00ac
      const item = (id, label, sub, act) => v_flex().id(id).px(10).py(6).gap(1).rounded(frameRadius()).cursor_pointer().hover((s) => s.bg(t.hover))
        .on_click(() => { close(); act(); }).child(div().text_size(12.5).text_color(t.foreground).child(label)).when(Boolean(sub), (el) => el.child(div().text_size(11).text_color(t.dim).child(sub)));
 -    const gitRun = (args, doing, done) => {
-+    const gitRun = (args, doing) => {
++    const gitRun = (/** @type {string[]} */ args, /** @type {string} */ doing) => {
        const g = p.git;
 -      notify({ title: `${doing}…`, level: "info", timeout: 1500 });
 +      notify({ title: tr(`git.${doing}.doing`), level: "info", timeout: 1500 });
@@ -596,7 +1096,7 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..fee57e4f834bd5d4b9ef1fe5dbcf00ac
        ].filter(Boolean));
      }
      const i = p.info ?? {};
-@@ -252,13 +346,13 @@ export default class SessionBar extends View {
+@@ -252,13 +376,13 @@ export default class SessionBar extends View {
        .child(h_flex().gap(8).items_center()
          .child(svg(ICON("sparkles")).size(13).text_color(t.ansi3))
          .child(div().text_color(t.foreground).font_medium().child(modelName(i.model)))
@@ -613,7 +1113,7 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..fee57e4f834bd5d4b9ef1fe5dbcf00ac
    }
  
    render(cx) {
-@@ -272,31 +366,42 @@ export default class SessionBar extends View {
+@@ -272,31 +396,49 @@ export default class SessionBar extends View {
      const branch = g?.branch ?? w.pane?.branch ?? w.space?.branch ?? null;
      const chip = (id, opts, ...kids) => this.chip(id, t, R, opts, ...kids);
      const left = [
@@ -642,10 +1142,17 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..fee57e4f834bd5d4b9ef1fe5dbcf00ac
 +      div().child(tr("router.label")), div().text_color(router.on ? t.ansi2 : t.dim).child(router.word)) : null;
 +    // The account: the .account file a personal statusline may write, else (several accounts here) the organisation of
 +    // the folder the plugin reports (configDir, null for the default one; absent from older plugins).
-+    const known = isClaude(w.pane) && this.infoLocal && this.accounts.length > 1 && i && "configDir" in i ? findAccount(this.accounts, i.configDir ?? "") : null;
++    // With rules by folder, a session started on another account than the folder's rule (before the rule) turns amber,
++    // even with a single known account.
++    const local = isClaude(w.pane) && this.infoLocal && i && "configDir" in i;
++    const ruled = local && this.rules ? ruleFor(this.rules, w.cwd) : null;
++    const other = ruled && !sameAccount(ruled.dir, i.configDir ?? "") ? ruled : null;
++    const known = local && (this.accounts.length > 1 || other) ? findAccount(this.accounts, i.configDir ?? "") : null;
 +    const account = isClaude(w.pane) ? this.account ?? known?.label ?? null : null;
 +    const accountPath = known?.path ?? (this.infoLocal ? i?.configDir : null);
-+    const accountChip = account ? chip("sb-account", { color: t.muted, tip: accountPath ? tr("account.tip", { name: account, path: tilde(accountPath) }) : tr("account.tipName", { name: account }) },
++    const ruleName = other ? findAccount(this.accounts, other.dir)?.label ?? other.rule?.label ?? (other.dir ? other.dir.split(/[\\/]/).pop() : "~/.claude") : null;
++    const accountTip = accountPath ? tr("account.tip", { name: account, path: tilde(accountPath) }) : tr("account.tipName", { name: account });
++    const accountChip = account ? chip("sb-account", { color: other ? t.ansi3 : t.muted, tip: other ? tr("account.ruleOther", { account, rule: ruleName }) : accountTip },
 +      div().max_w(160).truncate().child(account)) : null;
      const right = i && isClaude(w.pane) ? [
 +      accountChip,
@@ -659,16 +1166,16 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..fee57e4f834bd5d4b9ef1fe5dbcf00ac
 -    return h_flex().id(NAME).size_full().px(14).gap(8).items_center().overflow_hidden().bg(t.chrome).border_t(1).border_color(t.border).text_size(12).text_color(t.muted)
 +      chip("sb-model", { color: ink, tip: [i.model, windowLabel(i.window)].filter(Boolean).join(" · "), onClick: claudeCard },
 +        div().child([modelName(i.model), mid ? i.effort : null].filter(Boolean).join(" · "))),
-+      ...meters.map((m) => {
++      ...meters.map((/** @type {{ label: string, percent: number }} */ m) => {
 +        const label = m.label === "7d" ? tr("meter.7d") : m.label;
 +        return chip(`sb-m-${m.label}`, { onClick: claudeCard, tip: tr("meter.used", { label, pct: m.percent }) },
 +          div().child(label), this.track(t, m.percent, this.meterColor(t, m.label, m.percent), 54), div().child(`${m.percent}%`));
 +      }),
 +    ].filter(Boolean) : [accountChip, routerChip].filter(Boolean);
-+    return h_flex().id(NAME).size_full().px(14).gap(8).items_center().overflow_hidden().bg(islandFill(t.chrome)).font_family("JetBrainsMono Nerd Font").text_size(11.5).text_color(t.dim)
++    return h_flex().id(NAME).size_full().px(14).gap(8).items_center().overflow_hidden().bg(islandFill(/** @type {Color} */ (t.chrome))).font_family("JetBrainsMono Nerd Font").text_size(11.5).text_color(t.dim)
        .on_size_change((size, cx) => { if (Math.abs(size.width - this.width) > 8) { this.width = size.width; cx.notify(); } })
        .children(left)
-+      .children(this.agentChips(t, R, wide ? 3 : mid ? 2 : 1))
++      .children(this.agentChips(/** @type {Theme} */ (t), R, wide ? 3 : mid ? 2 : 1))
        .child(div().flex_1().min_w(8))
        .children(right);
    }

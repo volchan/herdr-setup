@@ -1,4 +1,5 @@
-// Self-check of LIST_PORTS (netstat and lsof rows turned into ss rows) and parsePorts: node mods/port-forward/ports.check.mjs
+// Self-check of LIST_PORTS (netstat and lsof rows turned into ss rows), parsePorts and the URL queue's lines: node mods/port-forward/ports.check.mjs
+// @ts-nocheck: a Node script (fs, assert, child_process, import.meta.url), not Herdr runtime code: the mod's jsconfig has no Node types.
 import fs from "fs"; import os from "os"; import path from "path"; import assert from "assert"; import { execFileSync, spawnSync } from "child_process";
 
 const src = fs.readFileSync(new URL("./main.js", import.meta.url), "utf8");
@@ -41,7 +42,8 @@ tcp        0      0 0.0.0.0:3001            0.0.0.0:*               LISTEN      
 tcp        0      0 127.0.0.1:19432         0.0.0.0:*               LISTEN      4242/plannotator`);
 let r = list("Linux");
 assert.equal(r.status, 0);
-assert.deepEqual([...parsePorts(r.stdout.toString())], [[20150, "127.0.0.1"], [20151, "[::1]"], [5173, "[::1]"], [19432, "127.0.0.1"]]);
+const flat = (out) => [...parsePorts(out)].map(([p, { to, proc }]) => [p, to, proc]);
+assert.deepEqual(flat(r.stdout.toString()), [[20150, "127.0.0.1", "python3"], [20151, "[::1]", "python3"], [5173, "[::1]", "node"], [19432, "127.0.0.1", "plannotator"]]);
 
 fake("netstat", "netstat: invalid option -- 'p'", 1);
 assert.equal(list("Linux").status, 3, "a netstat without -p is a failure, not an empty list");
@@ -50,15 +52,42 @@ fake("lsof", `COMMAND        PID USER   FD   TYPE             DEVICE SIZE/OFF NO
 postgres      1235 me      7u  IPv6 0x1111111111111111      0t0  TCP [::1]:5432 (LISTEN)
 node          2000 me     23u  IPv6 0x2222222222222222      0t0  TCP *:3000 (LISTEN)
 Code\\x20Helper 2100 me     40u  IPv4 0x3333333333333333      0t0  TCP 127.0.0.1:4100 (LISTEN)
-python3       2200 me      3u  IPv4 0x4444444444444444      0t0  TCP *:8000 (LISTEN)`);
+python3       2200 me      3u  IPv4 0x4444444444444444      0t0  TCP *:8000 (LISTEN)
+plannotator   4242 me      9u  IPv4 0x5555555555555555      0t0  TCP 127.0.0.1:19432 (LISTEN)`);
+// Detached on macOS too (its shell gone, adopted by launchd): ps -E shows HC_TERMINAL_ID in its environment.
+const tree = fs.readFileSync(path.join(bin, "ps"), "utf8");
+fs.writeFileSync(path.join(bin, "ps"), `#!/bin/sh
+if [ "$1" = -wwEax ]; then cat <<'END'
+ 4242 plannotator annotate plan.md TERM=xterm-256color HC_TERMINAL_ID=t1j
+ 1235 /opt/homebrew/opt/postgresql/bin/postgres -D /opt/homebrew/var/postgresql PATH=/usr/bin
+END
+exit 0; fi
+${tree.replace(/^#!\/bin\/sh\n/, "")}`, { mode: 0o755 });
 r = list("Darwin");
 assert.equal(r.status, 0);
-assert.deepEqual([...parsePorts(r.stdout.toString())], [[3000, "[::1]"], [8000, "127.0.0.1"]]);
+assert.deepEqual(flat(r.stdout.toString()), [[3000, "[::1]", "node"], [8000, "127.0.0.1", "python3"], [19432, "127.0.0.1", "plannotator"]], "Plannotator found by its process name");
 
 assert.equal(list("FreeBSD").status, 3);
 fs.unlinkSync(path.join(bin, "lsof"));
 assert.equal(list("Darwin").status, 3, "no lsof");
+// Windows rows (the PowerShell branch strips .exe): the process name too, on any port.
+assert.deepEqual(flat('LISTEN 0 0 127.0.0.1:52114 0.0.0.0:* users:(("plannotator",pid=88,fd=0))'), [[52114, "127.0.0.1", "plannotator"]]);
 // The ports part runs in a subshell after the URL queue's: the whole script must still parse.
 assert.equal(spawnSync("/bin/sh", ["-n", "-c", literal("TAKE_URLS_AND_PORTS", { TAKE_URLS: literal("TAKE_URLS"), SEP: "x", LIST_PORTS })]).status, 0);
 fs.rmSync(bin, { recursive: true });
+
+// The URL queue: any remote process can write it, so only Claude's https pages open, and a folder is kept only when absolute and clean.
+const KINDS = new Function(`${/const KINDS = .*;/.exec(src)[0]} return KINDS;`)();
+const queued = new Function("KINDS", `${/function queued[\s\S]*?\n}\n/.exec(src)[0]}; return queued;`)(KINDS);
+const QUEUED_URL = new Function(`${/const QUEUED_URL = .*;/.exec(src)[0]} return QUEUED_URL;`)();
+assert.deepEqual(queued("https://claude.ai/a\tclaude\t/home/me/app"), { url: "https://claude.ai/a", kind: "claude", folder: "/home/me/app" });
+assert.deepEqual(queued(" https://claude.ai/a "), { url: "https://claude.ai/a", kind: "all", folder: null }, "the URL alone");
+assert.deepEqual(queued("u\tweird\tC:\\code"), { url: "u", kind: "all", folder: "C:\\code" }, "unknown kind: all; a Windows folder is absolute");
+assert.equal(queued("u\tall\trelative/dir").folder, null);
+assert.equal(queued("u\tall\t/a\nb").folder, null, "control characters");
+assert.equal(queued(`u\tall\t/${"a".repeat(4096)}`).folder, null, "too long");
+assert.equal(queued("\tplannotator\t/repo").kind, "plannotator");
+assert.ok(QUEUED_URL.test("https://claude.ai/artifact/1?x=2#y"));
+assert.ok(QUEUED_URL.test("https://console.anthropic.com/settings"));
+for (const bad of ["http://claude.ai/a", "https://claude.ai.evil.com/a", "https://claude.ai/a;rm -rf", "https://claude.ai/$(id)", "https://evil.com/claude.ai/"]) assert.ok(!QUEUED_URL.test(bad), bad);
 console.log("ports check: ok");

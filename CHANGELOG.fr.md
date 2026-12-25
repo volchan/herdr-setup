@@ -1,5 +1,11 @@
 # Journal des modifications
 
+## 2026.12.25.2
+- Comptes Claude par dossier : une page Comptes Claude dans Volchan's Herd (un compte par dossier, sous-dossiers compris, machines distantes aussi, avec un explorateur de dossiers), « Compte Claude… » dans le menu d'un espace, le choix dans Agents ; les autres outils qui choisissent déjà le compte sont repérés et gardés, une session Claude Code en cours garde son compte
+Relectures : les relectures Plannotator en attente sur toutes les machines, dans un bouton du rail, avec une marque violette sur leur espace ; chaque relecture prend un port libre et passe par le mod des ports
+Nettoyage des branches : depuis le menu d'un espace, supprimer les branches fusionnées, les branches disparues du distant et les vieux worktrees, les sûres cochées
+Code typé avec JSDoc et vérifié par tsc, tests ajoutés pour la logique des mods, dialogues qui défilent quand le contenu dépasse la fenêtre
+
 ## 2026.12.25.1
 - Windows : la garde du core démarre aussi le core à l'ouverture de session quand aucun ne tourne, pour reprendre les sessions sans ouvrir Herdr d'abord.
 

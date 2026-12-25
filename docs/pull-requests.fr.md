@@ -142,6 +142,12 @@ Non proposé sur les brouillons.
 
 ![Carte de survol d'une PR à relire, à côté du panneau, avec Approuver et Refuser](images/pull-requests-card-review.png)
 
+### Branches fusionnées en squash
+
+Avec ce mod installé, le [nettoyage des branches](branch-cleanup.fr.md) demande les 200 dernières pull requests
+fusionnées du dépôt : une branche locale dont la pull request a été fusionnée avec le même dernier commit compte comme
+sûre, même après une fusion en squash.
+
 ## Réglages
 
 Il n'y a pas de fenêtre de réglages ; les choix faits dans le panneau sont enregistrés dans

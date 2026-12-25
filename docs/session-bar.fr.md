@@ -82,7 +82,11 @@ Affiché seulement quand le pane actif fait tourner Claude Code.
 - **Pastille de compte** : avec plusieurs comptes Claude Code sur la machine (voir
   [Plusieurs comptes Claude Code](../README.fr.md#plusieurs-comptes-claude-code)), le compte de la session, nommé
   d'après son organisation, avec l'infobulle « Compte Claude : {nom} ({dossier}) ». Le plugin écrit le dossier de
-  config de la session ; avec un seul compte, la pastille reste cachée. Un fichier
+  config de la session ; avec un seul compte, la pastille reste cachée. Avec des
+  [règles par dossier](../README.fr.md#compte-par-dossier), une session qui tourne sur un autre compte que celui que
+  donne maintenant son dossier (elle a démarré avant la règle) affiche la pastille en ambre, même avec un seul compte,
+  avec l'infobulle « Démarré sur {compte} avant la règle. Les nouveaux agents de ce dossier démarrent sur {règle} ».
+  Un fichier
   `~/.local/state/herdr-session-bar/<terminal id>.account` qui contient un nom (écrit par exemple par une ligne d'état
   Claude Code personnalisée) passe avant l'organisation, et c'est la seule source pour un terminal sur une machine
   distante.

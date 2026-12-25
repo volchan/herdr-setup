@@ -13,9 +13,11 @@ For the install itself, see the [main README](../README.md).
 |------|----------------|
 | [Volchan's Herd window](volchan-herd.md) | Agents, optional mods, install progress, connections, Appearance (wallpaper) and Revive sections, machines, backup, uninstall |
 | [Updates](mod-updates.md) | Setup updates and the external mods the setup follows |
+| [Reviews](reviews.md) | Plannotator reviews waiting on every machine: rail button, list, mark on the space |
 | [Wallpaper](wallpaper.md) | The window's background image and the islands' opacity |
 | [Islands](islands.md) | The layout: rail, spaces, top bar, tabs, pane headers, Files / Changes / Git island, menus, notifications, moving side blocks |
 | [File viewer](file-viewer.md) | Code, Markdown and images in a pane next to the terminal |
+| [Branch clean-up](branch-cleanup.md) | Merged branches, branches gone from the remote and old worktrees, deleted from the space menu after a recap |
 | [Containers](containers.md) | Containers, images, volumes, networks and the engine (OrbStack, Docker Desktop or Docker Engine), in one window |
 
 ## Optional mods

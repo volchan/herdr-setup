@@ -7,7 +7,7 @@ import { dragPress, dragOver } from "./drag.js";
 import {
   MONTHS, lockOf, STYLES, TODAY, CONFIG, setConfigLocal, loadConfig, hhmm, evening, today, isoWeek, dayName, fmt, islandFill,
   runPy, readCache, dropStatus, setStatus, gatherCommits, placesOf, unlinked, todoDays, dayKind, dayLabel, LONG_MONTH, shiftMonth, isoLocal,
-  linkOf, modeOf, expired, signIn, pickAccount, sawAtimeus,
+  linkOf, modeOf, expired, signIn, pickAccount, sawAtimeus, tint,
 } from "./data.js";
 import { maxDialogH, openDialog, closeDialog, markDialog, unmarkDialog } from "./dialog.js";
 import { t as tr, loadStrings } from "./i18n.js";
@@ -15,7 +15,22 @@ import { icon, stateIcon, button, iconButton, dropdown, menuList, legendCard } f
 import { EDITOR } from "./editor.js";
 import { SETTINGS } from "./settings.js";
 
+/** @typedef {import("gpui-kit").Context} Context */
+/** @typedef {import("gpui-kit").AsyncContext} AsyncContext */
+/** @typedef {import("gpui-kit").Element} Element */
+/** @typedef {import("gpui-kit").Task} Task */
+/** @typedef {import("./data.js").Theme} Theme */
+/** @typedef {import("./data.js").Color} Color */
+/** @typedef {import("./data.js").TimesheetData} TimesheetData */
+/** @typedef {import("./data.js").Config} Config */
+/** A layout node (layout()): a block, row or column. @typedef {{ id?: string, size?: { px?: number }, children?: LayoutNode[] }} LayoutNode */
+/** A save asked by the editor (shared "timesheet.request"). @typedef {{ id: number, kind: "save", day: string, rows: import("./data.js").Row[] }} SaveRequest */
+/** What slideBlock keeps on its owner. @typedef {{ slideTask?: Task | null, slid?: boolean }} SlideOwner */
+/** The panel's call to action. @typedef {{ color: Color, alert?: boolean, act?: string, go: (cx: Context) => void, title: string, sub: string }} Todo */
+/** The editor and settings methods and fields, mixed into the prototype at the end of the file.
+ * @typedef {typeof EDITOR & import("./editor.js").EditorState & typeof SETTINGS & import("./settings.js").SettingsState & import("./ui.js").DropView & SlideOwner} Mixins */
 
+/** @param {LayoutNode} node @param {string} id @returns {LayoutNode | null} */
 function find(node, id) {
   if (node?.id === id) return node;
   for (const child of node?.children ?? []) {
@@ -27,9 +42,10 @@ function find(node, id) {
 
 // Herdr's layout doesn't animate: resizes block `id` to `to` px by steps (220 ms, ease-out) so its neighbours
 // slide. Starts from the block's current size; a newer slide on the same owner stops this one. The first one is instant.
+/** @param {SlideOwner} owner @param {Context} cx @param {string} id @param {number} to px @param {() => void} [done] @returns {void} */
 function slideBlock(owner, cx, id, to, done) {
   owner.slideTask?.cancel();
-  const from = find(layout(), id)?.size?.px ?? to, start = Date.now();
+  const from = find(/** @type {LayoutNode} */ (layout()), id)?.size?.px ?? to, start = Date.now();
   if (!owner.slid || from === to) { owner.slid = true; run("layout.resize", { id, px: to }); return done?.(); }
   owner.slideTask = cx.timer.every(16, () => {
     const k = Math.min(1, (Date.now() - start) / 220), eased = 1 - Math.pow(1 - k, 3);
@@ -39,19 +55,29 @@ function slideBlock(owner, cx, id, to, done) {
   });
 }
 
-export default class Timesheet extends View {
+// The base's type carries the mixed-in methods; at run time it is View itself.
+const MixedView = /** @type {abstract new (props?: import("gpui-shell").Props) => View & Mixins} */ (View);
+
+export default class Timesheet extends MixedView {
+  /** @param {import("gpui-shell").Props} _props @param {AsyncContext} cx @returns {void} */
   init(_props, cx) {
     if (props()?.popup) markDialog();
     if (!checking()) cx.spawn(async (cx) => { await loadStrings(); cx.notify(); });
     cx.spawn(async (cx) => { await loadConfig(); cx.notify(); });
     if (props()?.popup === "day") return this.initEditor(cx);
     if (props()?.popup === "settings") return this.initSettings(cx);
-    this.data = null; this.month = null; // null: this month, which shifts on the 1st
+    /** @type {TimesheetData | null} */
+    this.data = null;
+    /** @type {string | null} */
+    this.month = null; // null: this month, which shifts on the 1st
     if (shared("timesheet.loading")) setShared("timesheet.loading", false); // a reload drops a refresh or a save in flight
     dropStatus("saving");
+    /** @type {unknown} */
     this.seen = shared("timesheet.refresh");
-    this.configSeen = shared("timesheet.config")?.n; // the persisted copy is older than config.json
-    this.handled = shared("timesheet.request")?.id ?? null;
+    /** @type {number | undefined} */
+    this.configSeen = /** @type {{ n?: number } | null} */ (shared("timesheet.config"))?.n; // the persisted copy is older than config.json
+    /** @type {number | null} */
+    this.handled = /** @type {SaveRequest | null} */ (shared("timesheet.request"))?.id ?? null;
     cx.timer.every(1000, (cx) => this.poll(cx));
     // timesheet.settings (Volchan's Herd's Mod settings) opens the settings, as the gear does.
     if (!checking()) cx.spawn(async () => { for (;;) if (await nextCommand() === "settings") this.openSettings(); });
@@ -60,35 +86,44 @@ export default class Timesheet extends View {
   }
 
   // Signals from the dialogs (config change, refresh asked, save asked), picked up outside render.
+  /** @param {AsyncContext} cx @returns {void} */
   poll(cx) {
-    const sc = shared("timesheet.config");
+    const sc = /** @type {(Config & { n: number }) | null} */ (shared("timesheet.config"));
     if (sc?.n && sc.n !== this.configSeen) { this.configSeen = sc.n; const { n: _n, ...c } = sc; setConfigLocal(c); cx.notify(); }
     const signal = shared("timesheet.refresh");
     if (signal && signal !== this.seen) { this.seen = signal; this.refresh(cx); }
-    const req = shared("timesheet.request");
+    const req = /** @type {SaveRequest | null} */ (shared("timesheet.request"));
     if (req && req.id !== this.handled) { this.handled = req.id; this.runSave(req, cx); }
     this.publishSummary();
   }
 
   // Volchan's Herd's Mod settings line: the update time, and the projects left without a space.
+  /** @returns {void} */
   publishSummary() {
     const n = this.data ? unlinked(this.data).length : 0;
     const text = [tr("summary.update", { time: hhmm(CONFIG.refresh) }), n ? tr("summary.orphans", { n }) : null].filter(Boolean).join(" · ");
-    const was = shared("timesheet.summary");
+    const was = /** @type {{ text: string, todo: boolean } | null} */ (shared("timesheet.summary"));
     if (text && (was?.text !== text || was?.todo !== n > 0)) setShared("timesheet.summary", { text, todo: n > 0 });
   }
 
+  /** @returns {string} the shown month, "YYYY-MM" */
   viewed() { return this.month ?? today().slice(0, 7); }
 
+  /** @param {string} month @param {Context} cx @returns {void} */
   setMonth(month, cx) {
     this.month = month === today().slice(0, 7) ? null : month;
-    this.data = null; this.error = null; this.tried = null;
+    this.data = null;
+    /** @type {string | null} */
+    this.error = null;
+    /** @type {string | null} */
+    this.tried = null;
     this.read(cx);
     cx.notify();
   }
 
   // The shown month's cache every minute; Atiméüs itself when there is none, when this month's is from another day,
   // or older than today's update time (one try each: a failing Atiméüs isn't called every minute).
+  /** @param {Context} cx @returns {void} */
   read(cx) {
     cx.spawn(async (cx) => {
       await loadConfig();
@@ -97,6 +132,7 @@ export default class Timesheet extends View {
       if (this.data?.month !== month || Date.now() - (this.readAt ?? 0) > 600000) {
         try {
           const d = await readCache(month);
+          /** @type {number} */
           this.readAt = Date.now();
           if (d?.month === this.viewed() && !d.error && d.at !== this.data?.at) { this.data = d; setShared("timesheet.data", d); }
         } catch {}
@@ -109,15 +145,20 @@ export default class Timesheet extends View {
     });
   }
 
+  /** @param {Context} cx @param {boolean} [remind] notify of the days left to fill @returns {void} */
   refresh(cx, remind = false) {
-    if (this.loading) { this.again = true; return; }
+    if (this.loading) {
+      /** @type {boolean} */
+      this.again = true;
+      return;
+    }
     this.setLoading(true); cx.notify();
     cx.spawn(async (cx) => {
       const month = this.viewed(), first = new Date(`${month}-01T12:00:00`);
       first.setDate(first.getDate() - 7);
       await pickAccount().catch(() => {});
       const commits = await gatherCommits(this.data?.month === month ? this.data.days[0] : isoLocal(first)).catch(() => ({}));
-      const r = await runPy(["state", JSON.stringify({ commits, month, places: placesOf() })]);
+      const r = /** @type {TimesheetData} */ (await runPy(["state", JSON.stringify({ commits, month, places: placesOf() })]));
       if (month !== this.viewed()) r.error = null; // another month was picked meanwhile: its own read follows
       else if (r.error) this.error = r.error;
       else {
@@ -133,17 +174,21 @@ export default class Timesheet extends View {
   }
 
   // Only the day dialog reads it: no shared write (which re-renders every mod) while it is closed.
+  /** @param {boolean} on @returns {void} */
   setLoading(on) {
+    /** @type {boolean} */
     this.loading = on;
-    const want = on && shared("ui.modal")?.mod === "timesheet";
+    const want = on && /** @type {{ mod?: string } | null} */ (shared("ui.modal"))?.mod === "timesheet";
     if (Boolean(shared("timesheet.loading")) !== want) setShared("timesheet.loading", want);
   }
 
   // Saves asked by the editor run here: closing the dialog would cancel its tasks.
+  /** @param {SaveRequest} req @param {Context} cx @returns {void} */
   runSave(req, cx) {
     setStatus(req.day, "saving");
     cx.spawn(async (cx) => {
       const r = await runPy(["save", req.day, JSON.stringify(req.rows)]);
+      /** @type {import("./data.js").SaveStatus} */
       let st = "saved";
       if (r.unchanged) st = "unchanged";
       if (r.error) st = { error: r.error };
@@ -152,6 +197,7 @@ export default class Timesheet extends View {
     });
   }
 
+  /** @param {string} day @param {Context} cx @returns {void} */
   openEditor(day, cx) {
     cx.spawn(async () => {
       let winH = 1410;
@@ -161,6 +207,7 @@ export default class Timesheet extends View {
   }
 
   // The window fits its content: header, agent, schedule, footer ~565, a project card ~88, its "no space" card ~95 more (its text wraps to two lines).
+  /** @returns {void} */
   openSettings() {
     const projects = (this.data?.tasks ?? []).filter((x) => x.kind === "project");
     const h = projects.reduce((sum, p) => sum + 88 + (modeOf(p.taskId) === "auto" && !linkOf(p.taskId) ? 95 : 0), 565);
@@ -168,10 +215,12 @@ export default class Timesheet extends View {
   }
 
   // The one thing to do, by priority: a project without space, last month's missing days, late days, today, comments.
+  /** @param {TimesheetData} d @param {string} now @param {Theme} t @returns {Todo} */
   todo(d, now, t) {
     const todo = todoDays(d, now), late = todo.filter((x) => x < now), orphans = unlinked(d);
     const noComment = d.days.filter((x) => x <= now && dayKind(d, x, now) === "uncommented" && !d.locked?.includes(x));
     const first = late[0] ?? todo[0] ?? noComment[0] ?? d.openDays.filter((x) => x <= now).pop() ?? now;
+    /** @param {Context} cx */
     const open = (cx) => this.openEditor(first, cx);
     if (orphans.length) return { color: t.blocked, alert: true, act: tr("todo.settle"), go: () => this.openSettings(),
       title: tr("todo.orphans", { n: orphans.length }),
@@ -191,13 +240,18 @@ export default class Timesheet extends View {
   }
 
   // Month + year picker: the year with its arrows, then its 12 months; months after this one can't be picked.
+  /** @param {Theme} t @param {string} month @param {string} now @returns {Element} */
   monthPicker(t, month, now) {
-    if (this.openDrop !== "month") this.pickYear = null; // reopened on the shown month's year
+    if (this.openDrop !== "month") {
+      /** @type {number | null} */
+      this.pickYear = null; // reopened on the shown month's year
+    }
     const year = this.pickYear ?? Number(month.slice(0, 4)), thisMonth = now.slice(0, 7);
     const label = `${LONG_MONTH(month)} ${month.slice(0, 4)}`;
     const trigger = h_flex().id("month-pick").h(22).px(6).gap(4).items_center().rounded(6).cursor_pointer().hover((s) => s.bg(t.hover ?? t.surface))
       .child(div().text_size(11.5).font_semibold().text_color(month === thisMonth ? t.muted : t.accent).child(label))
       .child(icon("chevron-down", 11, t.dim));
+    /** @param {number} m @returns {Element} */
     const cellFor = (m) => {
       const ym = `${year}-${String(m + 1).padStart(2, "0")}`, future = ym > thisMonth, picked = ym === month;
       return div().id(`m-${ym}`).h(28).flex().items_center().justify_center().rounded(6).text_size(12)
@@ -217,21 +271,28 @@ export default class Timesheet extends View {
     return dropdown(this, "month", trigger, list);
   }
 
+  /** @returns {void} */
   closeModal() { closeDialog(); }
 
+  /** @returns {void} */
   close() { unmarkDialog(); }
 
+  /** @param {Element} el @returns {Element} */
   modal(el) {
-    return el.bg(theme().popover ?? theme().surface);
+    const t = /** @type {Theme} */ (theme());
+    return el.bg(t.popover ?? t.surface);
   }
 
+  /** @param {Context} cx @returns {Element} */
   render(cx) {
-    if (props()?.popup === "day") return this.modal(this.renderEditor(cx));
+    if (props()?.popup === "day") return this.modal(this.renderEditor());
     if (props()?.popup === "settings") return this.modal(this.renderSettings());
-    const t = theme(), d = this.data, now = today(), styles = STYLES(t);
-    const hm = (ms) => { const x = new Date(ms); return `${x.getHours()}h${String(x.getMinutes()).padStart(2, "0")}`; };
+    const t = /** @type {Theme} */ (theme()), d = this.data, now = today(), styles = STYLES(t);
+    /** @param {number} ms @returns {string} */
+    const hm = (ms) => { const x = new Date(ms); return hhmm(`${x.getHours()}:${String(x.getMinutes()).padStart(2, "0")}`); };
     const month = this.viewed();
     const lock = lockOf(d?.status?.[month]); // the shown month's own state only: a neighbour day's month says nothing here
+    /** @param {string} id @returns {Element} */
     const small = (id) => div().id(id).size(22).flex().items_center().justify_center().rounded(6).hover((s) => s.bg(t.hover ?? t.surface));
     const header = h_flex().h(34).flex_none().pl(12).pr(8).gap(4).items_center().cursor_grab().on_mouse_down("left", (e) => dragPress("timesheet", tr("panel.title"), e))
       .child(div().text_size(13).font_bold().text_color(t.foreground).child(tr("panel.title")))
@@ -248,18 +309,28 @@ export default class Timesheet extends View {
           .on_hover((on, cx) => { if (!on) { this.legend = false; cx.notify(); } }).child(legendCard(t)))))
       .child(small("timesheet-settings-btn").cursor_pointer().tooltip(tr("panel.settings")).on_click(() => this.openSettings()).child(icon("settings", 13, t.dim)));
     // The island takes the height of what it shows (5 or 6 weeks, an error line).
-    const fit = (h, cx) => { const px = Math.ceil(h) + 2; if (checking() || px === this.fittedPx) return; this.fittedPx = px; slideBlock(this, cx, "timesheet", px); };
+    /** @param {number} h @param {Context} cx */
+    const fit = (h, cx) => {
+      const px = Math.ceil(h) + 2;
+      if (checking() || px === this.fittedPx) return;
+      /** @type {number} */
+      this.fittedPx = px;
+      slideBlock(this, cx, "timesheet", px);
+    };
+    /** @param {...Element} body @returns {Element} */
     const card = (...body) => v_flex().on_mouse_move((e) => dragOver("timesheet", e)).size_full().min_h(0).rounded(13).overflow_hidden().bg(islandFill(t.chrome)).border_1().border_color(t.border)
       .text_color(t.foreground).text_size(13)
       .child(v_flex().id("timesheet-content").flex_none().pb(12).on_size_change((size, cx) => fit(size.height, cx)).child(header).children(body));
     // An expired Claude login comes with its way out: a terminal that signs the account in again.
+    /** @param {number} pt @returns {Element} */
     const errorLine = (pt) => h_flex().px(16).pt(pt).gap(8).items_center()
       .child(div().id("timesheet-error").flex_1().min_w(0).truncate().text_size(11).text_color(t.blocked).tooltip(this.error).child(this.error))
-      .when(expired(this.error), (el) => el.child(div().id("timesheet-signin").flex_none().px(8).rounded_full().bg(t.blocked + "26").text_size(11)
+      .when(expired(this.error), (el) => el.child(div().id("timesheet-signin").flex_none().px(8).rounded_full().bg(tint(t.blocked, "26")).text_size(11)
         .text_color(t.blocked).cursor_pointer().hover((s) => s.opacity(0.85)).on_click(() => signIn(CONFIG.agent?.configDir ?? "")).child(tr("panel.signIn"))));
     if (!d?.entries) return card(this.error ? errorLine(10) : div().px(16).py(10).text_size(12).text_color(t.dim).child(tr("panel.reading")));
 
     const locked = new Set(d.locked ?? []), late = new Set(todoDays(d, now).filter((x) => x < now));
+    /** @param {string} x @returns {Element} */
     const cell = (x) => {
       const kind = dayKind(d, x, now), s = styles[kind], n = d.entries?.[x]?.length ?? 0;
       let tip = `${dayName(x)} · ${dayLabel(d, x, kind)}`;
@@ -271,6 +342,7 @@ export default class Timesheet extends View {
         .when(kind !== "holiday" || n > 0, (el) => el.cursor_pointer().hover((st) => st.border_color(t.foreground)).on_click((_e, cx) => this.openEditor(x, cx)))
         .tooltip(tip).child(String(Number(x.slice(8))));
     };
+    /** @param {string[]} w @returns {Element} */
     const weekRow = (w) => {
       const open = w.filter((x) => d.openDays.includes(x)), done = open.reduce((s, x) => s + Math.min(1, d.declared[x] ?? 0), 0);
       const full = open.length > 0 && done >= open.length - 0.001, start = new Date(w[0] + "T12:00:00");
@@ -281,15 +353,16 @@ export default class Timesheet extends View {
         .child(h_flex().w(26).flex_none().justify_end().text_size(11).text_color(w.some((x) => late.has(x)) ? t.blocked : t.dim)
           .child(full ? icon("check", 12, t.ansi2) : `${fmt(done)}/${open.length}`));
     };
+    /** @type {string[][]} */
     const weeks = [];
     for (let i = 0; i < d.days.length; i += 5) weeks.push(d.days.slice(i, i + 5));
 
     const h = this.todo(d, now, t);
-    const hero = h_flex().id("timesheet-hero").mx(12).px(10).py(6).gap(8).items_center().rounded(8).bg(h.color + "14")
+    const hero = h_flex().id("timesheet-hero").mx(12).px(10).py(6).gap(8).items_center().rounded(8).bg(tint(h.color, "14"))
       .cursor_pointer().on_click((_e, cx) => h.go(cx)).tooltip(h.sub)
       .when(Boolean(h.alert), (el) => el.child(icon("triangle-alert", 12, h.color)))
       .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(h.color).child(h.sub ? `${h.title} · ${h.sub}` : h.title))
-      .when(Boolean(h.act), (el) => el.child(div().flex_none().px(8).rounded_full().bg(h.color + "26").text_size(11).text_color(h.color).child(h.act)));
+      .when(Boolean(h.act), (el) => el.child(div().flex_none().px(8).rounded_full().bg(tint(h.color, "26")).text_size(11).text_color(h.color).child(h.act)));
 
     const grid = v_flex().px(12).pt(8).gap(4).children(weeks.map(weekRow));
     return card(hero, grid, ...(this.error ? [errorLine(4)] : []));

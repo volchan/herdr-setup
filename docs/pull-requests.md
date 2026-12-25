@@ -138,6 +138,12 @@ Not offered on drafts.
 
 ![Hover card of a PR to review, next to the panel, with Approve and Reject](images/pull-requests-card-review.png)
 
+### Squash-merged branches
+
+With this mod installed, [branch clean-up](branch-cleanup.md) asks for the last 200 merged pull requests of the
+repository: a local branch whose pull request was merged with the same last commit counts as safe, even after a
+squash merge.
+
 ## Settings
 
 There is no settings window; the choices made in the panel are saved in

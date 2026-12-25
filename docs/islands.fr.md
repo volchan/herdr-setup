@@ -20,7 +20,8 @@ setup).
 ## Prérequis
 
 - Herdr avec le setup installé. macOS, Linux ou Windows.
-- git, pour l'onglet Modifications, les entrées worktree du menu d'un space et la ligne git de la liste des spaces.
+- git, pour l'onglet Modifications, les entrées worktree et Nettoyer les branches… du menu d'un space et la ligne
+  git de la liste des spaces.
 - La police JetBrainsMono Nerd Font, installée par l'installeur, pour le code, les chemins et les compteurs.
 
 ## Plan de la disposition
@@ -62,7 +63,9 @@ fenêtre ; un double-clic l'agrandit.
 Replié (par défaut), le rail montre une tuile par space :
 
 - la première lettre du nom du space ; le space affiché est teinté avec la couleur d'accent et entouré ;
-- une petite marque en haut à droite quand un agent du space travaille, attend une réponse ou a terminé ;
+- une petite marque en haut à droite quand un agent du space travaille, attend une réponse ou a terminé ; un
+  presse-papiers violet quand une [relecture Plannotator](reviews.fr.md) y attend (la marque rouge d'un agent bloqué
+  reste prioritaire) ;
 - pas d'infobulle : quand le pointeur reste sur une tuile, le tiroir s'ouvre. Quand le rail reste replié (par
   exemple avec le pointeur tout au bord de la fenêtre), une carte à côté de la tuile montre le nom du space, sa
   branche ou son dossier, et l'état de son agent ;
@@ -87,7 +90,7 @@ pointeur le quitte. Le tiroir montre :
 - une ligne par space : la tuile avec la lettre et la marque de l'agent, le nom et une seconde ligne. La seconde ligne
   est une pastille jaune avec la branche et les compteurs d'avance / de retard (par exemple « feat/wishlist ↑2 ↓1 »)
   quand la branche est inhabituelle (ni main ni master, ni le nom du space) ou pas synchronisée ; sinon, un court état
-  de l'agent (**agent en cours**, **agent bloqué**, **agent terminé**), la branche ou le dossier ;
+  de l'agent (**agent en cours**, **agent bloqué**, **agent terminé**, **relecture en attente**), la branche ou le dossier ;
 - les spaces de worktree sont listés juste sous le space de leur checkout principal, en retrait, avec une icône de
   branche ;
 - faire glisser une ligne sur une autre ligne de la même machine réordonne les spaces (un trait d'accent montre où
@@ -103,6 +106,7 @@ ouvert, le nom est écrit à côté de l'icône. Quand le pointeur reste sur eux
 
 | Bouton | Ouvre | Marques |
 |--------|-------|---------|
+| **Relectures** (presse-papiers coché ; libellé « 3 relectures en attente », ou avec une seule relecture son titre, son space et son ancienneté) | La [liste des relectures](reviews.fr.md). Affiché seulement quand une relecture Plannotator attend. | Violet, avec un compteur ; ambre quand les seules relectures restantes appartiennent à des machines qui ne répondent plus |
 | **Conteneurs** (icône d'orbite pour OrbStack, marque Docker sinon ; libellé avec le moteur et sa version, par ex. « OrbStack 2.2.5 ») | La [fenêtre Conteneurs](containers.fr.md) de la machine du space affiché. Affiché seulement quand cette machine a Docker. | Point d'accent et « {moteur} {version} disponible » quand une mise à jour d'OrbStack, de Docker Desktop ou de Docker Engine est sortie |
 | **Volchan's Herd** | La [fenêtre Volchan's Herd](volchan-herd.fr.md) ; son volet Apparence contient les réglages du [fond d'écran](wallpaper.fr.md) | Icône d'accent et petite marque tant que quelque chose reste : agents pas encore choisis, réglages à faire, mods optionnels à décider (**Jamais** ne compte pas), même si la fenêtre n'a jamais été ouverte |
 | **Revive** | La [fenêtre Revive](revive.fr.md). Affiché seulement quand Revive est installé. | |
@@ -222,10 +226,15 @@ ou **↑** / **↓** pour se déplacer, **Entrée** pour exécuter et **Échap**
   droite**, **Diviser en bas**, **Agrandir**, la destination des clics droits, **Fermer le pane** (rouge).
 - **Menu d'un space** (clic droit sur une tuile ou une ligne de space) : **Renommer** ; quand le dossier du space est
   dans un dépôt git, **Nouveau worktree** et **Ouvrir un worktree** ; quand c'est un worktree lié, **Retirer le
-  worktree** ; **Navigateur…** (ouvre [Volchan's Herd › Navigateurs](volchan-herd.fr.md#navigateurs) avec une exception
-  pour le dossier du space) ; puis **Fermer le space** (rouge, Herdr demande une confirmation). Les entrées worktree
-  ouvrent le dialogue worktree de Herdr. Elles apparaissent un instant après l'ouverture du menu, une fois que git a
-  répondu.
+  worktree** ; dans un dépôt git, **Nettoyer les branches…** (ouvre la fenêtre de
+  [nettoyage des branches](branch-cleanup.fr.md)) ; **Navigateur…** (ouvre
+  [Volchan's Herd › Navigateurs](volchan-herd.fr.md#navigateurs) avec une exception
+  pour le dossier du space) ; **Compte Claude…** quand la machine du space a des règles de compte Claude par dossier,
+  avec à droite le compte des nouveaux agents (en ambre « {compte}, non connecté » quand il n'a pas de connexion ;
+  ouvre [Volchan's Herd › Comptes Claude](volchan-herd.fr.md#comptes-claude) sur la règle du dossier) ; puis
+  **Fermer le space** (rouge, Herdr demande une confirmation). Les entrées worktree
+  ouvrent le dialogue worktree de Herdr. Elles et Nettoyer les branches… apparaissent un instant après l'ouverture du
+  menu, une fois que git a répondu.
 
 ## Notifications
 
@@ -326,7 +335,7 @@ islands-rail-foot.png: the drawer open on the rail foot, labels visible (Docker 
 islands-topbar.png: the top bar alone: space name "acme-shop", tabs "auth refactor" (active, with x), "release notes" (waiting mark), "flaky tests" (done mark), "server", then +, and on the right the Commands box with ⇧⌘P.
 islands-pane-headers.png: a tab split in two: left Claude Code pane header "Claude Code · Refactor auth middleware", ~/code/acme-shop, working mark; right zsh pane in ~/code/acme-shop/packages/server, hovered so the four buttons show; the left pane focused with its outline.
 islands-changes.png: the Files island on the Changes tab for a demo repo: 5 files (one A new, three M, one D), +/- counts, the first file's diff shown, commit message typed in the field, Commit enabled. The segment shows "Changes 5".
-islands-menu-space.png: the space menu opened on a space in a git repository: Rename (Shift F2 chip), New worktree, Open a worktree, Browser…, Close space in red; keyboard highlight on New worktree.
+islands-menu-space.png: the space menu opened on a space in a git repository: Rename (Shift F2 chip), New worktree, Open a worktree, Clean up branches…, Browser…, Close space in red; keyboard highlight on New worktree.
 islands-toast.png: two notifications stacked: the info "Volchan's Herd update" with Open and its time bar, and a red error notification without bar.
 islands-drag.png: mid-drag of the Pull requests block: the dashed outline in the left column under the Files island, a ghost card of the block (no pointer shown).
 -->

@@ -57,30 +57,75 @@ index 2aca965df1591b5464eec37c064d991e0974130d..00000000000000000000000000000000
 -<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5" fill="none" stroke="currentColor" stroke-width="1.3"/><circle cx="8" cy="8" r="1" fill="currentColor"/><path d="M8 1v3.5M8 11.5V15M1 8h3.5M11.5 8H15" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
 diff --git a/drag.js b/drag.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..552005e588fa0b7f4320b4a954512330927d2ea3
+index 0000000000000000000000000000000000000000..66b15501b7c5ed9946c65ff6024d29f7af901249
 --- /dev/null
 +++ b/drag.js
-@@ -0,0 +1,81 @@
+@@ -0,0 +1,153 @@
 +// Moves a side-column block by dragging its header, into either side column. The same file sits in
-+// every movable mod (mods can't import each other): edit mods/drag-slot/drag.js, then copy it over.
++// every movable mod (mods can't import each other): edit lib/drag.js, then run bin/herdr-sync-helpers.
 +// The dragged block hides; a drag-slot block (a skeleton) stands where it will land and moves as the
 +// pointer crosses the other blocks, which reflow around it. The drag-slot mod ends the drag.
 +import { shared, setShared, layout, run, exec } from "herdr";
 +
++/** @typedef {import("gpui-kit").MouseMoveEvent} MouseMoveEvent */
++/** @typedef {import("gpui-kit").MouseButtonEvent} MouseButtonEvent */
++/**
++ * @typedef {object} LayoutNode a node of layout()'s tree (what this file reads of it)
++ * @property {string} [id]
++ * @property {string} [type]
++ * @property {{ mod: string }} [content]
++ * @property {{ weight?: number, px?: number }} [size]
++ * @property {number} [min]
++ * @property {boolean} [hidden]
++ * @property {LayoutNode[]} [children]
++ */
++/** @typedef {{ node: LayoutNode, parent: LayoutNode | null }} Located */
++/**
++ * @typedef {object} DragState shared "drag": the block being dragged
++ * @property {string} id
++ * @property {string} title
++ * @property {number} h its height when the drag started
++ * @property {number} w its width
++ * @property {{ id: string, after: boolean } | null} target the block the slot sits next to
++ * @property {number} at when the drag started (ms)
++ * @property {boolean} [busy] a layout change is being applied
++ * @property {number} [vh] the window's height (set by drag-slot)
++ */
++
 +const COLUMNS = ["right", "infos"];
 +const SLOT = "drag-slot";
 +const THRESHOLD = 5;
++/** @type {{ id: string, title: string, x: number, y: number } | null} */
 +let press = null;
 +
++/** @type {(n: LayoutNode) => LayoutNode} */
 +const clone = (n) => JSON.parse(JSON.stringify(n));
++/**
++ * @param {LayoutNode} n
++ * @param {(n: LayoutNode, parent: LayoutNode | null) => void} f
++ * @param {LayoutNode | null} [parent]
++ */
 +function walk(n, f, parent = null) { f(n, parent); for (const c of n.children ?? []) walk(c, f, n); }
-+function locate(root, id) { let at = null; walk(root, (n, parent) => { if (n.id === id) at = { node: n, parent }; }); return at; }
++/**
++ * @param {LayoutNode} root
++ * @param {string} id
++ * @returns {Located | null}
++ */
++function locate(root, id) { /** @type {Located | null} */ let at = null; walk(root, (n, parent) => { if (n.id === id) at = { node: n, parent }; }); return at; }
++/** @type {(at: Located | null) => boolean} */
 +const inColumn = (at) => Boolean(at?.parent && COLUMNS.includes(at.parent.id));
++/** @type {(at: Located) => LayoutNode[]} */
 +const remove = (at) => at.parent.children.splice(at.parent.children.indexOf(at.node), 1);
 +
 +// layout.set saves to the layout file: runtime hides (a block hiding itself) are put back after, not saved.
 +// The tree is deeper than a mod's host call takes (16 levels), so it goes through the herdr-app CLI.
++/**
++ * @param {LayoutNode} tree
++ * @param {string[]} [keepHidden] blocks whose hide is saved
++ * @returns {Promise<void>}
++ */
 +async function apply(tree, keepHidden = []) {
++  /** @type {string[]} */
 +  const hidden = [];
 +  walk(tree, (n) => { if (n.hidden && !keepHidden.includes(n.id)) { hidden.push(n.id); delete n.hidden; } });
 +  await exec("herdr-app", ["do", "layout.set", JSON.stringify({ layout: tree })]).catch(() => {});
@@ -88,14 +133,23 @@ index 0000000000000000000000000000000000000000..552005e588fa0b7f4320b4a954512330
 +}
 +
 +// One layout change at a time: moves wait while one is applied.
++/**
++ * @param {DragState} d
++ * @param {LayoutNode} tree
++ */
 +function change(d, tree) {
 +  setShared("drag", { ...d, busy: true });
-+  apply(tree, [d.id]).finally(() => { const cur = shared("drag"); if (cur) setShared("drag", { ...cur, busy: false }); });
++  apply(tree, [d.id]).finally(() => { const cur = /** @type {DragState | null} */ (shared("drag")); if (cur) setShared("drag", { ...cur, busy: false }); });
 +}
 +
 +// The block hides and a slot of its size takes its place.
++/**
++ * @param {string} id
++ * @param {string} title
++ * @param {MouseMoveEvent} e
++ */
 +function start(id, title, e) {
-+  const tree = clone(layout()), at = locate(tree, id);
++  const tree = clone(/** @type {LayoutNode} */ (layout())), at = locate(tree, id);
 +  if (!inColumn(at)) return;
 +  const h = Math.round(e.bounds.height), w = Math.round(e.bounds.width);
 +  at.parent.children.splice(at.parent.children.indexOf(at.node), 0, { id: SLOT, type: "block", content: { mod: SLOT }, size: at.node.size?.weight ? at.node.size : { px: h }, min: 0 }); // a weighted block keeps its share
@@ -105,11 +159,18 @@ index 0000000000000000000000000000000000000000..552005e588fa0b7f4320b4a954512330
 +
 +// The slot goes before or after the hovered block: the half of its visible part the pointer is in
 +// (a block running past the window's bottom keeps a reachable lower half).
++/**
++ * @param {DragState} d
++ * @param {string} id the hovered block
++ * @param {MouseMoveEvent} e
++ */
 +function move(d, id, e) {
-+  const bottom = Math.min(e.bounds.y + e.bounds.height, d.vh ?? Infinity);
-+  const after = e.position.y > (e.bounds.y + bottom) / 2;
++  // gpui-kit.d.ts's ElementBounds loses Point's x and y; the runtime sends them.
++  const b = /** @type {{ x: number, y: number, width: number, height: number }} */ (e.bounds);
++  const bottom = Math.min(b.y + b.height, d.vh ?? Infinity);
++  const after = e.position.y > (b.y + bottom) / 2;
 +  if (d.target?.id === id && d.target.after === after) return;
-+  const tree = clone(layout()), s = locate(tree, SLOT), at = locate(tree, id);
++  const tree = clone(/** @type {LayoutNode} */ (layout())), s = locate(tree, SLOT), at = locate(tree, id);
 +  if (!s || !inColumn(at)) return;
 +  remove(s);
 +  at.parent.children.splice(at.parent.children.indexOf(at.node) + (after ? 1 : 0), 0, s.node);
@@ -117,13 +178,23 @@ index 0000000000000000000000000000000000000000..552005e588fa0b7f4320b4a954512330
 +}
 +
 +// On the header: .on_mouse_down("left", (e) => dragPress(ID, "Title", e)).
++/**
++ * @param {string} id
++ * @param {string} title
++ * @param {MouseButtonEvent} e
++ */
 +export function dragPress(id, title, e) { press = { id, title, x: e.position.x, y: e.position.y }; }
 +
 +// On the block's root: .on_mouse_move((e) => dragOver(ID, e)). Starts past a few px, then moves the slot.
++/**
++ * @param {string} id
++ * @param {MouseMoveEvent} e
++ * @returns {void}
++ */
 +export function dragOver(id, e) {
-+  const d = shared("drag");
++  const d = /** @type {DragState | null} */ (shared("drag"));
 +  // A drag whose slot never came (the app closed mid-drag) is dropped.
-+  if (d && !d.busy && Date.now() - d.at > 3000 && !locate(layout(), SLOT)) return setShared("drag", null);
++  if (d && !d.busy && Date.now() - d.at > 3000 && !locate(/** @type {LayoutNode} */ (layout()), SLOT)) return setShared("drag", null);
 +  if (d) return d.busy || d.id === id ? undefined : move(d, id, e);
 +  if (press?.id !== id) return;
 +  if (e.pressed_button !== "left") { press = null; return; }
@@ -133,10 +204,11 @@ index 0000000000000000000000000000000000000000..552005e588fa0b7f4320b4a954512330
 +}
 +
 +// The dragged block takes the slot's place (or the slot just goes, without a drag).
++/** @returns {void} */
 +export function dragDrop() {
-+  const d = shared("drag");
++  const d = /** @type {DragState | null} */ (shared("drag"));
 +  setShared("drag", null);
-+  const tree = clone(layout()), s = locate(tree, SLOT), src = d && locate(tree, d.id);
++  const tree = clone(/** @type {LayoutNode} */ (layout())), s = locate(tree, SLOT), src = d && locate(tree, d.id);
 +  if (!s) return;
 +  if (src) { remove(src); delete src.node.hidden; }
 +  s.parent.children.splice(s.parent.children.indexOf(s.node), 1, ...(src ? [src.node] : []));
@@ -144,30 +216,47 @@ index 0000000000000000000000000000000000000000..552005e588fa0b7f4320b4a954512330
 +}
 diff --git a/i18n.js b/i18n.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..b0470f0fce644156527165b6b2832b44775e6256
+index 0000000000000000000000000000000000000000..5cab27af75b8eb33dbdf3a1649d31ccbd87149e4
 --- /dev/null
 +++ b/i18n.js
-@@ -0,0 +1,35 @@
+@@ -0,0 +1,53 @@
 +// The same file in every Volchan's Herd mod but for I18N_MOD (mods can't import each other). Texts come from
 +// i18n/<lang>.json; the language is Volchan's Herd's FR / EN switch (shared "i18n.lang", every mod redraws at once),
 +// else setup.json's "lang", else the system's (French when it can't be told).
 +import { readTextFile, appHome, exec, window, shared } from "herdr";
 +
 +const I18N_MOD = "islands-tabs";
-+let LANG = "fr", STRS = null, SYS_LANG = null;
++/** @typedef {"fr" | "en"} Lang */
++/** @typedef {Record<string, string>} Strings one language's texts: flat dotted keys */
++/** @type {Lang} */
++let LANG = "fr";
++/** @type {{ fr: Strings, en: Strings } | null} */
++let STRS = null;
++/** @type {Lang | null} */
++let SYS_LANG = null;
 +
-+export const lang = () => (shared("i18n.lang") === "en" || shared("i18n.lang") === "fr" ? shared("i18n.lang") : LANG);
++/** @returns {Lang} */
++export const lang = () => (shared("i18n.lang") === "en" || shared("i18n.lang") === "fr" ? /** @type {Lang} */ (shared("i18n.lang")) : LANG);
 +
-+// t("key", { name }) fills {name}; with { n } it takes "key.one" or "key.other" when they exist.
++/**
++ * t("key", { name }) fills {name}; with { n } it takes "key.one" or "key.other" when they exist.
++ * @param {string} key
++ * @param {Record<string, unknown>} [vars] n: a count (a number, or one already formatted: "0,5")
++ * @returns {string}
++ */
 +export const t = (key, vars = {}) => {
 +  if (!STRS) return "";
 +  const l = lang(), STR = STRS[l];
-+  const n = vars.n, form = n === undefined ? key : `${key}.${(l === "fr" ? n < 2 : n === 1) ? "one" : "other"}`;
++  const n = /** @type {number} the comparisons coerce a formatted count */ (vars.n), form = n === undefined ? key : `${key}.${(l === "fr" ? n < 2 : n === 1) ? "one" : "other"}`;
 +  return (STR[form] ?? STR[key] ?? key).replace(/\{(\w+)\}/g, (m, k) => String(vars[k] ?? m));
 +};
 +
-+// Once per view, every await before the strings change (a render never sees half of them).
++/**
++ * Once per view, every await before the strings change (a render never sees half of them).
++ * @returns {Promise<void>}
++ */
 +export async function loadStrings() {
++  /** @type {(p: string) => Promise<any>} JSON, null when missing or broken */
 +  const read = async (p) => { try { return JSON.parse(await readTextFile(p)); } catch { return null; } };
 +  let lang = (await read(`${appHome()}/setup.json`))?.lang;
 +  if (lang !== "fr" && lang !== "en") lang = SYS_LANG ??= await systemLang();
@@ -175,11 +264,12 @@ index 0000000000000000000000000000000000000000..b0470f0fce644156527165b6b2832b44
 +  LANG = lang; STRS = { fr: fr ?? {}, en: en ?? {} };
 +}
 +
++/** @returns {Promise<Lang>} */
 +async function systemLang() {
 +  const os = window()?.platform;
 +  const r = await (os === "macos" ? exec("defaults", ["read", "-g", "AppleLanguages"], { timeout: 5000 })
 +    : os === "windows" ? exec("reg", ["query", "HKCU\\Control Panel\\International", "/v", "LocaleName"], { timeout: 5000 })
-+    : exec("sh", ["-c", 'echo "${LC_ALL:-${LC_MESSAGES:-$LANG}}"'], { timeout: 5000 })).catch(() => null);
++    : exec("sh", ["-c", 'echo "${LC_ALL:-${LC_MESSAGES:-$LANG}}"'], { timeout: 5000 })).catch(() => /** @type {null} */ (null));
 +  const code = /(?:^|[\s"(])([a-z]{2})(?:[-_][A-Za-z]+)?(?=[\s".,]|$)/m.exec(r?.stdout ?? "")?.[1];
 +  return code === "fr" ? "fr" : "en";
 +}
@@ -244,19 +334,25 @@ index 0000000000000000000000000000000000000000..f1319591afd115b82dbbcd1b197286c0
 +  }
 +}
 diff --git a/main.js b/main.js
-index b70b730cefdf28a3548ab4109be5759bc33df440..9ce54696f40f165478c74fd7b78940692545348b 100644
+index b70b730cefdf28a3548ab4109be5759bc33df440..8a69acb8fb30fdfa3370d36200809aeb861ce349 100644
 --- a/main.js
 +++ b/main.js
-@@ -1,47 +1,35 @@
+@@ -1,47 +1,42 @@
  import { View, div, svg, image } from "gpui-kit";
  import { h_flex } from "gpui-base";
 -import { spaces, panes, run, openOverlay, theme, window, shared, layout, settings, props } from "herdr";
 +import { spaces, panes, run, openOverlay, theme, window, shared, layout, props, checking } from "herdr";
 +import { t as tr, loadStrings } from "./i18n.js";
++/** @typedef {import("gpui-kit").Color} Color */
++/** @typedef {import("gpui-kit").Context} Context */
++/** @typedef {import("gpui-kit").AsyncContext} AsyncContext */
 +import { dragPress, dragOver } from "./drag.js";
 +
++/** @type {Record<string, string>} */
 +const STATE_TOKEN = { working: "working", waiting: "blocked", done: "done", idle: "idle", queued: "ansi3", refresh: "dim", refreshing: "working", success: "ansi2", failed: "ansi1", warning: "ansi3", info: "accent", paused: "ansi3", stopped: "dim", offline: "dim", none: "dim" };
-+const stateIcon = (t, state, size = 12) => svg(`state-icons/${state}.svg`).size(size).flex_none().text_color(t[STATE_TOKEN[state]]);
++/** @param {Record<string, string>} t theme() @param {string} state @param {number} [size] */
++const stateIcon = (t, state, size = 12) => svg(`state-icons/${state}.svg`).size(size).flex_none().text_color(/** @type {Color} */ (t[STATE_TOKEN[state]]));
++/** @param {string} status */
 +const agentState = (status) => (status === "blocked" ? "waiting" : status);
  
  // The islands' fill at the opacity in islands-workspace-chrome/settings.json (1 when unset).
@@ -290,6 +386,7 @@ index b70b730cefdf28a3548ab4109be5759bc33df440..9ce54696f40f165478c74fd7b7894069
 -  return Number.isFinite(o) && o < 1 ? Math.max(0, o) : null;
 +// Files dropped on the tab strip open in the file-viewer mod, beside the focused pane;
 +// a viewer already open in the tab is replaced by the first file.
++/** @param {string[]} paths */
 +function openDropped(paths) {
 +  const all = panes(), cur = all.find((p) => p.focused) ?? all[0];
 +  if (!cur) return;
@@ -312,15 +409,16 @@ index b70b730cefdf28a3548ab4109be5759bc33df440..9ce54696f40f165478c74fd7b7894069
    const c = find(layout(), "main")?.content?.pane?.border?.color;
    return PICKER_BORDERS.includes(c) ? c : t.border;
  };
-@@ -67,44 +55,22 @@ function find(node, id) {
+@@ -67,44 +62,24 @@ function find(node, id) {
  }
  
  export default class Tabs extends View {
 -  init() {
++  /** @param {unknown} _props @param {Context} cx */
 +  init(_props, cx) {
      this.pressed = null;
 -    this.panels = JSON.parse(localStorage.getItem("panels") ?? "{}");
-+    if (!checking()) cx.spawn(async (cx) => { await loadStrings(); cx.notify(); });
++    if (!checking()) cx.spawn(async (/** @type {AsyncContext} */ cx) => { await loadStrings(); cx.notify(); });
    }
  
 -  // The side panel is remembered per space: switching shows that space's choice
@@ -350,6 +448,7 @@ index b70b730cefdf28a3548ab4109be5759bc33df440..9ce54696f40f165478c74fd7b7894069
 -    this.panels[space.id] = now;
 -    localStorage.setItem("panels", JSON.stringify(this.panels));
 +  // The side panel stays open: a hidden one is shown again.
++  /** @param {{ hidden?: boolean } | null} panel */
 +  syncPanel(panel) {
 +    if (panel?.hidden) run("layout.show", { id: "panel" });
    }
@@ -364,7 +463,7 @@ index b70b730cefdf28a3548ab4109be5759bc33df440..9ce54696f40f165478c74fd7b7894069
      const full = tabs.map(c => width(c, false));
      if (!room || full.reduce((n, w) => n + w + gap, -gap) <= room) return { compact: false, from: 0, to: tabs.length };
      const w = tabs.map((c, i) => c.active ? full[i] : width(c, true));
-@@ -132,8 +98,8 @@ export default class Tabs extends View {
+@@ -132,8 +107,8 @@ export default class Tabs extends View {
        const chat = tabPanes.length > 0 && tabPanes.every(p => p.mod === "hey-chat");
        // A tab that only holds Practice Range gets crosshairs, as a chat tab gets its bubble.
        const practice = tabPanes.length > 0 && tabPanes.every(p => p.mod === "practice-range");
@@ -375,7 +474,7 @@ index b70b730cefdf28a3548ab4109be5759bc33df440..9ce54696f40f165478c74fd7b7894069
          : tabPanes.find(p => p.program?.agent)?.program ?? tabPanes[0]?.program;
        const name = chat ? c.name.replace(/^Chat · /, "") : /^tb\d+$/.test(c.name) ? program?.name ?? "Terminal" : c.name;
        return { program, name: c.zoomed ? `${name} Z` : name };
-@@ -149,11 +115,28 @@ export default class Tabs extends View {
+@@ -149,11 +124,28 @@ export default class Tabs extends View {
      const fit = this.fitTabs(shown, width);
      // props.joined: all tabs share one pill with a thin divider between them, instead of a pill each.
      const joined = props()?.joined === true;
@@ -388,8 +487,8 @@ index b70b730cefdf28a3548ab4109be5759bc33df440..9ce54696f40f165478c74fd7b7894069
 -      return h_flex().id(`tab-${c.id}`).h_full().px(compact ? 10 : 14).gap(7).items_center().flex_none().text_size(12)
 +      if (bare) return h_flex().id(`tab-${c.id}`).cursor_pointer().h(30).px(compact ? 9 : 12).gap(7).items_center().flex_none().rounded(8).border_1().text_size(12.5)
 +        .when(compact, el => el.tooltip(name)).when(faded, el => el.opacity(0.4))
-+        .when(c.active, el => el.bg(t.accent + "26").border_color(t.accent + "66").text_color(t.foreground))
-+        .when(!c.active, el => el.border_color("#00000000").text_color(t.muted).hover(s => s.bg(hoverFill(t))))
++        .when(c.active, el => el.bg(/** @type {Color} */ (t.accent + "26")).border_color(/** @type {Color} */ (t.accent + "66")).text_color(/** @type {Color} */ (t.foreground)))
++        .when(!c.active, el => el.border_color("#00000000").text_color(/** @type {Color} */ (t.muted)).hover(s => s.bg(hoverFill(t))))
 +        .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.pressed = i; if (e.click_count === 2) run("tab.rename", { id: c.id }); })
 +        .on_mouse_up("left", () => {
 +          const from = this.pressed; this.pressed = null;
@@ -398,14 +497,14 @@ index b70b730cefdf28a3548ab4109be5759bc33df440..9ce54696f40f165478c74fd7b7894069
 +        })
 +        .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "islands-menu", kind: "popup", width: 200, height: 112, props: { tab: "tab", target: { id: c.id, space: space.id } } }); })
 +        .when(["working", "blocked", "done"].includes(c.status), el => el.child(stateIcon(t, agentState(c.status))))
-+        .when(Boolean(program?.icon) && compact, el => el.child(program.tint ? svg(program.icon).size(14).text_color(t.muted) : image(program.icon).size(14)))
++        .when(Boolean(program?.icon) && compact, el => el.child(program.tint ? svg(program.icon).size(14).text_color(/** @type {Color} */ (t.muted)) : image(program.icon).size(14)))
 +        .when(!compact || !program?.icon, el => el.child(div().max_w(200).truncate().child(compact ? name.slice(0, 1) : name)))
-+        .when(c.active, el => el.child(div().id(`close-${c.id}`).text_color(t.dim).hover(s => s.text_color(t.foreground)).on_mouse_down("left", stop).on_click((_e, cx) => { cx.stop_propagation(); run("tab.close", { id: c.id }); }).child(svg("mods/islands-tabs/x.svg").size(11))));
++        .when(c.active, el => el.child(div().id(`close-${c.id}`).text_color(/** @type {Color} */ (t.dim)).hover(s => s.text_color(/** @type {Color} */ (t.foreground))).on_mouse_down("left", stop).on_click((_e, cx) => { cx.stop_propagation(); run("tab.close", { id: c.id }); }).child(svg("mods/islands-tabs/x.svg").size(11))));
 +      return h_flex().id(`tab-${c.id}`).cursor_pointer().h_full().px(compact ? 10 : 14).gap(7).items_center().flex_none().text_size(12)
          .when(compact, el => el.tooltip(name)).when(faded, el => el.opacity(0.4))
          // Every tab is a pill, as tall and round as the Herdr card. When joined, the one shared pill around them draws that instead.
          .when(!joined, el => el.rounded(14).border(1).border_color(edge(t)).bg(islandFill(t.surface)))
-@@ -165,45 +148,66 @@ export default class Tabs extends View {
+@@ -165,45 +157,69 @@ export default class Tabs extends View {
          .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.pressed = i; if (e.click_count === 2) run("tab.rename", { id: c.id }); })
          .on_mouse_up("left", () => {
            const from = this.pressed; this.pressed = null;
@@ -421,7 +520,7 @@ index b70b730cefdf28a3548ab4109be5759bc33df440..9ce54696f40f165478c74fd7b7894069
 -        .when(c.status === "blocked" || c.status === "done", el => el.child(div().size(6).rounded(3).bg(t[c.status])))
 -        .when(c.active, el => el.child(div().id(`close-${c.id}`).text_color(t.dim).on_mouse_down("left", stop).on_click((_e, cx) => { cx.stop_propagation(); run("tab.close", { id: c.id }); }).child(svg("mods/pane/close.svg").size(12))));
 +        .when(["working", "blocked", "done"].includes(c.status), el => el.child(stateIcon(t, agentState(c.status))))
-+        .when(c.active, el => el.child(div().id(`close-${c.id}`).text_color(t.dim).on_mouse_down("left", stop).on_click((_e, cx) => { cx.stop_propagation(); run("tab.close", { id: c.id }); }).child(svg("mods/islands-tabs/x.svg").size(12))));
++        .when(c.active, el => el.child(div().id(`close-${c.id}`).text_color(/** @type {Color} */ (t.dim)).on_mouse_down("left", stop).on_click((_e, cx) => { cx.stop_propagation(); run("tab.close", { id: c.id }); }).child(svg("mods/islands-tabs/x.svg").size(12))));
      };
      const root = layout(), sidebar = find(root, "sidebar"), w = window();
      // Old saved rails and a dragged-narrow sidebar can be smaller than the window buttons.
@@ -431,19 +530,21 @@ index b70b730cefdf28a3548ab4109be5759bc33df440..9ce54696f40f165478c74fd7b7894069
 +    const lightsPadding = 0; // the window buttons sit over the brand card, not the tabs: line up with the terminal panes
      const panel = find(root, "panel"), body = find(root, "panel-body");
 -    const enabled = shared("workspace.panels") ?? ["files", "changes"];
-+    const present = (id) => !body?.children || body.children.some((c) => c.id === id);
-+    const enabled = [...new Set([...(shared("workspace.panels") ?? ["files", "changes"]), "git"])].filter(present);
++    /** @param {string} id */
++    const present = (id) => !body?.children || body.children.some((/** @type {{ id: string }} */ c) => c.id === id);
++    const enabled = [...new Set([.../** @type {string[]} */ (shared("workspace.panels") ?? ["files", "changes"]), "git"])].filter(present);
      // props.part: "tabs" draws only the tab strip, "actions" only the button card, unset both.
      const part = props()?.part;
 -    if (part !== "tabs") this.syncPanel(space, panel, body, enabled);
 -    const panelButton = (id, icon) => {
 +    if (part !== "tabs") this.syncPanel(panel);
++    /** @param {string} id @param {string} icon @param {string} label */
 +    const panelButton = (id, icon, label) => {
        const on = panel && !panel.hidden && body?.active === id;
 -      return h_flex().id(`panel-${id}`).size(26).flex_none().items_center().justify_center().rounded(6)
 -        .border(1).border_color(on ? t.accent : "#00000000").text_color(on ? t.accent : t.muted)
 +      return h_flex().id(`panel-${id}`).cursor_pointer().flex_1().min_w(0).h(28).gap(6).items_center().justify_center().rounded(8)
-+        .border(1).border_color(on ? t.accent : t.accent + "00").text_color(on ? t.accent : t.muted).text_size(12).font_semibold()
++        .border(1).border_color(/** @type {Color} */ (on ? t.accent : t.accent + "00")).text_color(/** @type {Color} */ (on ? t.accent : t.muted)).text_size(12).font_semibold()
          .hover(s => s.bg(hoverFill(t))).on_mouse_down("left", stop)
          .on_click(() => {
 -          if (on) run("layout.hide", { id: "panel" });
@@ -467,15 +568,16 @@ index b70b730cefdf28a3548ab4109be5759bc33df440..9ce54696f40f165478c74fd7b7894069
 +          .child(button("maximize", win ? svg(`mods/islands-tabs/${w.maximized ? "win-restore" : "win-max"}.svg`).size(16) : svg(`mods/islands-tabs/${w.maximized ? "copy" : "square"}.svg`).size(13), () => run("window.maximize")))
 +          .child(button("close-window", win ? svg("mods/islands-tabs/win-close.svg").size(16) : svg("mods/islands-tabs/x.svg").size(14), () => run("window.close"))));
 +    // Redesign: segmented buttons inside the files island, French labels, the change count as a chip.
++    /** @param {string} id @param {string} label @param {unknown} [count] the change count chip, hidden when falsy */
 +    const segment = (id, label, count) => {
 +      const on = panel && !panel.hidden && body?.active === id;
 +      return h_flex().id(`panel-${id}`).cursor_pointer().flex_1().min_w(0).h(28).gap(6).items_center().justify_center().rounded(7).text_size(12)
-+        .when(on, el => el.bg(t.accent + "26").text_color(t.foreground))
-+        .when(!on, el => el.text_color(t.dim).hover(s => s.text_color(t.foreground)))
++        .when(on, el => el.bg(/** @type {Color} */ (t.accent + "26")).text_color(/** @type {Color} */ (t.foreground)))
++        .when(!on, el => el.text_color(/** @type {Color} */ (t.dim)).hover(s => s.text_color(/** @type {Color} */ (t.foreground))))
 +        .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); dragPress("files-island", tr("panel.files"), e); })
 +        .on_click(() => { if (!on) { run("layout.select", { stack: "panel-body", child: id }); run("layout.show", { id: "panel" }); } })
 +        .child(div().truncate().child(label))
-+        .when(Boolean(count), el => el.child(div().px(7).rounded_full().bg(t.foreground + "0d").text_size(11).text_color(t.muted).child(String(count))));
++        .when(Boolean(count), el => el.child(div().px(7).rounded_full().bg(/** @type {Color} */ (t.foreground + "0d")).text_size(11).text_color(/** @type {Color} */ (t.muted)).child(String(count))));
 +    };
 +    if (part === "panels" && props()?.bare) return h_flex().id("panel-buttons").on_mouse_move((e) => dragOver("files-island", e)).cursor_grab().on_mouse_down("left", (e) => dragPress("files-island", tr("panel.files"), e)).size_full().px(8).gap(4).items_center()
 +      .when(enabled.includes("files"), el => el.child(segment("files", tr("panel.files"))))
@@ -486,16 +588,16 @@ index b70b730cefdf28a3548ab4109be5759bc33df440..9ce54696f40f165478c74fd7b7894069
 +        .when(enabled.includes("changes"), el => el.child(panelButton("changes", "mods/changes/changes.svg", tr("panel.changes"))))
 +        .when(enabled.includes("git"), el => el.child(panelButton("git", "mods/git-graph/icons/graph.svg", "Git")));
 +    if (part === "panels") return panels;
-+    const newTab = bare ? div().id("tab-new").cursor_pointer().size(28).flex_none().flex().items_center().justify_center().rounded(7).text_color(t.dim).text_size(16)
-+        .hover(s => s.bg(hoverFill(t)).text_color(t.foreground)).tooltip(tr("tab.new"))
++    const newTab = bare ? div().id("tab-new").cursor_pointer().size(28).flex_none().flex().items_center().justify_center().rounded(7).text_color(/** @type {Color} */ (t.dim)).text_size(16)
++        .hover(s => s.bg(hoverFill(t)).text_color(/** @type {Color} */ (t.foreground))).tooltip(tr("tab.new"))
 +        .on_mouse_down("left", stop).on_click(() => openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 })).child("+")
-+      : div().id("tab-new").cursor_pointer().h_full().w(36).flex_none().flex().items_center().justify_center().rounded(14).text_color(t.muted).text_size(16)
-+        .border(1).border_color(edge(t)).bg(islandFill(t.surface)).hover(s => s.bg(hoverFill(t)).text_color(t.foreground))
++      : div().id("tab-new").cursor_pointer().h_full().w(36).flex_none().flex().items_center().justify_center().rounded(14).text_color(/** @type {Color} */ (t.muted)).text_size(16)
++        .border(1).border_color(edge(t)).bg(islandFill(t.surface)).hover(s => s.bg(hoverFill(t)).text_color(/** @type {Color} */ (t.foreground)))
 +        .on_mouse_down("left", stop).on_click(() => openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 })).child("+");
      if (part === "actions") return h_flex().size_full().justify_end().items_center().child(actions);
      const tabItems = shown.slice(fit.from, fit.to).map((c, k) => {
        const i = fit.from + k;
-@@ -214,12 +218,21 @@ export default class Tabs extends View {
+@@ -214,12 +230,21 @@ export default class Tabs extends View {
        ? [h_flex().id("tab-pill").h_full().flex_none().items_center().rounded(14).overflow_hidden().border(1).border_color(edge(t)).bg(islandFill(t.surface))
            .children(tabItems.flatMap((el, k) => (k === 0 ? [el] : [div().w(1).h(14).flex_none().bg(edge(t)), el])))]
        : tabItems;
@@ -512,7 +614,7 @@ index b70b730cefdf28a3548ab4109be5759bc33df440..9ce54696f40f165478c74fd7b7894069
 +        this.wheelAt = now;
 +        if (quiet) run(e.delta.y > 0 ? "tab.prev" : "tab.next");
 +      })
-+      .when(bare, el => el.child(div().flex_none().mr(10).text_size(13).font_semibold().text_color(t.foreground).child(space?.name ?? "")))
++      .when(bare, el => el.child(div().flex_none().mr(10).text_size(13).font_semibold().text_color(/** @type {Color} */ (t.foreground)).child(space?.name ?? "")))
 +      .child(h_flex().id("tab-scroll").flex_1().when(bare, el => el.gap(4)).min_w(0).h_full().items_center().gap(3).overflow_x_scrollbar()
          .on_size_change((s, cx) => { const w = Math.floor(s.width); if (w !== this.stripWidth) { this.stripWidth = w; cx.notify(); } })
 -        .children(strip))
@@ -581,6 +683,38 @@ index 0000000000000000000000000000000000000000..7862733557b3a069a22721196e0bd6c5
 +>
 +  <rect width="18" height="18" x="3" y="3" rx="2" />
 +</svg>
+diff --git a/tabs.check.mjs b/tabs.check.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..a1cc2582b2ea1c56ac9908a3418efeb9d98e6d71
+--- /dev/null
++++ b/tabs.check.mjs
+@@ -0,0 +1,26 @@
++// Self-check of the setup's openDropped (files dropped on the tab strip open in file-viewer): node mods/islands-tabs/tabs.check.mjs
++// @ts-nocheck: a Node script (fs, assert, import.meta.url), not Herdr runtime code: the mod's jsconfig has no Node types.
++import fs from "fs"; import assert from "assert";
++
++const src = fs.readFileSync(new URL("./main.js", import.meta.url), "utf8");
++const state = { panes: [], ran: [] };
++const panes = () => state.panes;
++const run = (command, args) => { state.ran.push([command, args]); };
++const openDropped = new Function("panes", "run", `${/function openDropped[\s\S]*?\n}\n/.exec(src)[0]}; return openDropped;`)(panes, run);
++const drop = (list, paths) => { state.panes = list; state.ran = []; openDropped(paths); return state.ran; };
++const split = (pane, file) => ["pane.split", { direction: "right", pane, mod: "file-viewer", props: { file, on: null } }];
++
++// Beside the focused pane, one split per file, four at most.
++assert.deepEqual(drop([{ pane: "p1", tab: "t1", focused: true }, { pane: "p2", tab: "t2" }], ["/a", "/b"]), [split("p1", "/a"), split("p1", "/b")]);
++assert.equal(drop([{ pane: "p1", tab: "t1", focused: true }], ["/1", "/2", "/3", "/4", "/5"]).length, 4);
++
++// A viewer already open in the tab is closed; focused on a viewer, the split goes beside a pane of the same tab.
++assert.deepEqual(drop([{ pane: "v1", tab: "t1", mod: "file-viewer", focused: true }, { pane: "p1", tab: "t1" }, { pane: "v2", tab: "t2", mod: "file-viewer" }], ["/a"]),
++  [["pane.close", { pane: "v1" }], split("p1", "/a")]);
++
++// Nothing focused: the first pane; no pane, or only viewers in the tab: nothing happens.
++assert.deepEqual(drop([{ pane: "p1", tab: "t1" }, { pane: "p2", tab: "t1" }], ["/a"]), [split("p1", "/a")]);
++assert.deepEqual(drop([], ["/a"]), []);
++assert.deepEqual(drop([{ pane: "v1", tab: "t1", mod: "file-viewer", focused: true }], ["/a"]), []);
++
++console.log("tabs check: ok");
 diff --git a/x.svg b/x.svg
 new file mode 100644
 index 0000000000000000000000000000000000000000..e31794349d3eecea1b3ae8e974b68bb8f4becda7

@@ -16,5 +16,9 @@
   "pane.programClicks": "Envoyer les clics droits au programme",
   "pane.sendBack": "Renvoyer sous {name}",
   "pane.close": "Fermer le pane",
-  "space.browser": "Navigateur…"
+  "space.browser": "Navigateur…",
+  "space.cleanBranches": "Nettoyer les branches…",
+  "space.claude": "Compte Claude…",
+  "space.claudeOut": "{account}, non connecté",
+  "space.claudeDefault": "Compte par défaut"
 }

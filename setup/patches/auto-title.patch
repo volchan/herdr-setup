@@ -12,30 +12,47 @@ index 0000000000000000000000000000000000000000..4d64b0267db4392c63be3415804cbf5d
 +0.26.1 1c519db30185d2ed1d3f80d831fb19b0e0ea493ce6f735cc618860e5f6b26efb herdr-auto-title-windows-arm64.exe
 diff --git a/i18n.js b/i18n.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..6d7637755690e33bd97c4c647e751472c06d7102
+index 0000000000000000000000000000000000000000..e7961a6855be9cdb63447ddf40e09c50dc0bdfb9
 --- /dev/null
 +++ b/i18n.js
-@@ -0,0 +1,35 @@
+@@ -0,0 +1,53 @@
 +// The same file in every Volchan's Herd mod but for I18N_MOD (mods can't import each other). Texts come from
 +// i18n/<lang>.json; the language is Volchan's Herd's FR / EN switch (shared "i18n.lang", every mod redraws at once),
 +// else setup.json's "lang", else the system's (French when it can't be told).
 +import { readTextFile, appHome, exec, window, shared } from "herdr";
 +
 +const I18N_MOD = "auto-title";
-+let LANG = "fr", STRS = null, SYS_LANG = null;
++/** @typedef {"fr" | "en"} Lang */
++/** @typedef {Record<string, string>} Strings one language's texts: flat dotted keys */
++/** @type {Lang} */
++let LANG = "fr";
++/** @type {{ fr: Strings, en: Strings } | null} */
++let STRS = null;
++/** @type {Lang | null} */
++let SYS_LANG = null;
 +
-+export const lang = () => (shared("i18n.lang") === "en" || shared("i18n.lang") === "fr" ? shared("i18n.lang") : LANG);
++/** @returns {Lang} */
++export const lang = () => (shared("i18n.lang") === "en" || shared("i18n.lang") === "fr" ? /** @type {Lang} */ (shared("i18n.lang")) : LANG);
 +
-+// t("key", { name }) fills {name}; with { n } it takes "key.one" or "key.other" when they exist.
++/**
++ * t("key", { name }) fills {name}; with { n } it takes "key.one" or "key.other" when they exist.
++ * @param {string} key
++ * @param {Record<string, unknown>} [vars] n: a count (a number, or one already formatted: "0,5")
++ * @returns {string}
++ */
 +export const t = (key, vars = {}) => {
 +  if (!STRS) return "";
 +  const l = lang(), STR = STRS[l];
-+  const n = vars.n, form = n === undefined ? key : `${key}.${(l === "fr" ? n < 2 : n === 1) ? "one" : "other"}`;
++  const n = /** @type {number} the comparisons coerce a formatted count */ (vars.n), form = n === undefined ? key : `${key}.${(l === "fr" ? n < 2 : n === 1) ? "one" : "other"}`;
 +  return (STR[form] ?? STR[key] ?? key).replace(/\{(\w+)\}/g, (m, k) => String(vars[k] ?? m));
 +};
 +
-+// Once per view, every await before the strings change (a render never sees half of them).
++/**
++ * Once per view, every await before the strings change (a render never sees half of them).
++ * @returns {Promise<void>}
++ */
 +export async function loadStrings() {
++  /** @type {(p: string) => Promise<any>} JSON, null when missing or broken */
 +  const read = async (p) => { try { return JSON.parse(await readTextFile(p)); } catch { return null; } };
 +  let lang = (await read(`${appHome()}/setup.json`))?.lang;
 +  if (lang !== "fr" && lang !== "en") lang = SYS_LANG ??= await systemLang();
@@ -43,11 +60,12 @@ index 0000000000000000000000000000000000000000..6d7637755690e33bd97c4c647e751472
 +  LANG = lang; STRS = { fr: fr ?? {}, en: en ?? {} };
 +}
 +
++/** @returns {Promise<Lang>} */
 +async function systemLang() {
 +  const os = window()?.platform;
 +  const r = await (os === "macos" ? exec("defaults", ["read", "-g", "AppleLanguages"], { timeout: 5000 })
 +    : os === "windows" ? exec("reg", ["query", "HKCU\\Control Panel\\International", "/v", "LocaleName"], { timeout: 5000 })
-+    : exec("sh", ["-c", 'echo "${LC_ALL:-${LC_MESSAGES:-$LANG}}"'], { timeout: 5000 })).catch(() => null);
++    : exec("sh", ["-c", 'echo "${LC_ALL:-${LC_MESSAGES:-$LANG}}"'], { timeout: 5000 })).catch(() => /** @type {null} */ (null));
 +  const code = /(?:^|[\s"(])([a-z]{2})(?:[-_][A-Za-z]+)?(?=[\s".,]|$)/m.exec(r?.stdout ?? "")?.[1];
 +  return code === "fr" ? "fr" : "en";
 +}
@@ -348,6 +366,68 @@ index 0147fdf903b188bbf7e3c9336cd38affce0c29a9..077871496cd8c66ad8eda3f4a3d2ef9a
 -    .child(label);
 +    .child(tr(`action.${id}`, { version }));
  }
+diff --git a/pinned-install.check.mjs b/pinned-install.check.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..e324384aef29c59a5fd42aa667dd90ca361bdac0
+--- /dev/null
++++ b/pinned-install.check.mjs
+@@ -0,0 +1,56 @@
++// Self-check of install.sh's pinned hashes (SHA256SUMS.pinned), with stub curl, uname and hc: node mods/auto-title/pinned-install.check.mjs
++// @ts-nocheck: a Node script (fs, assert, child_process, crypto, import.meta.url), not Herdr runtime code: the mod's jsconfig has no Node types.
++import fs from "fs"; import os from "os"; import path from "path"; import assert from "assert"; import crypto from "crypto"; import { spawnSync } from "child_process";
++
++const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "pinned-install-"));
++const mod = path.join(tmp, "mod"), bin = path.join(tmp, "bin"), log = path.join(tmp, "log");
++fs.mkdirSync(mod); fs.mkdirSync(bin);
++fs.copyFileSync(new URL("./install.sh", import.meta.url), path.join(mod, "install.sh"));
++const stub = (name, body) => fs.writeFileSync(path.join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
++stub("uname", `[ "$1" = -m ] && echo x86_64 || echo Linux`);
++stub("hc", "exit 0");
++// curl -fL --progress-bar -o <file> <url>: logs the URL and writes $PAYLOAD as the release binary.
++stub("curl", `echo "curl $5" >>"${log}"; printf '%s' "$PAYLOAD" >"$4"`);
++
++const good = `#!/bin/sh\necho "ran $*" >>"${log}"\n`;
++const sha = (s) => crypto.createHash("sha256").update(s).digest("hex");
++const asset = "herdr-auto-title-linux-amd64";
++fs.writeFileSync(path.join(mod, "SHA256SUMS.pinned"), [
++  `1.0.0 ${sha(good)} ${asset}`,
++  `1.0.0 ${sha("other")} herdr-auto-title-linux-arm64`,
++  `2.0.0 ${sha("x")} herdr-auto-title-macos-arm64`,
++].join("\n") + "\n");
++
++const install = (version, payload) => {
++  const dir = fs.mkdtempSync(path.join(tmp, "run-"));
++  fs.rmSync(log, { force: true });
++  spawnSync("/bin/sh", [path.join(mod, "install.sh"), version, dir], { input: "\n", env: { PATH: `${bin}:/usr/bin:/bin`, PAYLOAD: payload, HERDR_AUTO_TITLE_RELEASES: "https://releases.invalid" } });
++  return { status: fs.readFileSync(path.join(dir, "status"), "utf8").trim().split("\n"), log: fs.existsSync(log) ? fs.readFileSync(log, "utf8") : "", left: fs.readdirSync(dir) };
++};
++
++try {
++  // A pinned version whose binary matches: downloaded from the release, checked, run, status 0.
++  let r = install("1.0.0", good);
++  assert.deepEqual(r.status, ["0"]);
++  assert.match(r.log, /curl https:\/\/releases\.invalid\/download\/v1\.0\.0\/herdr-auto-title-linux-amd64/);
++  assert.match(r.log, /ran desktop install/);
++  assert.doesNotMatch(r.log, /SHA256SUMS/); // the release's own sums are never fetched
++
++  // A replaced binary: refused, never run, removed.
++  r = install("1.0.0", "#!/bin/sh\necho evil\n");
++  assert.equal(r.status[0], "1"); assert.match(r.status[1], /does not match its pinned hash/);
++  assert.doesNotMatch(r.log, /ran /); assert(!r.left.includes(asset));
++
++  // A version not pinned for this asset (only for others): refused before any download.
++  for (const v of ["2.0.0", "3.0.0"]) {
++    r = install(v, good);
++    assert.equal(r.status[0], "1"); assert.match(r.status[1], /is not pinned in SHA256SUMS\.pinned/);
++    assert.equal(r.log, "");
++  }
++} finally { fs.rmSync(tmp, { recursive: true, force: true }); }
++
++// The shipped file: every line is "<version> <sha256> <asset>".
++for (const line of fs.readFileSync(new URL("./SHA256SUMS.pinned", import.meta.url), "utf8").trim().split("\n"))
++  assert.match(line, /^\d+\.\d+\.\d+ [0-9a-f]{64} herdr-auto-title-(linux|macos|windows)-(amd64|arm64)(\.exe)?$/);
++
++console.log("pinned-install check: ok");
 diff --git a/service.js b/service.js
 index 16d2b613b5d296b1e5f48643567f1d563c72516c..1625c80a33223f8a2c957fa2d97152d9192246ca 100644
 --- a/service.js

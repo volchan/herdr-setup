@@ -7,5 +7,6 @@
   "machine.tunnelDown": "{name} · tunnel coupé",
   "machine.listFailed": "{name} · impossible de lister les ports (ss, netstat ou lsof absent)",
   "port.taken": "Port {port} déjà redirigé ici depuis {other} : celui-ci suivra dès qu'il sera libre",
-  "port.busy": "Port {port} déjà utilisé sur cet ordinateur : redirigé dès qu'il sera libre"
+  "port.busy": "Port {port} déjà utilisé sur cet ordinateur : redirigé dès qu'il sera libre",
+  "port.moved": "Plannotator : port {port} de {machine}, ouvert ici sur le port {local}"
 }

@@ -8,8 +8,8 @@
 //   herdr-open-url --self-test
 // Reached from another machine's Herdr (a herdr-core under sshd, or a plain ssh login): pages go to
 // ~/.local/state/herdr/open-urls as "url<TAB>kind<TAB>folder" lines, which that Herdr's port-forward mod drains and opens
-// with --open --machine; Plannotator's localhost:19432 is forwarded and opened by the same mod (its line only says from
-// which folder). A Herdr app running here also opens it here.
+// with --open --machine; a Plannotator review (a localhost page its own process asks for, on a free port) is forwarded
+// and opened by the same mod (its line only says from which folder). A Herdr app running here also opens it here.
 // The rules: ~/.local/state/herdr/browsers.json, each machine its own (Volchan's Herd › Browsers writes it):
 //   { "default": { "browser", "profile" } | null, "rules": [{ "folder", "machine", "kind", "browser", "profile" }] }
 // Set up by the herdr-setup installer (setup/configure.py, claude_open_here).
@@ -20,7 +20,7 @@ const RULES = path.join(STATE, "browsers.json"), DETECTED = path.join(STATE, "br
 // image() in the mods only loads files under the Herdr home: the icons go to its data/ (out of git).
 const ICONS = path.join(process.env.HERDR_APP_HOME || path.join(__dirname, ".."), "data", "browser-icons");
 const KINDS = ["all", "claude", "plannotator", "ports"];
-const PLANNOTATOR = /^http:\/\/(localhost|127\.0\.0\.1):19432(\/|$)/;
+const LOCALHOST = /^http:\/\/(localhost|127\.0\.0\.1):\d+(\/|$)/;
 const WEB = /^https?:\/\/\S+$/;
 
 const PS = `Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,Name | % { $_.ProcessId, $_.ParentProcessId, ($_.Name -replace '\\.exe$','') -join ' ' }`;
@@ -32,6 +32,20 @@ function processes() {
     ? execFileSync("powershell.exe", ["-NoProfile", "-Command", PS], { encoding: "utf8", timeout: 4000, windowsHide: true })
     : execFileSync("ps", ["-axo", "pid=,ppid=,comm="], { encoding: "utf8", timeout: 4000 });
   return new Map(out.trim().split(/\r?\n/).map((l) => l.trim().split(/\s+/)).map(([pid, ppid, ...name]) => [pid, { ppid, name: name.join(" ").split(/[\\/]/).pop() }]));
+}
+
+// A Plannotator review: a localhost page asked for by the plannotator process itself (Bun spawns its browser directly).
+// On Windows only Plannotator gets the .vbs (PLANNOTATOR_BROWSER; BROWSER is not set there), so any localhost page is one.
+/**
+ * @param {string} url
+ * @param {string} [platform] process.platform
+ * @param {() => string | undefined} [parent] the name of the process that started this one
+ * @returns {boolean}
+ */
+function fromPlannotator(url, platform = process.platform, parent = () => processes().get(String(process.ppid))?.name) {
+  if (!LOCALHOST.test(url)) return false;
+  if (platform === "win32") return true;
+  try { return /^plannotator(\.exe)?$/.test(parent() ?? ""); } catch { return false; }
 }
 
 // Where the person looks: { remote } when another machine's Herdr is attached over ssh, { local } when a Herdr app runs here.
@@ -383,6 +397,14 @@ function selfTest() {
   assert.strictEqual(queueLine(url, "claude", "/u/a\nb"), `${url}\tclaude\t`, "control characters dropped");
   assert.strictEqual(within("/u/codex", "/u/code"), false);
   assert.strictEqual(within("/u/code", "/"), true);
+  const plan = (url, platform, name) => fromPlannotator(url, platform, () => name);
+  assert.strictEqual(plan("http://localhost:52114/", "darwin", "plannotator"), true, "any port, from its process");
+  assert.strictEqual(plan("http://127.0.0.1:19432", "linux", "plannotator"), true);
+  assert.strictEqual(plan("http://localhost:3000/", "darwin", "zsh"), false, "a dev server opened from a shell");
+  assert.strictEqual(plan("https://localhost:52114/", "darwin", "plannotator"), false, "not a localhost http page");
+  assert.strictEqual(plan("http://localhost:52114/", "win32", "wscript"), true, "Windows: the .vbs is Plannotator's only");
+  assert.strictEqual(plan("https://claude.ai/x", "win32", "wscript"), false);
+  assert.strictEqual(fromPlannotator("http://localhost:1/", "darwin", () => { throw new Error("no ps"); }), false);
   console.log("herdr-open-url: self-test ok");
 }
 
@@ -412,7 +434,7 @@ if (cmd === "--hook") {
     process.stdout.write(JSON.stringify({ ...res, argv: browserArgv(res, url) }) + "\n");
   } else openResolved(url, where);
 } else if (WEB.test(cmd)) {
-  deliver(cmd, PLANNOTATOR.test(cmd) ? "plannotator" : "all", process.cwd());
+  deliver(cmd, fromPlannotator(cmd) ? "plannotator" : "all", process.cwd());
 } else if (/^[a-z][\w+.-]*:/i.test(cmd) && viewers().local) {
   // Other schemes ($BROWSER may get file: or mailto:): the system's own handler, here.
   launch(systemArgv(cmd));

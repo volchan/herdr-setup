@@ -20,6 +20,7 @@ const RULES = FR.map(([en, fr]) => ({
   fr,
 }));
 
+/** @param {string} line @returns {string} */
 function translateLine(line) {
   for (const { pattern, fr } of RULES) {
     const match = pattern.exec(line);
@@ -28,4 +29,5 @@ function translateLine(line) {
   return line;
 }
 
+/** @param {string} text @returns {string} */
 export const reviveText = (text) => (text && lang() === "fr" ? text.split("\n").map(translateLine).join("\n") : text);

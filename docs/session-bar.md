@@ -76,7 +76,10 @@ Shown only when the focused pane runs Claude Code.
 - **Account chip**: with several Claude Code accounts on this computer (see
   [Several Claude Code accounts](../README.md#several-claude-code-accounts)), the account the session runs under, named
   after its organisation, with the tooltip "Claude account: {name} ({folder})". The plugin writes the session's
-  config folder; the chip stays hidden with a single account. A file
+  config folder; the chip stays hidden with a single account. With
+  [rules by folder](../README.md#account-by-folder), a session that runs on another account than the one its folder
+  now gives (it started before the rule) shows the chip in amber, even with a single account, with the tooltip
+  "Started on {account} before the rule. New agents in this folder start on {rule}". A file
   `~/.local/state/herdr-session-bar/<terminal id>.account` that holds a name (written by a custom Claude Code status
   line, for example) wins over the organisation, and is the only source for a terminal on a remote machine.
 - Clicking the model, a meter or the router chip opens a card: **CLAUDE CODE**, the model, effort and context size, one row

@@ -26,6 +26,9 @@ configure.py --agents a,b [--main a] [--claude-accounts dir1,dir2]
                              its accounts (config folders: ~/.claude, ~/.claude-*, those a shell profile or programs.json
                              sets CLAUDE_CONFIG_DIR to); --claude-accounts keeps them to these (the others are recorded
                              in setup.json "claude_accounts_off" and cleaned; an account found later gets them)
+configure.py --claude-on dir1,dir2
+                             puts the setup's Claude Code additions into these accounts (a folder rule of
+                             Volchan's Herd › Claude accounts uses them) and takes them out of "claude_accounts_off"
 Also: --home <dir> (default: $HERDR_APP_HOME or ~/.config/herdr-app), --no-font, --lang fr|en (messages and mods;
 kept in setup.json; default: the language kept there, else the system's), --no-backup (an install that already has
 setup.json makes no new dated copy: the 2nd and later mods of a batch installed from Herdr).
@@ -817,7 +820,7 @@ def set_agents(home, chosen, main, accounts=None):
     main = main or (chosen[0] if chosen else None)
     setup.update(agents=chosen, main_agent=main, agents_found=agents_found())
     if accounts is not None:
-        checked = {Path(os.path.expanduser(a)) for a in accounts}
+        checked = {Path(os.path.expanduser(a)) for a in accounts} | set(rule_dirs())
         setup["claude_accounts_off"] = [str(d) for d in claude_dirs(home) if d not in checked]
     write_setup(home, setup)
     if uses_claude(setup):
@@ -882,9 +885,63 @@ def expand_dir(raw, h):
     return None if re.search(r"[$%`]", d) or not re.match(r"(/|[a-z]:[\\/]|\\\\)", d, re.I) else Path(d)
 
 
+# Volchan's Herd › Claude accounts: the rules by folder of this machine ("" = ~/.claude), and the marked line that
+# loads them in the shell profiles (taken out by --uninstall; the rules stay).
+CLAUDE_RULES = ".local/state/herdr/claude-accounts.json"
+CLAUDE_HOOK_MARK = "# herdr claude accounts"
+CLAUDE_HOOK_FILES = (".zshenv", ".bashrc", ".bash_profile", ".bash_login", ".profile", "Documents/PowerShell/Microsoft.PowerShell_profile.ps1",
+                     "Documents/WindowsPowerShell/Microsoft.PowerShell_profile.ps1")
+
+
+def rule_dirs():
+    """The accounts the rules by folder use (the default one and each rule's), existing folders only."""
+    h = Path.home()
+    try:
+        cfg = json.loads((h / CLAUDE_RULES).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    raw = [cfg.get("default", ""), *(r.get("dir", "") for r in cfg.get("rules", []) if isinstance(r, dict))]
+    dirs = [Path(d) if d else h / ".claude" for d in raw if isinstance(d, str)]
+    return [d for i, d in enumerate(dirs) if d.is_dir() and d not in dirs[:i]]
+
+
+def unhook_rules():
+    """Takes the marked line out of the shell profiles (a file left empty that way goes)."""
+    for rel in CLAUDE_HOOK_FILES:
+        f = Path.home() / rel
+        try:
+            text = f.read_text(encoding="utf-8-sig")
+        except (OSError, ValueError):
+            continue
+        if CLAUDE_HOOK_MARK not in text:
+            continue
+        rest = "".join(l for l in text.splitlines(True) if CLAUDE_HOOK_MARK not in l)
+        if rest.strip():
+            f.write_text(rest, encoding="utf-8-sig" if f.suffix == ".ps1" else "utf-8")
+        else:
+            f.unlink()
+
+
+def claude_on(home, dirs):
+    """--claude-on: the setup's additions in these accounts (a rule now uses them), no longer left out."""
+    setup = read_setup(home)
+    if setup is None:
+        sys.exit(msg("py.notInstalled", home=home))
+    dirs = [Path(os.path.expanduser(d)) for d in dirs]
+    setup["claude_accounts_off"] = [d for d in setup.get("claude_accounts_off", []) if Path(d) not in dirs]
+    write_setup(home, setup)
+    on = [d for d in dirs if d.is_dir()]
+    for d in on:
+        claude_open_here(home, d)
+    if on and (home / "mods" / "session-bar").is_dir():
+        install_claude_plugin(on)
+    print(msg("py.claudeOn", dirs=", ".join(str(d) for d in on) or "-"))
+
+
 def claude_dirs(home):
     """Claude Code's accounts here, ~/.claude first: each ~/.claude-* with its .claude.json, then each existing folder a
-    shell profile or programs.json sets CLAUDE_CONFIG_DIR to (a hook by folder, an alias, an env ... claude agent)."""
+    shell profile or programs.json sets CLAUDE_CONFIG_DIR to (a hook by folder, an alias, an env ... claude agent), then
+    those the rules by folder use."""
     h = Path.home()
     found = [h / ".claude", *sorted(p for p in h.glob(".claude-*") if (p / ".claude.json").is_file())]
     for f in [*(h / p for p in CLAUDE_PROFILES), home / "programs.json"]:
@@ -897,6 +954,7 @@ def claude_dirs(home):
                 d = expand_dir(next(g for g in m.groups() if g is not None), h)
                 if d and d.is_dir():
                     found.append(d)
+    found += rule_dirs()
     return [d for i, d in enumerate(found) if d not in found[:i]]
 
 
@@ -1010,6 +1068,30 @@ def uncore_guard():
 # Windows programs can't run a script as a browser command.
 OPEN_HOOK_MATCHER = "Artifact|mcp__.*artifacts.*__(publish_version|publish_files|edit_version|create_from_type)"
 OLD_OPEN_HOOKS = ("herdr-open-artifact", "herdr-open-url")
+# Each Plannotator review takes a free port (PLANNOTATOR_PORT=0: unset, its remote mode falls back to 19432), so agents
+# read it from the review's session file. Any line naming that folder or PLANNOTATOR_PORT counts as already there.
+PLANNOTATOR_RULE = "- Never pick or assume a Plannotator port: read the review's URL (`url`) in `~/.plannotator/sessions/<pid>.json`."
+
+
+def plannotator_here():
+    return bool(shutil.which("plannotator") or shutil.which(str(Path.home() / ".local/bin/plannotator")))
+
+
+def claude_rule(account, add):
+    """The Plannotator line in the account's CLAUDE.md: added once, taken out only as written; a file left empty that
+    way goes."""
+    f = account / "CLAUDE.md"
+    text = f.read_text(encoding="utf-8") if f.is_file() else ""
+    lines = text.splitlines()
+    if add:
+        if not any("~/.plannotator/sessions" in l or "PLANNOTATOR_PORT" in l for l in lines):
+            f.write_text(text.rstrip("\n") + ("\n\n" if text.strip() else "") + PLANNOTATOR_RULE + "\n", encoding="utf-8")
+    elif PLANNOTATOR_RULE in lines:
+        rest = "\n".join(l for l in lines if l != PLANNOTATOR_RULE).strip("\n")
+        if rest:
+            f.write_text(rest + "\n", encoding="utf-8")
+        else:
+            f.unlink()
 
 
 def claude_open_here(home, account):
@@ -1026,9 +1108,11 @@ def claude_open_here(home, account):
     browser = home / "bin" / "herdr-open-url.vbs" if os.name == "nt" else script
     env = data.setdefault("env", {})
     env.pop("PLANNOTATOR_REMOTE", None)
-    env.update(CLAUDE_CODE_ARTIFACT_AUTO_OPEN="0", PLANNOTATOR_PORT="19432", PLANNOTATOR_BROWSER=str(browser))
+    env.update(CLAUDE_CODE_ARTIFACT_AUTO_OPEN="0", PLANNOTATOR_PORT="0", PLANNOTATOR_BROWSER=str(browser))
     if os.name != "nt":
         env["BROWSER"] = str(script)
+    if plannotator_here():
+        claude_rule(account, True)
     post = data.setdefault("hooks", {}).setdefault("PostToolUse", [])
     post[:] = [e for e in post if not any(w in json.dumps(e) for w in OLD_OPEN_HOOKS)]
     post.append({"matcher": OPEN_HOOK_MATCHER, "hooks": [{"type": "command", "command": (f'"{node}" ' if os.name == "nt" else "") + f'"{script}" --hook', "timeout": 5}]})
@@ -1060,6 +1144,7 @@ def uninstall(home, restart=False):
             pass
     shutil.copytree(first, home, symlinks=True, dirs_exist_ok=True, ignore=shutil.ignore_patterns("*.sock"))
     unclaude(home)
+    unhook_rules()
     uncore_guard()
     print(msg("py.uninstalled", path=removed))
     if restart:
@@ -1073,6 +1158,7 @@ def unclaude(home, dirs=None):
     for d in claude_dirs(home) if dirs is None else dirs:
         if not d.is_dir():
             continue
+        claude_rule(d, False)
         settings = d / "settings.json"
         try:
             data = json.loads(settings.read_text(encoding="utf-8"))
@@ -1213,7 +1299,7 @@ def doctor(home):
 # Every option configure.py takes (Herdr's older versions included): those in VALUED take the next argument.
 FLAGS = {"-h", "--help", "--list", "--all", "--update", "--check", "--doctor", "--uninstall", "--restart", "--no-font",
          "--no-backup", "--detach", "--progress"}
-VALUED = {"--home", "--lang", "--mods", "--add", "--never", "--later", "--agents", "--main", "--claude-accounts"}
+VALUED = {"--home", "--lang", "--mods", "--add", "--never", "--later", "--agents", "--main", "--claude-accounts", "--claude-on"}
 
 
 def bad_arg(argv):
@@ -1263,6 +1349,8 @@ def main(argv):
             denied = re.search(r"Authentication failed|could not read Username|Repository not found|terminal prompts disabled|403", getattr(e, "stderr", None) or "")
             sys.exit(msg("py.repoDenied") if denied else msg("py.checkFailed", why=why))
         return
+    if "--claude-on" in argv:
+        return claude_on(home, [a.strip() for a in argv[argv.index("--claude-on") + 1].split(",") if a.strip()])
     agents = None
     accounts = [a.strip() for a in argv[argv.index("--claude-accounts") + 1].split(",") if a.strip()] if "--claude-accounts" in argv else None
     if "--agents" in argv:
@@ -1482,6 +1570,8 @@ def demo():
         app, log = H / "app", t / "claude.log"
         (H / ".claude-work/.claude.json").write_text("{}")
         (H / ".claude/settings.json").write_text('{"model": "opus"}')
+        (H / ".claude/CLAUDE.md").write_text("# Mine\n")
+        (H / "hooked/CLAUDE.md").write_text("- Do not set PLANNOTATOR_PORT\n")
         (H / ".zshrc").write_text('# export CLAUDE_CONFIG_DIR=/commented\nclaude_account() {\n  case "$PWD" in\n    "$HOME"/perso*) unset CLAUDE_CONFIG_DIR ;;\n'
                                   '    *) export CLAUDE_CONFIG_DIR="$HOME/hooked" ;;\n  esac\n  echo "${CLAUDE_CONFIG_DIR:-none}" $CLAUDE_CONFIG_DIR\n}\n'
                                   "alias c2='CLAUDE_CONFIG_DIR=~/.claude/ claude'\nalias c3='CLAUDE_CONFIG_DIR=$HOME/gone claude'\nalias c4='CLAUDE_CONFIG_DIR=$X/y claude'\n")
@@ -1492,7 +1582,8 @@ def demo():
         cbin.mkdir()
         (cbin / "claude").write_text(f'#!/bin/sh\nprintf "%s %s\\n" "${{CLAUDE_CONFIG_DIR-default}}" "$*" >> "{log}"\n')
         (cbin / "node").write_text("#!/bin/sh\n")
-        for b in ("claude", "node"):
+        (cbin / "plannotator").write_text("#!/bin/sh\n")
+        for b in ("claude", "node", "plannotator"):
             (cbin / b).chmod(0o755)
         saved = {k: os.environ.get(k) for k in ("PATH", "HOME", "CLAUDE_CONFIG_DIR")}
         os.environ.update(PATH=f"{cbin}{os.pathsep}/usr/bin{os.pathsep}/bin", HOME=str(H), CLAUDE_CONFIG_DIR="/from/the/profile")
@@ -1507,8 +1598,17 @@ def demo():
             browser_env = lambda d: json.loads((d / "settings.json").read_text()).get("env", {}).get("BROWSER")
             assert all(browser_env(d) == (None if os.name == "nt" else str(app / "bin/herdr-open-url")) for d in dirs), [browser_env(d) for d in dirs]
             assert {c.split(" ")[0] for c in calls() if c.endswith("install session-bar@herdr-setup")} == {"default", *map(str, dirs[1:])}, calls()
+            port_env = lambda d: json.loads((d / "settings.json").read_text()).get("env", {}).get("PLANNOTATOR_PORT")
+            rules = lambda d: (d / "CLAUDE.md").read_text().splitlines().count(PLANNOTATOR_RULE) if (d / "CLAUDE.md").exists() else 0
+            assert all(port_env(d) == "0" for d in dirs), [port_env(d) for d in dirs]
+            assert [rules(d) for d in dirs] == [1, 1, 0, 1, 1, 1], [rules(d) for d in dirs]
+            assert (H / ".claude/CLAUDE.md").read_text() == "# Mine\n\n" + PLANNOTATOR_RULE + "\n"
+            assert (H / "hooked/CLAUDE.md").read_text() == "- Do not set PLANNOTATOR_PORT\n", "an edited line stays as it is"
+            set_agents(app, ["claude"], None)
+            assert [rules(d) for d in dirs] == [1, 1, 0, 1, 1, 1], "added once"
             log.unlink()
             set_agents(app, ["claude"], None, [str(d) for d in dirs if d.name != ".claude-work"])
+            assert not (H / ".claude-work/CLAUDE.md").exists(), "a file the setup made goes with its line"
             assert read_setup(app)["claude_accounts_off"] == [str(H / ".claude-work")]
             assert not hooked(H / ".claude-work") and all(hooked(d) for d in dirs if d.name != ".claude-work")
             assert f"{H / '.claude-work'} plugin uninstall session-bar@herdr-setup" in calls() and f"{H / '.claude-work'} plugin install session-bar@herdr-setup" not in calls()
@@ -1516,7 +1616,32 @@ def demo():
             unclaude(app)
             assert not any(hooked(d) for d in dirs) and json.loads((H / ".claude/settings.json").read_text())["model"] == "opus"
             assert not any(browser_env(d) for d in dirs if (d / "settings.json").exists())
+            assert (H / ".claude/CLAUDE.md").read_text() == "# Mine\n" and (H / "hooked/CLAUDE.md").read_text() == "- Do not set PLANNOTATOR_PORT\n"
+            assert not any((d / "CLAUDE.md").exists() for d in dirs if d.name not in (".claude", "hooked"))
             assert {c.split(" ")[0] for c in calls() if c.endswith("uninstall session-bar@herdr-setup")} == {"default", *map(str, dirs[1:])}, calls()
+            # Rules by folder: an account a rule uses (no .claude.json yet) is one of them, never left out by
+            # --claude-accounts; --claude-on puts the setup in it; the marked line goes at --uninstall, other lines stay.
+            acme = H / "work/acme"
+            acme.mkdir(parents=True)
+            (H / CLAUDE_RULES).parent.mkdir(parents=True)
+            (H / CLAUDE_RULES).write_text(json.dumps({"default": "", "rules": [{"folder": str(H / "code/acme"), "dir": str(acme)}, {"folder": "/x", "dir": str(H / "gone")}]}))
+            assert rule_dirs() == [H / ".claude", acme] and claude_dirs(app)[-1] == acme, claude_dirs(app)
+            set_agents(app, ["claude"], None, [str(H / ".claude")])
+            off = read_setup(app)["claude_accounts_off"]
+            assert str(acme) not in off and str(H / ".claude-work") in off, off
+            (H / "work/later").mkdir()
+            setup = read_setup(app)
+            write_setup(app, {**setup, "claude_accounts_off": [*off, str(H / "work/later")]})
+            log.unlink()
+            claude_on(app, [str(H / "work/later")])
+            assert hooked(H / "work/later") and str(H / "work/later") not in read_setup(app)["claude_accounts_off"]
+            assert f"{H / 'work/later'} plugin install session-bar@herdr-setup" in calls(), calls()
+            hook = f'[ -f "$HOME/.local/state/herdr/claude-accounts.sh" ] && . "$HOME/.local/state/herdr/claude-accounts.sh" {CLAUDE_HOOK_MARK}'
+            (H / ".zshenv").write_text(hook + "\n")
+            (H / ".bashrc").write_text(hook + "\nexport A=1\n")
+            unhook_rules()
+            assert not (H / ".zshenv").exists() and (H / ".bashrc").read_text() == "export A=1\n"
+            assert bad_arg(["--claude-on", "/a,/b"]) is None
         finally:
             for k, v in saved.items():
                 os.environ.pop(k, None) if v is None else os.environ.update({k: v})

@@ -3,37 +3,58 @@ import { v_flex, h_flex, InputState, Input, Scrollbar, v_virtual_list } from "gp
 import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, shared, setShared, props, layout, window, checking } from "herdr";
 import { t as tr, loadStrings } from "./i18n.js";
 
+/** @typedef {import("gpui-kit").Color} Color */
+/** @typedef {import("gpui-kit").Context} Context */
+/** @typedef {import("gpui-kit").AsyncContext} AsyncContext */
+/** @typedef {import("herdr").ExecResult} ExecResult */
+/** @typedef {Record<string, Color>} Theme theme()'s tokens: the host types them as plain strings, they are #rrggbb colours */
+/** @typedef {{ cwd: string | null | undefined, on: string | null }} Location the focused folder and the machine it is on (null: here) */
+/** @typedef {{ id?: string, hidden?: boolean, active?: string, children?: LayoutNode[] }} LayoutNode the parts of a layout node read here */
+/** @typedef {{ add: number, del: number, binary?: boolean }} LineStat a file's added and deleted lines (git diff --numstat) */
+/**
+ * @typedef {LineStat & { path: string, status: "A" | "D" | "M" | "U", fresh: boolean }} FileChange
+ *   a changed file: added, deleted, modified or in conflict; fresh: untracked
+ */
+/** @typedef {{ kind: "@" | "+" | "-" | " " | "", number?: number, text: string }} DiffRow a diff line: hunk header, added, deleted, context or other */
+
+/** @returns {Location} */
 function location() {
   const space = spaces().find((s) => s.active), f = focused();
   const pane = f?.pane ? panes().find(p => p.pane === f.pane) : null;
   const on = f?.pane === null ? (f.terminal?.includes("/") ? f.terminal.split("/")[0] : null) : space?.machine ?? null;
   return { cwd: pane?.cwd || f?.cwd || space?.folder, on };
 }
+/** @returns {string} the location, as a key that changes with it */
 const key = () => JSON.stringify(location());
 
 // The panel stack keeps Files, Changes and Git mounted: a hidden one only keeps changes.count current.
+/** @param {string} id @returns {boolean} */
 function panelHidden(id) {
   if (!props()?.bare) return false;
+  /** @type {(n: LayoutNode | null | undefined, want: string) => LayoutNode | null} */
   const find = (n, want) => n?.id === want ? n : (n?.children ?? []).reduce((hit, c) => hit ?? find(c, want), null);
-  const root = layout(), panel = find(root, "panel"), body = find(root, "panel-body");
+  const root = /** @type {LayoutNode} */ (layout()), panel = find(root, "panel"), body = find(root, "panel-body");
   if (!body?.children?.some((c) => c.id === id)) return false;
   return Boolean(panel?.hidden || body.hidden) || (body.active ?? body.children.find((c) => !c.hidden)?.id) !== id;
 }
 // Reads write nothing under .git (no index refresh or lock, no fsmonitor cookie):
 // the folder watch would see it, and every refresh would start the next one.
 const READ = ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "diff.autoRefreshIndex=false"];
+/** @param {string} text @returns {number} */
 const countLines = (text) => text ? text.split("\n").length - Number(text.endsWith("\n")) : 0;
 
 // Text draws a tab as nothing: pad each to the next 4-column stop.
+/** @param {string} text @returns {string} */
 const untab = (text) => text.replace(/[^\t]*\t/g, (s) => s.slice(0, -1).padEnd((s.length - 1) - (s.length - 1) % 4 + 4));
 
 // Numbers each diff line once, so a frame only draws the rows on screen.
+/** @param {string[]} lines @returns {DiffRow[]} */
 function diffRows(lines) {
   let old = 0, next = 0;
   return lines.map((line) => {
     const match = /^@@ -(\d+)(?:,\d+)? \+(\d+)/.exec(line);
     if (match) { old = +match[1]; next = +match[2]; return { kind: "@", text: line }; }
-    const kind = line[0];
+    const kind = /** @type {DiffRow["kind"]} */ (line[0]);
     if (kind === "-") return { kind, number: old++, text: untab(line.slice(1)) || " " };
     if (kind === "+") return { kind, number: next++, text: untab(line.slice(1)) || " " };
     if (kind === " ") { old++; return { kind, number: next++, text: untab(line.slice(1)) || " " }; }
@@ -42,8 +63,44 @@ function diffRows(lines) {
 }
 
 export default class Changes extends View {
+  /**
+   * @param {import("gpui-shell").Props | undefined} _props
+   * @param {AsyncContext} cx
+   */
   init(_props, cx) {
-    this.files = []; this.rows = []; this.diffWidth = 0; this.message = ""; this.handle = cx.focus_handle();
+    /** @type {FileChange[]} */
+    this.files = [];
+    /** @type {DiffRow[]} the open file's diff */
+    this.rows = [];
+    /** @type {number} px */
+    this.diffWidth = 0;
+    /** @type {string} */
+    this.message = "";
+    this.handle = cx.focus_handle();
+    /** @type {string | null} the location (key()) the shown data belongs to */
+    this.context = undefined;
+    /** @type {string | null} the repository's top folder */
+    this.root = undefined;
+    /** @type {string | null} the machine the repository is on */
+    this.on = undefined;
+    /** @type {string | null} the path whose diff is shown */
+    this.open = undefined;
+    /** @type {string | null} */
+    this.error = undefined;
+    /** @type {string | null} a commit or preview message */
+    this.note = undefined;
+    /** @type {number | null} when the commit asked for a confirmation, ms */
+    this.confirmAt = undefined;
+    /** @type {string | null} the folder watched live */
+    this.watched = undefined;
+    /** @type {object | null} the live watch loop's token */
+    this.watchToken = undefined;
+    /** @type {import("herdr").FolderWatch | null} */
+    this.watchHandle = undefined;
+    /** @type {number} when the last refresh started, ms */
+    this.polledAt = undefined;
+    /** @type {import("gpui-base").InputState} */
+    this.input = undefined;
     // The message box is made once the strings are read: its placeholder can't change afterwards.
     const makeInput = () => {
       this.input = InputState.new({ placeholder: tr("commit.placeholder") });
@@ -70,6 +127,7 @@ export default class Changes extends View {
   }
 
   // One live watch at a time: a token per loop, so switching panes never leaves an older loop running.
+  /** @param {string} root @param {AsyncContext} cx */
   watch(root, cx) {
     if (this.on || this.watched === root) return;
     this.unwatch();
@@ -91,6 +149,7 @@ export default class Changes extends View {
     this.watchHandle?.cancel(); this.watchHandle = null;
   }
 
+  /** @param {Context} cx */
   refresh(cx) {
     if (this.loading || this.busy) { this.again = true; return; }
     this.again = false; this.polledAt = Date.now();
@@ -100,14 +159,16 @@ export default class Changes extends View {
       this.setLines([]); this.message = ""; this.input?.set_value(""); this.error = null; this.note = null; this.unwatch(); this.closed = false; this.limited = false; this.confirmAt = null;
     }
     if (!cwd) return;
-    const hidden = this.missed = panelHidden("changes"), known = hidden && this.root;
+    const hidden = this.missed = panelHidden("changes"), known = Boolean(hidden && this.root);
     this.loading = true;
     cx.spawn(async (cx) => {
       try {
         const top = known ? null : await exec("git", ["rev-parse", "--show-toplevel"], { cwd, on });
         if (key() !== context) return;
         if (top && top.code !== 0) { if (shared("changes.count")) setShared("changes.count", 0); this.root = null; this.files = []; this.setLines([]); this.open = null; this.error = tr("list.notRepo"); return; }
-        const root = known ? this.root : top.stdout.trim(), git = (args) => exec("git", [...READ, ...args], { cwd: root, on });
+        const root = known ? this.root : top.stdout.trim();
+        /** @param {string[]} args @returns {Promise<ExecResult>} */
+        const git = (args) => exec("git", [...READ, ...args], { cwd: root, on });
         const status = await git(["status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all"]);
         if (status.code !== 0) throw new Error(status.stderr);
         if (hidden) {
@@ -119,6 +180,7 @@ export default class Changes extends View {
           return;
         }
         const head = await git(["rev-parse", "--verify", "HEAD"]);
+        /** @type {Record<string, LineStat>} */
         const stats = {};
         const results = head.code === 0 ? [await git(["diff", "HEAD", "--numstat", "-z", "--no-renames"])] : [await git(["diff", "--cached", "--numstat", "-z", "--no-renames"]), await git(["diff", "--numstat", "-z", "--no-renames"])];
         for (const result of results) {
@@ -130,12 +192,13 @@ export default class Changes extends View {
             stats[path] = { add: old.add + (Number(a) || 0), del: old.del + (Number(d) || 0), binary: a === "-" };
           }
         }
+        /** @type {FileChange[]} */
         const files = [];
         const entries = status.stdout.split("\0").filter(Boolean);
         for (const entry of entries.slice(0, 1000)) {
           const xy = entry.slice(0, 2), path = entry.slice(3), fresh = xy === "??";
           const conflict = xy.includes("U") || xy === "AA" || xy === "DD";
-          const s = conflict ? "U" : xy.includes("D") ? "D" : fresh || xy.includes("A") ? "A" : "M";
+          const s = /** @type {FileChange["status"]} */ (conflict ? "U" : xy.includes("D") ? "D" : fresh || xy.includes("A") ? "A" : "M");
           const stat = stats[path] ?? { add: 0, del: 0 };
           files.push({ path, status: s, fresh, ...stat });
         }
@@ -155,12 +218,19 @@ export default class Changes extends View {
     });
   }
 
+  /**
+   * Shows a file's diff, or its text when it is new.
+   * @param {string} path
+   * @param {string} context the location it was asked for
+   * @returns {Promise<void>}
+   */
   async load(path, context) {
     const file = this.files.find((f) => f.path === path), root = this.root, on = this.on;
     if (!file) return;
+    /** @type {string[]} */
     let lines;
     if (file.fresh || (!this.hasHead && file.status === "A")) {
-      const text = await readTextFile(`${root}/${path}`, { on }).catch(() => null);
+      const text = await readTextFile(`${root}/${path}`, { on }).catch(() => /** @type {string | null} */ (null));
       if (text === null) lines = [tr("diff.cannotPreviewFile")];
       else if (text.includes("\0")) lines = [tr("diff.binaryNew")];
       else {
@@ -176,11 +246,13 @@ export default class Changes extends View {
     if (key() === context && this.open === path) this.setLines(lines.slice(0, 1500).map(line => line.length > 4000 ? line.slice(0, 4000) + tr("diff.lineTruncated") : line));
   }
 
+  /** @param {string[]} lines */
   setLines(lines) {
     this.rows = diffRows(lines);
     this.diffWidth = Math.max(300, ...this.rows.map(row => (row.text.length + 1) * 7 + 50));
   }
 
+  /** @param {string} path @param {Context} cx */
   pick(path, cx) {
     this.open = this.open === path ? null : path; this.setLines([]); this.note = null;
     this.closed = !this.open;
@@ -193,6 +265,7 @@ export default class Changes extends View {
     cx.notify();
   }
 
+  /** @param {Context} cx */
   commit(cx) {
     if (!this.message.trim() || !this.root || this.busy || this.loading || this.context !== key()) return;
     const root = this.root, on = this.on, context = this.context, message = this.message.trim();
@@ -219,16 +292,18 @@ export default class Changes extends View {
     cx.notify();
   }
 
+  /** @param {DiffRow} row @param {Theme} t */
   diffRow({ kind, number, text }, t) {
     if (kind === "@") return div().w_full().px(12).h(20).flex_none().truncate().bg(t.raised).text_color(t.dim).child(text);
-    return h_flex().w_full().h(20).flex_none().gap(10).when(kind === "+", (e) => e.bg(t.ansi2 + "18")).when(kind === "-", (e) => e.bg(t.ansi1 + "18"))
+    return h_flex().w_full().h(20).flex_none().gap(10).when(kind === "+", (e) => e.bg(`${t.ansi2}18`)).when(kind === "-", (e) => e.bg(`${t.ansi1}18`))
       .child(div().w(30).flex_none().text_right().text_color(t.dim).child(number === undefined ? "" : String(number)))
       .child(div().flex_1().min_w(0).truncate().child(text));
   }
 
+  /** @param {Context} cx */
   render(cx) {
     if (key() !== this.context || (this.missed && !panelHidden("changes"))) this.refresh(cx);
-    const t = theme(), add = this.files.reduce((n, f) => n + f.add, 0), del = this.files.reduce((n, f) => n + f.del, 0);
+    const t = /** @type {Theme} */ (theme()), add = this.files.reduce((n, f) => n + f.add, 0), del = this.files.reduce((n, f) => n + f.del, 0);
     const enabled = Boolean(this.message.trim() && this.root && !this.busy && !this.loading);
     return v_flex().id("changes").size_full().min_h(0).rounded(14).overflow_hidden().when(!props()?.bare, (el) => el.bg(t.background).border_1().border_color(t.border)).text_color(t.foreground).text_size(13).track_focus(this.handle)
       .on_key_down((e, cx) => {
@@ -249,7 +324,7 @@ export default class Changes extends View {
       })).when(!this.files.length, (e) => e.child(div().p(8).text_color(t.dim).child(this.error || (this.loading ? tr("list.loading") : this.root ? tr("list.clean") : tr("list.noFolder"))))))
         .child(Scrollbar.vertical("changes-list").absolute().inset_0()))
       .when(this.limited, el => el.child(div().px(12).py(4).text_size(11).text_color(t.dim).child(tr("list.limited"))))
-      .child(div().flex_1().min_h(0).relative().font_family(settings().font_family ?? "JetBrains Mono").text_size(11)
+      .child(div().flex_1().min_h(0).relative().font_family(/** @type {string | undefined} */ (settings().font_family) ?? "JetBrains Mono").text_size(11)
         .child(div().id("changes-diff-x").size_full().overflow_x_scrollbar()
           .child(div().w_full().min_w(this.diffWidth).h_full().child(v_virtual_list("changes-diff", this.rows.length, 20, (i) => String(i),
             (range) => this.rows.slice(range.start, range.end).map((row) => this.diffRow(row, t))).size_full())))

@@ -4,7 +4,8 @@
 
 La fenêtre Volchan's Herd est l'accueil du setup. Une barre latérale la partage en volets : **Aperçu** (ce qui reste à
 faire, puis ce qui est déjà en place), **Agents**, **Connexions** (GitHub, agendas, capteurs), **Navigateurs** (le
-navigateur qui ouvre les liens, par dossier), **Apparence** (fond d'écran et opacité des îlots), **Revive**, **Mods**
+navigateur qui ouvre les liens, par dossier), **Comptes Claude** (le compte Claude Code sur lequel un agent démarre,
+selon le dossier), **Apparence** (fond d'écran et opacité des îlots), **Revive**, **Mods**
 (les mods optionnels et leur installation), **Machines** (machines distantes) et **Sauvegarde** (le chemin du retour
 vers le dossier Herdr d'avant le setup). Elle bascule aussi chaque mod du setup entre l'anglais et le français.
 
@@ -125,6 +126,38 @@ ceux avec lesquels le setup travaille.
   connexion ; l'infobulle donne le dossier). Tous sont cochés par défaut ; le setup va dans ceux qui sont cochés et
   sort des autres. Après application, une ligne sous la coche indique « Claude Code : comptes {noms} » (ou « aucun
   compte coché »).
+- **Choisir le compte selon le dossier** : sous la ligne de Claude Code, quand elle est cochée, avec les règles de
+  [Comptes Claude](#comptes-claude) en une étape.
+
+  ![Agents : choisir le compte selon le dossier](images/volchan-herd-agents-folder-rules.png)
+
+  - Avec plusieurs comptes et rien qui en choisit un selon le dossier : un interrupteur « Choisir le compte selon le
+    dossier », activé par défaut. Jusqu'à trois lignes donnent un compte à un dossier (saisi ou choisi avec le bouton dossier,
+    l'explorateur d'[Ajouter une règle](#comptes-claude)) ;
+    **Ajouter un dossier** en ajoute une, la croix en retire une ; **Tous les autres dossiers** donne leur compte aux
+    autres. **Utiliser ces N agents** (ou le bouton d'installation des mods) écrit les règles, puis « N règles par
+    dossier » suit la ligne des comptes après application. Désactivé : rien n'est écrit.
+  - Une autre façon choisit déjà le compte selon le dossier (direnv, mise, un hook dans un profil shell, un outil comme
+    claudenv) : elle est nommée (« direnv choisit déjà le compte dans 2 dossiers ») avec les fichiers où elle a été
+    trouvée, et l'interrupteur est désactivé. **Garder direnv tel quel** ne change rien ; **Copier aussi ses dossiers
+    dans Herdr** les copie dans les règles (ses fichiers restent). Un outil qui n'agit que dans un shell de terminal a
+    une carte ambre : les agents que Herdr lance lui-même (nouvel agent, Revive) passent à côté du shell et démarrent
+    sur le compte par défaut dans ces dossiers.
+
+    ![Agents : direnv choisit déjà le compte](images/volchan-herd-agents-direnv.png)
+
+  - Le mod Claude Accounts est nommé de la même façon ; **Garder le mod** reste, déplacer ses dossiers dans les règles
+    n'est pas encore proposé.
+  - Un sélecteur de compte (cswap, caam…) change qui est connecté à un même dossier de config pour tous les dossiers :
+    une carte ambre le dit, et l'interrupteur démarre désactivé (« Désactivé tant que cswap sert. Reste activable »).
+  - Les alias qui choisissent un compte par commande (`alias claude-work=…`) sont listés ; ils restent. Un
+    `CLAUDE_CONFIG_DIR` exporté pour tous les shells est signalé : il passe avant les règles dans les terminaux.
+  - Des règles déjà posées sur cette machine : « N règles par dossier sur cette machine : à changer dans la page
+    Comptes Claude » et un bouton vers cette page à la place des lignes.
+  - Avec un seul compte : une question discrète « Un autre compte Claude pour certains dossiers ? » (**Non** /
+    **Oui**). **Oui** demande un nom, son dossier de configuration (`~/.claude-<nom>`, modifiable) et le dossier
+    concerné ; **Se connecter à ce compte** ouvre la connexion de Claude Code dans un terminal. En attendant : « Pas
+    encore connecté : les agents y demanderont d'abord de se connecter ».
 - **Voir les autres agents** / **Masquer les agents pas installés** affiche ou masque les agents que le setup connaît
   mais qui ne sont pas installés ici (estompés, **Pas installé**), et combien d'autres agents Herdr connaît sans réglage du setup.
 - **Aucun agent** : une carte ambre **Aucun agent de code sur ce Mac** : Herdr fonctionne sans, mais Revive et la
@@ -180,8 +213,9 @@ Les liens cliqués dans un terminal restent hors de portée : Herdr les ouvre d
 
   ![Ajout d'une exception depuis le menu d'un space](images/volchan-herd-browsers-add.png)
 
-  - **Dossier** : saisi (`~` est le dossier personnel de la machine choisie dessous) ou choisi avec **Parcourir…**
-    (seulement les dossiers de cette machine) ; **Sous-dossiers compris** dessous.
+  - **Dossier** : saisi (`~` est le dossier personnel de la machine choisie dessous) ou choisi avec **Parcourir…**,
+    l'explorateur de dossiers d'[Ajouter une règle](#comptes-claude), sur cette machine (distante aussi) ;
+    **Sous-dossiers compris** dessous.
   - **Machine où vit le dossier** : ce Mac ou l'une des machines distantes de Herdr.
   - **Liens** : **Tous les liens**, **Liens Claude**, **Plannotator** ou **Ports transférés**.
   - **Navigateur** : une liste des navigateurs trouvés, chaque profil sur sa ligne, **Navigateur du système** en tête.
@@ -193,6 +227,55 @@ Les liens cliqués dans un terminal restent hors de portée : Herdr les ouvre d
   une nouvelle exception remplie à partir du dossier et de la machine du space.
 - **Essayer un dossier** : un dossier, une machine et un type de lien donnent le navigateur qui l'ouvrirait et pourquoi
   (« Exception ~/code/acme-shop (Liens Claude) », « Aucune exception : navigateur par défaut de ce Mac »).
+
+### Comptes Claude
+
+![La page Comptes Claude : comptes, règles par dossier et un compte non connecté](images/volchan-herd-claude-accounts.png)
+
+Le compte Claude Code sur lequel un agent démarre, selon le dossier (voir
+[Compte par dossier](../README.fr.md#compte-par-dossier)). Chaque machine a ses comptes et ses règles : une barre en
+haut passe de ce Mac (ou ce PC) aux machines distantes de Herdr (macOS et Linux ; une machine sans `sh` le signale).
+Les règles s'appliquent au lancement d'un agent : ceux qui tournent gardent leur compte.
+
+- **Comptes sur {machine}** : une ligne par dossier de config Claude Code, avec son organisation, son dossier,
+  **Par défaut** sur celui qui lance chaque agent qu'aucune règle ne couvre, **Mettre par défaut** sur les autres, et
+  **Connecté** ou **Se connecter** (un terminal ouvre la connexion de Claude Code ; sur une machine distante, elle
+  s'ouvre dans un espace de cette machine, qui doit donc être ouvert). **Connecter un autre compte** demande un nom,
+  crée `~/.claude-<nom>` et ouvre la connexion. **Chercher à nouveau** relit les comptes.
+- **Règles par dossier** : une ligne par règle, avec son dossier et son compte (le crayon la modifie, la corbeille la
+  retire). Les sous-dossiers sont inclus ; le dossier le plus profond l'emporte, puis le compte par défaut de la
+  machine. Sans règle : « Aucune règle : chaque agent démarre sur le compte par défaut ». Une règle dont le compte n'est
+  pas connecté passe en ambre : « {compte} n'est pas connecté sur {machine}. Les agents lancés dans {dossier}
+  demanderont d'abord de se connecter », et l'entrée de la barre latérale reçoit un point.
+- **Ajouter une règle** :
+
+  ![Ajouter une règle par dossier depuis le menu d'un space](images/volchan-herd-claude-accounts-add.png)
+
+  - **Dossier** (saisi, `~` est le dossier personnel de la machine choisie dessous, ou choisi avec **Parcourir…**),
+    **Machine du dossier** et **Compte** (les comptes de cette machine, ou un nouveau).
+  - **Parcourir…** déplie un explorateur de dossiers sous le champ, sur la machine choisie dessous (ce Mac ou une
+    machine distante, Windows compris) : le chemin en étapes cliquables (`build-box › ~ › code`), les dossiers des
+    spaces ouverts sur cette machine en raccourcis, puis les sous-dossiers (un clic entre dans un dossier, `..`
+    remonte ; **Afficher les cachés** ajoute les dossiers cachés). Il s'ouvre sur le dossier déjà saisi, sinon sur le
+    dossier personnel. **Utiliser ~/code/infra** remplit le champ et le replie, **Fermer** le replie. Au clavier :
+    ↑/↓ choisissent un dossier, Entrée y entre, Retour arrière remonte, Échap replie l'explorateur. Une machine
+    injoignable le signale dans l'explorateur, et le champ reste libre.
+
+    ![L'explorateur de dossiers d'une règle sur une machine distante](images/volchan-herd-claude-accounts-browse.png)
+
+  - Une ligne compare avec les règles en place : « Aujourd'hui, les agents y démarrent sur Personal, d'après la règle
+    ~/work », « Aucune règle au-dessus de ce dossier… » ou « Une règle couvre déjà ce dossier : l'enregistrer la
+    remplace ». Un dossier qui n'existe pas sur cette machine est refusé.
+  - **Ajouter la règle** (ou **Enregistrer**) écrit les règles et les fichiers shell (voir le README), et donne les
+    réglages du setup à un compte qui ne les a pas (`--claude-on` ; sur une machine distante sans le setup, une ligne
+    le signale).
+- **Depuis un space** : **Compte Claude…** dans le [menu d'un space](islands.fr.md#menus-du-clic-droit) ouvre cette page
+  sur la règle du dossier du space, ou une nouvelle remplie à partir de lui.
+- **Autres façons trouvées** : une ligne nomme une autre façon qui règle aussi un compte (direnv, mise, un hook, un
+  outil), un alias qui choisit un compte par commande, un sélecteur de compte, ou un `CLAUDE_CONFIG_DIR` exporté pour
+  tous les shells.
+- **Essayer un dossier** : un dossier donne le compte qu'utiliserait un agent lancé là, et pourquoi (« D'après la règle
+  ~/work/acme », « Compte par défaut de ce Mac »).
 
 ### Apparence
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026.12.25.2
+- Claude accounts by folder: a Claude accounts page in Volchan's Herd (an account per folder, subfolders included, remote machines too, with a folder explorer), "Claude account…" in a space's menu, the choice in Agents; other tools that already pick the account are found and kept, a running Claude Code session keeps its account
+Reviews: Plannotator reviews waiting on every machine, in a rail button, with a violet mark on their space; each review takes a free port and goes through the Ports mod
+Branch clean-up: from a space's menu, delete merged branches, branches gone from the remote and old worktrees, safe ones checked
+Code typed with JSDoc and checked by tsc, tests added for the mods' logic, dialogs scroll when their content is taller than the window
+
 ## 2026.12.25.1
 - Windows: the core guard also starts the core at logon when none runs, so sessions can be resumed without opening Herdr first.
 

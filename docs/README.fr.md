@@ -13,9 +13,11 @@ connus. Pour l'installation elle-même, voir le [README principal](../README.fr.
 |------|-------------------|
 | [Fenêtre Volchan's Herd](volchan-herd.fr.md) | Agents, mods optionnels, progression de l'installation, connexions, volets Apparence (fond d'écran) et Revive, machines, sauvegarde, désinstallation |
 | [Mises à jour](mod-updates.fr.md) | Mises à jour du setup et des mods externes qu'il suit |
+| [Relectures](reviews.fr.md) | Les relectures Plannotator en attente sur chaque machine : bouton du rail, liste, marque sur le space |
 | [Fond d'écran](wallpaper.fr.md) | L'image de fond de la fenêtre et l'opacité des îlots |
 | [Islands](islands.fr.md) | La disposition : rail, spaces, barre du haut, onglets, en-têtes de pane, îlot Fichiers / Modifications / Git, menus, notifications, déplacement des blocs latéraux |
 | [Visionneuse de fichiers](file-viewer.fr.md) | Code, Markdown et images dans un pane à côté du terminal |
+| [Nettoyage des branches](branch-cleanup.fr.md) | Branches fusionnées, branches disparues du dépôt distant et vieux worktrees, supprimés depuis le menu du space après un récapitulatif |
 | [Conteneurs](containers.fr.md) | Conteneurs, images, volumes, réseaux et moteur (OrbStack, Docker Desktop ou Docker Engine), dans une seule fenêtre |
 
 ## Mods optionnels

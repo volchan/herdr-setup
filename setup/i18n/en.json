@@ -38,6 +38,7 @@
   "py.notInstalled": "Volchan's Herd isn't installed in {home}: run the install first.",
   "py.unknownAgents": "Unknown agents: {agents} (known: {known})",
   "py.agentsSet": "Agents: {agents} (main: {main}). Applied, already active",
+  "py.claudeOn": "Claude Code: the setup's settings added to {dirs}",
   "py.agentsFound": "Agents found: {agents}. To confirm in Herdr, in the “Volchan's Herd” window",
   "py.agentsNone": "No coding agent found: Herdr works without one; the “Volchan's Herd” window will find it once installed",
   "py.conflicts": "{n} setup file(s) conflict with the new version: {files}. Nothing was changed. The versions to resolve are in {path}; “Resolve with” in Updates starts an agent on them.",

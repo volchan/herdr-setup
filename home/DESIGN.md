@@ -66,7 +66,7 @@ Line height for wrapped text: `line_height("16px")` at 11.5–12. Truncate singl
 
 - **Lucide only**, as SVG files in the mod folder (`svg("mods/<mod>/<name>.svg")`), fetched from the official repo: `gh api repos/lucide-icons/lucide/contents/icons/<name>.svg -q .content | base64 -d` (strip comments). Sizes 12 (inline), 13–14 (titles, buttons), 16+ (dialog header tiles). Colour with `.text_color(token)`.
 - **App icons are content**: a browser's own icon (Volchan's Herd › Browsers) is drawn from its PNG with `image()` (from the app's `data/browser-icons/`, made by `bin/herdr-open-url --detect`), the one exception to Lucide only; without one, a letter tile.
-- **State marks** use the shared ring set `state-icons/<state>.svg`: working, waiting, done, idle, queued, refresh, refreshing, success, failed, warning, info, paused, stopped, offline, none. "refreshing" is the working drawing. Helper:
+- **State marks** use the shared ring set `state-icons/<state>.svg`: working, waiting, done, idle, queued, refresh, refreshing, success, failed, warning, info, paused, stopped, offline, none. "refreshing" is the working drawing. One mark is not a ring: "review" (Lucide clipboard-check, `t.accent`), a Plannotator review waiting for the person. Helper:
   `const stateIcon = (t, state, size = 12) => svg(\`state-icons/${state}.svg\`).size(size).flex_none().text_color(t[STATE_TOKEN[state]]);`
 - **No emoji. No `.spin()`, no `.loop()`**: a static state icon shows activity (spinners redraw the window at ~30 fps).
 

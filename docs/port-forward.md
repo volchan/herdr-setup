@@ -70,7 +70,11 @@ Herdr, forwards each one over ssh, and lists them: one click opens the port in t
 
 ### Opening pages from a remote machine
 
-- Port 19432 (the review page of the Plannotator tool) opens in the browser automatically when it appears.
+- A review page of the Plannotator tool opens in the browser automatically when it appears. It is recognised by its
+  program, whatever its port (each review takes a free one). When that port is already in use on this computer, the
+  page opens on the next free one (up to 8 further) and its chip shows both, `:52114 → :52115`.
+- A program that left its terminal (Plannotator's server, a background agent) is still found on Linux and macOS, by the
+  terminal it came from. On a Windows machine only the programs still under Herdr's core are found.
 - A remote machine can ask this computer to open a claude.ai or console.anthropic.com page: write the address on its own
   line in `~/.local/state/herdr/open-urls` on that machine. The card reads the file every 5 seconds, opens each
   address once, and empties it. The setup uses this so that links Claude Code shows on a remote machine open in

@@ -3,9 +3,26 @@ import { exec, spaces, window, appHome, readTextFile } from "herdr";
 // One reading of the active space's machine: the three island gauges and what the hover card adds.
 // Every script prints "key=value" lines; a metric that is switched off skips its commands.
 
+/** @typedef {{ pct: number, name: string, mem: [number, number] | null, temp: number | null }} Gpu usage %, model, MiB used / total, °C */
+/** @typedef {{ pct: number, state: "discharging" | "charging" | "full", min: number | null, cycles: number | null }} Battery min: minutes left */
+/** @typedef {{ name: string, pct: number, total: number, free: number }} Disk sizes in KiB */
+/** @typedef {{ dev: string, type: string, ip: string | null, rx: number | null, tx: number | null }} Net the default route's interface, bytes received / sent */
+/** @typedef {{ cpu: number, rss: number, name: string }} Proc a top process: CPU %, resident KiB */
+/**
+ * One reading of a machine (parseStats). Memory in KiB, swap in MiB, uptime in s, temperatures in °C.
+ * @typedef {{ os: string, osv: string, cpu: number, mem: number, disk: number, cores: number | null, load: number | null, up: number | null,
+ *   temp: number | null, fan: number | null, fanUnread: boolean, gpu: Gpu | null, memUsed: number | null, memTotal: number | null,
+ *   swapUsed: number | null, swapTotal: number | null, diskTotal: number | null, diskFree: number | null, disks: Disk[], net: Net | null,
+ *   ping: number | null, batt: Battery | null, procs: Proc[], tools: string[], pm: string | null, arch: string | null, virt: string | null }} Stats
+ */
+/** @typedef {{ quantity?: number, value?: string }} SmcValue an iSMC reading */
+/** @typedef {{ temp?: { cpu_temp_avg?: number }, fans?: { rpm: number }[], gpu_active_ratio?: number }} Macmon the part of `macmon pipe` read here */
+
 // The Windows reading lives in stats.ps1, sent as the -Command text (a remote machine has no copy). Read once.
+/** @type {string | null} */
 let WINDOWS = null;
-const windowsScript = async () => (WINDOWS ??= await readTextFile(`${appHome()}/mods/stats-panel/stats.ps1`).catch(() => null)) ?? "";
+/** @returns {Promise<string>} */
+const windowsScript = async () => (WINDOWS ??= await readTextFile(`${appHome()}/mods/stats-panel/stats.ps1`).catch(() => /** @type {null} */ (null))) ?? "";
 
 // macOS and Linux; on Windows through Git Bash it hands over to PowerShell. __PS__ is stats.ps1.
 const SCRIPT = String.raw`
@@ -123,16 +140,23 @@ rm -f "$T/mm" "$T/ping" "$T/ps" "$T/p1" "$T/p2"; rmdir "$T"
 
 export const METRICS = ["cpu", "temp", "fans", "mem", "swap", "disk", "net", "pubip", "ping", "gpu", "batt", "procs"];
 
+/** @returns {string | null} the active space's machine, null for this computer */
 export const activeMachine = () => spaces().find((s) => s.active)?.machine ?? null;
 
+/** @param {string | undefined} v @returns {number | null} */
 const num = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : null; };
 // "1684.06M", "2097148K" or "3.00G" in MiB.
+/** @param {string | undefined} v @returns {number | null} */
 const mib = (v) => { const n = num(v); return n === null ? null : n * ({ K: 1 / 1024, G: 1024 }[String(v).trim().slice(-1)] ?? 1); };
+/** @param {number[]} list @returns {number | null} the largest positive value */
 const max = (list) => { const l = list.filter((v) => Number.isFinite(v) && v > 0); return l.length ? Math.max(...l) : null; };
+/** @param {string | undefined} text @returns {any} parsed JSON of a tool's output, whatever its shape; null when it isn't JSON */
 const json = (text) => { try { return JSON.parse(text); } catch { return null; } };
 
 // `sensors -j`: { chip: { feature: { temp1_input: 45 } } }. CPU chips only for the temperature, every fan.
+/** @param {Record<string, Record<string, Record<string, number>>> | null} j @returns {{ temp: number | null, fan: number | null }} */
 function lmSensors(j) {
+  /** @type {number[]} */
   const temps = [], fans = [];
   for (const [chip, features] of Object.entries(j ?? {})) for (const f of Object.values(features ?? {})) {
     if (!f || typeof f !== "object") continue;
@@ -146,20 +170,24 @@ function lmSensors(j) {
 
 // `ismc fans -o json`: { "Fan 1 Current Speed": { value, quantity, unit }, "Fan Count": ... }; the fastest fan's current speed.
 // Stopped fans have no current speed (iSMC 0.19 on an M3 Pro at rest): 0 while the machine has fans.
+/** @param {{ fans?: Record<string, SmcValue> } & Record<string, SmcValue> | null} j @returns {number | null} */
 function ismcFans(j) {
-  const all = j?.fans ?? j ?? {}, speed = (s) => (typeof s?.quantity === "number" ? s.quantity : num(s?.value));
+  /** @type {Record<string, SmcValue>} */
+  const all = j?.fans ?? j ?? {}, speed = (/** @type {SmcValue} */ s) => (typeof s?.quantity === "number" ? s.quantity : num(s?.value));
   const entries = Object.entries(all).filter(([name]) => !/min|max|target|safe|mode|count|test/i.test(name));
   return max(entries.map(([, s]) => speed(s))) ?? (speed(all["Fan Count"]) > 0 ? 0 : null);
 }
 
 // `ismc temp -o json`: { "CPU Core 2": { quantity: 67 }, ... }. The cores' average (Intel), else the CPU die.
+/** @param {Record<string, SmcValue> | null} j @returns {number | null} */
 function ismcTemp(j) {
-  const all = Object.entries(j ?? {}).filter(([, s]) => typeof s?.quantity === "number"), pick = (re) => all.filter(([name]) => re.test(name)).map(([, s]) => s.quantity);
+  const all = Object.entries(j ?? {}).filter(([, s]) => typeof s?.quantity === "number"), pick = (/** @type {RegExp} */ re) => all.filter(([name]) => re.test(name)).map(([, s]) => s.quantity);
   const cores = pick(/^CPU Core \d+$/);
   return cores.length ? cores.reduce((a, b) => a + b, 0) / cores.length : max(pick(/^CPU (Die|Diode|Package|Virtual Die)/));
 }
 
 // "NVIDIA GeForce RTX 4070, 9, 3174, 12282, 54": name, %, MiB used, MiB total, °C.
+/** @param {string | undefined} line @returns {Gpu | null} */
 function nvidia(line) {
   const [name, pct, used, total, temp] = (line ?? "").split(",").map((s) => s.trim());
   if (num(pct) === null) return null;
@@ -167,6 +195,7 @@ function nvidia(line) {
 }
 
 // "75%; discharging; 8:02 remaining present: true", "100%; charged; 0:00 remaining", "54%; charging; (no estimate)".
+/** @param {string | undefined} line @param {number | null} cycles @returns {Battery | null} */
 function pmset(line, cycles) {
   const pct = num(/(\d+)%/.exec(line ?? "")?.[1]);
   if (pct === null) return null;
@@ -175,8 +204,12 @@ function pmset(line, cycles) {
   return { pct, state, min: min || null, cycles };
 }
 
+/** @param {string} stdout the script's key=value lines @returns {Stats | null} null without CPU, memory or disk */
 export function parseStats(stdout) {
-  const kv = {}, multi = { proc: [], zone: [], vol: [] };
+  /** @type {Record<string, string>} */
+  const kv = {};
+  /** @type {Record<string, string[]>} keys a line can repeat */
+  const multi = { proc: [], zone: [], vol: [] };
   for (const line of stdout.split("\n")) {
     const i = line.indexOf("=");
     if (i < 1) continue;
@@ -185,9 +218,10 @@ export function parseStats(stdout) {
   }
   const cpu = num(kv.cpu), mem = num(kv.mem), disk = num(kv.disk);
   if (cpu === null || mem === null || disk === null) return null;
-  const mm = json(kv.macmon), lm = lmSensors(json(kv.sensors));
+  const mm = /** @type {Macmon | null} */ (json(kv.macmon)), lm = lmSensors(json(kv.sensors));
   const zones = multi.zone.map((z) => z.split(" ")).filter(([type]) => /x86_pkg_temp|cpu|soc|acpitz/i.test(type)).map(([, v]) => Number(v) / 1000);
   const nv = nvidia(kv.nvidia), cycles = num(kv.cycles);
+  /** @type {Gpu | null} */
   let gpu = nv;
   if (!gpu && num(kv.gpu) !== null) gpu = { pct: num(kv.gpu), name: kv.gpuname ?? "", mem: null, temp: null };
   if (!gpu && typeof mm?.gpu_active_ratio === "number") gpu = { pct: Math.round(mm.gpu_active_ratio * 100), name: "", mem: null, temp: null };
@@ -217,6 +251,7 @@ export function parseStats(stdout) {
 // The reading of `machine` (null: this computer), or null when it doesn't answer. `metrics`: the ones switched on.
 // `os`: the machine's, once known: a Windows machine runs PowerShell straight away, without Git Bash first.
 // `ident`: also its architecture and virtualization, which don't change: read once per machine.
+/** @param {string | null} machine @param {string[]} [metrics] @param {string | null} [os] @param {boolean} [ident] @returns {Promise<Stats | null>} */
 export async function readStats(machine, metrics = METRICS, os = null, ident = false) {
   const m = [...metrics.filter((k) => METRICS.includes(k)), ...(ident ? ["ident"] : [])].join(" "), ps = `$env:SP_M = '${m}'\n${await windowsScript()}`;
   const r = os === "windows" || (!machine && window()?.platform === "windows")
@@ -226,6 +261,7 @@ export async function readStats(machine, metrics = METRICS, os = null, ident = f
 }
 
 // The address the machine reaches the internet from. It calls an outside service: only when asked for.
+/** @param {string | null} machine @returns {Promise<string | null>} */
 export async function readPublicIp(machine) {
   const r = await exec("curl", ["-s", "-m", "2", "https://api.ipify.org"], { on: machine, timeout: 5000 });
   const ip = r.stdout.trim();

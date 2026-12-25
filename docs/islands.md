@@ -18,7 +18,8 @@ trying another layout, use Herdr's layout switch (**Cmd+Shift+L** in the setup's
 ## Requirements
 
 - Herdr with the setup installed. macOS, Linux or Windows.
-- git, for the Changes tab, the worktree items of the space menu and the git line of the spaces list.
+- git, for the Changes tab, the worktree and Clean up branches… items of the space menu and the git line of the spaces
+  list.
 - The JetBrainsMono Nerd Font, installed by the installer, for code, paths and counters.
 
 ## Layout map
@@ -58,7 +59,8 @@ becomes restore when the window is maximised). Dragging the top of the rail, the
 Folded (the default), the rail shows one tile per space:
 
 - the first letter of the space's name; the shown space is tinted with the accent colour and outlined;
-- a small mark at the top right when an agent in the space is working, waiting for input, or done;
+- a small mark at the top right when an agent in the space is working, waiting for input, or done; a violet clipboard
+  when a [Plannotator review](reviews.md) waits there (a blocked agent's red mark stays first);
 - no tooltip: resting on a tile unfolds the drawer. When the rail stays folded (for example with the pointer at the
   very edge of the window), a card beside the tile shows the space's name, its branch or folder, and its agent's
   state;
@@ -81,7 +83,7 @@ shows:
 - one row per space: the letter tile with its agent mark, the name, and a second line. The second line is a yellow
   pill with the branch and ahead / behind counts (for example "feat/wishlist ↑2 ↓1") when the branch is unusual
   (not main or master, not the space's own name) or not in sync; otherwise a short agent state (**agent working**,
-  **agent blocked**, **agent done**), the branch, or the folder;
+  **agent blocked**, **agent done**, **review waiting**), the branch, or the folder;
 - worktree spaces are listed right under the space of their main checkout, indented, with a branch icon;
 - drag a row onto another row of the same machine to reorder spaces (an accent line shows where it lands).
 
@@ -95,6 +97,7 @@ the name appears next to the icon. Resting on them unfolds the drawer, the same 
 
 | Button | Opens | Marks |
 |--------|-------|-------|
+| **Reviews** (clipboard with a check; labelled "3 reviews waiting", or with a single review its title, space and age) | The [reviews list](reviews.md). Only shown while a Plannotator review waits. | Violet, with a count; amber when the only reviews left belong to machines that stopped answering |
 | **Containers** (orbit icon for OrbStack, Docker mark otherwise; labelled with the runtime and its version, e.g. "OrbStack 2.2.5") | The [Containers window](containers.md) for the shown space's machine. Only shown when that machine has Docker. | Accent dot and "{runtime} {version} available" when an OrbStack, Docker Desktop or Docker Engine update is out |
 | **Volchan's Herd** | The [Volchan's Herd window](volchan-herd.md); its Appearance section holds the [wallpaper](wallpaper.md) settings | Accent icon and a small mark while something is left: agents not chosen yet, settings to do, optional mods still to decide (**Never** doesn't count), even if the window was never opened |
 | **Revive** | The [Revive window](revive.md). Only shown when Revive is installed. | |
@@ -206,10 +209,14 @@ A small menu opens at the pointer. Each item shows its keyboard shortcut when it
   selection; in programs that take the mouse, like Claude Code, select with Shift+drag), **Paste**, **Select all**, then **Rename**, **Split right**, **Split down**, **Zoom**, where
   right-clicks go, **Close pane** (red).
 - **Space menu** (right-click a space tile or row): **Rename**; when the space's folder is in a git repository, **New
-  worktree** and **Open a worktree**; when it is a linked worktree, **Remove the worktree**; then **Browser…** (opens
-  [Volchan's Herd › Browsers](volchan-herd.md#browsers) with an exception for the space's folder), then **Close space**
-  (red, Herdr asks for confirmation). The worktree items open Herdr's worktree dialog. They appear a moment after the
-  menu opens, once git has answered.
+  worktree** and **Open a worktree**; when it is a linked worktree, **Remove the worktree**; in a git repository,
+  **Clean up branches…** (opens the [branch clean-up](branch-cleanup.md) dialog); then **Browser…** (opens
+  [Volchan's Herd › Browsers](volchan-herd.md#browsers) with an exception for the space's folder); **Claude account…**
+  when the space's machine has Claude account rules by folder, with the account new agents there get on the right
+  (amber "{account}, not signed in" when it has no login; opens
+  [Volchan's Herd › Claude accounts](volchan-herd.md#claude-accounts) on the folder's rule); then **Close space**
+  (red, Herdr asks for confirmation). The worktree items open Herdr's worktree dialog. They and Clean up branches…
+  appear a moment after the menu opens, once git has answered.
 
 ## Notifications
 
@@ -300,7 +307,7 @@ islands-rail-foot.png: the drawer open on the rail foot, labels visible (Docker 
 islands-topbar.png: the top bar alone: space name "acme-shop", tabs "auth refactor" (active, with x), "release notes" (waiting mark), "flaky tests" (done mark), "server", then +, and on the right the Commands box with ⇧⌘P.
 islands-pane-headers.png: a tab split in two: left Claude Code pane header "Claude Code · Refactor auth middleware", ~/code/acme-shop, working mark; right zsh pane in ~/code/acme-shop/packages/server, hovered so the four buttons show; the left pane focused with its outline.
 islands-changes.png: the Files island on the Changes tab for a demo repo: 5 files (one A new, three M, one D), +/- counts, the first file's diff shown, commit message typed in the field, Commit enabled. The segment shows "Changes 5".
-islands-menu-space.png: the space menu opened on a space in a git repository: Rename (Shift F2 chip), New worktree, Open a worktree, Browser…, Close space in red; keyboard highlight on New worktree.
+islands-menu-space.png: the space menu opened on a space in a git repository: Rename (Shift F2 chip), New worktree, Open a worktree, Clean up branches…, Browser…, Close space in red; keyboard highlight on New worktree.
 islands-toast.png: two notifications stacked: the info "Volchan's Herd update" with Open and its time bar, and a red error notification without bar.
 islands-drag.png: mid-drag of the Pull requests block: the dashed outline in the left column under the Files island, a ghost card of the block (no pointer shown).
 -->

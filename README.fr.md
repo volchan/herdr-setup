@@ -35,8 +35,10 @@ sur macOS (Apple silicon), Linux (x86_64, arm64) et Windows (x86_64), en anglais
 |-----|---------------|
 | [Volchan's Herd](docs/volchan-herd.fr.md) | L'accueil du setup : agents, connexions, navigateurs par dossier, apparence, Revive, mods optionnels, machines, sauvegarde et désinstallation |
 | [Mises à jour](docs/mod-updates.fr.md) | Mises à jour du setup et de chaque mod externe qu'il suit, avec ce qui a changé |
+| [Relectures](docs/reviews.fr.md) | Les relectures Plannotator en attente sur chaque machine, dans un bouton du rail, avec une marque violette sur leur space |
 | [Fond d'écran](docs/wallpaper.fr.md) | L'image de fond de la fenêtre, son ajustement et l'opacité des îlots |
 | [Islands](docs/islands.fr.md) | L'apparence en îlots : barre latérale, rail, onglets, spaces, liste des agents, panes, menus, notifications |
+| [Nettoyage des branches](docs/branch-cleanup.fr.md) | Depuis le menu du space : supprimer les branches fusionnées d'un dépôt, celles disparues du dépôt distant et les vieux worktrees, ce qui est sûr coché d'office |
 
 **Optionnels, proposés dans la fenêtre Volchan's Herd**
 
@@ -181,7 +183,7 @@ Après confirmation, le setup :
 1. remet en place le dossier Herdr d'avant le setup (`~/.config/herdr-app.backup-before-volchan-herd`),
 2. garde le dossier actuel à côté, dans `~/.config/herdr-app.removed-<date>` : rien n'est supprimé,
 3. retire ce que le setup avait ajouté à Claude Code dans chacun de ses comptes (hooks, environnement, plugin de la
-   barre de session) et, sur Windows, les tâches de la garde du core (une demande d'autorisation),
+   barre de session, ligne Plannotator du `CLAUDE.md` si elle n'a pas été modifiée) et, sur Windows, les tâches de la garde du core (une demande d'autorisation),
 4. redémarre Herdr.
 
 À la main : `python3 setup/configure.py --uninstall --restart`.
@@ -216,8 +218,12 @@ de la même façon partout :
 
 Ce que le setup en fait :
 
-- L'installeur ajoute ses réglages Claude Code (pages ouvertes sur la machine qui affiche, plugin de la barre de
-  session) à chaque compte, et la désinstallation les retire de chaque compte. Avec plusieurs comptes, la fenêtre
+- L'installeur ajoute ses réglages Claude Code (pages ouvertes sur la machine qui affiche, un port libre pour chaque
+  relecture Plannotator, plugin de la barre de session) à chaque compte, et la désinstallation les retire de chaque
+  compte. Quand Plannotator est installé, il ajoute aussi une ligne au `CLAUDE.md` du compte, pour que les agents lisent
+  l'adresse d'une relecture au lieu de supposer un port : « Never pick or assume a Plannotator port: read the review's
+  URL (`url`) in `~/.plannotator/sessions/<pid>.json`. » Une ligne qui cite déjà `~/.plannotator/sessions` ou
+  `PLANNOTATOR_PORT`, modifiée ou non, est laissée telle quelle et rien n'est ajouté. Avec plusieurs comptes, la fenêtre
   Volchan's Herd les liste sous Claude Code dans [Agents](docs/volchan-herd.fr.md#agents), chacun avec une case, tous
   cochés par défaut : le setup va dans ceux qui sont cochés et sort des autres. Un compte trouvé plus tard reçoit les
   réglages à l'installation ou à la mise à jour suivante.
@@ -226,7 +232,31 @@ Ce que le setup en fait :
 - La [feuille de temps](docs/timesheet.fr.md) les liste dans ses réglages Agent, chacun avec son accès à Atiméüs, et
   appelle Atiméüs avec celui choisi.
 - Claude Code tourne sous le compte par défaut avec `CLAUDE_CONFIG_DIR` effacé (sur macOS, le régler sur `~/.claude`
-  est une autre connexion), sous les autres avec la variable réglée, quoi que le profil shell exporte.
+  est une autre connexion), sous les autres avec la variable réglée. Une session prend ce que son environnement
+  contient au lancement de `claude` : l'export d'un profil shell, un outil comme direnv ou mise, ou les règles par
+  dossier ci-dessous.
+
+### Compte par dossier
+
+La page [Comptes Claude](docs/volchan-herd.fr.md#comptes-claude) de Volchan's Herd donne un compte à des dossiers : un
+agent lancé sous `~/work/acme` tourne sur `~/.claude-acme`, les autres dossiers sur le compte par défaut. Le dossier le
+plus profond l'emporte. Les règles sont gardées par machine, machines distantes comprises (écrites depuis le Mac ou le
+PC qui fait tourner Herdr, par son lien SSH), dans `~/.local/state/herdr/claude-accounts.json`.
+
+- Elles s'appliquent partout où `claude` démarre : nouvel agent et Revive de Herdr, un terminal, le terminal d'un
+  éditeur. La page écrit `claude-accounts.sh` (et `claude-accounts.ps1` sous Windows) à côté des règles, et une ligne
+  en tête de `.zshenv`, `.bashrc` (quand bash sert), du premier de `.bash_profile` / `.bash_login` / `.profile` et des
+  profils PowerShell le charge. La ligne finit par `# herdr claude accounts` ; la désinstallation la retire.
+- Un `CLAUDE_CONFIG_DIR` réglé de l'extérieur (un export personnel, direnv, une commande lancée par
+  `CLAUDE_CONFIG_DIR=… claude`) passe avant les règles.
+- Une session Claude Code en cours garde son compte : les shells qu'elle lance (statusline, hooks, son outil Bash)
+  ne suivent pas le dossier où ils tournent.
+- Une autre façon qui choisit déjà le compte selon le dossier (direnv, mise, un hook dans un profil shell, un outil
+  comme claudenv, le mod Claude Accounts) est nommée dans [Agents](docs/volchan-herd.fr.md#agents) et gardée : ses
+  dossiers peuvent être copiés dans les règles, ses fichiers ne sont pas touchés. Les sélecteurs de compte (qui
+  changent qui est connecté à un même dossier de config) laissent les règles désactivées par défaut : ensemble, un
+  dossier peut s'ouvrir sur le mauvais compte.
+- Un compte donné à un dossier reçoit les réglages du setup (`--claude-on`). fish n'est pas couvert.
 
 ## Mods externes
 
@@ -248,6 +278,7 @@ chacun est décrit dans sa documentation.
 | `python3 setup/configure.py --never a,b` | Ne plus proposer ces mods |
 | `python3 setup/configure.py --agents claude,codex --main claude` | Choisir les agents avec lesquels le setup travaille |
 | `… --claude-accounts ~/.claude,~/.claude-work` | Avec `--agents` : les comptes Claude Code dans lesquels le setup va (voir [Plusieurs comptes Claude Code](#plusieurs-comptes-claude-code)) |
+| `python3 setup/configure.py --claude-on ~/.claude-acme` | Ajouter les réglages du setup à ces comptes Claude Code (la page Comptes Claude le lance pour un compte donné à un dossier) |
 | `python3 setup/configure.py --check` | Chercher une version plus récente (JSON) |
 | `python3 setup/configure.py --update` | Mettre à jour, en gardant les mods installés et les choix précédents |
 | `python3 setup/configure.py --doctor` | Afficher ce qui est installé et ce dont chaque mod a encore besoin (JSON) |

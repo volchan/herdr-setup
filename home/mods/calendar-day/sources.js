@@ -6,12 +6,31 @@ import { readIcs } from "./ical.js";
 import { t } from "./i18n.js";
 import { openLink } from "./open-url.js";
 
+/** @typedef {import("gpui-kit").AsyncContext} AsyncContext */
+/** @typedef {"macos" | "ical" | "outlook"} SourceType */
+/** @typedef {{ id: string, type: SourceType, enabled: boolean, name?: string, url?: string, google?: boolean }} Source url: an iCal source's address (a secret). */
+/** @typedef {{ enabled: boolean, sound: boolean, kinds: Record<string, boolean> }} Alerts kinds: "10", "1", "now", "overlap". */
+/** @typedef {{ start: string, end: string }} Hours "HH:MM" each. */
+/** @typedef {{ sources: Source[], hidden: string[], alerts: Alerts, hours: Hours }} CalConfig hidden: "sourceId|calendar". */
+/** @typedef {{ name: string, status: number }} Attendee status: 2 accepted, 3 declined, 4 tentative (the macOS helper's). */
+/**
+ * An event as the sources give it (ISO times).
+ * @typedef {{ title: string, start: string, end: string, allDay: boolean, calendar?: string, location?: string, notes?: string,
+ *   url?: string, organizer?: string, attendees?: Attendee[], source?: string }} CalEvent
+ */
+/** @typedef {{ calendars: string[], events: CalEvent[], next: CalEvent | null }} SourceRead */
+/** @typedef {{ calendars: string[], count: number, error: string | null }} SourceStatus */
+/** @typedef {{ events: CalEvent[], next: CalEvent | null, none: boolean, error: string | null, sources: Record<string, SourceStatus> }} DayData */
+
 const MIN = 60000;
+/** @returns {([string, string] | [string, string, string])[]} [kind, label, description?] */
 export const KINDS = () => [["10", t("kinds.10")], ["1", t("kinds.1")], ["now", t("kinds.now")], ["overlap", t("kinds.overlap"), t("kinds.overlapSub")]];
+/** @param {SourceType} type @returns {string} */
 export const typeName = (type) => ({ macos: t("types.macos"), ical: t("types.ical"), outlook: t("types.outlook") })[type];
 export const platform = () => window()?.platform ?? "macos";
 const configPath = () => `${appHome()}/data/calendar-day.json`;
 
+/** @param {Partial<CalConfig> | null | undefined} c @returns {CalConfig} */
 function normalize(c) {
   const alerts = { enabled: true, sound: true, ...c?.alerts };
   alerts.kinds = Object.fromEntries(KINDS().map(([k]) => [k, c?.alerts?.kinds?.[k] !== false]));
@@ -22,6 +41,7 @@ function normalize(c) {
 // The work day, "HH:MM" each way: the frieze spans it, and past its end the bar says the day is over.
 export const WORK_DAY = { start: "09:00", end: "18:00" };
 // "9", "9:30", "09h30", "18h" → minutes since midnight; null when it isn't a time of day.
+/** @param {unknown} text @returns {number | null} */
 export function minutesOf(text) {
   const m = /^(\d{1,2})(?:\s*[:hH.]\s*(\d{2})?)?$/.exec(String(text ?? "").trim());
   if (!m) return null;
@@ -29,25 +49,29 @@ export function minutesOf(text) {
   return Number(m[2] ?? 0) < 60 && v <= 24 * 60 ? v : null;
 }
 // Both ends as minutes, or null when either is unreadable or the end isn't after the start.
+/** @param {unknown} start @param {unknown} end @returns {{ start: number, end: number } | null} */
 export function workHours(start, end) {
   const s = minutesOf(start), e = minutesOf(end);
   return s !== null && e !== null && e > s ? { start: s, end: e } : null;
 }
 
 // What writeTextFile compares against: the file as last read or written.
+/** @type {string | null} */
 let snapshot = null;
 
 // null: nothing set up yet.
+/** @returns {Promise<CalConfig | null>} */
 export async function readConfig() {
-  const raw = await readTextFile(configPath()).catch(() => null);
+  const raw = await readTextFile(configPath()).catch(() => /** @type {string | null} */ (null));
   snapshot = raw;
   try { return raw ? normalize(JSON.parse(raw)) : null; } catch { return null; }
 }
 
+/** @param {CalConfig} cfg */
 export async function writeConfig(cfg) {
   const text = `${JSON.stringify(cfg, null, 2)}\n`;
   try { await writeTextFile(configPath(), text, snapshot); }
-  catch { snapshot = await readTextFile(configPath()).catch(() => null); await writeTextFile(configPath(), text, snapshot); }
+  catch { snapshot = await readTextFile(configPath()).catch(() => /** @type {string | null} */ (null)); await writeTextFile(configPath(), text, snapshot); }
   snapshot = text;
   // The iCal addresses are secrets: the file for its owner only (Windows: the profile folder is already private).
   if (platform() !== "windows") await exec("chmod", ["600", configPath()]).catch(() => {});
@@ -55,18 +79,22 @@ export async function writeConfig(cfg) {
 
 // The first setup: the macOS Calendar where there is one, keeping the calendars the old
 // mods/calendar-day/config.json listed. `migrated`: there was such a list, so nothing to ask.
+/** @param {AsyncContext} cx @returns {Promise<{ cfg: CalConfig, migrated: boolean }>} */
 export async function firstConfig(cx) {
   const cfg = normalize({ sources: platform() === "macos" ? [{ id: "macos", type: "macos", enabled: true }] : [] });
+  /** @type {string[] | null} */
   let legacy = null;
   try { legacy = JSON.parse(await readTextFile(`${appHome()}/mods/calendar-day/config.json`) ?? "null")?.calendars; } catch {}
   if (!legacy?.length || platform() !== "macos") return { cfg, migrated: false };
-  const { calendars = [] } = await readSource(cfg.sources[0], cx).catch(() => ({}));
+  const { calendars = [] } = await readSource(cfg.sources[0], cx).catch(() => /** @type {Partial<SourceRead>} */ ({}));
   cfg.hidden = calendars.filter((c) => !legacy.includes(c)).map((c) => `macos|${c}`);
   return { cfg, migrated: true };
 }
 
 // Shared by every copy (the island and the side block both poll): one read per source at a time.
+/** @type {Map<string, { at: number, value: Promise<SourceRead> }>} */
 const cache = new Map();
+/** @param {string} key @param {number} ms @param {() => Promise<SourceRead>} load @returns {Promise<SourceRead>} */
 function cached(key, ms, load) {
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < ms) return hit.value;
@@ -76,20 +104,26 @@ function cached(key, ms, load) {
   return value;
 }
 
-const within = (cx, ms, p) => Promise.race([p, new Promise((_ok, no) => cx.timer.after(ms, () => no(new Error(t("err.noAnswer")))))]);
+/** @template T @param {AsyncContext} cx @param {number} ms @param {Promise<T>} p @returns {Promise<T>} */
+const within = (cx, ms, p) => Promise.race([p, new Promise((/** @type {(v: T) => void} */ _ok, /** @type {(e: Error) => void} */ no) => cx.timer.after(ms, () => no(new Error(t("err.noAnswer")))))]);
 const today = () => new Date().toDateString();
 
+/** @returns {Promise<SourceRead>} */
 async function readMac() {
   // through herdr-core: macOS grants Calendar access to it, not to the window app
   const raw = JSON.parse((await hc(["exec", `${appHome()}/data/calendar/today`])).stdout);
   if (raw.error) throw new Error(raw.error === "denied" ? t("err.denied") : raw.error);
-  return { calendars: [...new Set((raw.calendars ?? []).map((c) => c.title))], events: raw.events ?? [], next: raw.next ?? null };
+  return { calendars: [...new Set((raw.calendars ?? []).map((/** @type {{ title: string }} */ c) => c.title))], events: raw.events ?? [], next: raw.next ?? null };
 }
 
+/** @param {string} url */
 export const httpUrl = (url) => url.trim().replace(/^webcal:/i, "https:");
+/** @param {string} url */
 const host = (url) => /^[a-z]+:\/\/([^/?#:]+)/i.exec(url.trim())?.[1] ?? "";
+/** @param {string} url */
 export const masked = (url) => `${host(url) || t("err.address")}/…`;
 
+/** @param {string} url @returns {Promise<string>} the body */
 async function download(url) {
   const u = httpUrl(url);
   if (!/^https?:\/\/[^/]+/i.test(u)) throw new Error(t("err.badScheme"));
@@ -101,12 +135,14 @@ async function download(url) {
   return body;
 }
 
+/** @param {string} body @param {Source} src @param {AsyncContext} cx @returns {Promise<SourceRead>} */
 async function fromIcal(body, src, cx) {
-  const r = await readIcs(body, new Date(), () => cx.sleep(0)), name = r.name || src.name || "iCal", tag = (e) => ({ ...e, calendar: name, attendees: [] });
+  const r = await readIcs(body, new Date(), () => cx.sleep(0)), name = r.name || src.name || "iCal", tag = (/** @type {import("./ical.js").IcsEvent} */ e) => /** @type {CalEvent} */ ({ ...e, calendar: name, attendees: [] });
   return { calendars: [name], events: r.events.map(tag), next: r.next && tag(r.next) };
 }
 
 // The setup's test: always a fresh download, which the polling then reuses.
+/** @param {Source} src @param {AsyncContext} cx @returns {Promise<SourceRead>} */
 export async function testIcal(src, cx) {
   const value = within(cx, 20000, download(src.url)).then((body) => fromIcal(body, src, cx));
   const r = await value;
@@ -146,7 +182,9 @@ try {
 } catch { '{"error":"com"}' }`;
 
 const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+/** @param {string} s @returns {string} */
 function utf16Base64(s) {
+  /** @type {number[]} */
   const b = [];
   for (let i = 0; i < s.length; i++) b.push(s.charCodeAt(i) & 255, s.charCodeAt(i) >> 8);
   let out = "";
@@ -156,9 +194,11 @@ function utf16Base64(s) {
   }
   return out;
 }
+/** @returns {[string, string[]]} */
 export const outlookCommand = () => ["powershell", ["-NoProfile", "-NonInteractive", "-EncodedCommand", utf16Base64(OUTLOOK)]];
 
 export const outlookMissing = () => t("err.outlookMissing");
+/** @returns {Promise<SourceRead>} */
 async function readOutlook() {
   const [cmd, args] = outlookCommand();
   const raw = JSON.parse((await exec(cmd, args, { timeout: 60000 })).stdout.trim() || "{}");
@@ -167,11 +207,13 @@ async function readOutlook() {
 }
 
 // Whether classic Outlook (the one with COM) is installed: a registry key, no Outlook start.
+/** @returns {Promise<boolean>} */
 export async function outlookInstalled() {
   if (platform() !== "windows") return false;
   return (await exec("reg", ["query", "HKCR\\Outlook.Application\\CLSID"]).catch(() => ({ code: 1 }))).code === 0;
 }
 
+/** @param {Source} src @param {AsyncContext} cx @returns {Promise<SourceRead>} */
 export function readSource(src, cx) {
   if (src.type === "macos") return within(cx, 30000, cached("macos", 20000, readMac));
   if (src.type === "outlook") return within(cx, 70000, cached("outlook", 2 * MIN, readOutlook));
@@ -181,19 +223,25 @@ export function readSource(src, cx) {
 
 // Every enabled source, merged: hidden calendars left out, the same title at the same time kept once.
 // `sources`: what each one gave, for the setup ({ calendars, count, error }).
+/** @param {CalConfig} cfg @param {AsyncContext} cx @returns {Promise<DayData>} */
 export async function readAll(cfg, cx) {
   const hidden = new Set(cfg.hidden), on = cfg.sources.filter((s) => s.enabled);
-  const results = await Promise.all(on.map((s) => readSource(s, cx).then((r) => ({ s, ...r }), (e) => ({ s, error: e?.message ?? String(e), calendars: [], events: [] }))));
+  /** @typedef {SourceRead & { s: Source, error?: string }} ReadResult */
+  const results = await Promise.all(on.map((s) => readSource(s, cx).then((r) => /** @type {ReadResult} */ ({ s, ...r }), (e) => /** @type {ReadResult} */ ({ s, error: e?.message ?? String(e), calendars: [], events: [] }))));
+  /** @param {Source} s @param {CalEvent} e */
   const shown = (s, e) => !hidden.has(`${s.id}|${e.calendar}`);
-  const seen = new Set(), events = [];
+  /** @type {Set<string>} */
+  const seen = new Set();
+  /** @type {CalEvent[]} */
+  const events = [];
   for (const { s, events: list } of results) for (const e of list) {
     const key = `${e.title}|${new Date(e.start).getTime()}`;
     if (!shown(s, e) || seen.has(key)) continue;
     seen.add(key);
     events.push({ ...e, source: s.id, title: e.title || t("untitled") });
   }
-  events.sort((a, b) => new Date(a.start) - new Date(b.start));
-  const next = results.filter((r) => r.next && shown(r.s, r.next)).map((r) => r.next).sort((a, b) => new Date(a.start) - new Date(b.start))[0] ?? null;
+  events.sort((a, b) => new Date(a.start).getTime() - new Date(b.start).getTime());
+  const next = results.filter((r) => r.next && shown(r.s, r.next)).map((r) => r.next).sort((a, b) => new Date(a.start).getTime() - new Date(b.start).getTime())[0] ?? null;
   const failed = results.filter((r) => r.error);
   return {
     events, next, none: !on.length,
@@ -203,23 +251,29 @@ export async function readAll(cfg, cx) {
 }
 
 // Through the browser chosen for the active space's folder (Volchan's Herd › Browsers), else as before.
+/** @param {string} url */
 export function openUrl(url) {
   const s = spaces().find((x) => x.active);
   openLink(url, { kind: "all", folder: s?.folder || null, machine: s?.machine ?? null }, () => openDirect(url));
 }
 
+/** @param {string} url */
 function openDirect(url) {
   const p = platform();
   // never cmd /c start: it reads & in a URL as a command separator
+  /** @type {[string, string[]]} */
   const [cmd, args] = p === "windows" ? ["rundll32", ["url.dll,FileProtocolHandler", url]] : [p === "linux" ? "xdg-open" : "open", [url]];
   exec(cmd, args).catch(() => {});
 }
 
+/** @type {[RegExp, string][]} */
 const WEB = [[/(^|\.)google\.com$/i, "https://calendar.google.com/"], [/^outlook\.live\.com$/i, "https://outlook.live.com/calendar/"],
   [/^outlook\.office(365)?\.com$/i, "https://outlook.office.com/calendar/"], [/(^|\.)icloud\.com$/i, "https://www.icloud.com/calendar/"]];
 
 // "Ouvrir le calendrier": the calendar app of an enabled source, else the web page of the first iCal one; null: no button.
+/** @param {CalConfig | null | undefined} cfg @returns {(() => unknown) | null} */
 export function calendarApp(cfg) {
+  /** @param {SourceType} type */
   const on = (type) => cfg?.sources.some((s) => s.type === type && s.enabled);
   if (platform() === "macos" && on("macos")) return () => exec("open", ["-a", "Calendar"]).catch(() => {});
   if (platform() === "windows" && on("outlook")) return () => exec("powershell", ["-NoProfile", "-Command", "Start-Process outlook.exe -ArgumentList '/select','outlook:calendar'"]).catch(() => {});
@@ -228,9 +282,10 @@ export function calendarApp(cfg) {
 }
 
 // A light sound ahead, a clearer one at the start, a low one for an overrun. Herdr's sound setting wins.
+/** @param {string} kind "10", "1", "now" or "overlap" @param {CalConfig | null | undefined} cfg */
 export function playAlert(kind, cfg) {
-  if (settings()?.sounds?.enabled === false || cfg?.alerts?.sound === false) return;
-  const tone = { 10: 0, 1: 1, now: 1, overlap: 2 }[kind] ?? 1, p = platform();
+  if (/** @type {{ sounds?: { enabled?: boolean } }} */ (settings())?.sounds?.enabled === false || cfg?.alerts?.sound === false) return;
+  const tone = /** @type {Record<string, number>} */ ({ 10: 0, 1: 1, now: 1, overlap: 2 })[kind] ?? 1, p = platform();
   if (p === "macos") return exec("afplay", [`/System/Library/Sounds/${["Tink", "Glass", "Basso"][tone]}.aiff`]).catch(() => {});
   if (p === "windows") return exec("powershell", ["-NoProfile", "-NonInteractive", "-Command", `(New-Object Media.SoundPlayer 'C:\\Windows\\Media\\${["Windows Notify Calendar", "Windows Notify System Generic", "Windows Exclamation"][tone]}.wav').PlaySync()`]).catch(() => {});
   const name = ["message-new-instant", "complete", "dialog-warning"][tone];

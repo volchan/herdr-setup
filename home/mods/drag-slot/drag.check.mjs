@@ -1,4 +1,5 @@
 // Self-check of drag.js with a fake "herdr" and layout: node mods/drag-slot/drag.check.mjs
+// @ts-nocheck: a Node script, while jsconfig.json describes the Herdr runtime (no fs, assert, URL or setTimeout types there)
 import fs from "fs"; import os from "os"; import path from "path"; import assert from "assert";
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "drag-check-"));

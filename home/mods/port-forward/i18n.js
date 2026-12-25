@@ -4,20 +4,37 @@
 import { readTextFile, appHome, exec, window, shared } from "herdr";
 
 const I18N_MOD = "port-forward";
-let LANG = "fr", STRS = null, SYS_LANG = null;
+/** @typedef {"fr" | "en"} Lang */
+/** @typedef {Record<string, string>} Strings one language's texts: flat dotted keys */
+/** @type {Lang} */
+let LANG = "fr";
+/** @type {{ fr: Strings, en: Strings } | null} */
+let STRS = null;
+/** @type {Lang | null} */
+let SYS_LANG = null;
 
-export const lang = () => (shared("i18n.lang") === "en" || shared("i18n.lang") === "fr" ? shared("i18n.lang") : LANG);
+/** @returns {Lang} */
+export const lang = () => (shared("i18n.lang") === "en" || shared("i18n.lang") === "fr" ? /** @type {Lang} */ (shared("i18n.lang")) : LANG);
 
-// t("key", { name }) fills {name}; with { n } it takes "key.one" or "key.other" when they exist.
+/**
+ * t("key", { name }) fills {name}; with { n } it takes "key.one" or "key.other" when they exist.
+ * @param {string} key
+ * @param {Record<string, unknown>} [vars] n: a count (a number, or one already formatted: "0,5")
+ * @returns {string}
+ */
 export const t = (key, vars = {}) => {
   if (!STRS) return "";
   const l = lang(), STR = STRS[l];
-  const n = vars.n, form = n === undefined ? key : `${key}.${(l === "fr" ? n < 2 : n === 1) ? "one" : "other"}`;
+  const n = /** @type {number} the comparisons coerce a formatted count */ (vars.n), form = n === undefined ? key : `${key}.${(l === "fr" ? n < 2 : n === 1) ? "one" : "other"}`;
   return (STR[form] ?? STR[key] ?? key).replace(/\{(\w+)\}/g, (m, k) => String(vars[k] ?? m));
 };
 
-// Once per view, every await before the strings change (a render never sees half of them).
+/**
+ * Once per view, every await before the strings change (a render never sees half of them).
+ * @returns {Promise<void>}
+ */
 export async function loadStrings() {
+  /** @type {(p: string) => Promise<any>} JSON, null when missing or broken */
   const read = async (p) => { try { return JSON.parse(await readTextFile(p)); } catch { return null; } };
   let lang = (await read(`${appHome()}/setup.json`))?.lang;
   if (lang !== "fr" && lang !== "en") lang = SYS_LANG ??= await systemLang();
@@ -25,11 +42,12 @@ export async function loadStrings() {
   LANG = lang; STRS = { fr: fr ?? {}, en: en ?? {} };
 }
 
+/** @returns {Promise<Lang>} */
 async function systemLang() {
   const os = window()?.platform;
   const r = await (os === "macos" ? exec("defaults", ["read", "-g", "AppleLanguages"], { timeout: 5000 })
     : os === "windows" ? exec("reg", ["query", "HKCU\\Control Panel\\International", "/v", "LocaleName"], { timeout: 5000 })
-    : exec("sh", ["-c", 'echo "${LC_ALL:-${LC_MESSAGES:-$LANG}}"'], { timeout: 5000 })).catch(() => null);
+    : exec("sh", ["-c", 'echo "${LC_ALL:-${LC_MESSAGES:-$LANG}}"'], { timeout: 5000 })).catch(() => /** @type {null} */ (null));
   const code = /(?:^|[\s"(])([a-z]{2})(?:[-_][A-Za-z]+)?(?=[\s".,]|$)/m.exec(r?.stdout ?? "")?.[1];
   return code === "fr" ? "fr" : "en";
 }

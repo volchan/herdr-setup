@@ -1,29 +1,46 @@
 diff --git a/i18n.js b/i18n.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..de47ce0bb447862ea9950720f19e8ed9bef53f52
+index 0000000000000000000000000000000000000000..b8f80a2293af2ec46fd4aea07f34bc01cf975fed
 --- /dev/null
 +++ b/i18n.js
-@@ -0,0 +1,35 @@
+@@ -0,0 +1,53 @@
 +// The same file in every Volchan's Herd mod but for I18N_MOD (mods can't import each other). Texts come from
 +// i18n/<lang>.json; the language is Volchan's Herd's FR / EN switch (shared "i18n.lang", every mod redraws at once),
 +// else setup.json's "lang", else the system's (French when it can't be told).
 +import { readTextFile, appHome, exec, window, shared } from "herdr";
 +
 +const I18N_MOD = "file-icons";
-+let LANG = "fr", STRS = null, SYS_LANG = null;
++/** @typedef {"fr" | "en"} Lang */
++/** @typedef {Record<string, string>} Strings one language's texts: flat dotted keys */
++/** @type {Lang} */
++let LANG = "fr";
++/** @type {{ fr: Strings, en: Strings } | null} */
++let STRS = null;
++/** @type {Lang | null} */
++let SYS_LANG = null;
 +
-+export const lang = () => (shared("i18n.lang") === "en" || shared("i18n.lang") === "fr" ? shared("i18n.lang") : LANG);
++/** @returns {Lang} */
++export const lang = () => (shared("i18n.lang") === "en" || shared("i18n.lang") === "fr" ? /** @type {Lang} */ (shared("i18n.lang")) : LANG);
 +
-+// t("key", { name }) fills {name}; with { n } it takes "key.one" or "key.other" when they exist.
++/**
++ * t("key", { name }) fills {name}; with { n } it takes "key.one" or "key.other" when they exist.
++ * @param {string} key
++ * @param {Record<string, unknown>} [vars] n: a count (a number, or one already formatted: "0,5")
++ * @returns {string}
++ */
 +export const t = (key, vars = {}) => {
 +  if (!STRS) return "";
 +  const l = lang(), STR = STRS[l];
-+  const n = vars.n, form = n === undefined ? key : `${key}.${(l === "fr" ? n < 2 : n === 1) ? "one" : "other"}`;
++  const n = /** @type {number} the comparisons coerce a formatted count */ (vars.n), form = n === undefined ? key : `${key}.${(l === "fr" ? n < 2 : n === 1) ? "one" : "other"}`;
 +  return (STR[form] ?? STR[key] ?? key).replace(/\{(\w+)\}/g, (m, k) => String(vars[k] ?? m));
 +};
 +
-+// Once per view, every await before the strings change (a render never sees half of them).
++/**
++ * Once per view, every await before the strings change (a render never sees half of them).
++ * @returns {Promise<void>}
++ */
 +export async function loadStrings() {
++  /** @type {(p: string) => Promise<any>} JSON, null when missing or broken */
 +  const read = async (p) => { try { return JSON.parse(await readTextFile(p)); } catch { return null; } };
 +  let lang = (await read(`${appHome()}/setup.json`))?.lang;
 +  if (lang !== "fr" && lang !== "en") lang = SYS_LANG ??= await systemLang();
@@ -31,11 +48,12 @@ index 0000000000000000000000000000000000000000..de47ce0bb447862ea9950720f19e8ed9
 +  LANG = lang; STRS = { fr: fr ?? {}, en: en ?? {} };
 +}
 +
++/** @returns {Promise<Lang>} */
 +async function systemLang() {
 +  const os = window()?.platform;
 +  const r = await (os === "macos" ? exec("defaults", ["read", "-g", "AppleLanguages"], { timeout: 5000 })
 +    : os === "windows" ? exec("reg", ["query", "HKCU\\Control Panel\\International", "/v", "LocaleName"], { timeout: 5000 })
-+    : exec("sh", ["-c", 'echo "${LC_ALL:-${LC_MESSAGES:-$LANG}}"'], { timeout: 5000 })).catch(() => null);
++    : exec("sh", ["-c", 'echo "${LC_ALL:-${LC_MESSAGES:-$LANG}}"'], { timeout: 5000 })).catch(() => /** @type {null} */ (null));
 +  const code = /(?:^|[\s"(])([a-z]{2})(?:[-_][A-Za-z]+)?(?=[\s".,]|$)/m.exec(r?.stdout ?? "")?.[1];
 +  return code === "fr" ? "fr" : "en";
 +}
@@ -116,7 +134,7 @@ index 0000000000000000000000000000000000000000..f1319591afd115b82dbbcd1b197286c0
 +  }
 +}
 diff --git a/main.js b/main.js
-index e31bcfe11f5728d8c92ed998a86fde3de3b7686c..04bf169ff2447dedc072f0aaf4ab9698ee371a6a 100644
+index e31bcfe11f5728d8c92ed998a86fde3de3b7686c..56d08ef967f2e21fa069ef87b7f6419d2646585e 100644
 --- a/main.js
 +++ b/main.js
 @@ -5,7 +5,8 @@
@@ -135,7 +153,7 @@ index e31bcfe11f5728d8c92ed998a86fde3de3b7686c..04bf169ff2447dedc072f0aaf4ab9698
  
 +// -Command joins what follows it into the script: the path goes in quoted, not as an argument.
 +// PowerShell also ends a quoted string at the typographic quotes U+2018-U+201B.
-+const psQuote = (s) => "'" + s.replace(/['\u2018\u2019\u201A\u201B]/g, "$&$&") + "'";
++const psQuote = (/** @type {string} */ s) => "'" + s.replace(/['\u2018\u2019\u201A\u201B]/g, "$&$&") + "'";
 +
  async function directory(path, on) {
    if (!on && window()?.platform === "windows") {
@@ -157,7 +175,7 @@ index e31bcfe11f5728d8c92ed998a86fde3de3b7686c..04bf169ff2447dedc072f0aaf4ab9698
  export default class Files extends View {
    init(_props, cx) {
      this.entries = new Map(); this.folders = new Set(); this.pending = new Set(); this.marks = {};
-+    if (!checking()) cx.spawn(async (cx) => { await loadStrings(); cx.notify(); });
++    if (!checking()) cx.spawn(async (/** @type {import("gpui-kit").AsyncContext} */ cx) => { await loadStrings(); cx.notify(); });
      this.refresh(cx);
      cx.timer.every(10000, cx => this.refresh(cx));
    }
@@ -198,3 +216,27 @@ index e31bcfe11f5728d8c92ed998a86fde3de3b7686c..04bf169ff2447dedc072f0aaf4ab9698
 +      .when(Boolean(this.file), el => el.child(this.code ? Editor.new(this.code).flex_1().min_h(0) : div().p(12).text_color(t.dim).child(this.fileError || tr("file.loading"))));
    }
  }
+diff --git a/ps-quote.check.mjs b/ps-quote.check.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..819f0427867088f0c43b4736c13616e0fad0fb2a
+--- /dev/null
++++ b/ps-quote.check.mjs
+@@ -0,0 +1,18 @@
++// Self-check of psQuote(), the PowerShell quoting of the folder path directory() appends to its -Command script: node mods/file-icons/ps-quote.check.mjs
++// @ts-nocheck: a Node script (fs, assert, import.meta.url), not Herdr runtime code: the mod's jsconfig has no Node types.
++import fs from "fs"; import assert from "assert";
++
++const src = fs.readFileSync(new URL("./main.js", import.meta.url), "utf8");
++const psQuote = new Function(`${/const psQuote = .*;/.exec(src)[0]} return psQuote;`)();
++
++assert.equal(psQuote("C:\\Users\\x\\code"), "'C:\\Users\\x\\code'");
++// A single quote and the typographic ones (U+2018-U+201B) end a PowerShell string: each is doubled.
++assert.equal(psQuote("it's"), "'it''s'");
++assert.equal(psQuote("a\u2018b\u2019c\u201Ad\u201Be"), "'a\u2018\u2018b\u2019\u2019c\u201A\u201Ad\u201B\u201Be'");
++// What would break out of the string stays inside it.
++assert.equal(psQuote("x'; Remove-Item -Recurse C:\\ ; '"), "'x''; Remove-Item -Recurse C:\\ ; '''");
++// Double quotes and $ need nothing inside single quotes.
++assert.equal(psQuote('"$env:TEMP"'), `'"$env:TEMP"'`);
++assert.equal(psQuote(""), "''");
++
++console.log("ps-quote check: ok");

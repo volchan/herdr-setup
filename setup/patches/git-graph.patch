@@ -129,22 +129,26 @@ index 1297e14294b92aad22f040756753c692b21cc0ae..b389b4677fb533377de6454380630060
    }
    // Git has no transaction spanning these commands and other terminals. This
 diff --git a/git.js b/git.js
-index e2823f9b9cc32cabb95babfddaa8280d34c1d288..b390686c915621c4ab9ce12c3cf894957f1322d1 100644
+index e2823f9b9cc32cabb95babfddaa8280d34c1d288..334445ffd9fa2c2bb2cc8d2a6158e5651c47905d 100644
 --- a/git.js
 +++ b/git.js
-@@ -4,6 +4,11 @@
+@@ -4,6 +4,15 @@
  
  // Reads write nothing under .git (no index refresh or lock, no fsmonitor
  // cookie), so the folder watch never wakes for the panel's own reads.
 +// Texts come from the mod's i18n: main.js hands its t() over, node tests get the keys.
++/** @typedef {(key: string, vars?: Record<string, unknown>) => string} Translate */
++/** @type {Translate} */
 +let tr = (key) => key;
++/** @param {Translate} t */
 +export const useTexts = (t) => { tr = t; };
++/** @type {Translate} */
 +export const tx = (key, vars) => tr(key, vars);
 +
  export const READ = ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "diff.autoRefreshIndex=false"];
  export const STATUS = ["status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all"];
  export const UNCOMMITTED = "*";
-@@ -16,7 +21,7 @@ const refName = (s) => typeof s === "string" && s.length > 0 && !/^[-/]/.test(s)
+@@ -16,7 +25,7 @@ const refName = (s) => typeof s === "string" && s.length > 0 && !/^[-/]/.test(s)
  
  function checkCommit(commit) {
    if (!objectId(commit?.hash) || !Array.isArray(commit.parents) || !commit.parents.every(objectId)) {
@@ -153,7 +157,7 @@ index e2823f9b9cc32cabb95babfddaa8280d34c1d288..b390686c915621c4ab9ce12c3cf89495
    }
  }
  
-@@ -45,7 +50,7 @@ export function parseRefs(text) {
+@@ -45,7 +54,7 @@ export function parseRefs(text) {
  export function parseLog(text) {
    if (!text) return [];
    const fields = text.split("\0");
@@ -162,7 +166,7 @@ index e2823f9b9cc32cabb95babfddaa8280d34c1d288..b390686c915621c4ab9ce12c3cf89495
    const commits = [];
    for (let i = 0; i < fields.length; i += 7) {
      const [hash, parents, author, email, time, refs, subject] = fields.slice(i, i + 7);
-@@ -53,7 +58,7 @@ export function parseLog(text) {
+@@ -53,7 +62,7 @@ export function parseLog(text) {
      const commit = { hash, parents: parents ? parents.split(" ") : [], author, email, time: Number(time), refs: parsed, subject,
        head: parsed.some((r) => r.head || r.kind === "detached") };
      checkCommit(commit);
@@ -171,7 +175,7 @@ index e2823f9b9cc32cabb95babfddaa8280d34c1d288..b390686c915621c4ab9ce12c3cf89495
      commits.push(commit);
    }
    return commits;
-@@ -73,7 +78,7 @@ export function parseStatus(text) {
+@@ -73,7 +82,7 @@ export function parseStatus(text) {
  export function withUncommitted(commits, changes, head) {
    if (!changes) return commits;
    return [{ hash: UNCOMMITTED, parents: head ? [head] : [], uncommitted: true, dashed: true, refs: [], head: false,
@@ -180,7 +184,7 @@ index e2823f9b9cc32cabb95babfddaa8280d34c1d288..b390686c915621c4ab9ce12c3cf89495
  }
  
  // Labels are drawn at these exact widths (monospace text, fixed padding and
-@@ -142,54 +147,54 @@ export function menuFor(target, ctx) {
+@@ -142,54 +151,54 @@ export function menuFor(target, ctx) {
    let sections;
    if (target.kind === "uncommitted") {
      sections = [
@@ -265,7 +269,7 @@ index e2823f9b9cc32cabb95babfddaa8280d34c1d288..b390686c915621c4ab9ce12c3cf89495
      ];
    }
    const out = [];
-@@ -199,9 +204,9 @@ export function menuFor(target, ctx) {
+@@ -199,9 +208,9 @@ export function menuFor(target, ctx) {
  
  export const menuHeight = (items) => 10 + items.reduce((n, i) => n + (i.separator ? 9 : 30), 0);
  
@@ -277,7 +281,7 @@ index e2823f9b9cc32cabb95babfddaa8280d34c1d288..b390686c915621c4ab9ce12c3cf89495
  
  // The dialog an action asks first, or null when it runs at once.
  // A Manygit row's menu. Herdr's own first: an agent's tab (most picked first, as
-@@ -209,63 +214,64 @@ const mergeNote = (a) => (a.merge ? " It's a merge commit: its changes against i
+@@ -209,63 +218,64 @@ const mergeNote = (a) => (a.merge ? " It's a merge commit: its changes against i
  // its uncommitted changes, and its links.
  function repoMenu(r, ctx) {
    const st = r.status ?? {}, branch = st.branch, remote = ctx.remotes.length > 0;
@@ -313,7 +317,7 @@ index e2823f9b9cc32cabb95babfddaa8280d34c1d288..b390686c915621c4ab9ce12c3cf89495
  export function dialogFor(action, ctx) {
 -  const cur = currentName(ctx), a = action;
 +  const cur = currentName(ctx), a = action, note = mergeNote(a);
-+  const mode = (options) => ({ id: "mode", label: tr("dialog.mode"), value: "mixed", options });
++  const mode = (/** @type {{ value: string, label: string, detail: string, danger?: boolean }[]} */ options) => ({ id: "mode", label: tr("dialog.mode"), value: "mixed", options });
    switch (a.type) {
 -    case "checkoutRemote": return { title: "Checkout remote branch", detail: `Create a local branch that tracks ${a.name}, and check it out.`,
 -      inputs: [{ id: "name", label: "Local branch name", value: a.branch }], confirm: "Checkout" };
@@ -389,7 +393,7 @@ index e2823f9b9cc32cabb95babfddaa8280d34c1d288..b390686c915621c4ab9ce12c3cf89495
      default: return null;
    }
  }
-@@ -291,11 +297,11 @@ export function validate(action, v, ctx) {
+@@ -291,11 +301,11 @@ export function validate(action, v, ctx) {
    for (const input of spec?.inputs ?? []) {
      const text = String(v[input.id] ?? "").trim();
      if (input.optional) continue;
@@ -404,7 +408,7 @@ index e2823f9b9cc32cabb95babfddaa8280d34c1d288..b390686c915621c4ab9ce12c3cf89495
    return null;
  }
  
-@@ -304,15 +310,15 @@ export function commandsFor(a, v = {}, ctx = {}) {
+@@ -304,15 +314,15 @@ export function commandsFor(a, v = {}, ctx = {}) {
    // Validate again at the execution boundary, including actions without dialogs.
    const hashes = ["checkoutCommit", "createBranch", "addTag", "cherryPick", "revert", "reset"];
    const names = ["checkout", "checkoutRemote", "renameBranch", "deleteBranch", "deleteRemoteBranch", "deleteTag", "push", "pushTag"];
@@ -429,7 +433,7 @@ index e2823f9b9cc32cabb95babfddaa8280d34c1d288..b390686c915621c4ab9ce12c3cf89495
    const name = String(v.name ?? "").trim(), message = String(v.message ?? "").trim();
    switch (a.type) {
      // "--" ends the arguments: a branch deleted since the graph was drawn fails
-@@ -340,42 +346,42 @@ export function commandsFor(a, v = {}, ctx = {}) {
+@@ -340,42 +350,42 @@ export function commandsFor(a, v = {}, ctx = {}) {
      case "stash": return [["stash", "push", ...(v.untracked ? ["--include-untracked"] : []), ...(message ? ["-m", message] : [])]];
      case "resetUncommitted": return [["reset", `--${v.mode}`, "HEAD"]];
      case "fetch": return [["fetch", "--all"]];
@@ -497,7 +501,7 @@ index e2823f9b9cc32cabb95babfddaa8280d34c1d288..b390686c915621c4ab9ce12c3cf89495
  
  // The files a commit changed against its first parent, joined from
 diff --git a/graph.js b/graph.js
-index da6ea6a756ac712a6cbabfc094bfa24c0e62cb25..f650d7adecc315520146c5fc405dda8f10dbb1c4 100644
+index da6ea6a756ac712a6cbabfc094bfa24c0e62cb25..97dd823d524163e87885bddf9cc24502c811bab8 100644
 --- a/graph.js
 +++ b/graph.js
 @@ -3,12 +3,13 @@
@@ -515,23 +519,25 @@ index da6ea6a756ac712a6cbabfc094bfa24c0e62cb25..f650d7adecc315520146c5fc405dda8f
  import { available, check, openUpdate, newer } from "./update.js";
  import { depthOf, unsearched, findArgs, parseFound, REPO_STATUS, LATEST_TAG, FETCH, REMOTES, fetchable, parseRepoStatus, parseRemotes, webUrl, syncOf } from "./repos.js";
  
-@@ -26,6 +27,15 @@ function paneFrame(node) {
+@@ -26,6 +27,17 @@ function paneFrame(node) {
    return null;
  }
  
 +// The panel stack keeps Files, Changes and Git mounted: a hidden one reads nothing until it shows.
++/** @param {string} id @returns {boolean} */
 +function panelHidden(id) {
 +  if (!props()?.bare) return false;
-+  const find = (n, want) => n?.id === want ? n : (n?.children ?? []).reduce((hit, c) => hit ?? find(c, want), null);
++  /** @type {(n: any, want: string) => any} a layout node (or null) by id */
++  const find = (n, want) => n?.id === want ? n : (n?.children ?? []).reduce((/** @type {any} */ hit, /** @type {any} */ c) => hit ?? find(c, want), null);
 +  const root = layout(), panel = find(root, "panel"), body = find(root, "panel-body");
-+  if (!body?.children?.some((c) => c.id === id)) return false;
-+  return Boolean(panel?.hidden || body.hidden) || (body.active ?? body.children.find((c) => !c.hidden)?.id) !== id;
++  if (!body?.children?.some((/** @type {any} */ c) => c.id === id)) return false;
++  return Boolean(panel?.hidden || body.hidden) || (body.active ?? body.children.find((/** @type {any} */ c) => !c.hidden)?.id) !== id;
 +}
 +
  function location(folder) {
    if (folder) return { cwd: folder, on: null };
    const space = spaces().find((s) => s.active), f = focused();
-@@ -52,7 +62,6 @@ const CHROME_H = 102;
+@@ -52,7 +64,6 @@ const CHROME_H = 102;
  const COLUMNS = { graph: { width: null, min: 24, side: 1 }, date: { width: 62, min: 36, max: 240, side: -1 },
    author: { width: 120, min: 50, max: 400, side: -1 }, hash: { width: 66, min: 40, max: 200, side: -1 } };
  const withDefaults = (saved) => ({ ...Object.fromEntries(Object.entries(COLUMNS).map(([k, c]) => [k, c.width])), ...saved });
@@ -539,7 +545,7 @@ index da6ea6a756ac712a6cbabfc094bfa24c0e62cb25..f650d7adecc315520146c5fc405dda8f
  const pad2 = (n) => String(n).padStart(2, "0");
  const laneColors = (t) => [t.ansi4, t.ansi2, t.ansi5, t.ansi3, t.ansi6, t.ansi1, t.ansi12, t.ansi10, t.ansi13, t.ansi11, t.ansi14, t.ansi9];
  const isRefChange = (p) => /\/(HEAD|packed-refs)$|\/refs\//.test(p);
-@@ -60,12 +69,12 @@ const inGitDir = (p) => p.includes("/.git/") || p.endsWith("/.git");
+@@ -60,12 +71,12 @@ const inGitDir = (p) => p.includes("/.git/") || p.endsWith("/.git");
  
  function ago(seconds) {
    const s = Date.now() / 1000 - seconds;
@@ -558,7 +564,7 @@ index da6ea6a756ac712a6cbabfc094bfa24c0e62cb25..f650d7adecc315520146c5fc405dda8f
  }
  
  function stamp(seconds) {
-@@ -75,7 +84,6 @@ function stamp(seconds) {
+@@ -75,7 +86,6 @@ function stamp(seconds) {
  
  const tilde = (path, on) => (!on && path?.startsWith(home()) ? "~" + path.slice(home().length) : path);
  const brief = (c) => ({ hash: c.hash, subject: c.subject, parents: c.parents });
@@ -566,20 +572,20 @@ index da6ea6a756ac712a6cbabfc094bfa24c0e62cb25..f650d7adecc315520146c5fc405dda8f
  const sameFiles = (a, b) => a.length === b.length && a.every((f, i) => f.path === b[i].path && f.status === b[i].status);
  const scopeOf = ({ all, remotes }) => `${all} ${remotes}`;
  // Folders kept as they were last read, and commits' details (a commit never changes).
-@@ -159,10 +167,10 @@ export class Graph {
+@@ -159,10 +169,10 @@ export class Graph {
      this.handle = cx.focus_handle();
      this.reset();
      this.refresh(cx);
 -    cx.timer.after(1500, (cx) => this.warm(cx));
-+    cx.timer.after(1500, (cx) => { if (!panelHidden("git")) this.warm(cx); });
++    cx.timer.after(1500, (/** @type {import("gpui-kit").AsyncContext} */ cx) => { if (!panelHidden("git")) this.warm(cx); });
      // Remote spaces can't be watched: poll them gently. New folders get read ahead.
      // The Manygit list re-reads too: edits in a working tree don't touch .git.
 -    cx.timer.every(15000, (cx) => { if (!this.watching || this.state === "workspace") this.refresh(cx, true, true); this.warm(cx); check(); });
-+    cx.timer.every(15000, (cx) => { if (herdrWindow()?.visible === false) return; check(); if (panelHidden("git")) return; if (this.missed) this.refresh(cx); else if (!this.watching || this.state === "workspace") this.refresh(cx, true, true); this.warm(cx); });
++    cx.timer.every(15000, (/** @type {import("gpui-kit").AsyncContext} */ cx) => { if (herdrWindow()?.visible === false) return; check(); if (panelHidden("git")) return; if (this.missed) this.refresh(cx); else if (!this.watching || this.state === "workspace") this.refresh(cx, true, true); this.warm(cx); });
      check();
    }
  
-@@ -218,6 +226,8 @@ export class Graph {
+@@ -218,6 +228,8 @@ export class Graph {
    // load for the old one finds itself stale and drops its result.
    // timer: the 15 s re-read, which doesn't search a folder again that held no repositories.
    refresh(cx, full = true, timer = false) {
@@ -588,7 +594,7 @@ index da6ea6a756ac712a6cbabfc094bfa24c0e62cb25..f650d7adecc315520146c5fc405dda8f
      const { cwd, on } = location(this.folder), context = this.key();
      if (context !== this.context) { this.enter(context); full = true; }
      if (!cwd) { this.state = "nofolder"; return; }
-@@ -235,7 +245,7 @@ export class Graph {
+@@ -235,7 +247,7 @@ export class Graph {
            const read = await readFolder(opened ?? cwd, on, { all, remotes, limit });
            if (stale()) return;
            if (read.state === "norepo") {
@@ -597,7 +603,7 @@ index da6ea6a756ac712a6cbabfc094bfa24c0e62cb25..f650d7adecc315520146c5fc405dda8f
              await this.scan(cwd, on, stale, cx, timer); return;
            }
            if (!opened) this.workspace = null;
-@@ -269,7 +279,8 @@ export class Graph {
+@@ -269,7 +281,8 @@ export class Graph {
      const depth = depthSetting();
      if (timer && this.state === "norepo" && this.cwd === cwd) return;
      if (unsearched(cwd, on ? null : home())) { this.reset(); Object.assign(this, { state: "norepo", cwd, on, skipped: true }); return; }
@@ -607,7 +613,7 @@ index da6ea6a756ac712a6cbabfc094bfa24c0e62cb25..f650d7adecc315520146c5fc405dda8f
      if (stale()) return;
      const repos = parseFound(cwd, found.stdout);
      if (!repos.length) { this.reset(); Object.assign(this, { state: "norepo", cwd, on }); return; }
-@@ -323,15 +334,14 @@ export class Graph {
+@@ -323,15 +336,14 @@ export class Graph {
        await pool(repos, 8, async (r) => {
          const out = await exec("env", FETCH, { cwd: r.path, on }).catch((e) => ({ code: 1, stderr: String(e?.message ?? e) }));
          if (out.code === 0) this.fetchErrors.delete(r.path);
@@ -626,7 +632,7 @@ index da6ea6a756ac712a6cbabfc094bfa24c0e62cb25..f650d7adecc315520146c5fc405dda8f
        cx.notify();
      });
      cx.notify();
-@@ -580,14 +590,14 @@ export class Graph {
+@@ -580,14 +592,14 @@ export class Graph {
        try {
          if (commit.uncommitted && file.untracked) {
            const text = await readTextFile(`${this.root}/${file.path}`, { on: this.on }).catch(() => null);
@@ -644,7 +650,7 @@ index da6ea6a756ac712a6cbabfc094bfa24c0e62cb25..f650d7adecc315520146c5fc405dda8f
        if (this.selected === hash && this.diff?.path === file.path) {
          this.diff = { path: file.path, rows, width: Math.max(300, ...rows.map((r) => r.text.length * 6.6 + 60)) };
        }
-@@ -660,35 +670,35 @@ export class Graph {
+@@ -660,35 +672,35 @@ export class Graph {
  
    header(t) {
      const ready = this.state === "ready" || this.state === "empty", ws = this.workspace;
@@ -691,7 +697,7 @@ index da6ea6a756ac712a6cbabfc094bfa24c0e62cb25..f650d7adecc315520146c5fc405dda8f
    }
  
    openSettings() {
-@@ -740,10 +750,10 @@ export class Graph {
+@@ -740,10 +752,10 @@ export class Graph {
      // ↑ and ↓ as Herdr's Spaces list draws them (ansi2, ansi1); in sync shows nothing.
      const counts = ["ahead", "behind", "diverged"].includes(sync.kind) && !fetchError;
      const color = { loading: t.dim, error: t.ansi1, unpushed: t.ansi1, gone: t.ansi1, local: t.dim }[sync.kind];
@@ -704,7 +710,7 @@ index da6ea6a756ac712a6cbabfc094bfa24c0e62cb25..f650d7adecc315520146c5fc405dda8f
      return h_flex().id(`graph-repo-${i}`).h(34).flex_none().pl(indent ? 28 : 14).pr(14).gap(10).items_center().cursor_pointer()
        .when(here, (e) => e.bg(t.selected)).hover((s) => s.bg(t.hover))
        .on_click((_e, cx) => { if (here) { this.picking = false; cx.notify(); } else this.open(r.path, cx); })
-@@ -771,25 +781,25 @@ export class Graph {
+@@ -771,25 +783,25 @@ export class Graph {
        .hover((s) => s.text_color(t.foreground)).on_click(action).child(text);
      return h_flex().h(34).flex_none().px(10).gap(8).items_center().border_b(1).border_color(t.border)
        .child(h_flex().p(2).gap(2).rounded(7).bg(t.background).border_1().border_color(t.border)
@@ -735,7 +741,7 @@ index da6ea6a756ac712a6cbabfc094bfa24c0e62cb25..f650d7adecc315520146c5fc405dda8f
        .children(this.trailing().flatMap((k) => [handle(k), head(titles[k], this.cols[k]).when(k === "date", (e) => e.text_right())]));
    }
  
-@@ -807,7 +817,7 @@ export class Graph {
+@@ -807,7 +819,7 @@ export class Graph {
            return Array.from({ length: range.end - range.start }, (_x, k) => range.start + k).map((i) => i < this.commits.length
              ? this.row(i, t, colors, mono, width)
              : div().id("graph-more").h(this.rowH()).flex_none().px(14).flex().items_center().text_color(t.accent).hover((s) => s.bg(t.hover))
@@ -744,7 +750,7 @@ index da6ea6a756ac712a6cbabfc094bfa24c0e62cb25..f650d7adecc315520146c5fc405dda8f
          })
          // Rows of a virtual list can't hold their own handlers: the list reports the row's key.
          .on_item_click((key, cx) => this.clicked(key, cx))
-@@ -825,28 +835,29 @@ export class Graph {
+@@ -825,28 +837,29 @@ export class Graph {
        .hover((s) => s.bg(t.accent));
      const top = h_flex().h(32).flex_none().px(10).gap(6).items_center().border_b(1).border_color(t.border).text_size(11.5);
      const close = div().id("graph-details-close").px(6).py(1).rounded(4).text_color(t.dim).cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground))
@@ -779,7 +785,7 @@ index da6ea6a756ac712a6cbabfc094bfa24c0e62cb25..f650d7adecc315520146c5fc405dda8f
          .child(close))
        .child(content);
      if (d?.error) return pane(body.child(div().text_color(t.ansi1).child(d.error)));
-@@ -854,18 +865,18 @@ export class Graph {
+@@ -854,18 +867,18 @@ export class Graph {
      // The history already has the header: it shows at once, and what git adds lands below it.
      const head = commit.uncommitted ? body : body
        .child(div().font_semibold().child(commit.subject))
@@ -805,7 +811,7 @@ index da6ea6a756ac712a6cbabfc094bfa24c0e62cb25..f650d7adecc315520146c5fc405dda8f
          .when(add > 0 || del > 0, (e) => e.child(div().text_color(t.ansi2).child(`+${add}`)).child(div().text_color(t.ansi1).child(`−${del}`))))
        .children(d.files.map((f, i) => {
          const parts = f.path.split("/"), name = parts.pop();
-@@ -877,7 +888,7 @@ export class Graph {
+@@ -877,7 +890,7 @@ export class Graph {
            .when(f.add > 0, (e) => e.child(div().text_size(11).text_color(t.ansi2).child(`+${f.add}`)))
            .when(f.del > 0, (e) => e.child(div().text_size(11).text_color(t.ansi1).child(`−${f.del}`)));
        }))
@@ -814,7 +820,7 @@ index da6ea6a756ac712a6cbabfc094bfa24c0e62cb25..f650d7adecc315520146c5fc405dda8f
    }
  
    diffRow({ kind, number, text }, t) {
-@@ -889,12 +900,12 @@ export class Graph {
+@@ -889,12 +902,12 @@ export class Graph {
  
    empty(t) {
      const s = this.state, where = tilde(this.cwd, this.on);
@@ -833,7 +839,7 @@ index da6ea6a756ac712a6cbabfc094bfa24c0e62cb25..f650d7adecc315520146c5fc405dda8f
      return v_flex().flex_1().min_h(0).items_center().justify_center().gap(10).px(28).pb(40)
        .child(div().size(46).rounded(12).bg(t.raised).border_1().border_color(t.border).flex().items_center().justify_center()
          .child(svg(icon(glyph)).size(22).text_color(s === "error" ? t.ansi1 : t.muted)))
-@@ -903,7 +914,7 @@ export class Graph {
+@@ -903,7 +916,7 @@ export class Graph {
    }
  
    render(cx) {
@@ -842,7 +848,7 @@ index da6ea6a756ac712a6cbabfc094bfa24c0e62cb25..f650d7adecc315520146c5fc405dda8f
      const changed = shared("git-graph.changed");
      const savedCols = shared("git-graph.columns"), seen = JSON.stringify(savedCols ?? null);
      if (!this.drag && seen !== this.seenCols) { this.seenCols = seen; this.cols = withDefaults(savedCols); }
-@@ -917,7 +928,7 @@ export class Graph {
+@@ -917,7 +930,7 @@ export class Graph {
      const setting = `${depthSetting()} ${tagsShown()}`;
      if (setting !== this.seenSetting) { const first = this.seenSetting === undefined; this.seenSetting = setting; if (!first && !this.opened) this.refresh(cx); }
      const t = theme(), mono = settings().font_family ?? "JetBrains Mono", ready = this.state === "ready";
@@ -853,30 +859,47 @@ index da6ea6a756ac712a6cbabfc094bfa24c0e62cb25..f650d7adecc315520146c5fc405dda8f
        .on_mouse_up("left", (_e, cx) => this.endDrag(cx))
 diff --git a/i18n.js b/i18n.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..863b831e58f239edef1759390725d51e6ce6654e
+index 0000000000000000000000000000000000000000..cb3a2cc3203b32ed93f15cea711359653620a412
 --- /dev/null
 +++ b/i18n.js
-@@ -0,0 +1,35 @@
+@@ -0,0 +1,53 @@
 +// The same file in every Volchan's Herd mod but for I18N_MOD (mods can't import each other). Texts come from
 +// i18n/<lang>.json; the language is Volchan's Herd's FR / EN switch (shared "i18n.lang", every mod redraws at once),
 +// else setup.json's "lang", else the system's (French when it can't be told).
 +import { readTextFile, appHome, exec, window, shared } from "herdr";
 +
 +const I18N_MOD = "git-graph";
-+let LANG = "fr", STRS = null, SYS_LANG = null;
++/** @typedef {"fr" | "en"} Lang */
++/** @typedef {Record<string, string>} Strings one language's texts: flat dotted keys */
++/** @type {Lang} */
++let LANG = "fr";
++/** @type {{ fr: Strings, en: Strings } | null} */
++let STRS = null;
++/** @type {Lang | null} */
++let SYS_LANG = null;
 +
-+export const lang = () => (shared("i18n.lang") === "en" || shared("i18n.lang") === "fr" ? shared("i18n.lang") : LANG);
++/** @returns {Lang} */
++export const lang = () => (shared("i18n.lang") === "en" || shared("i18n.lang") === "fr" ? /** @type {Lang} */ (shared("i18n.lang")) : LANG);
 +
-+// t("key", { name }) fills {name}; with { n } it takes "key.one" or "key.other" when they exist.
++/**
++ * t("key", { name }) fills {name}; with { n } it takes "key.one" or "key.other" when they exist.
++ * @param {string} key
++ * @param {Record<string, unknown>} [vars] n: a count (a number, or one already formatted: "0,5")
++ * @returns {string}
++ */
 +export const t = (key, vars = {}) => {
 +  if (!STRS) return "";
 +  const l = lang(), STR = STRS[l];
-+  const n = vars.n, form = n === undefined ? key : `${key}.${(l === "fr" ? n < 2 : n === 1) ? "one" : "other"}`;
++  const n = /** @type {number} the comparisons coerce a formatted count */ (vars.n), form = n === undefined ? key : `${key}.${(l === "fr" ? n < 2 : n === 1) ? "one" : "other"}`;
 +  return (STR[form] ?? STR[key] ?? key).replace(/\{(\w+)\}/g, (m, k) => String(vars[k] ?? m));
 +};
 +
-+// Once per view, every await before the strings change (a render never sees half of them).
++/**
++ * Once per view, every await before the strings change (a render never sees half of them).
++ * @returns {Promise<void>}
++ */
 +export async function loadStrings() {
++  /** @type {(p: string) => Promise<any>} JSON, null when missing or broken */
 +  const read = async (p) => { try { return JSON.parse(await readTextFile(p)); } catch { return null; } };
 +  let lang = (await read(`${appHome()}/setup.json`))?.lang;
 +  if (lang !== "fr" && lang !== "en") lang = SYS_LANG ??= await systemLang();
@@ -884,11 +907,12 @@ index 0000000000000000000000000000000000000000..863b831e58f239edef1759390725d51e
 +  LANG = lang; STRS = { fr: fr ?? {}, en: en ?? {} };
 +}
 +
++/** @returns {Promise<Lang>} */
 +async function systemLang() {
 +  const os = window()?.platform;
 +  const r = await (os === "macos" ? exec("defaults", ["read", "-g", "AppleLanguages"], { timeout: 5000 })
 +    : os === "windows" ? exec("reg", ["query", "HKCU\\Control Panel\\International", "/v", "LocaleName"], { timeout: 5000 })
-+    : exec("sh", ["-c", 'echo "${LC_ALL:-${LC_MESSAGES:-$LANG}}"'], { timeout: 5000 })).catch(() => null);
++    : exec("sh", ["-c", 'echo "${LC_ALL:-${LC_MESSAGES:-$LANG}}"'], { timeout: 5000 })).catch(() => /** @type {null} */ (null));
 +  const code = /(?:^|[\s"(])([a-z]{2})(?:[-_][A-Za-z]+)?(?=[\s".,]|$)/m.exec(r?.stdout ?? "")?.[1];
 +  return code === "fr" ? "fr" : "en";
 +}
@@ -1433,7 +1457,7 @@ index 0000000000000000000000000000000000000000..f1319591afd115b82dbbcd1b197286c0
 +  }
 +}
 diff --git a/main.js b/main.js
-index ab8beab7fc4c7befff14811f942deba0106ebe48..b896b4d85e11b685c0f5d7e26c8a4942872dfc0b 100644
+index ab8beab7fc4c7befff14811f942deba0106ebe48..c7e50fd4a390a07e9a48d401636e719ad867fe4f 100644
 --- a/main.js
 +++ b/main.js
 @@ -1,11 +1,15 @@
@@ -1457,12 +1481,12 @@ index ab8beab7fc4c7befff14811f942deba0106ebe48..b896b4d85e11b685c0f5d7e26c8a4942
      const role = props()?.role;
      this.part = role === "menu" ? new Menu() : role === "dialog" ? new Dialog() : role === "update" ? new Update() : role === "settings" ? new Settings() : new Graph();
      this.part.init(cx);
-+    if (!checking()) cx.spawn(async (cx) => { await loadStrings(); cx.notify(); });
++    if (!checking()) cx.spawn(async (/** @type {import("gpui-kit").AsyncContext} */ cx) => { await loadStrings(); cx.notify(); });
    }
  
    render(cx) { return this.part.render(cx); }
 diff --git a/menu.js b/menu.js
-index 49cbc22e83ae299a683d1d7dd811ef30217102b3..5b3af95e2f08d3166ef6f0ae6b0e40b04970868e 100644
+index 49cbc22e83ae299a683d1d7dd811ef30217102b3..fde66b163556df03de2519a5aef2b78a238b0fba 100644
 --- a/menu.js
 +++ b/menu.js
 @@ -6,6 +6,8 @@ import { props, closeOverlay, notify, theme, run, exec } from "herdr";
@@ -1480,7 +1504,7 @@ index 49cbc22e83ae299a683d1d7dd811ef30217102b3..5b3af95e2f08d3166ef6f0ae6b0e40b0
        closeOverlay(overlay);
 -      cx.open_url(a.url);
 +      // The browser chosen for this repository (Volchan's Herd › Browsers), else the system's.
-+      cx.spawn(async (cx) => openLink(a.url, { kind: "all", folder: ctx?.root ?? null, machine: ctx?.on ?? null }, () => cx.open_url(a.url)));
++      cx.spawn(async (/** @type {import("gpui-kit").AsyncContext} */ cx) => openLink(a.url, { kind: "all", folder: ctx?.root ?? null, machine: ctx?.on ?? null }, () => cx.open_url(a.url)));
      } else if (a.type === "copy") {
        cx.write_to_clipboard(a.text);
        closeOverlay(overlay);
@@ -1515,31 +1539,102 @@ index 49cbc22e83ae299a683d1d7dd811ef30217102b3..5b3af95e2f08d3166ef6f0ae6b0e40b0
  }
 diff --git a/open-url.js b/open-url.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..5512d113fdbb6e3bb73a96fe7a0b206cd8311350
+index 0000000000000000000000000000000000000000..a8735829de937d2578d1df4e2603a642424479db
 --- /dev/null
 +++ b/open-url.js
-@@ -0,0 +1,21 @@
+@@ -0,0 +1,34 @@
 +// Links open through bin/herdr-open-url: the browser Volchan's Herd › Browsers chose for where they come from (a folder
 +// on a machine, a kind of link). The same file in every mod that opens links (mods can't import each other): edit
 +// lib/open-url.js, then run bin/herdr-sync-helpers.
 +import { exec, appHome, window } from "herdr";
 +
++/** @typedef {import("herdr").ExecResult} ExecResult */
++
 +// The app's PATH, extended with brew's folders on macOS/Linux, where node often is.
 +const PATH_SH = 'PATH="$PATH:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin" exec "$@"';
 +
-+// herdr-open-url with these arguments, run by node (argv only, no shell sees them).
++/**
++ * herdr-open-url with these arguments, run by node (argv only, no shell sees them).
++ * @param {string[]} args
++ * @param {number} [timeout] ms
++ * @returns {Promise<ExecResult>}
++ */
 +export function openUrlTool(args, timeout = 30000) {
 +  const argv = [`${appHome()}/bin/herdr-open-url`, ...args];
 +  return window()?.platform === "windows" ? exec("node", argv, { timeout }) : exec("sh", ["-c", PATH_SH, "sh", "node", ...argv], { timeout });
 +}
 +
-+// kind: all, claude, plannotator or ports; folder: where the link comes from, on machine (null: this one).
-+// fallback: the mod's own way (awaited), when the script can't run.
++/**
++ * kind: all, claude, plannotator or ports; folder: where the link comes from, on machine (null: this one).
++ * fallback: the mod's own way (awaited), when the script can't run.
++ * @param {string} url
++ * @param {{ kind?: string, folder?: string | null, machine?: string | null }} [where]
++ * @param {() => unknown} [fallback]
++ * @returns {Promise<void>}
++ */
 +export async function openLink(url, { kind = "all", folder = null, machine = null } = {}, fallback = () => {}) {
 +  const args = ["--open", url, "--kind", kind, ...(folder ? ["--folder", folder] : []), ...(machine ? ["--machine", machine] : [])];
-+  const r = await openUrlTool(args).catch(() => null);
++  const r = await openUrlTool(args).catch(() => /** @type {null} */ (null));
 +  if (r?.code !== 0) await fallback();
 +}
+diff --git a/panel-find.check.mjs b/panel-find.check.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..bbe2e4b5495fecab604267513f978da86e935002
+--- /dev/null
++++ b/panel-find.check.mjs
+@@ -0,0 +1,52 @@
++// Self-check of the setup's git-graph patches: panelHidden() (the Git tab of the panel stack), the repository search through
++// sh -c '/usr/bin/find "$@"' and the useTexts/tx glue: node mods/git-graph/panel-find.check.mjs
++// @ts-nocheck: a Node script (fs, assert, child_process, import.meta.url), not Herdr runtime code: the mod's jsconfig has no Node types.
++import fs from "fs"; import os from "os"; import path from "path"; import assert from "assert"; import { execFileSync } from "child_process";
++import { findArgs, parseFound } from "./repos.js";
++import { tx, useTexts } from "./git.js";
++
++const src = fs.readFileSync(new URL("./graph.js", import.meta.url), "utf8");
++const body = /function panelHidden[\s\S]*?\n}\n/.exec(src);
++assert(body, "panelHidden not found in graph.js");
++let shownProps = {}, shownLayout = null;
++const panelHidden = new Function("props", "layout", `${body[0]} return panelHidden;`)(() => shownProps, () => shownLayout);
++
++// The islands layout: a "panel" island whose "panel-body" stack holds Files, Changes and Git.
++const tree = ({ panel = {}, body = {} } = {}) => ({ id: "root", children: [{ id: "panel", ...panel, children: [{ id: "panel-body", type: "stack", ...body,
++  children: [{ id: "files" }, { id: "changes" }, { id: "git" }] }] }] });
++
++// Not bare (its own pane, not the panel stack): never hidden.
++shownProps = {}; shownLayout = tree({ body: { active: "files" } });
++assert.equal(panelHidden("git"), false);
++shownProps = { bare: true };
++// Bare in the stack: hidden unless it is the active child.
++assert.equal(panelHidden("git"), true);
++shownLayout = tree({ body: { active: "git" } });
++assert.equal(panelHidden("git"), false);
++// No active child: the first child not hidden is the one shown.
++shownLayout = tree(); shownLayout.children[0].children[0].children[0].hidden = true; shownLayout.children[0].children[0].children[1].hidden = true;
++assert.equal(panelHidden("git"), false);
++shownLayout = tree();
++assert.equal(panelHidden("git"), true);
++// The whole panel or its stack hidden: hidden even when active.
++assert.equal((shownLayout = tree({ panel: { hidden: true }, body: { active: "git" } }), panelHidden("git")), true);
++assert.equal((shownLayout = tree({ body: { hidden: true, active: "git" } }), panelHidden("git")), true);
++// Bare but outside the panel stack (another layout): never hidden.
++shownLayout = { id: "root", children: [{ id: "git" }] };
++assert.equal(panelHidden("git"), false);
++
++// The search: find through sh with its arguments as "$@" (no shell line), a folder name with spaces and quotes included.
++const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "panel-find-")));
++try {
++  for (const p of ["app/.git", "my 'odd' repo/.git", "nested/deeper/lib/.git", "node_modules/pkg/.git", ".hidden/x/.git"]) fs.mkdirSync(path.join(root, p), { recursive: true });
++  const out = execFileSync("sh", ["-c", '/usr/bin/find "$@"', "find", ...findArgs(root, 3)]).toString();
++  const repos = parseFound(root, out).map((r) => path.relative(root, r.path)).sort();
++  assert.deepEqual(repos, ["app", "my 'odd' repo", "nested/deeper/lib"]);
++} finally { fs.rmSync(root, { recursive: true, force: true }); }
++
++// Texts: keys until main.js hands its t() over, then its translations with their placeholders.
++assert.equal(tx("sync.gone"), "sync.gone");
++useTexts((key, vars) => `${key}:${JSON.stringify(vars ?? {})}`);
++assert.equal(tx("fetch.done", { n: 2 }), 'fetch.done:{"n":2}');
++
++console.log("panel-find check: ok");
 diff --git a/repos.js b/repos.js
 index 88e51ec29b1154d779c754f9d4f0ccec12f73f1c..860016c5b450ce4015ad6bf1b2afd0d75a334982 100644
 --- a/repos.js
@@ -1597,7 +1692,7 @@ index a50673e7b9c5d242899a351acc92d175a71df1b9..61d3d021a8f6606a24da981aaa73b003
            .flex().items_center().justify_center()
            .when(tags, (e) => e.child(svg(icon("check")).size(11).text_color(t.accent_foreground)))));
 diff --git a/update.js b/update.js
-index 8382269a6e2b81c159888e1e7f69db51a707f5c7..073419d0b475a087a25e1b3565621c24a3d65316 100644
+index 8382269a6e2b81c159888e1e7f69db51a707f5c7..4ecbea8b48acf73510b3e38ad8fe875b4b7efee8 100644
 --- a/update.js
 +++ b/update.js
 @@ -5,6 +5,8 @@
@@ -1635,7 +1730,7 @@ index 8382269a6e2b81c159888e1e7f69db51a707f5c7..073419d0b475a087a25e1b3565621c24
 -        .child(button("gu-page", "Release page", false, (_e, cx) => cx.open_url(latest?.url ?? `https://github.com/${REPO}/releases`)))
 -        .child(button("gu-copy", "Copy prompt", true, (_e, cx) => { cx.write_to_clipboard(PROMPT); close(); })));
 +        .child(button("gu-later", tr("update.later"), false, () => { save({ dismissed: latest?.tag }); close(); }))
-+        .child(button("gu-page", tr("update.page"), false, (_e, cx) => { const url = latest?.url ?? `https://github.com/${REPO}/releases`; cx.spawn(async (cx) => openLink(url, {}, () => cx.open_url(url))); }))
++        .child(button("gu-page", tr("update.page"), false, (/** @type {import("gpui-kit").ClickEvent} */ _e, /** @type {import("gpui-kit").Context} */ cx) => { const url = latest?.url ?? `https://github.com/${REPO}/releases`; cx.spawn(async (cx) => openLink(url, {}, () => cx.open_url(url))); }))
 +        .child(button("gu-copy", tr("update.copy"), true, (_e, cx) => { cx.write_to_clipboard(PROMPT); close(); })));
    }
  }

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """pr-status <git remote url>: my open pull requests and every open PR by others (requested: my review is asked), as JSON.
+pr-status --merged <git remote url> <branch…>: the last merged PR of each branch, as {"merged": {branch: {id, head, url}}, "error"}.
 pr-status --action auto-on|auto-off|complete|approve|reject|reset <git remote url> <id> [merge|squash|rebase|rebaseMerge] [head] [reject comment]: prints {"error"}.
 
 GitHub through `gh`, Azure DevOps through `az repos`. No agent involved. Prints:
@@ -430,6 +431,35 @@ def act(repo, action, pr_id, method=None, head=None, comment=None):
         os.unlink(f.name)
 
 
+# ponytail: only the last 200 merged PRs are seen; an older merged branch stays "commits only here". Page if it matters.
+MERGED_TOP = 200
+
+
+def merged_map(rows, provider, branches):
+    """{branch: {id, head, url}} for the asked branches, newest merged PR first (rows come newest first)."""
+    want, out = set(branches), {}
+    for r in rows:
+        if provider == "github":
+            branch, pr = r.get("headRefName", ""), {"id": r.get("number"), "head": r.get("headRefOid", ""), "url": r.get("url", "")}
+        else:
+            branch = (r.get("sourceRefName") or "").removeprefix("refs/heads/")
+            pr = {"id": r.get("pullRequestId"), "head": (r.get("lastMergeSourceCommit") or {}).get("commitId", ""), "url": r.get("url", "")}
+        if branch in want and branch not in out:
+            out[branch] = pr
+    return out
+
+
+def merged(repo, branches):
+    if repo["provider"] == "github":
+        slug = f"{repo['owner']}/{repo['name']}"
+        rows = json.loads(sh("gh", "pr", "list", "--repo", slug, "--state", "merged", "--limit", str(MERGED_TOP), "--json", "number,headRefName,headRefOid,url") or "[]")
+        return merged_map(rows, "github", branches)
+    org = f"https://dev.azure.com/{repo['org']}"
+    web = f"{org}/{quote(repo['project'])}/_git/{quote(repo['name'])}/pullrequest"
+    rows = az("repos", "pr", "list", "--org", org, "--project", repo["project"], "--repository", repo["name"], "--status", "completed", "--top", str(MERGED_TOP)) or []
+    return {b: {**pr, "url": f"{web}/{pr['id']}"} for b, pr in merged_map(rows, "azure", branches).items()}
+
+
 def friendly(e):
     if isinstance(e, FileNotFoundError):
         return f"@notFound {e.filename}"
@@ -452,6 +482,13 @@ def main():
             print(json.dumps({"error": None if repo else "@remote"}))
         except Exception as e:
             print(json.dumps({"error": friendly(e)}, ensure_ascii=False))
+        return
+    if sys.argv[1:2] == ["--merged"] and len(sys.argv) >= 3:
+        repo = parse(sys.argv[2])
+        try:
+            print(json.dumps({"merged": merged(repo, sys.argv[3:]) if repo else {}, "error": None if repo else "@remoteKind"}, ensure_ascii=False))
+        except Exception as e:
+            print(json.dumps({"merged": {}, "error": friendly(e)}, ensure_ascii=False))
         return
     out = {"provider": None, "repo": None, "url": None, "mine": [], "review": [], "error": None}
     repo = parse(sys.argv[1]) if len(sys.argv) > 1 else None
@@ -494,6 +531,12 @@ def demo():
     twice = gh_flat({"commits": {"nodes": [{"commit": {"statusCheckRollup": {"contexts": {"nodes": [{"name": "a", "conclusion": "FAILURE"}, {"name": "b"}, {"name": "a", "conclusion": "SUCCESS"}]}}}}]}})
     assert [c["name"] for c in twice["statusCheckRollup"]] == ["a", "b"] and gh_ci(twice["statusCheckRollup"]) == "passed"
     assert gh_flat({"commits": {"nodes": [{"commit": {"statusCheckRollup": None}}]}, "reviews": None, "reviewRequests": None})["statusCheckRollup"] == []
+    gh_rows = [{"number": 9, "headRefName": "feat/a", "headRefOid": "new", "url": "u9"}, {"number": 3, "headRefName": "feat/a", "headRefOid": "old", "url": "u3"},
+               {"number": 4, "headRefName": "other", "headRefOid": "x", "url": "u4"}]
+    assert merged_map(gh_rows, "github", ["feat/a", "gone"]) == {"feat/a": {"id": 9, "head": "new", "url": "u9"}}
+    az_rows = [{"pullRequestId": 12, "sourceRefName": "refs/heads/feat/b", "lastMergeSourceCommit": {"commitId": "abc"}}, {"pullRequestId": 13, "sourceRefName": "refs/heads/feat/c"}]
+    assert merged_map(az_rows, "azure", ["feat/b", "feat/c"]) == {"feat/b": {"id": 12, "head": "abc", "url": ""}, "feat/c": {"id": 13, "head": "", "url": ""}}
+    assert merged_map([], "github", []) == {}
     assert gh_checks([{"name": "lint", "status": "COMPLETED", "conclusion": "FAILURE"}]) == [{"name": "lint", "state": "failed", "url": ""}]
 
 
