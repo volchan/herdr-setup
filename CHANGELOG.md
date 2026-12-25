@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026.12.25.1
+- Windows: the core guard also starts the core at logon when none runs, so sessions can be resumed without opening Herdr first.
+
 ## 2026.12.24.3
 - Claude Code accounts: an update keeps the accounts unchecked in Volchan's Herd, instead of giving them the setup's settings again.
 

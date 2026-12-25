@@ -112,10 +112,11 @@ Ce choix fixe la langue de l'installeur et de chaque mod du setup, et il est con
    reconnecter en SSH avant toute ouverture de session et y démarrer le core de Herdr, élevé et hors de la session du
    bureau ; Herdr sur le bureau ne peut alors plus l'atteindre (« cannot access its pipe »). À chaque ouverture de
    session, la tâche planifiée **Herdr core guard** (élevée) arrête un core qui tourne hors de la session du bureau,
-   puis lance **Herdr core start** (non élevée, `bin/herdr-core-guard.ps1 -Start`), qui le redémarre dans la session du
-   bureau ; si le core tourne déjà là, ou ne tourne pas, elle ne fait rien. La tâche élevée ne lance que des
+   puis, si aucun core ne tourne dans la session du bureau, lance **Herdr core start** (non élevée,
+   `bin/herdr-core-guard.ps1 -Start`), qui l'y démarre : les sessions se reprennent dès l'ouverture de session, sans
+   ouvrir Herdr d'abord. La tâche élevée ne lance que des
    programmes de Windows avec une commande écrite à l'installation : rien du dossier Herdr, que le compte peut
-   modifier, ne tourne élevé. Une ligne dans `%LOCALAPPDATA%\herdr-core\guard.log` à chaque redémarrage du core. Les
+   modifier, ne tourne élevé. Une ligne dans `%LOCALAPPDATA%\herdr-core\guard.log` chaque fois qu'elle démarre le core. Les
    mises à jour ne demandent rien une fois les tâches en place (celles d'une ancienne version sont remplacées une fois,
    avec une demande d'autorisation). Autorisation refusée : l'installation continue sans la garde (voir
    [Dépannage](#dépannage)).

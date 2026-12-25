@@ -1,5 +1,8 @@
 # Journal des modifications
 
+## 2026.12.25.1
+- Windows : la garde du core démarre aussi le core à l'ouverture de session quand aucun ne tourne, pour reprendre les sessions sans ouvrir Herdr d'abord.
+
 ## 2026.12.24.3
 - Comptes Claude Code : une mise à jour garde les comptes décochés dans Volchan's Herd, au lieu de leur remettre les réglages du setup.
 

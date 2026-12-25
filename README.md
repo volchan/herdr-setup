@@ -108,10 +108,11 @@ It sets the language of the installer and of every mod in the setup, and is kept
    permission prompt (UAC). After a reboot, Herdr on another machine can reconnect over SSH before anyone logs in and
    start Herdr's core there, elevated and outside the desktop session; the desktop Herdr then cannot reach it ("cannot
    access its pipe"). At each logon the Task Scheduler task **Herdr core guard** (elevated) stops a core that runs outside the
-   desktop session, then runs **Herdr core start** (unelevated, `bin/herdr-core-guard.ps1 -Start`), which starts it
-   again in the desktop session; when the core already runs there, or doesn't run, it does nothing. The elevated task
+   desktop session, then, when no core runs in the desktop session, runs **Herdr core start** (unelevated,
+   `bin/herdr-core-guard.ps1 -Start`), which starts it there: sessions can be resumed right after logon, without opening
+   Herdr first. The elevated task
    runs only Windows' own programs with a command written at install: nothing in the Herdr folder, which the account
-   can change, runs elevated. One line in `%LOCALAPPDATA%\herdr-core\guard.log` each time the core is started again.
+   can change, runs elevated. One line in `%LOCALAPPDATA%\herdr-core\guard.log` each time it starts the core.
    Updates ask nothing once the tasks are there (tasks from an older version are replaced once, with one prompt). Permission refused: the install goes on without the guard (see
    [Troubleshooting](#troubleshooting)).
 

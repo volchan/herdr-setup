@@ -939,18 +939,18 @@ def install_claude_plugin(dirs):
 
 
 # A Windows PC that runs an SSH server: a core started over SSH before logon locks the desktop Herdr out of its pipe.
-# At logon the elevated task stops such a core and runs the unelevated one, which starts the core again in the desktop
-# session (bin/herdr-core-guard.ps1 -Start).
+# At logon the elevated task stops such a core and, when no core runs in the desktop session, runs the unelevated one,
+# which starts it there (bin/herdr-core-guard.ps1 -Start): sessions can be resumed without opening Herdr first.
 CORE_TASKS = ("Herdr core guard", "Herdr core start")
 # What the elevated task runs, inline: nothing the user can write (no script or program of the home, no module or
-# profile loaded, paths from the system folder). It finds a core ("serve") in session 0, where SSH runs, stops it and
-# runs the start task; Herdr on another machine may start it again meanwhile: up to 3 tries.
+# profile loaded, paths from the system folder). It stops each core ("serve") in session 0, where SSH runs, then runs the
+# start task unless a core runs in another session; Herdr on another machine may start one again meanwhile: up to 3 tries.
 CORE_GUARD_PS = (
     "$s=[Environment]::SystemDirectory;"
     "$f={@(([wmisearcher]\"SELECT ProcessId,SessionId,CommandLine FROM Win32_Process WHERE Name='herdr-core.exe' OR Name='hc.exe'\").Get()"
     "|?{\"$($_.CommandLine)\" -match '\\sserve(\\s|$)'})};"
-    "for($i=0;$i -lt 3;$i++){$c=@(&$f|?{$_.SessionId -eq 0});if(-not $c){break};"
-    "foreach($p in $c){try{[Diagnostics.Process]::GetProcessById([int]$p.ProcessId).Kill()}catch{}};"
+    "for($i=0;$i -lt 3;$i++){foreach($p in @(&$f|?{$_.SessionId -eq 0})){try{[Diagnostics.Process]::GetProcessById([int]$p.ProcessId).Kill()}catch{}};"
+    "if(@(&$f|?{$_.SessionId -ne 0}).Count){break};"
     f"&\"$s\\schtasks.exe\" /run /tn '{CORE_TASKS[1]}'|Out-Null;"
     "for($j=0;$j -lt 40 -and -not @(&$f|?{$_.SessionId -ne 0}).Count;$j++){[Threading.Thread]::Sleep(500)}}")
 
