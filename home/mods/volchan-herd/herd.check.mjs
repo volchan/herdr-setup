@@ -11,10 +11,10 @@ export const shared = (k) => state.shared[k] ?? null, setShared = (k, v) => { st
 export const layout = () => state.layout, window = () => ({ platform: state.platform }), home = () => state.home, appHome = () => state.home + "/.config/herdr-app";
 export const exec = async () => ({ code: 1, stdout: "", stderr: "" }), hc = exec, readTextFile = later, writeTextFile = later, knownAgents = async () => [];
 export const theme = () => ({}), props = () => ({}), checking = () => false, run = none, machines = () => [], spaces = () => [], pickFolder = later, pickFiles = later;
-export const settings = () => ({}), openOverlay = () => "", closeOverlay = none;`);
+export const settings = () => ({}), openOverlay = () => "", closeOverlay = none, terminals = () => [], notify = none;`);
 fs.writeFileSync(path.join(dir, "gpui.mjs"), `const el = () => new Proxy({}, { get: () => el });
 export class View {}
-export const div = el, svg = el, image = el, v_flex = el, h_flex = el, Popup = {}, InputState = {}, Input = {}, Switch = {}, TextareaState = {}, Textarea = {};
+export const div = el, svg = el, image = el, v_flex = el, h_flex = el, Popup = {}, InputState = {}, Input = {}, Switch = {}, TextareaState = {}, Textarea = {}, ScrollHandle = {};
 export const Slider = {}, SliderTrack = {}, SliderIndicator = {}, SliderThumb = {}, SliderState = {};`);
 for (const f of fs.readdirSync(here).filter((f) => f.endsWith(".js"))) {
   fs.writeFileSync(path.join(dir, f), fs.readFileSync(path.join(here, f), "utf8")
@@ -24,21 +24,15 @@ const imp = (f) => import(path.join(dir, f));
 const { state } = await imp("herdr.mjs");
 const br = await imp("browsers.js"), herd = await imp("herd.js"), { reviveText } = await imp("revive-fr.js"), agents = (await imp("agents.js")).default;
 
-// Folders: forward slashes, no trailing one, lower case only for Windows paths; "within" stops at folder boundaries.
+// Folders: forward slashes, no trailing one, lower case only for Windows paths.
 assert.equal(br.norm("/a/b/"), "/a/b");
 assert.equal(br.norm("/"), "/");
 assert.equal(br.norm("C:\\Code\\Repo\\"), "c:/code/repo");
 assert.equal(br.norm("/Code/Repo"), "/Code/Repo");
-assert.ok(br.within("/a/b/c", "/a/b") && br.within("/a/b", "/a/b/") && br.within("/x", "/"));
-assert.ok(!br.within("/a/bc", "/a/b") && !br.within("/a", "/a/b"));
-assert.ok(br.within("c:\\code\\repo\\sub", "C:/Code/Repo"));
-assert.equal(br.depth("/a/b/"), 2);
-assert.equal(br.depth("/"), 0);
 assert.ok(br.absolute("/x") && br.absolute("C:\\x") && br.absolute("d:/x"));
 assert.ok(!br.absolute("~/x") && !br.absolute("code") && !br.absolute("/a\nb"));
 assert.equal(br.keyOf({ folder: "/a/b/", kind: "all" }), br.keyOf({ folder: "/a/b", machine: null, kind: "all" }));
 assert.notEqual(br.keyOf({ folder: "/a", kind: "all" }), br.keyOf({ folder: "/a", machine: "build-box", kind: "all" }));
-assert.ok(br.overlaps("all", "ports") && br.overlaps("claude", "claude") && !br.overlaps("claude", "ports"));
 
 // browsers.json: a default only with a browser, rules only with a folder, a known kind and a browser; junk gives none.
 assert.deepEqual(br.parseCfg(null), { default: null, rules: [] });
@@ -50,6 +44,32 @@ const cfg = br.parseCfg(JSON.stringify({ default: { browser: "helium", profile: 
 assert.deepEqual(cfg.default, { browser: "helium", profile: null });
 assert.deepEqual(cfg.rules.map((r) => r.folder), ["/w", "/y"]);
 
+// Rules by folder: browser rules (by machine) and one machine's Claude rules joined by folder; Try marks the winners.
+const rules = await imp("rules.js");
+const bRules = [{ folder: "/Users/me/work/acme/", kind: "plannotator", browser: "helium" }, { folder: "/Users/me/work/acme", kind: "all", browser: "chrome" },
+  { folder: "/Users/me/perso", kind: "all", browser: "firefox" }, { folder: "/home/me/acme", machine: "build-box", kind: "all", browser: "chrome" }];
+const cRules = [{ folder: "/Users/me/work/acme", dir: "/Users/me/.claude-acme", label: "Acme" }, { folder: "/Users/me/oss", dir: "/Users/me/.claude", label: "Me" }];
+const mac = rules.joinRules(bRules, cRules, null);
+assert.deepEqual(mac.map((r) => r.key), ["/Users/me/oss", "/Users/me/perso", "/Users/me/work/acme"]);
+assert.deepEqual(mac[2].browsers.map((r) => r.kind), ["all", "plannotator"]);
+assert.equal(mac[2].claude.label, "Acme");
+assert.ok(mac[0].browsers.length === 0 && mac[0].claude.label === "Me");
+assert.ok(mac[1].claude === null && mac[1].browsers[0].browser === "firefox");
+const boxRows = rules.joinRules(bRules, [], "build-box");
+assert.deepEqual(boxRows.map((r) => [r.key, r.browsers.length, r.claude]), [["/home/me/acme", 1, null]]);
+assert.deepEqual([...rules.tryWinners({ level: "rule", rule: bRules[1] }, { level: "rule", rule: cRules[0], dir: "/Users/me/.claude-acme" })], ["/Users/me/work/acme"]);
+assert.deepEqual([...rules.tryWinners({ level: "default" }, { level: "rule", rule: cRules[1], dir: "/Users/me/.claude" })], ["/Users/me/oss"]);
+assert.equal(rules.tryWinners({ bad: true }, { bad: true }).size, 0);
+
+// Updates: a release note's area, the new mods checked at first (recommended, never refused), configure.py's arguments.
+const up = await imp("updates.js");
+assert.deepEqual(up.noteParts("Volchan's Herd: rules by folder in one table"), { area: "Volchan's Herd", text: "Rules by folder in one table" });
+assert.deepEqual(up.noteParts("Islands : rail plus léger"), { area: "Islands", text: "Rail plus léger" });
+assert.deepEqual(up.noteParts("No area here"), { area: null, text: "No area here" });
+assert.deepEqual([...up.firstPick([{ id: "a", recommended: true }, { id: "b" }, { id: "c", recommended: true, never: true }])], ["a"]);
+assert.deepEqual(up.updateArgs(new Set()), ["--update"]);
+assert.deepEqual(up.updateArgs(new Set(["port-forward", "git-graph"])), ["--update", "--add", "git-graph,port-forward"]);
+
 // A run file that stopped being written 15 min ago died with its process; a finished one never is.
 const now = Date.now() / 1000;
 assert.ok(herd.dead({ state: "running", at: now - 1000 }));
@@ -58,6 +78,11 @@ assert.ok(!herd.dead({ state: "running", at: now - 10 }) && !herd.dead({ state: 
 assert.equal(herd.repoName("https://github.com/someone/herdr-mods.git"), "github.com/someone/herdr-mods");
 assert.equal(herd.repoName(null), "");
 assert.equal(herd.failure(new Error("no git")).stderr, "no git");
+
+// Seven sections; older page names open the section that took them over, anything else the Overview.
+assert.deepEqual(herd.SIDEBAR, ["overview", "mods", "agents", "rules", "appearance", "updates", "general"]);
+for (const [page, want] of [["browsers", "rules"], ["claude", "rules"], ["machines", "general"], ["backup", "general"], ["connections", "overview"], ["revive", "revive"], ["mods", "mods"], ["welcome", "overview"], [undefined, "overview"], ["toString", "overview"]]) assert.equal(herd.pageOf(page), want, String(page));
+assert.ok(herd.SIDEBAR.every((s) => s in herd.SECTIONS) && !herd.SIDEBAR.includes("revive"));
 
 // The machine word: Mac, PC on Windows, "this machine" on Linux.
 for (const [platform, word] of [["macos", "mac"], ["windows", "pc"], ["linux", "linux"]]) { state.platform = platform; assert.equal(herd.machineWord(), word); }
@@ -157,6 +182,24 @@ assert.deepEqual(herd.welcomeChecked(docOf("linux"), {}), RECOMMENDED.filter((id
 assert.deepEqual(herd.welcomeChecked(docOf("linux"), { "calendar-day": true, filetree: false, "devpod-controls": true }).sort(), RECOMMENDED.filter((id) => id !== "filetree").sort());
 assert.deepEqual(herd.welcomeChecked({ mods: [{ id: "revive", supported: true, installed: true, missing: [], recommended: true }] }, {}), []);
 assert.deepEqual(herd.welcomeChecked(null, {}), []);
+// General › Machines: what follows a remote machine and what stays here, among the installed mods (containers is base),
+// each with its short name in both languages.
+const inst5 = new Set(["containers", "stats-panel", "pull-requests", "revive", "timesheet"]);
+assert.deepEqual(herd.follows((id) => inst5.has(id)), { follows: ["stats-panel", "containers", "pull-requests"], local: ["revive", "timesheet"] });
+assert.deepEqual(herd.follows(() => false), { follows: [], local: [] });
+const fr = JSON.parse(fs.readFileSync(path.join(here, "i18n/fr.json"), "utf8"));
+for (const id of [...herd.FOLLOWS.follows, ...herd.FOLLOWS.local]) assert.ok(en[`follows.${id}`] && fr[`follows.${id}`], id);
+// "Same selection as build-box": its mods checked here, those that don't run here or lack something left out; a
+// setup.json from before "mods" gives known less skip; none, or junk, gives no button.
+const boxSetup = JSON.stringify({ lang: "en", mods: ["devpod-controls", "git-graph", "timesheet"], agents: ["codex"] });
+assert.deepEqual(herd.setupMods(boxSetup), ["devpod-controls", "git-graph", "timesheet"]);
+assert.deepEqual(herd.setupMods(JSON.stringify({ known: ["filetree", "git-graph"], skip: ["filetree"] })), ["git-graph"]);
+assert.equal(herd.setupMods(null), null);
+assert.equal(herd.setupMods("{oops"), null);
+assert.equal(herd.setupMods("{}"), null);
+const onLinux = { os: "linux", mods: docOf("linux").mods.map((m) => (m.id === "timesheet" ? { ...m, supported: false } : m)) };
+assert.deepEqual(herd.welcomeChecked(onLinux, herd.likeChoice(onLinux, herd.setupMods(boxSetup))), ["git-graph"]);
+assert.deepEqual(herd.welcomeChecked(docOf("macos"), herd.likeChoice(docOf("macos"), herd.setupMods(boxSetup))).sort(), ["git-graph", "timesheet"]);
 
 // Mods › Installed: a mod that needs the person comes first (its summary's todo, a refused calendar, GitHub not signed in).
 const sums = { "stats-panel": { text: "11 of 12 sensors" }, "calendar-day": { text: "No source", todo: true, state: "none" }, revive: { text: "Ready" } };
@@ -201,6 +244,23 @@ assert.match(reviveText("1 running session isn't remembered yet: revive.mjs adop
 assert.equal(reviveText(""), "");
 state.shared["i18n.lang"] = "en";
 assert.equal(reviveText("Updated:"), "Updated:");
+
+// The backup from before the setup: its folder, even empty, under its name or its older one; none without either.
+const dirs = (...names) => async (p) => names.some((n) => p === `/Users/me/.config/herdr-app.${n}`);
+assert.equal(await herd.findBackup("/Users/me/.config/herdr-app", dirs("backup-before-volchan-herd")), "/Users/me/.config/herdr-app.backup-before-volchan-herd");
+assert.equal(await herd.findBackup("/Users/me/.config/herdr-app", dirs("backup-avant-setup")), "/Users/me/.config/herdr-app.backup-avant-setup");
+assert.equal(await herd.findBackup("/Users/me/.config/herdr-app", dirs()), null);
+
+// Overview's to-do rows: the setup folder gone first, GitHub to connect, the calendars to choose; done rows stay for the
+// health lines, sensors only with stats-panel and a missing tool; Revive absent adds nothing.
+const Herd = (await imp("main.js")).default;
+state.layout = { children: [] };
+const herdOf = (over = {}) => Object.assign(Object.create(Herd.prototype), { local: { answers: { source: "/Users/me/herdr-setup" } },
+  doctor: { tools: { gh: "/usr/bin/gh" }, mods: [{ id: "pull-requests", installed: true }, { id: "calendar-day", installed: true }] }, gh: false, calendars: 0, results: {}, fresh: new Set(), rv: { version: null }, ...over });
+assert.deepEqual(herdOf().todo().map((r) => [r.id, Boolean(r.done)]), [["gh", false], ["calendars", false]]);
+assert.deepEqual(herdOf({ gh: true, calendars: 2 }).todo().map((r) => [r.id, Boolean(r.done)]), [["gh", true], ["calendars", true]]);
+assert.deepEqual(herdOf({ local: { cloneMissing: true, answers: { source: "/Users/me/herdr-setup" } }, gh: null, doctor: { tools: {}, mods: [] } }).todo().map((r) => r.id), ["clone"]);
+assert.deepEqual(herdOf({ doctor: { tools: {}, mods: [{ id: "pull-requests", installed: true }] } }).todo(), []);
 
 // Claude accounts: a new account's folder name from its name.
 const ca = await imp("claude.js");

@@ -19,8 +19,8 @@ propose de les installer.
   **Volchan's Herd › Mods** (les réglages de cette machine, même quand le bloc des stats est masqué ; le lien
   **Volchan's Herd** de l'en-tête y ramène).
 - **Installer les capteurs** : ne s'ouvre jamais d'elle-même. Elle s'ouvre depuis les boutons **Installer** de
-  Métriques affichées et depuis **Installer les capteurs** dans la fenêtre Volchan's Herd (Aperçu et Connexions, tant
-  qu'un outil de capteur manque).
+  Métriques affichées et depuis **Installer les capteurs** dans la fenêtre Volchan's Herd (Aperçu, tant qu'un outil
+  de capteur manque).
 
 La barre suit l'espace actif : après le passage à un espace d'une autre machine, elle lit aussitôt cette machine.
 

@@ -1,11 +1,11 @@
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
-import { exec, theme, props, appHome, checking, run, window, shared, setShared, readTextFile, knownAgents, machines } from "herdr";
+import { exec, theme, props, appHome, checking, run, window, shared, setShared, knownAgents, machines } from "herdr";
 import { t, loadStrings, lang } from "./i18n.js";
 import { dialogKit, closeDialog, markDialog, unmarkDialog } from "./dialog.js";
-import { HERD, tool, py, readJson, lastLine, readSetup, readDoctor, doctorMod } from "./setup.js";
-import { runFile, KNOWN, STATUS, GH_LOGIN, reachable, SECTIONS, CONNECTIONS, HERD_W, SIDEBAR_W, SIDEBAR_NARROW, NARROW_W, SENSOR_TOOLS, machineWord, machineAgents, failure, editSetup, claudeHere } from "./herd.js";
-import { wallpaper, PREVIEW_MAX } from "./wallpaper.js";
+import { HERD, tool, py, readJson, lastLine, readSetup, readDoctor, doctorMod, windows } from "./setup.js";
+import { runFile, KNOWN, STATUS, GH_LOGIN, reachable, SECTIONS, SIDEBAR, pageOf, CONNECTIONS, HERD_W, SIDEBAR_W, SIDEBAR_NARROW, NARROW_W, SENSOR_TOOLS, machineWord, machineAgents, failure, editSetup, claudeHere, findBackup, follows } from "./herd.js";
+import { PREVIEW_MAX } from "./wallpaper.js";
 
 import wallpaperView from "./wallpaper.js";
 import reviveView from "./revive.js";
@@ -13,6 +13,8 @@ import agentsView from "./agents.js";
 import modsView from "./mods.js";
 import browsersView from "./browsers.js";
 import claudeView from "./claude.js";
+import rulesView from "./rules.js";
+import updatesView from "./updates.js";
 import foldersView from "./folders.js";
 import welcomeView, { WELCOME_W } from "./welcome.js";
 
@@ -130,23 +132,23 @@ import welcomeView, { WELCOME_W } from "./welcome.js";
  * @property {boolean} [uninstallAsk]
  * @property {string | null} [uninstallError]
  */
-/** @typedef {typeof wallpaperView & import("./wallpaper.js").WallpaperState & typeof reviveView & import("./revive.js").ReviveState & typeof agentsView & typeof modsView & import("./mods.js").ModsState & typeof browsersView & import("./browsers.js").BrowsersState & typeof claudeView & import("./claude.js").ClaudeState & typeof foldersView & typeof welcomeView & import("./welcome.js").WelcomeState & HerdState} Mixins */
+/** @typedef {typeof wallpaperView & import("./wallpaper.js").WallpaperState & typeof reviveView & import("./revive.js").ReviveState & typeof agentsView & typeof modsView & import("./mods.js").ModsState & typeof browsersView & import("./browsers.js").BrowsersState & typeof claudeView & import("./claude.js").ClaudeState & typeof rulesView & import("./rules.js").RulesState & typeof updatesView & import("./updates.js").UpdatesState & typeof foldersView & typeof welcomeView & import("./welcome.js").WelcomeState & HerdState} Mixins */
 
 // The base's type carries the mixed-in methods and fields; at run time it is View itself.
 const MixedView = /** @type {abstract new (props?: import("gpui-shell").Props) => View & Mixins} */ (View);
 
-// The window of the shared setup, in sections along a sidebar: Overview (what is left to do, then what is in place),
-// Agents, Connections (GitHub, calendars, sensors), Browsers (this machine's default and exceptions by folder), Claude accounts (accounts and rules by folder, per machine), Appearance (wallpaper, islands opacity), Revive, Mods (catalogue and
-// install), Machines (the remote machines and their agents, read-only), Backup (the config from before the setup). Opened
-// from the rail (marked while something is left to do) and from Mises à jour. props.page opens it on a section;
-// "welcome" is the one-screen welcome (welcome.js) the rail opens once after a first install. props.follow
-// ({ mods, at }) follows a run the welcome started.
+// The window of the shared setup, in seven sections along a sidebar, by intent: Overview (what is left to do, then the
+// setup's health), Mods (install, set, remove), Agents, Rules by folder (browser and Claude account), Appearance
+// (wallpaper, islands opacity), Updates, General (language, machines, setup folder, backup, uninstall). Revive is a page
+// opened from its Mods row. Opened from the rail (marked while something is left to do). props.page opens it on a
+// section (older names map to the new ones, PAGE_ALIAS); "welcome" is the one-screen welcome (welcome.js) the rail opens
+// once after a first install. props.follow ({ mods, at }) follows a run the welcome started.
 export default class VolchanHerd extends MixedView {
   /** @param {import("gpui-shell").Props} _p @param {import("gpui-kit").AsyncContext} cx @returns {void} */
   init(_p, cx) {
     this.keys = cx.focus_handle(); this.fxKeys = cx.focus_handle(); this.fxScroll = ScrollHandle.new();
     if (!checking()) { cx.spawn(async (cx) => { await loadStrings(); cx.notify(); }); this.keys.focus(); markDialog(); }
-    this.section = SECTIONS[/** @type {Section} */ (props()?.page)] ? props().page : "overview";
+    this.section = pageOf(props()?.page);
     this.welcome = props()?.page === "welcome";
     this.local = null; this.catalogue = []; this.defs = {}; this.origins = {}; this.doctor = null; this.calendars = null; this.gh = null;
     this.known = /** @type {Record<string, KnownAgent[]> | null} */ (shared(KNOWN))?.[""] ?? null; this.agentsChecking = true; this.machineFound = {};
@@ -154,7 +156,7 @@ export default class VolchanHerd extends MixedView {
     this.pick = null; this.main = null; this.expanded = false; this.editing = false; this.applying = false; this.applyError = null;
     this.choice = {}; this.queue = []; this.results = {}; this.fresh = new Set(); this.busy = null;
     this.rvPending = {};
-    this.initWallpaper(); this.initRevive(); this.initBrowsers(); this.initClaude(); this.initWelcome();
+    this.initWallpaper(); this.initRevive(); this.initBrowsers(); this.initClaude(); this.initRules(); this.initUpdates(); this.initWelcome(cx);
     if (checking()) return;
     this.start(cx);
   }
@@ -167,10 +169,9 @@ export default class VolchanHerd extends MixedView {
     const defs = /** @type {{ agents?: Record<string, AgentDef> } | null} */ (clone ? await readJson(`${clone}/setup/agents.json`) : null);
     const upstream = /** @type {{ mods?: Record<string, ModOrigin> } | null} */ (clone ? await readJson(`${clone}/home/upstream.json`) : null);
     const cal = /** @type {{ sources?: unknown[] } | null} */ (await readJson(`${home}/data/calendar-day.json`));
-    let backup = null;
-    for (const name of ["backup-before-volchan-herd", "backup-avant-setup"]) {
-      if (!backup && answers && await readTextFile(`${home}.${name}/AGENTS.md`).catch(() => /** @type {null} */ (null))) backup = `${home}.${name}`;
-    }
+    // The folder itself, empty or not: a first install into an empty home leaves an empty backup.
+    const isDir = async (/** @type {string} */ path) => (await tool(windows() ? "python" : "python3", ["-c", "import os,sys;sys.exit(not os.path.isdir(sys.argv[1]))", path]).catch(failure)).code === 0;
+    const backup = answers ? await findBackup(home, isDir) : null;
     return { local: { ...base, backup }, catalogue, defs: defs?.agents ?? {}, origins: upstream?.mods ?? {}, calendars: cal?.sources?.length ?? 0 };
   }
 
@@ -183,9 +184,9 @@ export default class VolchanHerd extends MixedView {
   /** @param {import("gpui-kit").AsyncContext} cx @returns {void} */
   start(cx) {
     this.loadRevive(cx);
-    if (this.section === "browsers") this.loadBrowsers(cx); else this.readBrowsers(cx);
+    if (this.section === "rules") this.loadBrowsers(cx); else this.readBrowsers(cx);
     this.loadClaude(cx, null); if (this.ca.machine) this.loadClaude(cx, this.ca.machine);
-    if (this.section === "machines") this.checkMachines(cx);
+    if (this.section === "general") this.checkMachines(cx);
     cx.spawn(async (cx) => {
       const d = await this.readLocal();
       // The last statuses (agents, mods, GitHub) stay in memory: the window shows them at once, whole, and
@@ -208,6 +209,7 @@ export default class VolchanHerd extends MixedView {
       const follow = /** @type {{ mods: string[], at: number } | undefined} */ (props()?.follow);
       if (follow && !((this.run?.started ?? 0) >= follow.at - 5)) this.follow({ mods: follow.mods, state: "running", step: "start", at: follow.at }, cx);
       this.ready = true;
+      if (this.section === "updates") this.checkUpdates(cx);
       cx.notify();
       const fresh = await all;
       if (JSON.stringify(fresh) !== JSON.stringify(first)) { this.settle(fresh); cx.notify(); }
@@ -279,7 +281,7 @@ export default class VolchanHerd extends MixedView {
   todo() {
     /** @type {TodoRow[]} */
     const rows = [];
-    if (this.local?.cloneMissing) rows.push({ id: "clone", icon: "folder", title: t("row.cloneMissing"), text: this.local.answers?.source ?? "", action: t("row.cloneHow"), go: (cx) => this.openSection("backup", cx) });
+    if (this.local?.cloneMissing) rows.push({ id: "clone", icon: "folder", title: t("row.cloneMissing"), text: this.local.answers?.source ?? "", action: t("row.cloneHow"), go: (cx) => this.openSection("general", cx) });
     const fresh = (/** @type {string} */ id) => this.fresh.has(id);
     if (this.doctor?.tools?.gh && (this.has("pull-requests") || this.has("gh-project")) && this.gh !== null) {
       rows.push(this.gh
@@ -318,9 +320,9 @@ export default class VolchanHerd extends MixedView {
     if (this.section === "mods" && section !== "mods" && !this.busy) { this.queue = []; this.removing = null; this.removeAsk = null; }
     this.section = section; this.wpError = null;
     if (section === "revive") { this.rvError = null; this.rvNote = null; this.loadRevive(cx); }
-    if (section === "browsers") { this.br.drop = null; this.loadBrowsers(cx); }
-    if (section === "claude") { this.br.drop = null; this.loadClaude(cx, this.ca.machine); }
-    if (section === "machines") this.checkMachines(cx);
+    if (section === "rules") { this.br.drop = null; this.loadBrowsers(cx); this.loadClaude(cx, this.ca.machine); }
+    if (section === "general") this.checkMachines(cx);
+    if (section === "updates") this.checkUpdates(cx);
     cx.notify();
   }
 
@@ -347,26 +349,28 @@ export default class VolchanHerd extends MixedView {
     if (this.local?.answers) cx.spawn(() => editSetup((s) => { s.lang = l; }));
   }
 
-  // Back to the config from before the setup: asked once more, then configure.py --uninstall runs detached
-  // (it moves this very mod away) and restarts Herdr.
-  /** @returns {Element} */
-  uninstallRow() {
-    const { button, message } = this.ui, th = theme();
-    if (this.uninstalling) return h_flex().gap(8).items_center().child(button("vh-uninstall", t("base.uninstalling"), () => {}, { kind: "danger", sm: true, busy: true }));
-    if (!this.uninstallAsk) return h_flex().gap(10).items_center()
-      .when(Boolean(this.uninstallError), (el) => el.child(this.ui.sub(this.uninstallError, th.ansi1).flex_1().min_w(0).whitespace_normal()))
-      .child(button("vh-uninstall", t("base.uninstall"), (cx) => { this.uninstallAsk = true; cx.notify(); }, { kind: "danger", sm: true, icon: "undo-2", off: Boolean(this.busy), why: t("mods.busyWhy") }));
-    return v_flex().gap(8)
-      .child(message(th.ansi1, "warning", t("base.uninstallTitle"), t("base.uninstallText")))
+  // Back to the config from before the setup (none: Herdr's own settings): asked once more in the row, then
+  // configure.py --uninstall runs detached (it moves this very mod away) and restarts Herdr.
+  /** @returns {(Element | { nested: Element })[]} the row, and its confirmation under it */
+  uninstallRows() {
+    const { button, message, row, nested } = this.ui, th = theme(), backup = Boolean(this.local?.backup), gone = Boolean(this.local?.cloneMissing);
+    const text = backup ? t("gen.uninstallText") : t("gen.uninstallNoBackup");
+    const go = this.uninstalling ? button("vh-uninstall", t("base.uninstalling"), () => {}, { kind: "danger", sm: true, busy: true })
+      : button("vh-uninstall", t("base.uninstall"), (cx) => { this.uninstallAsk = true; cx.notify(); },
+        { kind: "danger", sm: true, icon: "undo-2", off: Boolean(this.busy) || gone || this.uninstallAsk, why: gone ? t("clone.missingTitle") : this.busy ? t("mods.busyWhy") : null });
+    const main = row("vh-uninstall-row", { title: t("gen.uninstall"), desc: this.uninstallError ?? text, descColor: this.uninstallError ? th.ansi1 : th.muted, controls: [go] });
+    if (!this.uninstallAsk || this.uninstalling) return [main];
+    return [main, nested(v_flex().id("vh-uninstall-ask").px(12).pb(10).gap(8)
+      .child(message(th.ansi1, "warning", t("base.uninstallTitle"), backup ? t("base.uninstallText") : t("gen.uninstallNoBackup")))
       .child(h_flex().gap(8).justify_end()
         .child(button("vh-uninstall-cancel", t("base.cancel"), (cx) => { this.uninstallAsk = false; cx.notify(); }, { sm: true }))
         .child(button("vh-uninstall-go", t("base.uninstallGo"), (cx) => {
-          this.uninstalling = true; this.uninstallAsk = false; cx.notify();
+          this.uninstalling = true; this.uninstallAsk = false; this.uninstallError = null; cx.notify();
           cx.spawn(async (cx) => {
             const r = await this.setupRun(["--uninstall", "--restart", "--detach"]).catch(failure);
             if (r.code !== 0) { this.uninstalling = false; this.uninstallError = lastLine(r); cx.notify(); }
           });
-        }, { kind: "danger", sm: true, icon: "undo-2" })));
+        }, { kind: "danger", sm: true, icon: "undo-2" }))))];
   }
 
   // ---------- render ----------
@@ -375,7 +379,7 @@ export default class VolchanHerd extends MixedView {
     const th = /** @type {Theme} */ (theme());
     this.ui = this.kit(th);
     // herdr-app check draws only what render returns: every section goes along.
-    if (checking()) return div().children([...(/** @type {Section[]} */ (Object.keys(SECTIONS)).map((s) => this.renderSection(th, s))), this.welcomeView(th)]);
+    if (checking()) return div().children([...[...SIDEBAR, /** @type {Section} */ ("revive")].map((s) => this.renderSection(th, s)), this.welcomeView(th)]);
     return this.welcome ? this.welcomeView(th) : this.renderSection(th, this.section);
   }
 
@@ -406,7 +410,7 @@ export default class VolchanHerd extends MixedView {
           .when(!on, (el) => el.text_color(th.dim).cursor_pointer().hover((st) => st.text_color(th.foreground)).on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => this.setLang(l, cx)))
           .child(l.toUpperCase());
       })));
-    // A section's header (title given) has no tile and no language switch: the sidebar holds them.
+    // A section's header (title given) has no tile and no language switch: General holds it.
     /** @type {HerdKit["head"]} */
     const head = (tileIcon, state, tone, right, stateMark, title) => k.head({ title: title ?? HERD, state, tone, stateMark, tile: title ? null : tileIcon, right: [...right, title ? null : langSwitch()] });
     /** @type {HerdKit["frame"]} */
@@ -502,26 +506,25 @@ export default class VolchanHerd extends MixedView {
     const marks = {
       overview: open.length ? { count: open.length } : null,
       agents: agentsTodo ? { dot: true } : noAgent ? { state: "warning" } : chosen ? { state: "success" } : null,
-      connections: connTodo.length ? { dot: true } : conn.some((r) => r.done) ? { state: "success" } : null,
-      revive: rv.todo ? { state: "warning" } : rv.failed ? { state: "failed" } : rv.s ? { state: "success" } : null,
       mods: this.busy ? { state: "working" } : failed ? { state: "failed" } : undecided ? { count: undecided } : null,
-      browsers: this.brMark?.() ?? null,
-      claude: this.caMark?.() ?? null,
+      rules: this.brMark?.() ?? this.caMark?.() ?? null,
+      updates: this.upMark(),
+      general: this.local?.cloneMissing ? { state: "failed" } : null,
     };
-    const shown = /** @type {Section[]} */ (Object.keys(SECTIONS)).filter((s) => (s !== "revive" || this.rv?.version != null || this.section === "revive") && (s !== "backup" || Boolean(this.local?.backup) || Boolean(this.local?.cloneMissing)) && (s !== "claude" || this.claudeMachines().length > 0 || this.section === "claude"));
+    const shown = SIDEBAR;
     return { ready, source, installed, chosen, agentsTodo, noAgent, all, out, inMods, toAdd, undecided, failed, allIn, conn, connTodo, machines: remotes, rv, rows, open, marks, shown };
   }
 
   /** @param {Theme} th @param {Section} section @returns {Element} */
   renderSection(th, section) {
     const m = this.model();
-    if (!m.shown.includes(section)) section = "overview";
+    if (!m.shown.includes(section) && (section !== "revive" || this.rv?.version == null)) section = "overview";
     const { head, footer, frame, sub } = this.ui;
     /** @type {Record<Section, (this: VolchanHerd, th: Theme, m: Model) => SectionView>} */
-    const VIEWS = { overview: this.overviewView, agents: this.agentsView, connections: this.connectionsView, browsers: this.browsersView, claude: this.claudeView, appearance: this.appearanceView, revive: this.reviveView,
-      mods: this.modsView, machines: this.machinesView, backup: this.backupView };
-    // Sections fed by the setup's state wait for it; the wallpaper and Revive have their own.
-    const waits = !m.ready && !["appearance", "revive", "browsers", "claude"].includes(section);
+    const VIEWS = { overview: this.overviewView, mods: this.modsView, agents: this.agentsView, rules: this.rulesView, appearance: this.appearanceView, updates: this.updatesView,
+      general: this.generalView, revive: this.reviveView };
+    // Sections fed by the setup's state wait for it; the wallpaper, Revive and the rules have their own.
+    const waits = !m.ready && !["appearance", "revive", "rules"].includes(section);
     const v = /** @type {SectionView} */ (waits ? { state: t("state.checking"), tone: th.dim, body: [sub(t("state.checking"))] } : VIEWS[section].call(this, th, m));
     const header = head(null, v.state, v.tone, [v.right], v.mark, t(`nav.${section}`));
     return frame(header, v.body, footer(...(v.actions ?? [])), this.sidebar(th, m, section));
@@ -530,8 +533,7 @@ export default class VolchanHerd extends MixedView {
   // The sections, each with its state: a count or a dot (to do), a state mark; the install, followed from any section.
   /** @param {Theme} th @param {Model} m @param {Section} section @returns {Element} */
   sidebar(th, m, section) {
-    const { icon, mono, mark, tile, TONE, langSwitch, iconButton } = this.ui, narrow = this.winW() < NARROW_W;
-    const other = lang() === "fr" ? "en" : "fr";
+    const { icon, mono, mark, tile, TONE } = this.ui, narrow = this.winW() < NARROW_W;
     const end = (/** @type {Section} */ k) => {
       const s = m.marks[k];
       if (s?.count) return div().flex_none().min_w(18).h(18).px(5).rounded_full().flex().items_center().justify_center().bg(th.accent)
@@ -540,7 +542,7 @@ export default class VolchanHerd extends MixedView {
       return s?.state ? mark(s.state, 12) : null;
     };
     const item = (/** @type {Section} */ k) => {
-      const on = section === k, label = t(`nav.${k}`), s = m.marks[k];
+      const on = section === k || (section === "revive" && k === "mods"), label = t(`nav.${k}`), s = m.marks[k];
       return h_flex().id(`vh-nav-${k}`).relative().flex_none().h(34).gap(10).items_center().rounded(8).text_size(12.5)
         .when(narrow, (el) => el.justify_center().tooltip(label)).when(!narrow, (el) => el.px(10))
         .when(on, (el) => el.bg(`${th.accent}1f`).text_color(th.foreground).font_semibold())
@@ -559,10 +561,7 @@ export default class VolchanHerd extends MixedView {
       .child(brand)
       .children(m.shown.map(item))
       .child(div().flex_1())
-      .children([this.followPanel(th, m, narrow)].filter(Boolean))
-      .when(!narrow, (el) => el.child(div().pt(8).px(4).child(langSwitch())))
-      .when(narrow, (el) => el.child(h_flex().pt(8).justify_center()
-        .child(iconButton("vh-lang", icon("languages", 15, th.dim), t("window.languageSwitch"), (cx) => this.setLang(other, cx)))));
+      .children([this.followPanel(th, m, narrow)].filter(Boolean));
   }
 
   // The install under way (then done or failed), from any section: a click leads to Mods.
@@ -616,64 +615,53 @@ export default class VolchanHerd extends MixedView {
     };
     const head = this.runState(th, m) ?? idle();
 
-    // What is in place: one line per section, a section with something left to do is in the list above.
-    const summary = this.summaries(m);
-    const lines = m.shown.filter((k) => k !== "overview" && summary[k] && !m.marks[k]?.dot && !m.marks[k]?.count && m.marks[k]?.state !== "warning");
-    const list = v_flex().flex_none().rounded(10).border_1().border_color(`${th.foreground}24`).bg(`${th.foreground}0d`).children(lines.map((k, i) =>
-      h_flex().id(`vh-ov-${k}`).h(38).px(12).gap(10).items_center().when(i > 0, (el) => el.border_t(1).border_color(`${th.foreground}14`))
-        .cursor_pointer().hover((st) => st.bg(th.hover ?? `${th.foreground}0d`)).on_click((_e, cx) => this.openSection(k, cx))
-        .child(icon(SECTIONS[k], 14, th.dim))
-        .child(div().flex_none().w(150).truncate().text_size(12.5).child(t(`nav.${k}`)))
-        .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(th.muted).child(summary[k]).tooltip(summary[k]))
-        .child(icon("chevron-right", 14, th.dim))));
-    const body = m.rows.length ? [sec(t("ov.todo"), m.rows.map((r) => this.todoRow(r))), lines.length ? sec(t("ov.inPlace"), list) : null, sub(t("ov.hint"))] : [
-      h_flex().flex_none().gap(12).items_center().px(12).py(12).rounded(10).border_1().border_color(`${th.ansi2}40`).bg(`${th.ansi2}14`)
+    // Then the setup's health: four lines, each leading to its section.
+    const { list } = this.ui, rows = this.healthLines(th, m).map((l) => h_flex().id(`vh-ov-${l.id}`).min_h(38).px(12).py(4).gap(10).items_center()
+      .when(Boolean(l.go), (el) => el.cursor_pointer().hover((st) => st.bg(th.hover ?? `${th.foreground}0d`)).on_click((_e, cx) => l.go(cx)))
+      .child(icon(l.icon, 14, th.dim))
+      .child(div().flex_none().w(120).truncate().text_size(12.5).font_semibold().child(l.label))
+      .when(Boolean(l.mono), (el) => el.child(div().flex_none().font_family(this.ui.mono).text_size(11).text_color(th.dim).child(l.mono)))
+      .child(div().id(`vh-ov-${l.id}-text`).flex_1().min_w(0).truncate().text_size(12).text_color(l.tone).tooltip(l.text).child(l.text))
+      .when(Boolean(l.go), (el) => el.child(icon("chevron-right", 14, th.dim))));
+    const body = [
+      m.rows.length ? sec(t("ov.todo"), m.rows.map((r) => this.todoRow(r))) : h_flex().flex_none().gap(12).items_center().px(12).py(12).rounded(10).border_1().border_color(`${th.ansi2}40`).bg(`${th.ansi2}14`)
         .child(mark("success", 20))
         .child(v_flex().flex_1().min_w(0).gap(1).child(div().text_size(13).font_semibold().child(t("ov.allDone"))).child(sub(t("ov.allDoneText")).whitespace_normal())),
-      sec(t("ov.settings"), list),
+      sec(t("ov.health"), list(...rows)),
     ];
     return { ...head, body };
   }
 
-  // One line of words per section, for Overview's list.
-  /** @param {Model} m @returns {Partial<Record<Section, string | null>>} */
-  summaries(m) {
-    const c = wallpaper();
-    const conn = m.conn.filter((r) => r.done || r.quiet).map((r) => r.title).join(". ");
-    return {
-      agents: m.chosen?.agents?.length ? this.agentNames(m.chosen) : m.noAgent ? t("st.noAgent") : null,
-      connections: conn || (m.conn.length ? null : t("conn.none")),
-      browsers: this.brSummary?.() ?? null,
-      claude: this.caSummary?.() ?? null,
-      appearance: t("sum.appearance", { wallpaper: c ? t(`row.wallpaperFit.${c.fit === "contain" ? "contain" : "cover"}`) : t("row.wallpaperTheme"), n: /** @type {number} */ (this.opacity.value()) }),
-      revive: m.rv.s ? m.rv.line : null,
-      mods: m.all.length ? t("sum.mods", { n: m.inMods.length }) : null,
-      machines: m.machines.length ? m.machines.map((k) => this.machineLine(k).summary).join(" · ") : t("machines.none"),
-      backup: t("sum.backup"),
-    };
-  }
-
-  /** @param {Theme} th @param {Model} m @returns {SectionView} */
-  connectionsView(th, m) {
-    const { sub } = this.ui;
-    let state = t("conn.none"), tone = th.dim;
-    /** @type {StateMark | null} */
-    let mark = null;
-    if (m.connTodo.length) { state = t("conn.toDo", { n: m.connTodo.length }); tone = th.accent; }
-    else if (m.conn.some((r) => r.done)) { state = t("st.applied"); tone = th.ansi2; mark = "success"; }
-    return { state, tone, mark, body: m.conn.length ? m.conn.map((r) => this.todoRow(r)) : [sub(t("conn.empty")).whitespace_normal()] };
+  // Overview's health lines: the version (and an update), the agents, the connections, Revive.
+  /** @param {Theme} th @param {Model} m @returns {{ id: string, icon: string, label: string, mono?: string | null, text: string, tone: Color, go: ((cx: Context) => void) | null }[]} */
+  healthLines(th, m) {
+    const up = /** @type {{ update?: boolean, latest?: string, role?: string, error?: string } | null} */ (shared("setup.update"));
+    let upText = "", upTone = th.muted;
+    if (up?.update) { upText = t("ov.updateAvailable", { version: up.latest ?? "" }); upTone = th.accent; }
+    else if (up && !up.error && up.role !== "source" && !m.source) { upText = t("ov.upToDate"); upTone = th.ansi2; }
+    const conn = m.conn.filter((r) => r.id !== "sensors");
+    const connTodo = conn.filter((r) => !r.done);
+    const connText = conn.length ? conn.map((r) => r.title).join(" · ") : t("ov.noConnection");
+    const agents = m.chosen?.agents?.length ? this.agentNames(m.chosen) : m.noAgent ? t("st.noAgent") : t("st.toChoose");
+    const rv = m.rv, to = (/** @type {Section} */ s) => (/** @type {Context} */ cx) => this.openSection(s, cx);
+    return [
+      { id: "version", icon: SECTIONS.updates, label: t("ov.version"), mono: this.local?.version ?? null, text: upText, tone: upTone, go: to("updates") },
+      { id: "agents", icon: SECTIONS.agents, label: t("nav.agents"), text: agents, tone: m.noAgent ? th.ansi3 : m.agentsTodo ? th.accent : th.muted, go: to("agents") },
+      { id: "connections", icon: "plug", label: t("ov.connections"), text: connText, tone: connTodo.length ? th.accent : conn.length ? th.muted : th.dim, go: (connTodo[0] ?? conn[0])?.go ?? null },
+      { id: "revive", icon: SECTIONS.revive, label: t("nav.revive"), text: rv.line, tone: rv.todo ? th.ansi3 : rv.failed ? th.ansi1 : rv.absent ? th.dim : th.muted, go: to(rv.absent ? "mods" : "revive") },
+    ];
   }
 
   // The machines where the Claude part shows (null: this one): Claude Code installed, a rules file, or asked from a space's menu.
   /** @returns {(string | null)[]} */
   claudeMachines() {
-    const known = /** @type {Record<string, KnownAgent[]> | null} */ (shared(KNOWN)), page = props()?.page === "claude" ? props()?.prefill?.machine ?? null : undefined;
+    const known = /** @type {Record<string, KnownAgent[]> | null} */ (shared(KNOWN)), page = props()?.prefill?.claude ? props()?.prefill?.machine ?? null : undefined;
     return [null, ...new Set((machines() ?? []).map((x) => x.name).filter(Boolean))].filter((m) => claudeHere({
       agents: m ? this.machineFound[m] ?? known?.[m] : this.known, raw: this.ca?.by[m ?? ""]?.raw, asked: page !== undefined && page === m }));
   }
 
-  // A remote machine's agents in words: its row's line, Overview's summary, and whether the list is an old one.
-  /** @param {string} name @returns {{ line: string, summary: string, stale: boolean }} */
+  // A remote machine's agents in words: its row's line, and whether the list is an old one.
+  /** @param {string} name @returns {{ line: string, stale: boolean }} */
   machineLine(name) {
     const cached = /** @type {Record<string, KnownAgent[]> | null} */ (shared(KNOWN))?.[name];
     const { names, stale } = machineAgents(this.machineFound[name], cached);
@@ -681,22 +669,41 @@ export default class VolchanHerd extends MixedView {
     if (names?.length) line = t("machines.agents", { n: names.length, agents: names.join(", ") });
     else if (names) line = t("machines.noAgent");
     else if (stale) line = t("machines.unreachable");
-    return { line, summary: t("sum.machine", { machine: name, agents: names?.length ? names.join(", ") : t("sum.noAgent") }), stale: stale && Boolean(names) };
+    return { line, stale: stale && Boolean(names) };
   }
 
+  // General (mockup 4.6): the language, the machines (read-only), the setup folder (only when gone), the backup and the
+  // way out, always there.
   /** @param {Theme} th @param {Model} m @returns {SectionView} */
-  machinesView(th, m) {
-    const { sub, tile } = this.ui;
-    const machineRow = (/** @type {string} */ k) => {
+  generalView(th, m) {
+    const { sec, sub, list, row, segmented, icon, button, mono } = this.ui, local = this.local, gone = Boolean(local?.cloneMissing);
+    const langCard = list(row("vh-gen-lang", { title: t("window.language"), controls: [segmented("vh-gen-lang-seg", [["fr", t("gen.fr")], ["en", t("gen.en")]], lang(), (v, cx) => this.setLang(v, cx))] }));
+    const here = m.chosen?.agents?.length ? this.agentNames(m.chosen) : m.installed.length ? m.installed.map((a) => a.name).join(", ") : t("machines.noAgent");
+    // Each machine's agents, then (dim) what follows it: the whole setup here; on a remote, the blocks that read it and
+    // what stays on this machine.
+    const f = follows((id) => id === "containers" || this.has(id)), name = (/** @type {string} */ id) => t(`follows.${id}`);
+    const followLine = [f.follows.map(name).join(", "), f.local.length ? t(`gen.localOnly.${machineWord()}`, { local: f.local.map(name).join(", ") }) : ""].filter(Boolean).join(" · ");
+    const lines = (/** @type {string} */ id, /** @type {string} */ agents, /** @type {Color} */ color, /** @type {string} */ follow) => v_flex().min_w(0)
+      .child(div().id(`${id}-agents`).truncate().text_size(11.5).line_height("16px").text_color(color).tooltip(agents).child(agents))
+      .children(follow ? [div().id(`${id}-follows`).whitespace_normal().text_size(11).line_height("15px").text_color(th.dim).child(follow)] : []);
+    const remote = (/** @type {string} */ k) => {
       const { line, stale } = this.machineLine(k);
-      return h_flex().id(`vh-machine-${k}`).flex_none().gap(12).items_center().px(12).py(10).rounded(10).border_1().border_color(`${th.foreground}14`)
-        .child(tile("server", 28, th.dim))
-        .child(v_flex().flex_1().min_w(0).gap(1).child(div().font_family(this.ui.mono).text_size(12.5).font_semibold().child(k))
-          .child(sub(line).whitespace_normal())
-          .when(stale, (el) => el.child(sub(t("machines.unreachable"), th.ansi3))));
+      return row(`vh-machine-${k}`, { lead: icon("server", 14, th.dim), title: div().font_family(mono).child(k), desc: lines(`vh-machine-${k}`, stale ? t("machines.unreachable") : line, stale ? th.ansi3 : th.muted, followLine) });
     };
-    const state = m.machines.length ? t("machines.count", { n: m.machines.length }) : t("machines.none");
-    return { state, tone: m.machines.length ? th.muted : th.dim, body: [...m.machines.map(machineRow), sub(t("machines.hint")).whitespace_normal()] };
+    const machines = list(row("vh-machine-here", { lead: icon("laptop", 14, th.dim), title: t(`gen.thisMachine.${machineWord()}`), desc: lines("vh-machine-here", here, th.muted, m.machines.length ? t("gen.allSetup") : "") }), ...m.machines.map(remote));
+    const backup = local?.backup ? row("vh-backup", { title: t("gen.backupRow"), desc: local.backup.replace(/^\/(Users|home)\/[^/]+/, "~"),
+      controls: [button("vh-backup-open", t("base.openFolder"), (cx) => cx.spawn(async () => {
+        const os = window()?.platform;
+        await exec(os === "macos" ? "open" : os === "windows" ? "explorer" : "xdg-open", [local.backup]).catch(() => /** @type {null} */ (null));
+      }), { kind: "ghost", sm: true, icon: "folder-open" })] }) : null;
+    const body = [
+      sec(t("gen.language"), langCard),
+      sec(t("gen.machines"), machines, m.machines.length ? sub(t("machines.hint")).whitespace_normal() : null),
+      gone ? sec(t("gen.setupFolder"), this.cloneMissingCard(th)) : null,
+      local?.role === "install" ? sec(t("gen.backup"), list(backup, ...this.uninstallRows())) : null,
+    ];
+    if (gone) return { state: t("clone.missingTitle"), tone: th.ansi1, mark: "failed", body };
+    return { state: [HERD, local?.version].filter(Boolean).join(" "), tone: th.muted, body };
   }
 
   // The setup folder gone (moved or deleted): where it was expected and the command that puts it back (from the clone's
@@ -715,23 +722,6 @@ export default class VolchanHerd extends MixedView {
       .child(button("vh-clone-copy", this.needCopied === "clone" ? t("need.copied") : t("need.copy"), copy, { kind: "ghost", sm: true, icon: "copy" }))] });
   }
 
-  /** @param {Theme} th @returns {SectionView} */
-  backupView(th) {
-    const { sub, button } = this.ui;
-    const body = [
-      this.local.cloneMissing ? this.cloneMissingCard(th) : null,
-      !this.local.backup ? null : h_flex().flex_none().gap(12).items_center()
-        .child(v_flex().flex_1().min_w(0).gap(2).child(div().font_family(this.ui.mono).text_size(12).truncate().child(this.local.backup.replace(/^\/(Users|home)\/[^/]+/, "~"))).child(sub(t("base.backupText")).whitespace_normal()))
-        .child(button("vh-backup-open", t("base.openFolder"), (cx) => cx.spawn(async () => {
-          const os = window()?.platform;
-          await exec(os === "macos" ? "open" : os === "windows" ? "explorer" : "xdg-open", [this.local.backup]).catch(() => /** @type {null} */ (null));
-        }), { sm: true, icon: "folder-open" })),
-      this.local.cloneMissing ? null : this.uninstallRow(),
-    ];
-    if (this.local.cloneMissing) return { state: t("clone.missingTitle"), tone: th.ansi1, mark: "failed", body };
-    return { state: t("sum.backup"), tone: th.ansi2, mark: "success", body };
-  }
-
 }
 
-Object.assign(VolchanHerd.prototype, wallpaperView, reviveView, agentsView, modsView, browsersView, claudeView, foldersView, welcomeView);
+Object.assign(VolchanHerd.prototype, wallpaperView, reviveView, agentsView, modsView, browsersView, claudeView, rulesView, updatesView, foldersView, welcomeView);

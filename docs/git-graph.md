@@ -130,8 +130,9 @@ The home folder and the system root are not scanned (too big).
 
 When a newer release of the mod is out (checked at most once a day on GitHub), **Update Graph** opens a window:
 "Git Graph v{new} is out", the installed version, a prompt to give to an agent, **What changed**, and **Stop checking**,
-**Later**, **Release page**, **Copy prompt**. In the setup, updates of this mod are better handled by the
-[Updates window](mod-updates.md), which merges the new version with the setup's changes.
+**Later**, **Release page**, **Copy prompt**. In the setup, updates of this mod come with the setup's own
+[updates](volchan-herd.md#updates); the publishing computer merges each new version with the setup's changes in
+[Mod updates](mod-updates.md).
 
 ### Empty states
 
@@ -154,8 +155,8 @@ When a newer release of the mod is out (checked at most once a day on GitHub), *
   **Refresh** to force it and **Fetch** to get remote changes.
 - **"Couldn't do that"**: read git's message in the notification (unresolved merge conflicts, a dirty tree, a refused
   push).
-- **Update Graph says a new version is out**: open [Updates](mod-updates.md) and review the mod there, so the setup's
-  changes are kept.
+- **Update Graph says a new version is out**: wait for the setup's next [update](volchan-herd.md#updates), which
+  brings it with the setup's changes kept (on the publishing computer: review it in [Mod updates](mod-updates.md)).
 
 <!-- IMAGES:
 git-graph-graph.png: the Git tab, wide, on a demo repo: branches with a merge, a tag, main | origin label, the uncommitted row on top, Author and Commit columns visible, fictive authors.

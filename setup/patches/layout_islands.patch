@@ -1,5 +1,5 @@
 diff --git a/islands.json b/islands.json
-index f2539b97b298b69530f484f4229cc0a55ef5b35a..46e6f51b35a7190bf6672a404a40975674a730cc 100644
+index f2539b97b298b69530f484f4229cc0a55ef5b35a..a55c38b32c7c541b5817095ce1cc5647fd528563 100644
 --- a/islands.json
 +++ b/islands.json
 @@ -7,59 +7,32 @@
@@ -484,23 +484,13 @@ index f2539b97b298b69530f484f4229cc0a55ef5b35a..46e6f51b35a7190bf6672a404a409756
            },
            "size": {
              "px": 32
-@@ -189,26 +398,38 @@
+@@ -189,26 +398,28 @@
            "radius": 14
          }
        ],
 +      "background": "#00000000",
        "gap": 12,
        "resizable": false
-+    },
-+    {
-+      "id": "b1d4cf8e716eb40728ff6191dfd4a2982",
-+      "type": "block",
-+      "content": {
-+        "mod": "branch-cleanup"
-+      },
-+      "size": {
-+        "px": 320
-+      }
      }
    ],
 -  "background": "canvas",

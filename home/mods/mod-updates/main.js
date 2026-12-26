@@ -3,7 +3,7 @@ import { v_flex, h_flex, Popup, TextView } from "gpui-base";
 import { hc, theme, props, appHome, openOverlay, checking, run, terminals, notify, shared, setShared, readTextFile, knownAgents } from "herdr";
 import { t, loadStrings, lang } from "./i18n.js";
 import { dialogKit, closeDialog, markDialog, unmarkDialog } from "./dialog.js";
-import { HERD, MOD_ICON, py, readJson, lastLine, loc, readSetup, readDoctor, doctorMod, supported } from "./setup.js";
+import { MOD_ICON, py, readJson, lastLine, readSetup } from "./setup.js";
 
 /** @typedef {import("gpui-kit").Element} Element */
 /** @typedef {import("gpui-kit").Context} Context */
@@ -15,24 +15,16 @@ import { HERD, MOD_ICON, py, readJson, lastLine, loc, readSetup, readDoctor, doc
 /** @typedef {{ file: string, action: string }} FileAction what an update does to one file ("take upstream", "merged", "CONFLICT…") */
 /** @typedef {{ loading?: boolean, error?: string, name?: string, base?: string, head?: string, commits?: Commit[], files?: FileAction[], diff?: string[], diff_more?: number, conflicts?: string[] }} Details herdr-mod-update details, or its loading / error state */
 /** @typedef {{ ok: boolean, conflicts?: string[], error?: string, stage?: string, head?: string, backup?: string, files?: number }} UpdateResult herdr-mod-update update --json */
-/** @typedef {{ id: string, label?: string, desc?: string, os?: string[], [k: string]: unknown }} CatalogueMod an optional mod of setup/mods.json */
-/** @typedef {CatalogueMod & { label: string, desc: string, installed: boolean, offered: boolean }} CatalogueEntry */
-/** @typedef {{ version: string, notes: string[] }} VersionNotes one published version's release notes */
-/** @typedef {{ role: string, error?: string, current?: string, latest?: string, update?: boolean, new?: number, notes?: VersionNotes[], offer?: CatalogueMod[], conflicts?: string[], merged?: boolean, edited?: string[] }} SetupState configure.py --check, plus the role (or the check's error) */
-/** @typedef {{ ok: boolean, text?: string, error?: string, updated?: boolean, adding?: string | null, all?: boolean, version?: string }} SetupResult the setup's last update or install */
-/** @typedef {{ id: string, installed?: boolean, supported?: boolean }} DoctorMod */
-/** @typedef {{ mods: DoctorMod[], [k: string]: unknown }} Doctor configure.py --doctor */
 /** @typedef {Omit<Awaited<ReturnType<typeof readSetup>>, "catalogue">} LocalSetup the setup known without the network: role, clone, version, answers */
 /** @typedef {{ key: string, term: string, agent: string, what: string, task: string, sent: boolean, worked?: boolean, status?: string, asking?: boolean }} AgentRun the agent resolving a conflict (shared AGENT_KEY) */
 /** @typedef {Awaited<ReturnType<typeof knownAgents>>[number]} Agent */
-/** @typedef {{ publisher: boolean, local: LocalSetup | null, upstream: Record<string, Upstream>, catalogue?: CatalogueMod[], rows?: Record<string, Row>, checkedAt?: number | null }} Cache shared CACHE_KEY */
+/** @typedef {{ publisher: boolean, local: LocalSetup | null, upstream: Record<string, Upstream>, rows?: Record<string, Row>, checkedAt?: number | null }} Cache shared CACHE_KEY */
 /** @typedef {{ todo: string[], failed: string[], done: string[], ok: string[] }} Groups the publisher's list, by group */
 /** @typedef {keyof Groups} Group */
 /** @typedef {ReturnType<ModUpdates["pieces"]>} Pieces the dialog kit and this window's own pieces, for every page */
-/** @typedef {ReturnType<ModUpdates["setupView"]>} SetupView */
 /** @typedef {import("gpui-kit").Color} Color */
 /** @typedef {Record<string, Color>} Theme theme()'s tokens: the host types them as plain strings, they are #rrggbb colours */
-/** @typedef {ModUpdates & typeof publisherView & typeof installView} ModUpdatesView the view with its pages mixed in (publisher.js, install.js) */
+/** @typedef {ModUpdates & typeof publisherView} ModUpdatesView the view with its page mixed in (publisher.js) */
 
 /** @param {string[]} args @returns {Promise<ExecResult>} */
 const sh = (args) => py(`${appHome()}/bin/herdr-mod-update`, args, 180000);
@@ -41,10 +33,17 @@ const sh = (args) => py(`${appHome()}/bin/herdr-mod-update`, args, 180000);
 const AGENT_KEY = "mod-updates.agent";
 // The last state shown (mods, their known status, the setup's role): the next window opens on it at once, then checks.
 const CACHE_KEY = "mod-updates.cache";
-const SETUP_MERGE = ".merge/_setup";
 
 import publisherView from "./publisher.js";
-import installView from "./install.js";
+
+// Volchan's Herd's dialog on a section, opened before this one closes: the app stays dimmed. 960 x 720, smaller only
+// when the app is: its size from the rail's foot (islands-workspace-chrome), as the rail opens it.
+/** @param {string} page @returns {void} */
+const openHerd = (page) => {
+  const v = /** @type {{ width: number, height: number } | null} */ (shared("app.viewport")) ?? { width: 1440, height: 900 }, width = Math.min(960, v.width - 40);
+  openOverlay({ mod: "volchan-herd", kind: "dialog", width, height: Math.min(720, v.height - 40), props: { page, width } });
+  closeDialog();
+};
 
 export default class ModUpdates extends View {
   /** @param {import("gpui-shell").Props} _p @param {import("gpui-kit").AsyncContext} cx */
@@ -61,27 +60,17 @@ export default class ModUpdates extends View {
     this.upstream = {};
     /** @type {LocalSetup | null} */
     this.local = null;
-    /** @type {CatalogueMod[]} */
-    this.catalogue = [];
-    /** @type {Doctor | null} */
-    this.doctor = null;
     /** @type {string | null} the selected mod */
     this.sel = null;
     this.picked = false;
     /** @type {Record<string, Details>} */
     this.details = {};
-    /** @type {string | null} what runs: a mod's name, or "setup" */
+    /** @type {string | null} the mod being updated */
     this.busy = null;
     /** @type {string | null} */
     this.error = null;
     /** @type {Record<string, UpdateResult>} */
     this.results = {};
-    /** @type {SetupState | null} */
-    this.setup = null;
-    /** @type {SetupResult | null} */
-    this.setupResult = null;
-    /** @type {Map<string, "setup" | "catalogue">} mods the setup just added, and by what */
-    this.added = new Map();
     this.batch = { done: 0, total: 0 };
     /** @type {Record<string, Promise<unknown>>} the job running on each repository cache */
     this.locks = {};
@@ -99,8 +88,6 @@ export default class ModUpdates extends View {
     this.ready = false;
     /** @type {boolean} */
     this.warming = false;
-    /** @type {string | null} the catalogue mod the setup task installs */
-    this.adding = null;
     /** @type {boolean} several updates run in a row */
     this.all = false;
     /** @type {string | null} the key whose agent is starting */
@@ -118,48 +105,24 @@ export default class ModUpdates extends View {
   close() { unmarkDialog(); }
 
   // ---------- data ----------
-  // Everything known without the network: the tracked mods, the setup's role and version, its catalogue.
-  /** @returns {Promise<{ publisher: boolean, mods: Record<string, Upstream> | null, catalogue: CatalogueMod[], local: LocalSetup }>} */
+  // Everything known without the network: the tracked mods, the setup's role and version.
+  /** @returns {Promise<{ publisher: boolean, mods: Record<string, Upstream> | null, local: LocalSetup }>} */
   async readLocal() {
     const up = await readJson(`${appHome()}/upstream.json`);
-    const { catalogue, ...local } = await readSetup();
+    const { catalogue: _, ...local } = await readSetup();
     // The proof is the setup's signing key, checked by the helper: a .publish-repo file alone doesn't make a publisher.
     const publisher = (await sh(["publisher"]).catch(() => /** @type {null} */ (null)))?.code === 0;
     // Only a computer with that key merges external mods; elsewhere they come with the setup's updates, and a
     // quiet status empties the sidebar's list an older version left.
     if (!publisher) sh(["status"]).catch(() => /** @type {null} */ (null));
-    return { publisher, mods: publisher ? up?.mods ?? null : {}, catalogue, local };
+    return { publisher, mods: publisher ? up?.mods ?? null : {}, local };
   }
-
-  /** @returns {Promise<Doctor | null>} */
-  readDoctor() { return readDoctor(this.local?.clone); }
 
   /** @param {string[]} names @param {boolean} fetch ask the origins too @returns {Promise<StatusRow[]>} */
   async status(names, fetch) {
     const r = await sh(["status", "--json", ...(fetch ? ["--fetch"] : []), ...names]);
     if (r.code !== 0) throw new Error(lastLine(r) || t("header.checkFailed"));
     return JSON.parse(r.stdout);
-  }
-
-  /** @param {string[]} args configure.py's @returns {Promise<ExecResult>} */
-  setupRun(args) { return py(`${this.local.clone}/setup/configure.py`, [...args, "--home", appHome()], 600000); }
-  /** @returns {Promise<SetupState>} */
-  async checkSetupNow() {
-    if (this.local?.role === "install") {
-      const r = await this.setupRun(["--check"]);
-      if (r.code !== 0) return { role: "install", error: lastLine(r) };
-      /** @type {SetupState} */
-      const s = { role: "install", ...JSON.parse(r.stdout) };
-      // The files an agent merged in .merge/_setup: ready once no conflict marker is left.
-      if (s.conflicts?.length) {
-        const texts = await Promise.all(s.conflicts.map((f) => readTextFile(`${appHome()}/${SETUP_MERGE}/${f}`).catch(() => /** @type {null} */ (null))));
-        s.merged = texts.every((x) => x != null && !x.includes("<<<<<<< local"));
-      }
-      return s;
-    }
-    // The Mac publishes the setup: it always runs the published version, like every installed copy that is up to date.
-    const v = this.local?.version || "?";
-    return { role: "source", current: v, latest: v, update: false, notes: [], offer: [] };
   }
 
   // Two fetches on one repository cache would collide: each cache runs one job at a time.
@@ -179,16 +142,16 @@ export default class ModUpdates extends View {
   /** @returns {void} */
   saveCache() {
     const rows = Object.fromEntries(this.names.map((n) => { const { fresh, checking, failed, ...r } = this.rows[n] ?? { name: n }; return [n, r]; }));
-    setShared(CACHE_KEY, { publisher: this.publisher, local: this.local && { ...this.local, answers: null }, upstream: this.upstream, catalogue: this.catalogue, rows, checkedAt: this.checkedAt ?? null });
+    setShared(CACHE_KEY, { publisher: this.publisher, local: this.local && { ...this.local, answers: null }, upstream: this.upstream, rows, checkedAt: this.checkedAt ?? null });
   }
 
-  // What the merge agent wrote before closing its terminal: .merge/<mod>.summary.md (_setup for the setup).
+  // What the merge agent wrote before closing its terminal: .merge/<mod>.summary.md.
   /** @param {Context} cx */
   readSummaries(cx) {
     cx.spawn(async (cx) => {
-      const keys = [...this.names, "_setup"];
+      const keys = this.names;
       const texts = await Promise.all(keys.map((k) => readTextFile(`${appHome()}/.merge/${k.replace(":", "-")}.summary.md`).catch(() => /** @type {null} */ (null))));
-      this.summaries = Object.fromEntries(keys.map((k, i) => [k === "_setup" ? "setup" : k, texts[i]?.trim() || null]));
+      this.summaries = Object.fromEntries(keys.map((k, i) => [k, texts[i]?.trim() || null]));
       cx.notify();
     });
   }
@@ -199,8 +162,10 @@ export default class ModUpdates extends View {
   start(cx) {
     // The last state shown comes first, greyed as last known: never an empty window while Python starts (Windows).
     const c = /** @type {Cache | null} */ (shared(CACHE_KEY));
+    // An installed copy updates in Volchan's Herd › Updates: the rail's old button and the update notification land there.
+    if (c?.publisher === false) { openHerd("updates"); return; }
     if (c?.upstream) {
-      this.publisher = c.publisher; this.local = c.local; this.upstream = c.upstream; this.catalogue = c.catalogue ?? [];
+      this.publisher = c.publisher; this.local = c.local; this.upstream = c.upstream;
       this.names = Object.keys(this.upstream);
       for (const name of this.names) this.rows[name] = { ...(c.rows?.[name] ?? { name }), fresh: false, checking: true };
       this.checkedAt = c.checkedAt ?? null;
@@ -209,8 +174,9 @@ export default class ModUpdates extends View {
     }
     cx.spawn(async (cx) => {
       const local = await this.readLocal();
+      if (!local.publisher) { this.publisher = false; this.local = local.local; this.saveCache(); openHerd("updates"); return; }
       if (!local.mods) this.error = t("error.upstreamUnreadable");
-      this.upstream = local.mods ?? {}; this.names = Object.keys(this.upstream); this.catalogue = local.catalogue; this.local = local.local; this.publisher = local.publisher;
+      this.upstream = local.mods ?? {}; this.names = Object.keys(this.upstream); this.local = local.local; this.publisher = local.publisher;
       this.rows = Object.fromEntries(this.names.map((name) => [name, this.rows[name] ?? { name }]));
       this.readSummaries(cx);
       // An agent started from an earlier Updates window may still be merging: follow it again.
@@ -227,7 +193,6 @@ export default class ModUpdates extends View {
       this.ensureSel(cx);
       this.recheck(cx);
       cx.notify();
-      cx.spawn(async (cx) => { const doctor = await this.readDoctor(); this.doctor = doctor; cx.notify(); });
       cx.spawn(async (cx) => { const agents = await knownAgents().catch(() => /** @type {null} */ (null)); if (agents) this.agents = agents; cx.notify(); });
     });
   }
@@ -235,8 +200,6 @@ export default class ModUpdates extends View {
   /** @param {Context} cx */
   recheck(cx) {
     if (this.checking()) return;
-    // The publisher runs the published setup: only installs check it.
-    if (!this.publisher) this.checkSetup(cx, true);
     this.checkMods(cx, this.names);
   }
 
@@ -259,21 +222,6 @@ export default class ModUpdates extends View {
     this.readSummaries(cx);
     // ponytail: the per-origin calls each rewrite pending.json; one quiet pass at the end keeps the sidebar's list whole.
     cx.spawn(async () => { await sh(["status", "--json"]).catch(() => /** @type {null} */ (null)); });
-  }
-
-  /** @param {Context} cx @param {boolean} [counted] part of a batch (the header's progress) */
-  checkSetup(cx, counted) {
-    if (!this.local?.role) return;
-    if (counted) this.count(cx, 1);
-    cx.spawn(async (cx) => {
-      let setup;
-      try { setup = await this.checkSetupNow(); } catch (e) { setup = { role: this.local.role, error: String(/** @type {Error} */ (e)?.message ?? e) }; }
-      if (!setup.error) setShared("setup.update", setup);
-      this.setup = setup;
-      if (counted) this.tick(cx, 1);
-      this.ensureSel(cx);
-      cx.notify();
-    });
   }
 
   /** @param {Context} cx @param {string[]} names */
@@ -331,55 +279,7 @@ export default class ModUpdates extends View {
     }
   }
 
-  /** @param {Context} cx @param {string[]} [args] configure.py's, --update by default */
-  runSetup(cx, args) {
-    if (this.busy) return;
-    cx.spawn(async (cx) => { await this.setupTask(cx, args); this.checkSetup(cx); });
-  }
-
-  /** @param {Context} cx @param {string[]} [args] configure.py's, --update by default @returns {Promise<void>} */
-  async setupTask(cx, args) {
-    const adding = this.adding;
-    const updated = !args || args.includes("--update");
-    const before = { names: new Set(this.names), installed: this.doctor ? new Set(this.doctor.mods.filter((m) => m.installed).map((m) => m.id)) : null };
-    this.busy = "setup"; this.setupResult = null; cx.notify();
-    /** @type {SetupResult} */
-    let result;
-    try {
-      // Offered mods are decided in Volchan's Herd's Mods section: an update leaves them offered.
-      const r = await this.setupRun(args ?? ["--update"]);
-      result = r.code === 0 ? { ok: true, text: lastLine(r) } : { ok: false, error: lastLine(r) };
-    } catch (e) { result = { ok: false, error: String(/** @type {Error} */ (e)?.message ?? e) }; }
-    Object.assign(result, { updated, adding, all: this.all, version: updated ? this.setup?.latest : this.setup?.current });
-    if (!result.ok) { this.busy = null; this.setupResult = result; cx.notify(); return; }
-    setShared("setup.update", { ...this.setup, update: updated ? false : this.setup?.update, new: 0, current: result.version });
-    // What the install brought: new tracked mods (checked at once) and new setup mods, listed under the setup.
-    // Every await first: the view must never draw half of this.
-    const local = await this.readLocal();
-    const doctor = await this.readDoctor();
-    const upstream = local.mods ?? this.upstream, names = Object.keys(upstream);
-    const known = await this.readKnown(names);
-    this.upstream = upstream; this.names = names; this.local = local.local; this.catalogue = local.catalogue; this.doctor = doctor ?? this.doctor;
-    const fresh = names.filter((n) => !before.names.has(n));
-    const installed = (doctor?.mods ?? []).filter((m) => m.installed && (before.installed ? !before.installed.has(m.id) : m.id === adding)).map((m) => m.id);
-    for (const name of [...fresh, ...installed]) if (!this.added.has(name)) this.added.set(name, updated ? "setup" : "catalogue");
-    for (const name of fresh) this.rows[name] = { name };
-    this.applyKnown(known);
-    this.busy = null; this.setupResult = result;
-    this.checkMods(cx, fresh);
-    cx.notify();
-  }
-
   // ---------- selection ----------
-  // The setup's state, read for the list, the header and its pane.
-  /** @returns {{ s: SetupState | null, source: boolean, offer: CatalogueMod[], needs: boolean, present: boolean }} */
-  setupInfo() {
-    const s = this.setup, source = (s?.role ?? this.local?.role) === "source";
-    const offer = s?.offer ?? [];
-    const needs = Boolean(s) && !s.error && (Boolean(s.update) || offer.length > 0);
-    return { s, source, offer, needs, present: Boolean(this.local?.role) };
-  }
-
   // The publisher's list, in the order mods need the person: to handle, check failed, done here, up to date.
   /** @param {string} name @returns {Group} */
   groupOf(name) {
@@ -487,20 +387,20 @@ export default class ModUpdates extends View {
       note ? `${t("prompt.note", { path })}\n\n${note}` : t("prompt.noNote", { path })].join("\n");
   }
 
-  // The first message: the prompt in the language shown, then the setup's files or the mod's context.
-  /** @param {string} key "setup" or a mod's name @returns {Promise<string>} */
+  // The first message: the prompt in the language shown, then the mod's context.
+  /** @param {string} key a mod's name @returns {Promise<string>} */
   async taskFor(key) {
-    const kind = key === "setup" ? "setup" : "update", dir = `${appHome()}/prompts`;
-    const en = lang() === "en" ? await readTextFile(`${dir}/resolve-${kind}-conflicts.en.md`).catch(() => /** @type {null} */ (null)) : null;
-    const prompt = en ?? (await readTextFile(`${dir}/resolve-${kind}-conflicts.md`).catch(() => /** @type {null} */ (null))) ?? "";
-    const context = kind === "setup" ? t("prompt.conflictingFiles", { files: (this.setup?.conflicts ?? []).join(", ") }) : await this.modContext(key);
+    const dir = `${appHome()}/prompts`;
+    const en = lang() === "en" ? await readTextFile(`${dir}/resolve-update-conflicts.en.md`).catch(() => /** @type {null} */ (null)) : null;
+    const prompt = en ?? (await readTextFile(`${dir}/resolve-update-conflicts.md`).catch(() => /** @type {null} */ (null))) ?? "";
+    const context = await this.modContext(key);
     return `${prompt.trim()}\n\n${context}\n`;
   }
 
   // The agent starts on this computer's core (never the focused space's machine: space.new/tab.new go there) in the
   // app folder, in a terminal of its own in the background: no window. Its pane here shows its state; it is followed
   // and answered in its terminal, and Updates checks again once that terminal ends (it ends its session when done).
-  // key "setup": files the setup's update staged in .merge/_setup; a mod's name: that mod from its origin.
+  // key: a mod's name, merged from its origin (Volchan's Herd › Updates resolves the setup's own files).
   /** @param {Agent} agent @param {string} key @param {Context} cx */
   resolveWith(agent, key, cx) {
     if (this.starting) return;
@@ -520,9 +420,9 @@ export default class ModUpdates extends View {
         notify({ title: t("resolve.startFailed", { agent: agent.name }), body: error, level: "error" });
         return;
       }
-      this.agentRun = { key, term, agent: agent.name, what: key === "setup" ? HERD : key, task, sent: direct };
+      this.agentRun = { key, term, agent: agent.name, what: key, task, sent: direct };
       setShared(AGENT_KEY, this.agentRun);
-      if (key !== "setup") this.select(key, cx);
+      this.select(key, cx);
       this.watchAgent(cx);
       cx.notify();
     });
@@ -619,14 +519,13 @@ export default class ModUpdates extends View {
     } catch (e) { this.results[name] = { ok: false, conflicts: [], error: String(/** @type {Error} */ (e)?.message ?? e) }; }
   }
 
-  /** @param {string[]} names @param {Context} cx @param {boolean} [withSetup] */
-  updateMods(names, cx, withSetup) {
+  /** @param {string[]} names @param {Context} cx */
+  updateMods(names, cx) {
     if (this.busy) return;
-    this.all = names.length + (withSetup ? 1 : 0) > 1;
+    this.all = names.length > 1;
     // The heads reviewed, taken at the click: a check finishing meanwhile can't swap in an unread one.
     const heads = Object.fromEntries(names.map((name) => [name, this.rows[name]?.head]));
     cx.spawn(async (cx) => {
-      if (withSetup) { this.adding = null; await this.setupTask(cx); }
       for (const name of names) {
         this.busy = name; cx.notify();
         await this.runOne(name, heads[name]);
@@ -634,19 +533,7 @@ export default class ModUpdates extends View {
       this.applyKnown(await this.readKnown(this.names));
       this.busy = null; this.all = false;
       cx.notify();
-      if (withSetup) this.checkSetup(cx);
     });
-  }
-
-  // The setup's catalogue, counted here: every optional mod this machine supports. It is shown and installed
-  // in Volchan's Herd's window.
-  /** @returns {CatalogueEntry[]} */
-  catalogueEntries() {
-    const { offer } = this.setupInfo(), doc = this.doctor;
-    const base = this.catalogue.filter((m) => supported(m, doc));
-    const next = offer.filter((m) => !base.some((b) => b.id === m.id));
-    return [...base, ...next].map((m) => ({ ...m, label: loc(m, "label"), desc: loc(m, "desc"),
-      installed: Boolean(doctorMod(doc, m.id)?.installed) || this.added.has(m.id), offered: offer.some((o) => o.id === m.id) }));
   }
 
   /** @returns {Element} */
@@ -654,7 +541,10 @@ export default class ModUpdates extends View {
     const u = this.pieces();
     if (!this.ready) return u.frame(u.header(t("chip.checking"), u.th.working), div().flex_1(), u.footerBar());
     const view = /** @type {ModUpdatesView} */ (/** @type {unknown} */ (this));
-    return this.publisher ? view.renderPublisher(u) : view.renderInstall(u);
+    if (this.publisher) return view.renderPublisher(u);
+    // An installed copy updates in Volchan's Herd › Updates (an old notification may still open this window).
+    return u.frame(u.header(t("moved.title"), u.th.muted), v_flex().flex_1().items_center().justify_center().gap(12).p(24)
+      .child(u.para(t("moved.text"))).child(u.button("mu-to-herd", t("moved.open"), () => openHerd("updates"), { kind: "primary", icon: "package-check" })), u.footerBar());
   }
 
   // The pieces every page draws with: the dialog kit, this window's header and frame (Esc closes it, arrows move the
@@ -731,7 +621,7 @@ export default class ModUpdates extends View {
     /** @param {string} text @param {string} [state] */
     const hintOf = (text, state) => h_flex().flex_none().gap(6).items_center().text_size(12).text_color(th.dim).when(Boolean(state), (el) => el.child(mark(state, 12))).child(text);
     const busyHint = () => h_flex().gap(8).items_center().text_size(12.5).text_color(th.muted)
-      .child(mark("working", 13)).child(this.busy === "setup" && this.adding ? t("footer.installing", { mod: this.adding }) : t("footer.updating", { name: this.busy === "setup" ? HERD : this.busy }));
+      .child(mark("working", 13)).child(t("footer.updating", { name: this.busy }));
     const ago = this.checkedAt ? Math.round((Date.now() - this.checkedAt) / 60000) : null;
     const when = ago === null || ago < 1 ? t("setup.justNow") : t("setup.minAgo", { n: ago });
     const checkingNow = this.checking();
@@ -758,25 +648,9 @@ export default class ModUpdates extends View {
         cx.stop_propagation();
       })
       .child(head).child(body).child(foot ?? div());
-    // Volchan's Herd's dialog on its Mods section (the catalogue), opened before this one closes: the app stays dimmed.
-    // 960 x 720, smaller only when the app is: its size from the rail's foot (islands-workspace-chrome), as the rail opens it.
-    const openHerd = () => {
-      const v = /** @type {{ width: number, height: number } | null} */ (shared("app.viewport")) ?? { width: 1440, height: 900 }, width = Math.min(960, v.width - 40);
-      openOverlay({ mod: "volchan-herd", kind: "dialog", width, height: Math.min(720, v.height - 40), props: { page: "mods", width } });
-      closeDialog();
-    };
-    return { th, k, close, mono, line, mark, icon, tile, chip, button, sub, para, lbl, sec, message, iconButton, footerBar, modIcon, note, rule, summaryOf, paneHead, fileLines, agentPanel, showAgent, agentIcon, fixButton, hintOf, busyHint, ago, when, checkingNow, meta, header, frame, openHerd };
-  }
-
-  // What the install page reads: the setup's check, its last result, the catalogue.
-  setupView() {
-    const info = this.setupInfo(), { s, offer } = info;
-    const applied = Boolean(this.setupResult?.ok && this.setupResult.updated);
-    const cat = this.catalogueEntries(), catOut = cat.filter((m) => !m.installed);
-    const catOthers = catOut.filter((m) => !m.offered).length;
-    return { info, applied, cat, catOut, catOthers };
+    return { th, k, close, mono, line, mark, icon, tile, chip, button, sub, para, lbl, sec, message, iconButton, footerBar, modIcon, note, rule, summaryOf, paneHead, fileLines, agentPanel, showAgent, agentIcon, fixButton, hintOf, busyHint, ago, when, checkingNow, meta, header, frame };
   }
 
 }
 
-Object.assign(ModUpdates.prototype, publisherView, installView);
+Object.assign(ModUpdates.prototype, publisherView);

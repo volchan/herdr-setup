@@ -3,9 +3,9 @@
 // opens on terminal right-clicks: copy, paste and select all first, then Herdr's own pane items.
 // ↑/↓ move, Enter runs, Esc closes. An item is [label, command, args];
 // a command "worktree" opens the worktree dialog instead, "branch-cleanup" the Clean up branches dialog (git spaces only),
-// "browsers" Volchan's Herd's Browsers page with a new exception filled in for the space's folder and machine (the rule
-// is a folder on a machine: a space's id changes when reopened), "claude" its Claude accounts page on the space's folder
-// rule (or a new one prefilled), shown when that machine has rules by folder, with the account new agents there get.
+// "browsers" and "claude" Volchan's Herd's Rules by folder page on the space's folder and machine (the rule is a folder on
+// a machine: a space's id changes when reopened), its row open for editing or a new one prefilled; "claude" shows when
+// that machine has Claude Code, with the account new agents there get.
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
@@ -96,14 +96,15 @@ function items(p, git, claude = false) {
   }
 }
 
-// Volchan's Herd on its Browsers (or Claude accounts) page, as its other openers size it (960 x 720, less 40 px than the app).
-/** @param {string} id the space's @param {"browsers" | "claude"} [page] @returns {void} */
-function openBrowsers(id, page = "browsers") {
+// Volchan's Herd on its Rules by folder page, as its other openers size it (960 x 720, less 40 px than the app); claude:
+// opened from the account item, the Claude column shows even before that machine's agents are known.
+/** @param {string} id the space's @param {boolean} [claude] @returns {void} */
+function openBrowsers(id, claude = false) {
   const s = spaces().find((x) => x.id === id);
   if (!s) return;
   const v = /** @type {{ width: number, height: number } | null} */ (shared("app.viewport")) ?? { width: 1440, height: 900 }, width = Math.min(960, v.width - 40);
-  const prefill = { folder: place(s) || "~", machine: s.machine ?? null, space: s.name };
-  openOverlay({ mod: "volchan-herd", kind: "dialog", width, height: Math.min(720, v.height - 40), props: { page, prefill, width } });
+  const prefill = { folder: place(s) || "~", machine: s.machine ?? null, space: s.name, claude };
+  openOverlay({ mod: "volchan-herd", kind: "dialog", width, height: Math.min(720, v.height - 40), props: { page: "rules", prefill, width } });
 }
 
 /** @type {Record<string, string>} command -> this mod's own icon */
@@ -234,7 +235,7 @@ export default class Menu extends View {
     const term = props()?.target?.terminal;
     if ((it[1] === "terminal.copy" || it[1] === "terminal.paste") && term) cx.spawn(async () => { await run("pane.focus", { terminal: term }); await run(it[1], {}); });
     else if (it[1] === "browsers") openBrowsers(it[2].space);
-    else if (it[1] === "claude") openBrowsers(it[2].space, "claude");
+    else if (it[1] === "claude") openBrowsers(it[2].space, true);
     else if (it[1] === "branch-cleanup") {
       const vw = /** @type {{ width?: number } | null} */ (shared("app.viewport"))?.width ?? 1440, width = Math.max(640, Math.min(960, vw - 80));
       openOverlay({ mod: "branch-cleanup", kind: "dialog", width, props: { ...it[2], width } });

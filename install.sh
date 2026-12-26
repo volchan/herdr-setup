@@ -3,6 +3,7 @@
 #   ./install.sh                 the base of the setup, no optional mod (Herdr offers them; setup/configure.py --add a,b)
 #   ./install.sh --all           also every optional mod
 #   ./install.sh --mods a,b      also these (./install.sh --list for the ids)
+#   ./install.sh --like <file>   the mods and language of another machine's setup.json
 #   --lang fr|en                 the language (messages, mods); without it a first install in a terminal asks it,
 #                                with the system's preselected; otherwise the installed one, else the system's.
 # Asks nothing else, and nothing when not run from a terminal.
@@ -34,11 +35,13 @@ as_root() { if [ "$(id -u)" = 0 ]; then "$@"; else sudo "$@"; fi; }
 
 # Language: --lang, else the installed one, else the system's (asked on a first install from a terminal).
 lang=
+like=
 prev=
-for a in "$@"; do [ "$prev" = --lang ] && lang=$a; prev=$a; done
+for a in "$@"; do [ "$prev" = --lang ] && lang=$a; [ "$prev" = --like ] && like=$a; prev=$a; done
 setup_json="${HERDR_APP_HOME:-$HOME/.config/herdr-app}/setup.json"
 installed=
 [ -f "$setup_json" ] && installed=$(sed -n 's/.*"lang": *"\([a-z]*\)".*/\1/p' "$setup_json" | head -n 1)
+[ -z "$installed" ] && [ -f "$like" ] && installed=$(sed -n 's/.*"lang": *"\([a-z]*\)".*/\1/p' "$like" | head -n 1)
 if [ "$os" = Darwin ]; then sys=$(defaults read -g AppleLanguages 2>/dev/null | sed -n 's/^[ (]*"\{0,1\}\([a-z][a-z]\).*/\1/p' | head -n 1)
 else sys=${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}; fi
 case "$sys" in fr*) sys=fr ;; *) sys=en ;; esac

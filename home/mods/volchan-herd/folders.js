@@ -5,7 +5,7 @@ import { t } from "./i18n.js";
 import { machineWord } from "./herd.js";
 import { norm, absolute, winPath } from "./browsers.js";
 
-// The folder explorer of the rule forms (Claude accounts, Browsers) and the Agents step's rows: "Browse…" unfolds it
+// The folder explorer of the Rules by folder form and the Agents step's rows: "Browse…" unfolds it
 // under the folder field. It reads the folders of the rule's machine, this one or a remote one: sh on macOS and Linux
 // (and on a Windows machine whose exec finds Git's sh), PowerShell on this Windows PC and on a remote without sh.
 // One explorer at a time per form, kept on the form (fx); the view's fxKeys and fxScroll serve the one shown.
@@ -198,7 +198,7 @@ export default {
 
   /** The form whose explorer is shown (Esc folds it before closing the window). @this {VolchanHerd} @returns {{ fx?: Explorer | null } | null} */
   fxOwner() {
-    const o = this.section === "browsers" ? this.br?.form : this.section === "claude" ? this.ca?.form : null;
+    const o = this.section === "rules" ? this.rl?.form : null;
     return o?.fx ? o : null;
   },
 

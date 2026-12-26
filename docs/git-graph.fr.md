@@ -137,9 +137,9 @@ Le dossier personnel et la racine du système ne sont pas parcourus (trop gros).
 
 Quand une version plus récente du mod est sortie (vérifiée au plus une fois par jour sur GitHub), **Mettre à jour Graph**
 ouvre une fenêtre : « Git Graph v{new} est disponible », la version installée, une consigne à donner à un agent
-(en anglais), **Nouveautés**, et **Ne plus vérifier**, **Plus tard**, **Page de la version**, **Copier le prompt**. Dans le setup, il vaut mieux gérer les mises à jour de
-ce mod par la [fenêtre Mises à jour](mod-updates.fr.md), qui fusionne la nouvelle version avec les modifications du
-setup.
+(en anglais), **Nouveautés**, et **Ne plus vérifier**, **Plus tard**, **Page de la version**, **Copier le prompt**. Dans le setup, les mises à jour de ce
+mod arrivent avec les [mises à jour](volchan-herd.fr.md#mises-à-jour) du setup ; l'ordinateur qui publie fusionne chaque
+nouvelle version avec les modifications du setup dans [Mises à jour des mods](mod-updates.fr.md).
 
 ### États vides
 
@@ -164,8 +164,9 @@ Manygit.
   **Actualiser** pour forcer, **Fetch** pour récupérer les changements distants.
 - **« Action impossible »** : lire le message de git dans la notification (conflits de fusion non résolus,
   modifications non commitées, push refusé).
-- **Mettre à jour Graph indique qu'une nouvelle version est sortie** : ouvrir [Mises à jour](mod-updates.fr.md) et y relire le
-  mod, pour que les modifications du setup soient conservées.
+- **Mettre à jour Graph indique qu'une nouvelle version est sortie** : attendre la prochaine
+  [mise à jour](volchan-herd.fr.md#mises-à-jour) du setup, qui l'apporte en gardant les modifications du setup (sur
+  l'ordinateur qui publie : la relire dans [Mises à jour des mods](mod-updates.fr.md)).
 
 <!-- IMAGES:
 git-graph-graph.png: the Git tab, wide, on a demo repo: branches with a merge, a tag, main | origin label, the uncommitted row on top, Author and Commit columns visible, fictive authors.

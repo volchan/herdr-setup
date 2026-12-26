@@ -1,14 +1,16 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { theme, checking } from "herdr";
+import { theme, checking, machines, readTextFile } from "herdr";
 import { t } from "./i18n.js";
 import { openDialog, viewportW, viewportH } from "./dialog.js";
 import { MOD_ICON, lastLine } from "./setup.js";
-import { HERD_W, machineWord, failure, editSetup, welcomeChecked } from "./herd.js";
+import { HERD_W, machineWord, failure, editSetup, welcomeChecked, setupMods, likeChoice } from "./herd.js";
+import { homeOf } from "./claude-accounts.js";
 
 // Volchan's Herd's welcome (UX review, mockup 4.2 A): one 720-wide screen, opened once by the rail at the first launch
 // after a first install. What the installer did, the mods offered for this machine with the recommended ones checked,
-// one button. "welcomed" is written as soon as it shows: closed or not, it never comes back.
+// one button. "welcomed" is written as soon as it shows: closed or not, it never comes back. A remote machine Herdr knows
+// whose setup.json lists mods offers its selection instead ("Same selection as build-box").
 
 /** @typedef {import("./main.js").default} VolchanHerd */
 /** @typedef {import("./herd.js").Theme} Theme */
@@ -21,6 +23,7 @@ import { HERD_W, machineWord, failure, editSetup, welcomeChecked } from "./herd.
  * @property {boolean} welcome this dialog is the welcome
  * @property {boolean} [welcomeStarting] the install is being started
  * @property {string | null} [welcomeError] it couldn't start
+ * @property {{ machine: string, mods: string[] }[]} [welcomeLikes] the remote machines with the setup, and their mods
  */
 
 export const WELCOME_W = 720;
@@ -34,10 +37,18 @@ export const openHerd = (p) => {
 
 // Mixed into VolchanHerd (main.js): `this` is the view.
 export default {
-  /** @this {VolchanHerd} @returns {void} */
-  initWelcome() {
+  /** @this {VolchanHerd} @param {Context} cx @returns {void} */
+  initWelcome(cx) {
+    this.welcomeLikes = [];
     if (!this.welcome || checking()) return;
     editSetup((s) => { if (s.welcomed) return false; s.welcomed = true; });
+    for (const machine of new Set(machines().map((x) => x.name).filter(Boolean))) {
+      cx.spawn(async (cx) => {
+        const h = await homeOf(machine);
+        const mods = h ? setupMods(await readTextFile(`${h}/.config/herdr-app/setup.json`, { on: machine }).catch(() => /** @type {null} */ (null))) : null;
+        if (mods) { this.welcomeLikes.push({ machine, mods }); cx.notify(); }
+      });
+    }
   },
 
   // Install the checked mods, then the full window on Mods follows the run (one window at a time).
@@ -95,6 +106,10 @@ export default {
     };
     /** @type {Element[]} */
     const pairs = [];
+    const same = (/** @type {string[]} */ a, /** @type {string[]} */ b) => a.length === b.length && a.every((x) => b.includes(x));
+    const likes = ready ? (this.welcomeLikes ?? []).map((l) => ({ ...l, ids: welcomeChecked(this.doctor, likeChoice(this.doctor, l.mods)) })).filter((l) => l.ids.length) : [];
+    if (likes.length) pairs.push(h_flex().flex_none().flex_wrap().gap(6).children(likes.map((l) => button(`vh-welcome-like-${l.machine}`, t("welcome.like", { machine: l.machine }),
+      (cx) => { this.choice = likeChoice(this.doctor, l.mods); cx.notify(); }, { kind: "soft", sm: true, icon: same(l.ids, [...checked]) ? "check" : null }))));
     for (let i = 0; i < picks.length; i += 2) pairs.push(h_flex().flex_none().gap(6).child(pick(picks[i])).child(picks[i + 1] ? pick(picks[i + 1]) : div().flex_1().min_w(0)));
 
     const body = [

@@ -40,7 +40,7 @@ One row per review, the one waiting longest first (rows of machines that stopped
 - a terminal button that shows the agent's terminal.
 
 Click a row (or select it with the arrow keys and press **Enter**) to open the review in the browser chosen for its
-folder in [Volchan's Herd › Browsers](volchan-herd.md#browsers), under the **Plannotator** kind. A review on a remote
+folder in [Volchan's Herd › Rules by folder](volchan-herd.md#rules-by-folder), under the **Plannotator** kind. A review on a remote
 machine opens through the port the [Forwarded ports](port-forward.md) block forwards here; until that port is
 forwarded the row is greyed, with "Port 52114 of nas not forwarded here yet: see Ports". **Esc** or a click beside the
 list closes it.

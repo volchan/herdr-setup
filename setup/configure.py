@@ -6,6 +6,9 @@ configure.py                 installs the base (no optional mod; Herdr offers th
 configure.py --all           also every optional mod this system can run and has what it needs for (but the ones
                              kept for a few people, "all": false in mods.json: timesheet)
 configure.py --mods a,b      only these optional mods (ids from --list)
+configure.py --like <setup.json>
+                             the optional mods of another machine's setup.json (those this system runs) and its language;
+                             the agents stay this machine's own
 configure.py --list          lists the optional mods
 configure.py --check         fetches the repository, prints {"current", "latest", "notes", "offer", "available"} as JSON
 configure.py --update [--add a,b] [--never c]
@@ -119,12 +122,14 @@ def system_lang():
 
 
 def set_lang(argv, home):
-    """--lang, else setup.json's, else the system's."""
+    """--lang, else setup.json's, else --like's (another machine's setup.json), else the system's."""
     global LANG, STR
     lang = argv[argv.index("--lang") + 1] if "--lang" in argv else None
-    if lang not in ("fr", "en"):
+    for f in [home / "setup.json", *([Path(argv[argv.index("--like") + 1]).expanduser()] if "--like" in argv else [])]:
+        if lang in ("fr", "en"):
+            break
         try:
-            lang = json.loads((home / "setup.json").read_text(encoding="utf-8")).get("lang")
+            lang = json.loads(f.read_text(encoding="utf-8")).get("lang")
         except (OSError, ValueError):
             lang = None
     LANG = lang if lang in ("fr", "en") else system_lang()
@@ -781,7 +786,7 @@ def install_from(src, home, keep, known, never, later, no_backup=False):
     repo = origin_url()
     write_setup(home, {"source": str(REPO), **({"repo": repo} if repo else {}), "version": VERSION, "lang": LANG, "skip": skip, "known": known,
                        "never": sorted(set(never) - keep), "later": sorted(set(later) - keep), "agents_found": agents_found(), **kept,
-                       "files": shipped})
+                       "mods": sorted(keep), "files": shipped})
     # The publisher's key, kept from the first install on: later versions must be signed with it.
     if not (home / "setup-signers").exists():
         shutil.copyfile(REPO / "setup" / "allowed_signers", home / "setup-signers")
@@ -1165,13 +1170,10 @@ def claude_open_here(home, account):
         script.chmod(0o755)
 
 
-def uninstall(home, restart=False):
-    """Back to the config from before the setup: the current one is set aside whole (<home>.removed-<date>, nothing
-    deleted), the first backup copied back, and what the setup added to Claude Code taken out. Herdr runs meanwhile:
-    entries it holds open (its socket) stay, the rest is moved."""
-    first = next((b for b in (home.with_name(f"{home.name}.backup-before-volchan-herd"), home.with_name(f"{home.name}.backup-avant-setup")) if b.is_dir()), None)
-    if not first:
-        sys.exit(msg("py.noFirstBackup", path=home.with_name(f"{home.name}.backup-before-volchan-herd")))
+def set_aside(home, first):
+    """Moves the current config aside whole (<home>.removed-<date>, nothing deleted) and copies the first backup back;
+    without one (deleted), home stays empty and Herdr starts from its own settings. Herdr runs meanwhile: entries it
+    holds open (its socket) stay, the rest is moved."""
     removed = stamped(home, "removed")
     removed.mkdir()
     for entry in list(home.iterdir()):
@@ -1181,11 +1183,19 @@ def uninstall(home, restart=False):
             shutil.move(str(entry), str(removed / entry.name))
         except OSError:
             pass
-    shutil.copytree(first, home, symlinks=True, dirs_exist_ok=True, ignore=shutil.ignore_patterns("*.sock"))
+    if first:
+        shutil.copytree(first, home, symlinks=True, dirs_exist_ok=True, ignore=shutil.ignore_patterns("*.sock"))
+    return removed
+
+
+def uninstall(home, restart=False):
+    """Back to the config from before the setup (set_aside), and what the setup added to Claude Code taken out."""
+    first = next((b for b in (home.with_name(f"{home.name}.backup-before-volchan-herd"), home.with_name(f"{home.name}.backup-avant-setup")) if b.is_dir()), None)
+    removed = set_aside(home, first)
     unclaude(home)
     unhook_rules()
     uncore_guard()
-    print(msg("py.uninstalled", path=removed))
+    print(msg("py.uninstalled", path=removed) if first else msg("py.resetDefaults", path=removed))
     if restart:
         subprocess.run(["herdr-app", "do", "app.restart"], capture_output=True, timeout=30)
 
@@ -1261,7 +1271,8 @@ def check(home):
     # New mods come with the next version: offered from its catalogue; installing afterwards uses this one.
     fresh = json.loads(git("show", f"origin/{branch}:setup/mods.json"))["optional"]
     d = decisions(home)
-    card = lambda m: {"id": m["id"], "label": label(m), "desc": label(m, "desc"), "later": m["id"] in d["later"], "never": m["id"] in d["never"]}
+    card = lambda m: {"id": m["id"], "label": label(m), "desc": label(m, "desc"), "later": m["id"] in d["later"], "never": m["id"] in d["never"],
+                      "recommended": bool(m.get("recommend"))}
     offer = [card(m) for m in offers(fresh, d)]
     rest = [card(m) for m in available() if m["id"] not in d["installed"]]
     return {**local_edits(home, installed), "current": installed, "latest": latest, "update": newer(latest, installed), "notes": changes(log, installed),
@@ -1311,14 +1322,18 @@ def update(home, add, never):
             git("reset", "-q", "--keep", head)
     else:
         git("pull", "-q", "--ff-only")
-    fresh = json.loads((REPO / "setup" / "mods.json").read_text(encoding="utf-8"))["optional"]
-    keep = {m["id"] for m in fresh if m["id"] in d["installed"]} | add
-    # New mods stay unknown: offered until Volchan's Herd shows them (it records them with --later).
-    later = d["later"] - add - never
+    keep, never, later = update_mods(d, json.loads((REPO / "setup" / "mods.json").read_text(encoding="utf-8"))["optional"], add, never)
     arg = lambda xs: ",".join(sorted(xs)) or "-"
     # Same UTF-8 mode as this run: Mod updates reads the output as UTF-8. The new configure.py does the install.
     sys.exit(subprocess.run([sys.executable, "-X", f"utf8={sys.flags.utf8_mode}", str(REPO / "setup" / "configure.py"), "--home", str(home),
-                             "--mods", arg(keep), "--never", arg(d["never"] | never), "--later", arg(later), "--no-font"]).returncode)
+                             "--mods", arg(keep), "--never", arg(never), "--later", arg(later), "--no-font"]).returncode)
+
+
+def update_mods(d, fresh, add, never):
+    """The new version's mods: those installed that it still ships, plus --add (new mods of that version included,
+    chosen in Volchan's Herd › Updates); other new mods stay offered until Volchan's Herd shows them (--later)."""
+    ids_now = {m["id"] for m in fresh}
+    return {i for i in d["installed"] if i in ids_now} | (add & ids_now), d["never"] | never, d["later"] - add - never
 
 
 def outlook_installed():
@@ -1360,7 +1375,7 @@ def doctor(home):
 # Every option configure.py takes (Herdr's older versions included): those in VALUED take the next argument.
 FLAGS = {"-h", "--help", "--list", "--all", "--update", "--check", "--doctor", "--uninstall", "--restart", "--no-font",
          "--no-backup", "--detach", "--progress"}
-VALUED = {"--home", "--lang", "--mods", "--add", "--remove", "--never", "--later", "--agents", "--main", "--claude-accounts", "--claude-on"}
+VALUED = {"--home", "--lang", "--mods", "--like", "--add", "--remove", "--never", "--later", "--agents", "--main", "--claude-accounts", "--claude-on"}
 
 
 def bad_arg(argv):
@@ -1419,7 +1434,8 @@ def main(argv):
     d = decisions(home)
     add, never, later, gone = ids(argv, "--add"), ids(argv, "--never"), ids(argv, "--later"), ids(argv, "--remove")
     standalone_later = later if "--mods" not in argv and "--update" not in argv else set()
-    unknown = (add | never | gone | standalone_later | ids(argv, "--mods")) - {m["id"] for m in CATALOGUE["optional"]}
+    # With --update, --add may name mods of the new version: the new configure.py checks them.
+    unknown = ((set() if "--update" in argv else add) | never | gone | standalone_later | ids(argv, "--mods")) - {m["id"] for m in CATALOGUE["optional"]}
     if unknown:
         sys.exit(msg("py.unknownMods", mods=", ".join(sorted(unknown))))
     if "--update" in argv:
@@ -1436,7 +1452,15 @@ def main(argv):
                      skip=sorted(d["skip"]))
         path.write_text(json.dumps(setup, indent=2) + "\n", encoding="utf-8")
         return
-    if d and "--mods" not in argv and (add or gone):
+    if "--like" in argv:
+        # Another machine's selection: its mods this system runs; the others stay undecided, for Herdr to offer.
+        keep = like_mods(like_of(argv))
+        known = (d["known"] | d["installed"] if d else set()) | keep
+        if d:
+            never, later = d["never"] - keep, d["later"] - keep
+        names = [label(m) for m in CATALOGUE["optional"] if m["id"] in keep]
+        print(msg("py.like", machine=Path(argv[argv.index("--like") + 1]).stem, mods=", ".join(names) or msg("py.baseOnly")))
+    elif d and "--mods" not in argv and (add or gone):
         # Afterwards: the mods installed now, plus --add, less --remove; --never alone only records the answer.
         keep = after(d, add, gone)
         known, never, later = d["known"] | add | never | later, (d["never"] | never) - add - later, (d["later"] | later) - add - never
@@ -1481,6 +1505,22 @@ def main(argv):
     else:
         print(msg("py.installed", home=home, mods=", ".join(sorted(keep)) or msg("py.baseOnly")))
         print("\n".join(recap(home, setup, replaced, first)))
+
+
+def like_of(argv):
+    """--like's setup.json (another machine's); unreadable: stops before anything changes."""
+    path = Path(argv[argv.index("--like") + 1]).expanduser()
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        sys.exit(msg("py.likeUnreadable", path=path))
+
+
+def like_mods(setup):
+    """The optional mods another machine's setup.json has ("mods"; written before that field: known less skip), those
+    this system runs."""
+    mods = setup["mods"] if "mods" in setup else set(setup.get("known", [])) - set(setup.get("skip", []))
+    return {RENAMED.get(m, m) for m in mods} & {m["id"] for m in available()}
 
 
 def after(d, add, gone):
@@ -1768,13 +1808,43 @@ def demo():
         # two runs in the same second get two names.
         backup(t / "empty")
         assert (t / "empty.backup-before-volchan-herd").is_dir()
+        # Uninstall without a first backup (deleted): the config moves aside whole, nothing deleted, home left empty.
+        me = t / "home" / "me-old" / ".config" / "herdr-app"
+        (me / "mods" / "x").mkdir(parents=True)
+        (me / "setup.json").write_text("{}")
+        (me / "mods" / "x" / "main.js").write_text("x")
+        out = set_aside(me, None)
+        assert out.name.startswith("herdr-app.removed-") and not any(me.iterdir())
+        assert (out / "setup.json").read_text() == "{}" and (out / "mods" / "x" / "main.js").read_text() == "x"
+        assert msg("py.resetDefaults", path="/home/me/x").count("/home/me/x") == 1
         gone = stamped(home, "removed")
         gone.mkdir()
         assert stamped(home, "removed") != gone
         assert bad_arg(["--udpate"]) == "--udpate" and bad_arg(["--mods", "a", "--home"]) == "--home" and bad_arg(["x"]) == "x"
         assert bad_arg(["--update", "--add", "a", "--home", "/h", "--lang", "en", "--no-font"]) is None
+        # --update --add: a mod new with that version, chosen in Volchan's Herd › Updates, is installed with it; a mod
+        # the version no longer ships goes; the other new mods stay offered.
+        d = {"installed": {"git-graph", "old-mod"}, "never": {"docker"}, "later": {"calendar-day"}}
+        keep, nv, lt = update_mods(d, [{"id": "git-graph"}, {"id": "port-forward"}, {"id": "calendar-day"}, {"id": "docker"}], {"port-forward"}, set())
+        assert keep == {"git-graph", "port-forward"} and nv == {"docker"} and lt == {"calendar-day"}, (keep, nv, lt)
+        assert update_mods(d, [{"id": "git-graph"}], {"calendar-day"}, set())[2] == set()
         assert bad_arg(["--remove", "git-graph", "--progress", "--detach"]) is None
         assert missing({"needs": [["no-such-cmd-x"], ["no-such-cmd-y", "sh"]]}) == ["no-such-cmd-x"]
+        # --like: build-box's mods this Linux runs (devpod-controls is macOS only), under their new ids, and its language;
+        # a setup.json from before "mods": known less skip.
+        os_was, OS = OS, "linux"
+        box = t / "build-box.json"
+        box.write_text(json.dumps({"lang": "en", "mods": ["devpod-controls", "git-graph", "stats-panel"], "agents": ["codex"]}))
+        assert like_mods(like_of(["--like", str(box)])) == {"git-graph", "stats-panel"}
+        assert like_mods({"known": ["temps", "filetree", "git-graph"], "skip": ["filetree"]}) == {"git-graph"}
+        OS = "macos"
+        assert like_mods({"known": ["temps"], "skip": []}) == {"timesheet"}
+        OS = os_was
+        set_lang(["--like", str(box)], t / "nowhere")
+        assert LANG == "en" and msg("py.like", machine="build-box", mods="Git graph") == "Same selection as build-box: Git graph"
+        set_lang(["--lang", "fr", "--like", str(box)], t / "nowhere")
+        assert LANG == "fr" and msg("py.like", machine="build-box", mods="x") == "Même sélection que sur build-box\u00a0: x"
+        assert bad_arg(["--like", str(box), "--lang", "en"]) is None and bad_arg(["--like"]) == "--like"
         # Updates against a repository of tags: v1 shipped timesheet (new name) and docker (old name) files.
         global REPO
         repo, saved_repo = t / "repo", REPO
@@ -1801,6 +1871,8 @@ def demo():
                 (src / rel).parent.mkdir(parents=True, exist_ok=True)
                 (src / rel).write_bytes(data)
             install_from(src, h, {"timesheet"}, None, (), (), no_backup=True)
+            # setup.json lists the optional mods installed, for --like and the welcome of another machine.
+            assert read_setup(h)["mods"] == ["timesheet"], read_setup(h)
             # The person's edit merged with the new version; files the new version dropped go when untouched, stay when edited.
             assert (h / "mods/timesheet/x").read_bytes() == b"A\nb\nc\nd\nE\n" and (h / "mods/timesheet/kept").read_bytes() == b"mine\n"
             assert not (h / "mods/timesheet/gone").exists() and not (h / "bin").exists()

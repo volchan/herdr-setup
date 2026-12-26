@@ -37,5 +37,8 @@ const claudeKnown = pull(/function claudeKnown[\s\S]*?\n}\n/, "claudeKnown");
 const known = { "": [{ key: "claude", installed: true }], "build-box": [{ key: "codex", installed: true }, { key: "claude", installed: false }] };
 assert.ok(claudeKnown(null, known) && claudeKnown(undefined, known));
 assert.ok(!claudeKnown("build-box", known) && !claudeKnown("homelab", known) && !claudeKnown(null, null));
+// Both space items open Volchan's Herd's Rules by folder page on the space's folder.
+const opener = /function openBrowsers[\s\S]*?\n}\n/.exec(src)[0];
+assert.ok(opener.includes('page: "rules"') && opener.includes("prefill"), "the space items open the rules page");
 for (const name of Object.values(OWN_ICONS)) assert.ok(fs.existsSync(new URL(`./${name}.svg`, import.meta.url)), name);
 console.log("menu check: ok");

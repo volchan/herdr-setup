@@ -2,6 +2,7 @@
 #   .\install.ps1                 the base of the setup, no optional mod (Herdr offers them; python setup/configure.py --add a,b)
 #   .\install.ps1 --all           also every optional mod
 #   .\install.ps1 --mods a,b      also these (.\install.ps1 --list for the ids)
+#   .\install.ps1 --like <file>   the mods and language of another machine's setup.json
 #   --lang fr|en                  the language (messages, mods); without it a first install in a terminal asks it,
 #                                 with the system's preselected; otherwise the installed one, else the system's.
 # Asks nothing else, and nothing when not run from a terminal.
@@ -47,6 +48,10 @@ if ($lang -notin @("fr", "en")) {
     $home_ = if ($env:HERDR_APP_HOME) { $env:HERDR_APP_HOME } else { Join-Path $HOME ".config\herdr-app" }
     $setupJson = Join-Path $home_ "setup.json"
     $lang = if (Test-Path $setupJson) { try { (Get-Content $setupJson -Raw -Encoding UTF8 | ConvertFrom-Json).lang } catch { $null } } else { $null }
+    $j = [array]::IndexOf($pass, "--like")
+    if ($lang -notin @("fr", "en") -and $j -ge 0 -and $j + 1 -lt $pass.Count -and (Test-Path $pass[$j + 1])) {
+        $lang = try { (Get-Content $pass[$j + 1] -Raw -Encoding UTF8 | ConvertFrom-Json).lang } catch { $null }
+    }
     if ($lang -notin @("fr", "en")) {
         $lang = if ((Get-Culture).TwoLetterISOLanguageName -eq "fr") { "fr" } else { "en" }
         $ask = -not ($pass -contains "--list" -or $pass -contains "--doctor")

@@ -1,5 +1,11 @@
 # Journal des modifications
 
+## 2026.12.26.2
+- Une seule fenêtre : Volchan's Herd passe à 7 sections (Aperçu, Mods, Agents, Règles par dossier, Apparence, Mises à jour, Général), Mises à jour intégrée avec une pastille sur le rail, Navigateurs et Comptes Claude réunis dans Règles par dossier, Désinstaller toujours accessible dans Général
+Aperçu : ce qui reste à faire, puis l'état du setup en 4 lignes (version, agents, connexions, Revive)
+Plusieurs machines : installer avec la même sélection qu'une autre machine (--like, ou un bouton dans l'accueil), Général dit ce qui suit l'espace sur chaque machine distante
+Mise en page : la colonne vide « Clean up branches » ajoutée par erreur à droite disparaît
+
 ## 2026.12.26.1
 - Premier lancement guidé : la fenêtre Volchan's Herd s'ouvre une fois après l'installation, agents déjà réglés, mods conseillés précochés, un seul bouton
 Mods réversibles : une case Installer et un bouton Retirer sur chaque mod (ses réglages sont gardés), Plus tard et Jamais disparaissent, Réglages ouvre la fenêtre du mod avec un retour vers Volchan's Herd

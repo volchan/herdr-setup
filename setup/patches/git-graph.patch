@@ -1539,11 +1539,11 @@ index 49cbc22e83ae299a683d1d7dd811ef30217102b3..fde66b163556df03de2519a5aef2b78a
  }
 diff --git a/open-url.js b/open-url.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..a8735829de937d2578d1df4e2603a642424479db
+index 0000000000000000000000000000000000000000..a846831bf34dec815d83fcb350abd4b868ab71e5
 --- /dev/null
 +++ b/open-url.js
 @@ -0,0 +1,34 @@
-+// Links open through bin/herdr-open-url: the browser Volchan's Herd › Browsers chose for where they come from (a folder
++// Links open through bin/herdr-open-url: the browser Volchan's Herd › Rules by folder chose for where they come from (a folder
 +// on a machine, a kind of link). The same file in every mod that opens links (mods can't import each other): edit
 +// lib/open-url.js, then run bin/herdr-sync-helpers.
 +import { exec, appHome, window } from "herdr";

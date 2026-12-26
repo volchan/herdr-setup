@@ -1,34 +1,22 @@
-# Updates
+# Mod updates
 
 [Français](mod-updates.fr.md)
 
-The Updates window keeps the setup and the external mods it uses up to date. It shows when a new version of
-Volchan's Herd is out and what changed, lists every external mod the setup follows with what changed at its
-origin, shows the incoming code before it is merged with the setup's own changes, and hands conflicts to a coding
-agent. Every update is applied without restarting Herdr, after a backup.
+The Mod updates window keeps the external mods the setup uses up to date, on the computer that publishes the setup. It
+lists every external mod the setup follows with what changed at its origin, shows the incoming code before it is merged
+with the setup's own changes, and hands conflicts to a coding agent. Every update is applied without restarting Herdr,
+after a backup.
 
-External mods are merged only on the computer that publishes the setup, recognised by the key its versions are
-signed with: the private key `~/.ssh/herdr-setup-signing` is there, and its public half (`herdr-setup-signing.pub`
-beside it, or the key loaded in ssh-agent) is one the setup trusts. The private key itself is never read, so it can
-have a passphrase. Every other copy gets them with the setup's updates. So the window has two views:
-
-- **Install view** (every installed copy): one column about Volchan's Herd alone, read like a release note: the
-  version jump, what changes, the offered mods, and the files changed locally (external mods included), which are kept
-  and merged at each update, with an agent for the lines both sides changed.
-- **Publisher view** (the computer that holds the signing key): the list of external mods and the details of the
-  selected one, with a **Publisher** chip and the published version next to the title.
-
-![The install view: a new setup version with its notes, an offered mod and the files changed here](images/mod-updates-setup.png)
+The publishing computer is recognised by the key its versions are signed with: the private key
+`~/.ssh/herdr-setup-signing` is there, and its public half (`herdr-setup-signing.pub` beside it, or the key loaded in
+ssh-agent) is one the setup trusts. The private key itself is never read, so it can have a passphrase. Every other copy
+gets the external mods with the setup's updates, in Volchan's Herd › [Updates](volchan-herd.md#updates): there, opening
+Mod updates (from the palette or an old notification) goes straight to that section.
 
 ## Where to find it
 
-- **Rail button**: **Updates** (circular arrows icon), at the bottom of the rail. When something is waiting, the
-  icon turns the accent colour and shows a **number badge**: the number of external mods with an update (on the computer that publishes the setup), plus one
-  when a new setup version or new optional mods are out.
-- **Notification**: when a new setup version is published, a notification **Volchan's Herd update** /
-  "Version {latest} available (installed: {current})" appears for 15 seconds. **Open** opens this window.
-
-![The Updates button with its badge, and the update notification](images/mod-updates-rail-badge.png)
+- **Rail button**: **Mod updates** (circular arrows icon), at the bottom of the rail, only on the publishing computer.
+  When external mods have an update, the icon turns the accent colour and shows a **number badge** with their count.
 
 It opens as a window over the dimmed app, 80 % of the app window wide and 85 % high, so it grows with
 the app (from the rail button too). It opens at once on the last state shown, greyed as last known while it checks
@@ -37,8 +25,9 @@ again: never an empty window. **Esc**, the **x** button or a click on the dimmed
 ## Requirements
 
 - The setup, installed with its installer (a clone of the setup repository), Python 3.9 or later and git.
-- A network connection: the setup repository and the original repositories of the external mods are fetched from GitHub.
-  Both are public: no GitHub account is needed.
+- The signing key of the setup (see above).
+- A network connection: the original repositories of the external mods are fetched from GitHub. They are public: no
+  GitHub account is needed.
 - Resolving a conflict with an agent needs one of the coding agents chosen in the
   [Volchan's Herd window](volchan-herd.md).
 - macOS, Linux or Windows.
@@ -47,66 +36,22 @@ again: never an empty window. **Esc**, the **x** button or a click on the dimmed
 
 ### How the setup checks for updates
 
-- **Setup version**: every installed copy checks the setup repository every 10 minutes (2 minutes after a failed
-  check). A new version raises the badge and the notification once per version.
-- **External mods** (on the computer that publishes the setup): checked when this window opens (and with **Check again**). Each mod is checked separately,
-  so an origin that does not respond does not block the others.
+- **External mods**: checked when this window opens (and with **Check again**). Each mod is checked separately, so an
+  origin that does not respond does not block the others.
+- **Setup version**: checked by every installed copy, shown in Volchan's Herd › [Updates](volchan-herd.md#updates).
 
 ### Header
 
-- The title **Updates** (with the **Publisher** chip and its key icon on the publishing computer; tooltip: "This
-  machine signs Volchan's Herd: it publishes the setup, it doesn't update it") and a headline coloured by state, for
-  example **Everything is up to date**, **Version 2026.12.21.1 is available**, **1 conflict to merge before updating**,
-  **3 updates available, 1 check failed**, **1 conflict, 2 updates ready**, **Claude Code is resolving kanban**,
-  **Setup applied, already active**, **The check failed**.
-- On the right: "checking…" (or "3 of 9" in the publisher view) while checking, then "checked just now" or "checked 5 min ago".
+- The title **Mod updates** with the **Publisher** chip and its key icon (tooltip: "This machine signs Volchan's Herd:
+  it publishes the setup, it doesn't update it") and a headline coloured by state, for example **Everything is up to
+  date**, **3 updates available, 1 check failed**, **1 conflict, 2 updates ready**, **Claude Code is resolving
+  kanban**, **The check failed**.
+- On the right: "3 of 9" while checking, then "checked just now" or "checked 5 min ago".
 - **Check again** (circular arrows) runs the checks again. **x** closes.
 
-### Install view
+### Mods list
 
-One centred column, from top to bottom: what needs a decision first, then what happens by itself. The main button
-is in the footer.
-
-- **Volchan's Herd**, with the version: "{current} → {latest}" when a new version is out, "{version}, up to date",
-  "{version}, installed" while checking, "{version}, applied" after an update, and a short line under it ("2 versions,
-  1 mod offered", **Checking the published version…**, "Checked just now").
-- **What changes**: the changelog of every version in between, in the setup's language. A note that starts with an
-  area ("Docker: …") shows the area as a small label.
-- **New with this version** / **Offered mods**: the optional mods offered, each with what it does. They are
-  checked and installed in the Mods section of the [Volchan's Herd window](volchan-herd.md), where each one is new until
-  that list has been shown. When there is no new version but mods are offered, the main button is **Choose in Volchan's Herd**.
-- **Changes made here**: the setup files edited locally, external mods included, shown even before a new version is
-  out (also while checking, from the last check). They are kept and merged with the new version.
-- Footer: **Update to {latest}** ("Backup first, nothing restarts"), and **Open Mods**, which opens the
-  [Volchan's Herd window](volchan-herd.md) on Mods. When everything is up to date, the button is **Close** and a line
-  "The N other mods of the setup are in Mods." opens Mods too.
-- **Updating…**: "Backup, then apply. Nothing restarts". **Applied**: "Applied, already active, without restarting
-  Herdr. Backup kept", the mods added by this version under **Added by this version**, and the files changed here
-  that were kept and merged.
-- **The check failed**: a red card **The setup can't be checked** with the error and **Check again**. A failed
-  update shows **Failed, nothing was applied**, the error and **Retry**.
-
-#### Local conflicts
-
-When the files changed here and the new version touch the same lines:
-
-![A local conflict: the conflict card comes first and Update waits for the merge](images/mod-updates-install-conflict.png)
-
-- An amber card comes first: "N files changed here conflict with the new version". Nothing was changed. The files to
-  merge are listed, and **Resolve with {agent}** becomes the action. **Update** is disabled ("Merge the file changed
-  here first").
-- The agent runs in the background, in a terminal of its own (no window), like a mod's merge (see
-  [Conflicts](#conflicts)): an amber card **{agent} is merging {files}**, "In the background. Updates checks again by
-  itself once {agent} is done.", then **Open the terminal** and **Stop**. When the agent asks something, an amber card
-  **{agent} is waiting for an answer**: its question waits in its terminal. **Update** waits ("{agent} is working").
-- When it is done, the agent writes its summary to `~/.config/herdr-app/.merge/_setup.summary.md` and ends its own
-  session; Updates checks once. Once no conflict marker is left: a green card **Merge ready**, the agent's summary
-  under **Agent's summary**, and **Update to {latest}** is the main button again ("Takes the merge"). If a file is
-  still in conflict, the amber card comes back.
-
-### Publisher view
-
-![The publisher view: the mods to handle first, then every up to date mod](images/mod-updates-review.png)
+![The mods list: the mods to handle first, then every up to date mod](images/mod-updates-review.png)
 
 Two panes: the list on the left, the details of the selected mod on the right. **↑** and **↓** move the selection.
 
@@ -175,9 +120,9 @@ When the origin and the setup's changes touched the same lines of a mod:
   **{agent} is working in its terminal** (**{agent} is starting…** at first). When the agent asks something, the card
   turns amber: **{agent} is waiting for an answer** (**{agent} asks for a permission** when it waits on one), "Its
   question waits in its terminal."
-- **Open the terminal** closes Updates and shows the agent's terminal over the current tab. **Stop** ends the agent.
+- **Open the terminal** closes Mod updates and shows the agent's terminal over the current tab. **Stop** ends the agent.
 - When it is done, the agent writes its summary to `~/.config/herdr-app/.merge/<mod>.summary.md` and ends its own
-  session. Updates checks once, and the mod's pane shows the summary under **Agent's summary**.
+  session. Mod updates checks once, and the mod's pane shows the summary under **Agent's summary**.
 
 ![After the merge: the mod is up to date and its pane shows the agent's summary](images/mod-updates-summary.png)
 
@@ -196,7 +141,7 @@ a mod has none). The notes stay on the publishing computers: they are not part o
 
 ### Update all
 
-In the publisher view, the footer's main button **Update all (N)** updates every reviewed mod without conflict, one
+The footer's main button **Update all (N)** updates every reviewed mod without conflict, one
 after the other. Rows move from **Queued** to **Running** to **Applied, already active**.
 
 - Disabled while something runs (**An update is running**) or when no mod has been reviewed yet (**Review a mod's
@@ -207,14 +152,11 @@ after the other. Rows move from **Queued** to **Running** to **Applied, already 
 
 ## Settings
 
-None in the window. Choices for offered mods are stored with the others in `~/.config/herdr-app/setup.json`.
-The same checks are available from the command line: `python3 setup/configure.py --check`, then `--update`
-(see the [README](../README.md#updates)).
+None in the window. The setup's own checks are available from the command line: `python3 setup/configure.py
+--check`, then `--update` (see the [README](../README.md#updates)).
 
 ## Troubleshooting
 
-- **"The setup can't be checked"** with "GitHub isn't answering": GitHub or the network did not respond. The check runs
-  again by itself 2 minutes later; **Check again** tries at once.
 - **"This mod's origin isn't responding"** (red card, **Check failed**): "{repo} didn't answer" within 30 seconds. The
   last known state is kept and the other mods are not touched. Click **Retry** in a moment. Git's own message is under
   **Technical detail** on the card; it can be in French.
@@ -227,12 +169,9 @@ The same checks are available from the command line: `python3 setup/configure.py
   Run the installer again from the clone.
 
 <!-- IMAGES:
-mod-updates-setup.png: install view, whole window (1200x799, app 1500x940), English: Volchan's Herd 2026.12.20.22 -> 2026.12.21.1, "2 versions, 1 mod offered", What changes with notes for two versions (area labels), New with this version: port-forward listed, with the note to choose in Volchan's Herd's Mods section, Changes made here listing one file; footer "Backup first, nothing restarts", Open Mods, Update to 2026.12.21.1.
-mod-updates-install-conflict.png: install view with a local conflict: header "1 conflict to merge before updating", "1 file to merge first", the amber conflict card first (file, Resolve with Claude Code), What changes below; footer "Merge the file changed here first" and Update to ... disabled.
 mod-updates-review.png: publisher view, whole window: Publisher chip, "1 conflict, 1 update ready", list To handle (2): kanban (conflict in main.js), notes (Reviewed), Up to date (9) with every mod listed; notes selected: origin line acme-tools/herdr-notes, commits | files side by side, the diff marked Reviewed; footer "kanban is set aside, the rest can go ahead", "Update all (1)".
 mod-updates-diff.png: the detail pane of notes (publisher view): subtitle "3 files changed at the origin, 2 setup changes kept, 1 touched on both sides", Update, origin line, What changes (3 commits) | Files icons/pin.svg new / main.js merged / search.js new, the coloured diff with the Reviewed eye mark.
 mod-updates-conflict.png: the detail pane of kanban in conflict: amber "Conflict in main.js. Nothing will be applied for this mod", the explanation (Claude Code merges in the background, in a terminal of its own), Merge kanban with Claude Code (one agent chosen, no menu arrow), origin line, What changes (2 commits) | Files main.js conflict / move.js new, the start of the Origin code block.
 mod-updates-agent.png: publisher view, whole window: header "Claude Code is resolving kanban, 1 update ready", row kanban "Claude Code is resolving main.js"; kanban pane "Claude Code is merging in the background...", the amber card "Claude Code is waiting for an answer" / "Its question waits in its terminal.", Open the terminal / Stop. The asking state is set on the view (shots.json).
 mod-updates-summary.png: the detail pane of kanban after the merge: up to date, Origin (copied from the new head), Setup changes, Agent's summary from .merge/kanban.summary.md with a "Noticed, not done" list.
-mod-updates-rail-badge.png: two crops side by side: the rail foot with the Updates icon and a number badge, and the "Volchan's Herd update" notification with its Open button.
 -->

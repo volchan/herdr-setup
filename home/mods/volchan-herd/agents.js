@@ -113,7 +113,7 @@ export default {
         .child(this.ui.sub(off ? t("agents.notInstalled") : t(`agents.brings.${a.key}`)).truncate()));
   },
 
-  // Under Claude Code: one line on its accounts here and one action; the Claude accounts section has the rest.
+  // Under Claude Code: one line on its accounts here and one action; Rules by folder has the rest.
   /** @this {VolchanHerd} @param {number} indent @returns {Element | null} */
   claudeRow(indent) {
     const here = this.ca?.by[""], line = claudeLine({ accounts: this.accounts ?? [], cfg: here?.cfg ?? null, ways: here?.ways ?? [] });
@@ -127,9 +127,9 @@ export default {
       none: () => t("agents.claudeNoRule", { account: name }),
       rules: () => t("agents.claudeLine", { n: line.n, account: name, rules: t("ca.rules", { n: line.rules }) }),
     };
-    let action = button("vh-claude-manage", t("agents.manage"), (cx) => this.openSection("claude", cx), { kind: "soft", sm: true });
+    let action = button("vh-claude-manage", t("agents.manage"), (cx) => this.openSection("rules", cx), { kind: "soft", sm: true });
     if (line.kind === "out") action = button("vh-claude-sign", t("ca.signIn"), () => this.caSignIn(null, line.dir), { kind: "soft", sm: true });
-    else if (line.kind === "none") action = button("vh-claude-give", t("agents.giveFolder"), (cx) => { this.openSection("claude", cx); this.caOpenForm({ folder: "", dir: null }, null, null); cx.notify(); }, { kind: "soft", sm: true });
+    else if (line.kind === "none") action = button("vh-claude-give", t("agents.giveFolder"), (cx) => { this.openSection("rules", cx); this.rlOpenForm(null, null); cx.notify(); }, { kind: "soft", sm: true });
     return h_flex().id("vh-claude-line").flex_none().min_h(30).pl(indent).pr(8).gap(8).items_center()
       .when(line.kind === "out", (el) => el.child(mark("warning", 12)))
       .child(sub(texts[line.kind](), line.kind === "out" ? th.ansi3 : undefined).flex_1().min_w(0).truncate())

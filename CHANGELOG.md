@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026.12.26.2
+- One window: Volchan's Herd has 7 sections (Overview, Mods, Agents, Rules by folder, Appearance, Updates, General), Updates built in with a badge on the rail, Browsers and Claude accounts together in Rules by folder, Uninstall always in General
+Overview: what is left to do, then the setup's state in 4 rows (version, agents, connections, Revive)
+Several machines: install with the same selection as another machine (--like, or a button in the welcome), General says what follows the space on each remote machine
+Layout: the empty "Clean up branches" column added by mistake on the right is gone
+
 ## 2026.12.26.1
 - Guided first launch: the Volchan's Herd window opens once after install, agents already set, recommended mods pre-checked, one button
 Reversible mods: an Install checkbox and a Remove button on every mod (its settings are kept), Later and Never are gone, Settings opens the mod's window with a way back to Volchan's Herd

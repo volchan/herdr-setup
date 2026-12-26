@@ -101,22 +101,24 @@ Clavier (touches du setup, macOS) : **Cmd+N** nouvel espace, **Ctrl+1…9** aff
 
 ### Pied du rail
 
-Des boutons d'icônes en bas du rail. Quand le rail est replié, chacun a une infobulle avec son nom ; dans le tiroir
-ouvert, le nom est écrit à côté de l'icône. Quand le pointeur reste sur eux, le tiroir s'ouvre, comme sur les espaces.
+Des boutons d'icônes en bas du rail, en trois groupes séparés par un trait fin : Relectures ; Conteneurs et Revive ;
+puis Volchan's Herd, Ajouter une machine et les réglages de Herdr. Quand le rail est replié, chacun a une infobulle avec
+son nom ; dans le tiroir ouvert, le nom est écrit à côté de l'icône. Quand le pointeur reste sur eux, le tiroir
+s'ouvre, comme sur les espaces.
 
 | Bouton | Ouvre | Marques |
 |--------|-------|---------|
 | **Relectures** (presse-papiers coché ; libellé « 3 relectures en attente », ou avec une seule relecture son titre, son espace et son ancienneté) | La [liste des relectures](reviews.fr.md). Affiché seulement quand une relecture Plannotator attend. | Violet, avec un compteur ; ambre quand les seules relectures restantes appartiennent à des machines qui ne répondent plus |
 | **Conteneurs** (icône d'orbite pour OrbStack, marque Docker sinon ; libellé avec le moteur et sa version, par ex. « OrbStack 2.2.5 ») | La [fenêtre Conteneurs](containers.fr.md) de la machine de l'espace affiché. Affiché seulement quand cette machine a Docker. | Point d'accent et « {moteur} {version} disponible » quand une mise à jour d'OrbStack, de Docker Desktop ou de Docker Engine est sortie |
-| **Volchan's Herd** | La [fenêtre Volchan's Herd](volchan-herd.fr.md) ; sa section Apparence contient les réglages du [fond d'écran](wallpaper.fr.md) | Icône d'accent et petite marque tant que quelque chose reste : réglages à faire, mods optionnels ajoutés par une nouvelle version et pas encore affichés, dossier du setup disparu, même si la fenêtre n'a jamais été ouverte. Elle s'ouvre d'elle-même une fois, sur son accueil, au premier lancement après une première installation |
 | **Revive** | La [fenêtre Revive](revive.fr.md). Affiché seulement quand Revive est installé. | |
-| **Mises à jour** | La [fenêtre Mises à jour](mod-updates.fr.md) | Icône d'accent et badge numérique quand des mises à jour attendent |
+| **Volchan's Herd** | La [fenêtre Volchan's Herd](volchan-herd.fr.md) ; sa section Apparence contient les réglages du [fond d'écran](wallpaper.fr.md). Avec une nouvelle version du setup, elle s'ouvre sur [Mises à jour](volchan-herd.fr.md#mises-à-jour) | Une pastille numérotée quand une nouvelle version du setup est sortie ; sinon une icône d'accent et une petite marque tant que quelque chose reste : réglages à faire, mods optionnels ajoutés par une nouvelle version et pas encore affichés, dossier du setup disparu, même si la fenêtre n'a jamais été ouverte. Elle s'ouvre d'elle-même une fois, sur son accueil, au premier lancement après une première installation |
+| **Mises à jour des mods** | La [fenêtre Mises à jour des mods](mod-updates.fr.md). Seulement sur l'ordinateur qui publie le setup. | Icône d'accent et badge numérique quand des mods externes ont des mises à jour |
 | **Ajouter une machine** | Le dialogue de Herdr pour ajouter une machine distante via SSH | |
-| **Réglages** | Les réglages de Herdr (aussi **Cmd+,**) | Point d'accent quand une mise à jour de Herdr est prête |
+| **Réglages de Herdr** | Les réglages de Herdr (aussi **Cmd+,**) | Point d'accent quand une mise à jour de Herdr est prête |
 
 ![Le pied du rail dans le tiroir ouvert, avec ses marques](images/islands-rail-foot.png)
 
-Conteneurs, Volchan's Herd et Mises à jour s'ouvrent comme des boîtes de dialogue au-dessus de
+Conteneurs, Volchan's Herd et Mises à jour des mods s'ouvrent comme des boîtes de dialogue au-dessus de
 l'application assombrie ; en ouvrir une ferme les autres.
 
 ## Barre du haut
@@ -228,10 +230,10 @@ ou **↑** / **↓** pour se déplacer, **Entrée** pour exécuter et **Échap**
   dans un dépôt git, **Nouveau worktree** et **Ouvrir un worktree** ; quand c'est un worktree lié, **Retirer le
   worktree** ; dans un dépôt git, **Nettoyer les branches…** (ouvre la fenêtre de
   [nettoyage des branches](branch-cleanup.fr.md)) ; **Navigateur…** (ouvre
-  [Volchan's Herd › Navigateurs](volchan-herd.fr.md#navigateurs) avec une règle
-  pour le dossier de l'espace) ; **Compte Claude…** quand la machine de l'espace a Claude Code (ou des règles de compte Claude
+  [Volchan's Herd › Règles par dossier](volchan-herd.fr.md#règles-par-dossier) sur le dossier
+  de l'espace) ; **Compte Claude…** quand la machine de l'espace a Claude Code (ou des règles de compte Claude
   par dossier), avec à droite le compte des nouveaux agents une fois ses règles lues (en ambre « {compte}, non connecté » quand il n'a pas de connexion ;
-  ouvre [Volchan's Herd › Comptes Claude](volchan-herd.fr.md#comptes-claude) sur la règle du dossier) ; puis
+  ouvre [Volchan's Herd › Règles par dossier](volchan-herd.fr.md#règles-par-dossier) sur le dossier de l'espace) ; puis
   **Fermer l'espace** (rouge, Herdr demande une confirmation). Les entrées worktree
   ouvrent le dialogue worktree de Herdr. Elles et Nettoyer les branches… apparaissent un instant après l'ouverture du
   menu, une fois que git a répondu.
@@ -246,8 +248,8 @@ Chaque notification, de Herdr ou d'un mod, s'affiche comme une carte en bas à d
   erreur ; un titre qui se termine par « … » (par exemple « Push en cours… ») affiche la marque « en cours » ;
 - le titre et une ligne de texte ; une sortie sur plusieurs lignes montre ses 4 dernières lignes en police à chasse
   fixe ;
-- **Ouvrir** quand la notification a une action (par exemple la notification de mise à jour du setup ouvre Mises à
-  jour) ;
+- **Ouvrir** quand la notification a une action (par exemple la notification de mise à jour du setup ouvre Volchan's Herd
+  › Mises à jour) ;
 - une fine barre le long du bord inférieur qui rétrécit à mesure que le temps restant s'écoule (les erreurs n'en ont
   pas et restent jusqu'à leur fermeture) ;
 - **x** pour la fermer sans lancer son action. Cliquer sur la carte lance l'action et la ferme.
@@ -300,7 +302,7 @@ de la barre du haut, la liste des espaces, la bande d'onglets, l'en-tête de pan
 commit enregistré et applique les modifications du setup. Ce que le setup y change de visible :
 
 - un rail de tuiles à lettre à la place d'une large barre latérale, qui s'ouvre en tiroir au survol, avec les boutons
-  du pied du rail (Conteneurs, Volchan's Herd, Revive, Mises à jour sont nouveaux) et leurs badges ;
+  du pied du rail (Conteneurs, Revive, Volchan's Herd sont nouveaux) et leurs badges ;
 - trois colonnes au lieu d'une seule zone de travail : l'îlot Fichiers toujours ouvert (avec Modifications et Git), des
   panneaux latéraux, et la barre de session en bas ;
 - la case **Commandes** dans la barre du haut, et des boutons de fenêtre dessinés sous Windows et Linux ;
@@ -311,8 +313,8 @@ commit enregistré et applique les modifications du setup. Ce que le setup y cha
   setup ;
 - des libellés anglais et français ; des vérifications git et des interrogations périodiques plus légères.
 
-L'onglet Modifications, les menus, les notifications et le contour de déplacement sont des mods du setup. Les mises à
-jour des parties externes apparaissent dans la [fenêtre Mises à jour](mod-updates.fr.md).
+L'onglet Modifications, les menus, les notifications et le contour de déplacement sont des mods du setup. Les parties
+externes sont mises à jour avec le setup lui-même (Volchan's Herd › [Mises à jour](volchan-herd.fr.md#mises-à-jour)).
 
 ## Dépannage
 
@@ -331,7 +333,7 @@ jour des parties externes apparaissent dans la [fenêtre Mises à jour](mod-upda
 <!-- IMAGES:
 islands-overview.png: the whole Herdr window on macOS, dark theme, with the wallpaper, English. Rail folded with 7 space tiles, left column (Machine stats bar, Files island on the tree of a demo repo "acme-shop", DevPod and Forwarded ports cards), centre with the top bar (space "acme-shop", tabs "auth refactor" active, "server") and two panes side by side (Claude Code and zsh) with their headers, right column (calendar bar, Timesheet, Pull requests with 2 PRs, GitHub project), session bar at the bottom. Neutral demo names only.
 islands-rail-drawer.png: two shots side by side: the rail folded (tiles with state marks, dashed +) and the drawer open: rows "acme-shop" (shown), a worktree row "feat-billing" nested under it, "acme-web" with a yellow pill "feat/wishlist ↑2 ↓1", "billing-api", "infra", "docs-site", a home space "~"; no remote machine group; the rail foot labels at the bottom.
-islands-rail-foot.png: the drawer open on the rail foot, labels visible (Docker Desktop 4.37.1 available, Volchan's Herd, Revive, Updates, Add a machine, Settings), with the Containers dot, Volchan's Herd in accent with its mark, Updates with a number badge.
+islands-rail-foot.png: the drawer open on the rail foot of an installed copy, labels visible in three groups (Docker Desktop 4.37.1 available, Revive | Volchan's Herd with its number pill, Add a machine, Herdr settings), with the Containers dot.
 islands-topbar.png: the top bar alone: space name "acme-shop", tabs "auth refactor" (active, with x), "release notes" (waiting mark), "flaky tests" (done mark), "server", then +, and on the right the Commands box with ⇧⌘P.
 islands-pane-headers.png: a tab split in two: left Claude Code pane header "Claude Code · Refactor auth middleware", ~/code/acme-shop, working mark; right zsh pane in ~/code/acme-shop/packages/server, hovered so the four buttons show; the left pane focused with its outline.
 islands-changes.png: the Files island on the Changes tab for a demo repo: 5 files (one A new, three M, one D), +/- counts, the first file's diff shown, commit message typed in the field, Commit enabled. The segment shows "Changes 5".

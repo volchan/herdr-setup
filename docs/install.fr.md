@@ -68,8 +68,24 @@ Il a besoin d'une connexion réseau. Hors ligne, il s'arrête avant de modifier 
 
 Il se termine par un récapitulatif (`ok` pour ce qui est en place, `!` pour les fichiers remplacés), puis trois
 lignes : la version installée, la suite (ouvrir Herdr : la fenêtre Volchan's Herd s'y ouvre une fois, pour choisir les mods) et le retour en
-arrière (Volchan's Herd › Sauvegarde › Désinstaller). Quand une étape demande une personne (un mot de passe, une
+arrière (Volchan's Herd › Général › Désinstaller). Quand une étape demande une personne (un mot de passe, une
 fenêtre système), il la décrit en une phrase, puis donne la commande à relancer.
+
+## Mêmes mods qu'une autre machine
+
+Sur une deuxième machine, l'installeur peut reprendre les mods optionnels d'une machine qui a déjà le setup, et sa
+langue. Copier le `setup.json` de cette machine (dans son dossier Herdr), puis le donner à l'installeur :
+
+```sh
+scp build-box:.config/herdr-app/setup.json ~/build-box.json
+~/herdr-setup/install.sh --like ~/build-box.json
+```
+
+Nommée d'après la machine, la copie donne la première ligne : `Même sélection que sur build-box : …`. Il installe ensuite ces mods, sauf ceux que ce système ne fait
+pas tourner (DevPod et Timesheet seulement sur macOS). Les agents sont ceux de cette machine, trouvés ici. Les autres
+mods restent proposés dans Volchan's Herd. Une machine dont le setup est plus ancien que cette option est lue aussi,
+d'après les mods décidés.
+Sans copie, l'accueil de Volchan's Herd propose le même choix pour une machine que Herdr connaît déjà.
 
 ## Installer avec un agent
 

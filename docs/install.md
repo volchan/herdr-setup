@@ -64,8 +64,23 @@ It needs a network connection. Offline, it stops before changing anything.
 
 It ends with a recap (`ok` for what is in place, `!` for the files it replaced), then three lines: the installed
 version, the next step (open Herdr: the Volchan's Herd window opens there once, to choose the mods) and the way back
-(Volchan's Herd › Backup › Uninstall). When a step needs a person (a password, a system window), it says which one in
+(Volchan's Herd › General › Uninstall). When a step needs a person (a password, a system window), it says which one in
 a sentence, then the command to run again.
+
+## Same mods as another machine
+
+On a second machine, the installer can take the optional mods of a machine that already has the setup, and its
+language. Copy that machine's `setup.json` (in its Herdr folder), then give it to the installer:
+
+```sh
+scp build-box:.config/herdr-app/setup.json ~/build-box.json
+~/herdr-setup/install.sh --like ~/build-box.json
+```
+
+Named after the machine, the copy gives the first line: `Same selection as build-box: …`. It then installs those mods, leaving out the ones this system can't run
+(DevPod and Timesheet on macOS only). The agents are this machine's own, found here. The other mods are still offered in
+Volchan's Herd. A machine whose setup is older than this option is read too, from the mods it decided on.
+Without a copy, the welcome of Volchan's Herd offers the same choice for a machine Herdr already knows.
 
 ## Install with an agent
 

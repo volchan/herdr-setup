@@ -1,4 +1,4 @@
-// Links open through bin/herdr-open-url: the browser Volchan's Herd › Browsers chose for where they come from (a folder
+// Links open through bin/herdr-open-url: the browser Volchan's Herd › Rules by folder chose for where they come from (a folder
 // on a machine, a kind of link). The same file in every mod that opens links (mods can't import each other): edit
 // lib/open-url.js, then run bin/herdr-sync-helpers.
 import { exec, appHome, window } from "herdr";

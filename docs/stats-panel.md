@@ -16,7 +16,7 @@ fans are missing, it offers to install them.
 - **Shown metrics**: the gear in the hover card's header, or **Settings** on Machine stats in **Volchan's Herd › Mods**
   (this machine's settings, even when the stats block is hidden; the header's **Volchan's Herd** link goes back).
 - **Install the sensors**: never opens by itself. It opens from the **Install** buttons in Shown metrics and from
-  **Install sensors** in the Volchan's Herd window (Overview and Connections, while a sensor tool is missing).
+  **Install sensors** in the Volchan's Herd window (Overview, while a sensor tool is missing).
 
 The bar follows the active space: switch to a space on another machine and it reads that machine immediately.
 

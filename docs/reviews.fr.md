@@ -42,7 +42,7 @@ répondent plus à la fin) :
 - un bouton terminal qui affiche le terminal de l'agent.
 
 Cliquer sur une ligne (ou la choisir avec les flèches puis **Entrée**) ouvre la relecture dans le navigateur choisi
-pour son dossier dans [Volchan's Herd › Navigateurs](volchan-herd.fr.md#navigateurs), pour le type **Plannotator**. Une
+pour son dossier dans [Volchan's Herd › Règles par dossier](volchan-herd.fr.md#règles-par-dossier), pour le type **Plannotator**. Une
 relecture sur une machine distante s'ouvre par le port que le bloc [Ports redirigés](port-forward.fr.md) redirige
 ici ; tant que ce port n'est pas redirigé, la ligne est grisée, avec « Port 52114 de nas pas encore redirigé ici : voir
 Ports ». **Échap** ou un clic à côté de la liste la ferme.

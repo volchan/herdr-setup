@@ -50,13 +50,13 @@ the next merge. The **Other sessions** list also sits on the window's glass, lik
 grey. The setup offers Revive as an optional mod and binds **Cmd+Shift+R** to open it (**Ctrl+Shift+R** on Windows and
 Linux).
 
-The setup also moves Revive's settings out of its window, into a Revive section of the Volchan's Herd window: the
+The setup also moves Revive's settings out of its window, into a Revive page of the Volchan's Herd window: the
 install check and **Install**, the after-reboot and before-reboot messages, and the version (see
 [Revive settings](#revive-settings)). The window keeps the sessions and the actions on them, including **Warn the
 agents**, which now asks for a confirmation that shows the message and the agents it reaches. Revive's own
 "new release" strip, whose prompt had an agent replace the whole folder (and lose the setup's changes), is removed:
-new Revive releases show in the **Updates** window like the other external mods ([mod-updates](mod-updates.md)),
-which merges them with the setup's changes.
+new Revive releases come with the setup's [updates](volchan-herd.md#updates) like the other external mods, merged
+with the setup's changes on the publishing computer ([Mod updates](mod-updates.md)).
 
 ## Features
 
@@ -196,8 +196,9 @@ settings](#revive-settings) section.
 
 ### Revive settings
 
-The settings are a section of the [Volchan's Herd window](volchan-herd.md#revive): its **Revive** sidebar entry, **Revive settings**
-in the command palette, or **M** and the settings button here open it (this window closes). The section says **Ready,
+The settings are a page of the [Volchan's Herd window](volchan-herd.md#revive): **Settings** on Revive's row in its Mods
+section, **Revive settings** in the command palette, or **M** and the settings button here open it (this window
+closes). The page says **Ready,
 already active** or **Incomplete**, and holds:
 
 - **AGENTS AND SHELL**: each agent Revive found with "Hooks in place", "Extension in place" or "Plugin in place" (or
@@ -253,5 +254,5 @@ revive-snapshots.png: the snapshot list with two snapshots and New snapshot.
 revive-snapshot.png: the "Billing release" snapshot opened, three sessions Ready to check, Restore snapshot.
 revive-worktree.png: Fork into Worktree for a Codex session: branch, HEAD, change counts, new branch, destination, Create and fork.
 revive-warn.png: the Warn the agents confirmation above the footer: the before-reboot message, the 3 running agents, Cancel and Send.
-volchan-herd-revive.png: the Revive section of the Volchan's Herd window (sidebar on the left): agents and shell, after-reboot switch and text, before-reboot text.
+volchan-herd-revive.png: the Revive settings page of the Volchan's Herd window (Mods highlighted) (sidebar on the left): agents and shell, after-reboot switch and text, before-reboot text.
 -->

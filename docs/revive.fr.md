@@ -52,14 +52,14 @@ restaurée) ; un nouveau message du moteur reste en anglais jusqu'à la fusion 
 repose aussi sur le verre de la fenêtre, comme les autres blocs, au lieu d'un gris plus clair. Le setup propose
 Revive comme mod optionnel et lie **Cmd+Maj+R** à son ouverture (**Ctrl+Maj+R** sous Windows et Linux).
 
-Le setup sort aussi les réglages de Revive de sa fenêtre, dans une section Revive de la fenêtre Volchan's Herd : la
+Le setup sort aussi les réglages de Revive de sa fenêtre, dans une page Revive de la fenêtre Volchan's Herd : la
 vérification de l'installation et **Installer**, les messages d'après et d'avant redémarrage, et la version (voir
 [Réglages de Revive](#réglages-de-revive)). La fenêtre garde les sessions et les actions sur elles, dont **Prévenir
 les agents**, qui demande maintenant une confirmation montrant le message et les agents touchés. Le bandeau
 « nouvelle version » de Revive, dont la consigne faisait remplacer tout le dossier par un agent (et effaçait les
-modifications du setup), est retiré : les nouvelles versions de Revive apparaissent dans la fenêtre **Mises à jour**
-comme les autres mods externes ([mod-updates](mod-updates.fr.md)), qui les fusionne avec les modifications du
-setup.
+modifications du setup), est retiré : les nouvelles versions de Revive arrivent avec les
+[mises à jour](volchan-herd.fr.md#mises-à-jour) du setup comme les autres mods externes, fusionnées avec les
+modifications du setup sur l'ordinateur qui publie ([Mises à jour des mods](mod-updates.fr.md)).
 
 ## Fonctionnalités
 
@@ -215,9 +215,9 @@ avec la raison. Le message lui-même s'écrit dans la section [Réglages de Revi
 
 ### Réglages de Revive
 
-Les réglages sont une section de la [fenêtre Volchan's Herd](volchan-herd.fr.md#revive) : son entrée **Revive** de la barre latérale, **Revive
-settings** dans la palette de commandes, ou **M** et le bouton Réglages ici l'ouvrent (cette fenêtre se ferme). La
-section indique **Prêt, déjà actif** ou **Installation à compléter**, et contient :
+Les réglages sont une page de la [fenêtre Volchan's Herd](volchan-herd.fr.md#revive) : **Réglages** sur la ligne de Revive
+dans sa section Mods, **Revive settings** dans la palette de commandes, ou **M** et le bouton Réglages ici l'ouvrent
+(cette fenêtre se ferme). La page indique **Prêt, déjà actif** ou **Installation à compléter**, et contient :
 
 - **AGENTS ET SHELL** : chaque agent trouvé par Revive avec « Hooks en place », « Extension en place » ou « Plugin en
   place » (ou manquant, en ambre), les shells avec « Bloc de démarrage en place », et **Installer** tant que quelque
@@ -274,5 +274,5 @@ revive-snapshots.png: the snapshot list with two snapshots and New snapshot.
 revive-snapshot.png: the "Billing release" snapshot opened, three sessions Ready to check, Restore snapshot.
 revive-worktree.png: Fork into Worktree for a Codex session: branch, HEAD, change counts, new branch, destination, Create and fork.
 revive-warn.png: the Warn the agents confirmation above the footer: the before-reboot message, the 3 running agents, Cancel and Send.
-volchan-herd-revive.png: the Revive section of the Volchan's Herd window (sidebar on the left): agents and shell, after-reboot switch and text, before-reboot text.
+volchan-herd-revive.png: the Revive settings page of the Volchan's Herd window (Mods highlighted) (sidebar on the left): agents and shell, after-reboot switch and text, before-reboot text.
 -->

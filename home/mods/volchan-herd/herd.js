@@ -115,10 +115,21 @@ export function shownBlock(mod, prop, root = /** @type {LayoutNode} */ (layout()
 }
 /** @param {string} cmd @returns {boolean} */
 export const reachable = (cmd) => { const mod = cmd.split(".")[0]; return !(mod in LISTENER) || shownBlock(mod, LISTENER[mod]); };
-// The sections, top to bottom, with their Lucide icons.
-/** @typedef {"overview" | "agents" | "connections" | "browsers" | "claude" | "appearance" | "revive" | "mods" | "machines" | "backup"} Section */
+// The sections, top to bottom, with their Lucide icons; Revive is a page (its Mods row's Settings), not in the sidebar.
+/** @typedef {"overview" | "mods" | "agents" | "rules" | "appearance" | "updates" | "general" | "revive"} Section */
 /** @type {Record<Section, string>} */
-export const SECTIONS = { overview: "house", agents: "bot", connections: "plug", browsers: "globe", claude: "key-round", appearance: "image", revive: MOD_ICON.revive, mods: "package", machines: "server", backup: "archive" };
+export const SECTIONS = { overview: "house", mods: "package", agents: "bot", rules: "folder", appearance: "image", updates: "refresh-cw", general: "sliders-horizontal", revive: MOD_ICON.revive };
+/** @type {Section[]} */
+export const SIDEBAR = ["overview", "mods", "agents", "rules", "appearance", "updates", "general"];
+// Older page names (islands-menu, revive, an older mod-updates) open the section that took them over.
+/** @type {Record<string, Section>} */
+export const PAGE_ALIAS = { browsers: "rules", claude: "rules", machines: "general", backup: "general", connections: "overview" };
+/** @param {unknown} page @returns {Section} */
+export const pageOf = (page) => {
+  const own = (/** @type {object} */ o, /** @type {string} */ k) => Object.prototype.hasOwnProperty.call(o, k);
+  const p = typeof page === "string" ? (own(PAGE_ALIAS, page) ? PAGE_ALIAS[page] : page) : "";
+  return own(SECTIONS, p) ? /** @type {Section} */ (p) : "overview";
+};
 export const CONNECTIONS = ["gh", "calendars", "sensors"];
 // The window, clamped to the app less 40 px; under NARROW_W the sidebar keeps only its icons.
 export const HERD_W = 960, SIDEBAR_W = 216, SIDEBAR_NARROW = 56, NARROW_W = 760;
@@ -202,6 +213,28 @@ export function installedLines(mods, { summary, gh }) {
 /** @param {Doctor | null} doctor @param {Record<string, boolean>} choice @returns {string[]} */
 export const welcomeChecked = (doctor, choice) => (doctor?.mods ?? [])
   .filter((d) => d.supported && !d.installed && !d.missing?.length && (choice[d.id] ?? Boolean(d.recommended))).map((d) => d.id);
+// What follows the machine of a remote space and what stays on this one (General › Machines), from each mod's page:
+// the blocks that read the space's machine, and Revive and the blocks that show this machine's data whatever the space.
+export const FOLLOWS = { follows: ["stats-panel", "filetree", "git-graph", "session-bar", "containers", "pull-requests", "gh-project", "port-forward"],
+  local: ["revive", "calendar-day", "devpod-controls", "timesheet"] };
+/** @param {(id: string) => boolean} has a mod is installed @returns {{ follows: string[], local: string[] }} */
+export const follows = (has) => ({ follows: FOLLOWS.follows.filter(has), local: FOLLOWS.local.filter(has) });
+// The optional mods another machine's setup.json lists ("mods"; written before that field: known less skip), null
+// without a readable one.
+/** @param {string | null} raw @returns {string[] | null} */
+export function setupMods(raw) {
+  /** @type {{ mods?: unknown, known?: unknown, skip?: unknown } | null} */
+  let s = null;
+  try { s = JSON.parse(raw ?? ""); } catch { return null; }
+  if (Array.isArray(s?.mods)) return s.mods.map(String);
+  if (!Array.isArray(s?.known)) return null;
+  const skip = new Set(Array.isArray(s.skip) ? s.skip : []);
+  return s.known.map(String).filter((m) => !skip.has(m));
+}
+// "Same selection as {machine}" at the welcome: each mod offered here checked when that machine has it (welcomeChecked
+// then leaves out what doesn't run here or lacks something).
+/** @param {Doctor | null} doctor @param {string[]} mods @returns {Record<string, boolean>} */
+export const likeChoice = (doctor, mods) => Object.fromEntries((doctor?.mods ?? []).map((d) => [d.id, mods.includes(d.id)]));
 // Agents' line under Claude Code (this machine): a rule on a signed-out account first, then another tool that picks the
 // account by folder (no rule yet), one account, several without rules, several with rules. dir: the account to name.
 /** @typedef {{ kind: "out" | "way" | "one" | "none" | "rules", dir?: string, n?: number, rules?: number, tool?: string, hook?: boolean }} ClaudeLine */
@@ -229,6 +262,13 @@ export const setupLock = (rules, dir) => rules.find((r) => sameAccount(r.dir, di
 export function machineAgents(fresh, cached) {
   const list = fresh ?? cached ?? null;
   return { names: list ? list.filter((a) => a.installed).map((a) => a.name) : null, stale: fresh === null };
+}
+// The config from before the setup: its folder, empty or not (a first install into an empty home leaves it empty), under
+// its name or its older one; null when there is none (General's uninstall then says Herdr starts from its own settings).
+/** @param {string} home the app's home @param {(path: string) => Promise<boolean>} isDir @returns {Promise<string | null>} */
+export async function findBackup(home, isDir) {
+  for (const name of ["backup-before-volchan-herd", "backup-avant-setup"]) if (await isDir(`${home}.${name}`)) return `${home}.${name}`;
+  return null;
 }
 // A command that couldn't run, as a failed one.
 /** @param {unknown} e @returns {ExecResult} */
