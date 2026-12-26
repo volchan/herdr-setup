@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026.12.26.5
+- Layout: an update (--update, --add, --remove) never moves a block already in place; it only adds new blocks and drops those of removed mods
+Docs: screenshots refreshed on the current UI (Revive, timesheet, DevPod, Reviews, containers, calendar, overview, wallpaper)
+
 ## 2026.12.26.4
 - Rules by folder: the tabs list every machine with Claude Code as soon as the section opens; past 4 machines, machine choices become a dropdown
 Rules by folder: "Test a folder" has a title and an explanation, offers only the machines a rule names, and hides when the tab has no rule

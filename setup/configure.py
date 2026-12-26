@@ -303,10 +303,10 @@ ROOT_MINE = {"background"}
 
 
 def merge(mine, shipped, keep_mod):
-    """The person's layout (where they dragged blocks, their sizes) updated to the setup's: node settings
-    from the setup, the setup's new nodes placed after their setup neighbour (taking along the person's
-    nodes the setup moved into them, at the setup's size), and blocks the setup no longer has dropped
-    unless keep_mod(their mod) (the person's own). A layout whose root changed is the setup's, their wallpaper aside."""
+    """The person's layout updated to the setup's without moving a block they have: where they put it, in what
+    order and at what size stays. Node settings come from the setup, the setup's new blocks go after their setup
+    neighbour (a new container holds only new blocks), and blocks the setup no longer has are dropped unless
+    keep_mod(their mod) (the person's own). A layout whose root changed is the setup's, their wallpaper aside."""
     if mine.get("id") != shipped.get("id"):
         return {**shipped, **{k: mine[k] for k in ROOT_MINE & mine.keys()}}
     mine = json.loads(json.dumps(mine))
@@ -341,38 +341,17 @@ def merge(mine, shipped, keep_mod):
             continue
         copy = json.loads(json.dumps(node))
 
-        def adopt(n):
-            for i, k in enumerate(n.get("children", [])):
-                if k.get("id") not in have:
-                    adopt(k)
-                    continue
-                old, owner = have[k["id"]]
-                owner["children"].remove(old)
-                old.pop("size", None)
-                old.update({"size": k["size"]} if "size" in k else {})
-                n["children"][i] = old
+        def strip(n):
+            # A block the person has stays where it is: a new container takes only new blocks.
+            if "children" in n:
+                n["children"] = [k for k in n["children"] if k.get("id") not in have and strip(k)]
+            return any(x.get("content") for x, _ in walk(n))
 
-        adopt(copy)
+        if not strip(copy):
+            continue
         into["children"].insert(at, copy)
         have.update({n["id"]: (n, p or into) for n, p in walk(copy) if n.get("id")})
 
-    def unwrap(node):
-        # A container the setup dropped gives its children (at the setup's size) to its parent.
-        kids = []
-        for k in node.get("children", []):
-            unwrap(k)
-            if "children" in k and not k.get("content") and k.get("id") not in theirs:
-                for g in k["children"]:
-                    if g.get("id") in theirs:
-                        g.pop("size", None)
-                        g.update({"size": theirs[g["id"]][0]["size"]} if "size" in theirs[g["id"]][0] else {})
-                kids += k["children"]
-            else:
-                kids.append(k)
-        if "children" in node:
-            node["children"] = kids
-
-    unwrap(mine)
     return mine
 
 
@@ -1621,17 +1600,26 @@ def demo():
     assert merge(mine, ship_bg, bool)["background"] == ship_bg["background"]
     assert merge({"id": "other", "background": pic}, ship_bg, bool) == {**ship_bg, "background": pic}
     assert "background" not in merge({**mine, "children": [{**mine["children"][0], "background": "x"}]}, shipped, bool)["children"][0]
-    # The setup wraps r in a new column: the person's r moves in, at the setup's size.
+    # An update never moves a block the person has. The setup wraps r in a new column: r stays where it is, at its
+    # size, and the new column comes with its new block only.
     wrapped = {"id": "root", "type": "row", "children": [shipped["children"][0],
         {"id": "w", "type": "column", "size": {"px": 300}, "children": [blk("top"), {"id": "r", "type": "column", "size": {"weight": 1}, "children": [blk("b")]}]}]}
     mine2 = {"id": "root", "type": "row", "children": [{"id": "l", "type": "column", "children": [blk("p")]},
         {"id": "r", "type": "column", "size": {"px": 300}, "children": [blk("own"), blk("b"), blk("old")]}]}
     got = merge(mine2, wrapped, lambda m: m == "own")
-    w = got["children"][1]
-    assert [k["id"] for k in got["children"]] == ["l", "w"] and [k["id"] for k in w["children"]] == ["top", "r"], got
+    assert [k["id"] for k in got["children"]] == ["l", "w", "r"] and [k["id"] for k in got["children"][1]["children"]] == ["top"], got
+    assert got["children"][2]["size"] == {"px": 300} and [k["id"] for k in got["children"][2]["children"]] == ["own", "b"]
+    # A container the setup dropped keeps the person's blocks in it, at their size.
     assert merge({"id": "root", "type": "row", "children": [{"id": "m", "type": "row", "children": [blk("b", size={"px": 9})]}]},
-                 {"id": "root", "type": "row", "children": [blk("b", size={"weight": 1})]}, bool)["children"] == [blk("b", size={"weight": 1})]
-    assert w["children"][1]["size"] == {"weight": 1} and [k["id"] for k in w["children"][1]["children"]] == ["own", "b"], w
+                 {"id": "root", "type": "row", "children": [blk("b", size={"weight": 1})]}, bool)["children"] == [
+                     {"id": "m", "type": "row", "children": [blk("b", size={"px": 9})]}]
+    # A new column holding only blocks the person has stays out; one with a new block brings that block only.
+    got = merge({"id": "root", "type": "row", "children": [blk("x")]},
+                {"id": "root", "type": "row", "children": [{"id": "c", "type": "column", "children": [blk("x")]}]}, bool)
+    assert got["children"] == [blk("x")], got
+    got = merge({"id": "root", "type": "row", "children": [blk("x"), blk("z")]},
+                {"id": "root", "type": "row", "children": [{"id": "c", "type": "column", "children": [blk("z"), blk("y"), blk("x")]}]}, bool)
+    assert [k["id"] for k in got["children"]] == ["c", "x", "z"] and [k["id"] for k in got["children"][0]["children"]] == ["y"], got
     log = "# Changelog\n\n## 2026.12.12.1\n- b\n\n## 2026.12.11.1\n- a\n"
     assert changes(log, "2026.12.11.1") == [{"version": "2026.12.12.1", "notes": ["b"]}]
     d = {"known": {"a", "b", "c"}, "installed": {"a"}, "never": {"c"}, "later": {"b"}}
@@ -1879,6 +1867,16 @@ def demo():
             assert json.loads((h / "settings.json").read_text()) == {"zoom": 1.0}
             files = read_setup(h)["files"]
             assert set(files) == {"mods/timesheet/x", "mods/timesheet/new", "keys.windows-linux.json"} and files["mods/timesheet/x"] == digest(b"a\nb\nc\nd\nE\n")
+            # --update never moves the person's blocks: their order and size stay, a new block comes after its setup neighbour.
+            col = lambda *ids: {"id": "root", "type": "row", "children": [{"id": "c", "type": "column", "children": [
+                {"id": i, "type": "block", "content": {"mod": i}, "size": {"px": len(i) * 10}} for i in ids]}]}
+            mine = col("bb", "a")
+            mine["children"][0]["size"], mine["children"][0]["children"][1]["size"] = {"px": 7}, {"px": 99}
+            (h / "layouts/islands.json").write_text(json.dumps(mine))
+            (src / "layouts/islands.json").write_text(json.dumps(col("a", "nnn", "bb")))
+            install_from(src, h, {"timesheet"}, None, (), (), no_backup=True)
+            c = json.loads((h / "layouts/islands.json").read_text())["children"][0]
+            assert [(k["id"], k["size"]["px"]) for k in c["children"]] == [("bb", 20), ("a", 99), ("nnn", 30)] and c["size"] == {"px": 7}, c
             # The next version drops new: setup.json's list says it was shipped.
             remove(src / "mods/timesheet/new")
             install_from(src, h, {"timesheet"}, None, (), (), no_backup=True)

@@ -158,6 +158,9 @@ Pour revenir au setup, relancer la commande d'installation.
 - Les fichiers personnels survivent aux mises à jour : réglages des mods (`mods/*/config.json`), `data/`, état des
   mods, et le fond d'écran (le choix dans la disposition et son image dans `backgrounds/`). Les modifications locales
   faites sur les fichiers du setup sont fusionnées avec la nouvelle version.
+- Une mise à jour ne déplace jamais un bloc déjà en place : la place de chacun, leur ordre et leur taille restent. Elle ajoute
+  seulement les blocs des mods nouvellement installés, après leur voisin dans la disposition du setup, retire ceux
+  des mods enlevés, et suit sur place un mod renommé.
 - Un fichier que la nouvelle version ne fournit plus est retiré s'il est resté tel que livré (`setup.json` liste les
   fichiers installés) ; un fichier modifié ici reste, et la mise à jour le signale.
 - `AGENTS.local.md` (les notes que chaque agent lit) n'est installé que s'il manque et n'est jamais remplacé. Il en

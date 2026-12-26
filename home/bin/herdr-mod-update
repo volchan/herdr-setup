@@ -13,7 +13,8 @@
   herdr-mod-update publisher                     exit 0 on a computer that holds the setup's signing key
 
 Only a computer holding the setup's signing key merges; elsewhere status lists nothing and the rest refuses.
-Bases and sources live in upstream.json. A mod is "mods/<name>"; "layout:<name>" is layouts/<name>.json.
+Bases and sources live in upstream.json. A mod is "mods/<name>"; "layout:<name>" is layouts/<name>.json, or the setup's
+default-layouts/<name>.json where it has one (bin/herdr-layout-sync brings the change into this machine's own layout).
 """
 import hashlib, json, os, shutil, subprocess, sys, tarfile, tempfile, time
 
@@ -44,7 +45,9 @@ def save(cfg):
 
 
 def local_root(name):
-    return f"{CFG}/layouts" if name.startswith("layout:") else f"{CFG}/mods/{name}"
+    if name.startswith("layout:"):
+        return f"{CFG}/default-layouts" if os.path.isdir(f"{CFG}/default-layouts") else f"{CFG}/layouts"
+    return f"{CFG}/mods/{name}"
 
 
 def is_file_kind(name):

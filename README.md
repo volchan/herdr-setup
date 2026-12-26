@@ -156,6 +156,9 @@ To return to the setup, run the install command again.
 - Personal files survive updates: mod settings (`mods/*/config.json`), `data/`, mod state, and the wallpaper
   (the choice in the layout and its image in `backgrounds/`). Local edits to setup files are merged into the new
   version.
+- An update never moves a block already in place: where each one sits, its order and its size stay. It only adds the blocks
+  of newly installed mods, after their neighbour in the setup's layout, drops those of removed mods, and follows a
+  renamed mod in place.
 - A file the new version no longer ships is removed when it is still as shipped (`setup.json` lists the installed
   files); one changed here stays, and the update lists it.
 - `AGENTS.local.md` (the notes every agent reads) is installed only when missing and never replaced. The same goes

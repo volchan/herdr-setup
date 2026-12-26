@@ -1,5 +1,9 @@
 # Journal des modifications
 
+## 2026.12.26.5
+- Mise en page : une mise à jour (--update, --add, --remove) ne déplace plus jamais un bloc déjà en place ; elle ajoute seulement les nouveaux blocs et retire ceux des mods supprimés
+Docs : captures remises à jour sur l'interface actuelle (Revive, suivi des temps, DevPod, Reviews, conteneurs, calendrier, vue d'ensemble, fond d'écran)
+
 ## 2026.12.26.4
 - Règles par dossier : les onglets listent toutes les machines qui ont Claude Code dès l'ouverture ; au-delà de 4 machines, les choix de machine deviennent une liste déroulante
 Règles par dossier : « Tester un dossier » a un titre et une explication, ne propose que les machines qu'une règle nomme, et disparaît quand l'onglet n'a aucune règle
