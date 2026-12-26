@@ -15,6 +15,7 @@
   "island.settings": "Réglages du calendrier",
   "island.configure": "Configurer le calendrier",
   "island.unavailable": "Calendrier indisponible",
+  "island.allow": "Autoriser l'accès",
   "island.reading": "Lecture…",
   "island.noMore": "Plus de réunion aujourd'hui",
   "island.nothing": "Rien de prévu",
@@ -69,6 +70,8 @@
   "setup.shown.other": "{n} agendas affichés",
   "setup.sectionSources": "Sources",
   "setup.noSource": "Aucune source : ajouter un agenda pour voir la journée.",
+  "setup.privacy": "Ouvrir les réglages de confidentialité",
+  "setup.icalHint": "Google Agenda, Outlook, iCloud : coller l'adresse iCal de l'agenda. Fermer sans rien ajouter garde le mod installé",
   "setup.googleCalendar": "Google Agenda",
   "setup.sectionAlerts": "Alertes",
   "setup.alerts": "Alertes de réunion",
@@ -76,6 +79,8 @@
   "setup.sound": "Son",
   "setup.soundOff": "coupé dans les réglages de Herdr",
   "setup.soundSub": "un son court avec chaque alerte",
+  "setup.morning": "Programme du jour",
+  "setup.morningText": "s'ouvre chaque matin avec les rendez-vous du jour",
   "setup.saveFailed": "Réglages non enregistrés : le fichier data/calendar-day.json est illisible",
   "kinds.10": "10 min avant",
   "kinds.1": "1 min avant",
@@ -136,5 +141,7 @@
   "setup.hoursOrder": "La fin doit venir après le début",
   "setup.hoursSaved": "Appliqué, déjà actif",
   "summary.hours": "heures de travail {start}–{end}",
-  "summary.none": "Aucun calendrier pour l'instant"
+  "summary.none": "Aucun calendrier pour l'instant",
+  "dialog.detail": "Détail technique",
+  "dialog.backHerd": "Volchan's Herd"
 }

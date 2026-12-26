@@ -22,7 +22,7 @@ et de 7 jours.
 - Claude Code pour la partie droite, avec le plugin Claude Code de la barre. Le setup installe sa propre copie du
   plugin, `session-bar@herdr-setup`, à l'installation du mod (elle remplace l'original `session-bar@herdr-mods`, qui
   écrit dans un mauvais dossier sous Windows).
-- Les spaces distants fonctionnent aussi (`sh` sur la machine distante).
+- Les espaces distants fonctionnent aussi (`sh` sur la machine distante).
 - macOS, Linux ou Windows (`sh` de Git for Windows).
 
 ## Origine et modifications du setup
@@ -55,8 +55,8 @@ langue du setup.
 - Compteur des fichiers **indexés** et compteur des **stashs**, quand la barre est assez large.
 - **Pastilles d'agents** : jusqu'à 3 agents qui ne sont pas inactifs (moins sur une barre étroite), les plus urgents
   d'abord (attend une réponse, puis terminé, puis en cours), chacune teintée de la couleur de son état et nommée d'après
-  son space ; les agents en trop se replient en « +n ». Un clic sur une pastille donne le focus au pane de cet agent.
-  Le survol des pastilles affiche une carte qui liste chaque agent avec son space, sa machine, son pane ou onglet, et
+  son espace ; les agents en trop se replient en « +n ». Un clic sur une pastille donne le focus au pane de cet agent.
+  Le survol des pastilles affiche une carte qui liste chaque agent avec son espace, sa machine, son pane ou onglet, et
   son état.
 
 ![La carte des agents au survol, listant chaque agent avec son état](images/session-bar-agents.png)

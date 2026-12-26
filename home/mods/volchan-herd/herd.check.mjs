@@ -58,6 +58,33 @@ assert.ok(!herd.dead({ state: "running", at: now - 10 }) && !herd.dead({ state: 
 assert.equal(herd.repoName("https://github.com/someone/herdr-mods.git"), "github.com/someone/herdr-mods");
 assert.equal(herd.repoName(null), "");
 assert.equal(herd.failure(new Error("no git")).stderr, "no git");
+
+// The machine word: Mac, PC on Windows, "this machine" on Linux.
+for (const [platform, word] of [["macos", "mac"], ["windows", "pc"], ["linux", "linux"]]) { state.platform = platform; assert.equal(herd.machineWord(), word); }
+state.platform = "linux";
+
+// Requirement lines from the doctor: the machine named, alternatives named, gh's sign-in, the calendar per system.
+const en = JSON.parse(fs.readFileSync(path.join(here, "i18n/en.json"), "utf8"));
+const need = (mod, tools, os, extra = {}, machine = null) => herd.needLine(mod, { tools, ...extra }, os, machine);
+const pr = { id: "pull-requests", needs: [["gh", "az"]] }, devpod = { id: "devpod-controls", needs: [["devpod"]] }, cal = { id: "calendar-day" };
+const lines = [
+  [need(pr, { gh: "/opt/homebrew/bin/gh", az: "/opt/homebrew/bin/az" }, "macos", { gh_auth: true }), { tone: "ok", key: "need.signedIn", vars: { tool: "gh" } }],
+  [need(pr, { gh: "/usr/bin/gh" }, "linux", { gh_auth: false }), { tone: "later", key: "need.notSignedIn", vars: { tool: "gh" } }],
+  [need(pr, { gh: "/usr/bin/gh" }, "linux"), { tone: "ok", key: "need.found", vars: { tool: "gh" } }],
+  [need(pr, { az: "C:\\Users\\x\\az.cmd" }, "windows"), { tone: "ok", key: "need.found", vars: { tool: "az" } }],
+  [need(pr, {}, "windows"), { tone: "missing", key: "need.noneOf.pc", vars: { a: "gh", b: "az" }, tool: "gh", cmd: "winget install GitHub.cli" }],
+  [need(pr, {}, "linux", {}, "build-box"), { tone: "missing", key: "need.noneOfOn", vars: { a: "gh", b: "az", machine: "build-box" }, tool: "gh", url: "https://cli.github.com" }],
+  [need(devpod, {}, "macos"), { tone: "missing", key: "need.absent.mac", vars: { tool: "devpod" }, tool: "devpod", cmd: "brew install devpod" }],
+  [need(devpod, {}, "linux", {}, "homelab"), { tone: "missing", key: "need.absentOn", vars: { tool: "devpod", machine: "homelab" }, tool: "devpod", url: "https://devpod.sh/docs/getting-started/install" }],
+  [need(devpod, { devpod: "/opt/homebrew/bin/devpod" }, "macos"), { tone: "ok", key: "need.found", vars: { tool: "devpod" } }],
+  [need({ id: "port-forward", needs: [["ssh"]] }, {}, "linux"), { tone: "missing", key: "need.absent.linux", vars: { tool: "ssh" }, tool: "ssh" }],
+  [need({ id: "filetree" }, {}, "linux"), { tone: "ok", key: "need.none" }],
+  [need(cal, {}, "macos"), { tone: "ok", key: "need.cal.macos" }],
+  [need(cal, { outlook: true }, "windows"), { tone: "ok", key: "need.cal.outlook" }],
+  [need(cal, { outlook: false }, "windows"), { tone: "later", key: "need.cal.icalPc" }],
+  [need(cal, {}, "linux"), { tone: "later", key: "need.cal.ical" }],
+];
+for (const [got, want] of lines) { assert.deepEqual(got, want); assert.ok(got.key in en, got.key); }
 assert.equal(herd.failure("boom").code, 1);
 
 // A block is shown unless hidden, or in a stack on another tab; a prop narrows it to the copy that listens.
@@ -70,11 +97,15 @@ assert.ok(herd.shownBlock("stats-panel", "bar", tree) && !herd.shownBlock("stats
 assert.ok(!herd.shownBlock("filetree", null, tree));
 assert.ok(herd.shownBlock("calendar-day", null, { type: "stack", children: [{ id: "a", children: [block("calendar-day")] }, { id: "b" }] }));
 state.layout = tree;
-assert.ok(herd.reachable("timesheet.settings") && !herd.reachable("calendar-day.setup") && herd.reachable("islands-menu.open"));
+assert.ok(herd.reachable("stats-panel.sensors") && herd.reachable("islands-menu.open"));
+// Settings windows open directly: nothing about them depends on a shown block.
+assert.ok(Object.values(herd.SETTINGS_OPEN).every((o) => o.width > 0 && o.props) && !("SETTINGS_CMD" in herd));
+state.layout = { children: [block("calendar-day", { hidden: true })] };
+assert.ok(herd.reachable("calendar-day.setup") && !herd.reachable("stats-panel.sensors"));
 
 // Agents: the checked ones (the choice still installed, else all), the main one, a toggle keeps the installed order.
 const installed = [{ key: "claude" }, { key: "codex" }, { key: "pi" }];
-const view = (over = {}) => Object.assign(Object.create(agents), { remote: null, pick: null, main: null, local: null, accounts: null, accountPick: null, ...over });
+const view = (over = {}) => Object.assign(Object.create(agents), { pick: null, main: null, local: null, accounts: null, accountPick: null, ...over });
 assert.deepEqual(view().picked(installed), ["claude", "codex", "pi"]);
 assert.deepEqual(view({ local: { answers: { agents: ["pi", "gone"], main_agent: "pi" } } }).picked(installed), ["pi"]);
 assert.deepEqual(view({ local: { answers: { agents: ["gone"] } } }).picked(installed), ["claude", "codex", "pi"]);
@@ -87,20 +118,80 @@ v.toggle("claude", installed, cx);
 assert.deepEqual(v.pick, ["claude", "pi"]);
 v.toggle("pi", installed, cx);
 assert.deepEqual(v.pick, ["claude"]);
-state.shared["herd.machines"] = { "build-box": { agents: ["codex"], main: "codex" } };
-assert.deepEqual(view({ remote: "build-box" }).chosen(), { agents: ["codex"], main: "codex" });
-assert.equal(view({ remote: "desktop-pc" }).chosen(), null);
 
-// Claude accounts: all on but those setup.json leaves out (~/.claude however written); a toggle keeps the found order.
-const accounts = [{ path: "/home/me/.claude" }, { path: "/home/me/.claude-work" }, { path: "/home/me/.claude-perso" }];
-const acc = view({ accounts, local: { role: "install", answers: { claude_accounts_off: ["/home/me/.claude/", "/home/me/.claude-perso"] } } });
-assert.deepEqual(acc.accountsOn(), ["/home/me/.claude-work"]);
-acc.toggleAccount("/home/me/.claude", cx);
-assert.deepEqual(acc.accountPick, ["/home/me/.claude", "/home/me/.claude-work"]);
-assert.ok(acc.accountChoice());
-assert.deepEqual(acc.accountArgs(["claude"]), ["--claude-accounts", "/home/me/.claude,/home/me/.claude-work"]);
-assert.deepEqual(acc.accountArgs(["codex"]), []);
-assert.ok(!view({ accounts: accounts.slice(0, 1), local: { role: "install" } }).accountChoice());
+// Machines, read-only: the agents installed on a remote machine, fresh else the + menu's last list; a failed check is stale.
+const box = [{ key: "codex", name: "Codex", installed: true }, { key: "pi", name: "Pi", installed: false }];
+assert.deepEqual(herd.machineAgents(box, undefined), { names: ["Codex"], stale: false });
+assert.deepEqual(herd.machineAgents(undefined, box), { names: ["Codex"], stale: false });
+assert.deepEqual(herd.machineAgents(null, box), { names: ["Codex"], stale: true });
+assert.deepEqual(herd.machineAgents([], box), { names: [], stale: false });
+assert.deepEqual(herd.machineAgents(undefined, undefined), { names: null, stale: false });
+assert.deepEqual(herd.machineAgents(null, undefined), { names: null, stale: true });
+state.shared["herd.machines"] = { homelab: { later: true } };
+assert.equal(view().chosen(), null);
+
+// Mods, two states: new = offered and never shown (not known), never a refused or installed one; nothing starts checked,
+// a missing requirement can't be checked.
+const modsView = (await imp("mods.js")).default;
+const catalogue = ["filetree", "git-graph", "timesheet", "port-forward", "devpod-controls"].map((id) => ({ id, label: id }));
+const doctor = { os: "linux", tools: {}, mods: [{ id: "filetree", installed: true, supported: true, missing: [] }, { id: "git-graph", installed: false, supported: true, missing: [] },
+  { id: "timesheet", installed: false, supported: true, missing: [] }, { id: "port-forward", installed: false, supported: true, missing: [] }, { id: "devpod-controls", installed: false, supported: true, missing: ["devpod"] }] };
+const modsOf = (answers, choice = {}, role = "install") => Object.assign(Object.create(modsView), { catalogue, doctor, origins: {}, results: {}, choice, local: { role, answers } }).mods();
+const byId = (rows) => Object.fromEntries(rows.map((r) => [r.id, r]));
+const ans = { known: ["filetree", "git-graph", "timesheet"], later: ["git-graph"], never: ["timesheet"] };
+let rows = byId(modsOf(ans));
+assert.deepEqual(Object.values(rows).filter((r) => r.pending).map((r) => r.id), ["port-forward", "devpod-controls"]);
+assert.ok(!rows["git-graph"].pending && !rows.timesheet.pending && !rows.filetree.pending);
+assert.ok(Object.values(rows).every((r) => !r.checked));
+rows = byId(modsOf(ans, { timesheet: true, "devpod-controls": true }));
+assert.ok(rows.timesheet.checked && !rows["devpod-controls"].checked);
+assert.ok(modsOf(ans, {}, "source").every((r) => !r.pending));
+assert.deepEqual(modsOf({ skip: ["port-forward"] }).filter((r) => r.pending).map((r) => r.id), ["git-graph", "timesheet", "devpod-controls"]);
+
+// The welcome checks the doctor's recommended mods that run here, aren't installed and lack nothing; a click wins.
+const RECOMMENDED = ["filetree", "git-graph", "stats-panel", "session-bar", "pull-requests", "auto-title", "revive", "calendar-day"];
+const docOf = (os) => ({ os, mods: [...RECOMMENDED, "gh-project", "port-forward", "timesheet", "devpod-controls"].map((id) => ({ id, supported: true, installed: false,
+  missing: id === "devpod-controls" ? ["devpod"] : [], recommended: RECOMMENDED.includes(id) && (id !== "calendar-day" || os !== "linux") })) });
+assert.equal(herd.welcomeChecked(docOf("macos"), {}).length, 8);
+assert.deepEqual(herd.welcomeChecked(docOf("linux"), {}), RECOMMENDED.filter((id) => id !== "calendar-day"));
+assert.deepEqual(herd.welcomeChecked(docOf("linux"), { "calendar-day": true, filetree: false, "devpod-controls": true }).sort(), RECOMMENDED.filter((id) => id !== "filetree").sort());
+assert.deepEqual(herd.welcomeChecked({ mods: [{ id: "revive", supported: true, installed: true, missing: [], recommended: true }] }, {}), []);
+assert.deepEqual(herd.welcomeChecked(null, {}), []);
+
+// Mods › Installed: a mod that needs the person comes first (its summary's todo, a refused calendar, GitHub not signed in).
+const sums = { "stats-panel": { text: "11 of 12 sensors" }, "calendar-day": { text: "No source", todo: true, state: "none" }, revive: { text: "Ready" } };
+const inst = (gh, extra = {}) => herd.installedLines([{ id: "filetree", text: "Files" }, { id: "stats-panel", text: "Stats" }, { id: "pull-requests", text: "PRs" }, { id: "calendar-day", text: "Day" }, { id: "revive", text: "Sessions" }],
+  { summary: (id) => ({ ...sums, ...extra })[id] ?? null, gh });
+assert.deepEqual(inst(true).map((l) => l.id), ["calendar-day", "filetree", "stats-panel", "pull-requests", "revive"]);
+assert.deepEqual(inst(true)[0], { id: "calendar-day", text: "No source", todo: true, act: "settings" });
+assert.deepEqual(inst(true).find((l) => l.id === "pull-requests"), { id: "pull-requests", key: "row.githubConnected", todo: false });
+assert.deepEqual(inst(false).map((l) => l.id), ["pull-requests", "calendar-day", "filetree", "stats-panel", "revive"]);
+assert.deepEqual(inst(null).find((l) => l.id === "pull-requests"), { id: "pull-requests", text: "PRs", todo: false });
+assert.deepEqual(inst(true, { "calendar-day": { text: "1 source", todo: false, state: "denied" } })[0], { id: "calendar-day", key: "mods.calDenied", todo: true, act: "access" });
+assert.deepEqual(inst(true, { "calendar-day": { text: "1 source", state: "ok" } }).filter((l) => l.todo), []);
+
+// Agents' Claude line: a rule on a signed-out account first, another tool by folder, one account, several without and with rules.
+const me = { dir: "/Users/me/.claude", label: "Me", logged: true }, acme = { dir: "/Users/me/.claude-acme", label: "Acme", logged: true };
+const rule = { folder: "/Users/me/code/acme", dir: acme.dir }, direnvWay = { kind: "direnv", tool: "direnv", folders: [rule, rule] };
+assert.equal(herd.claudeLine({ accounts: [], cfg: { default: "", rules: [] }, ways: [] }), null);
+assert.equal(herd.claudeLine({ accounts: [me], cfg: null, ways: [] }), null);
+assert.deepEqual(herd.claudeLine({ accounts: [me, { ...acme, logged: false }], cfg: { default: me.dir, rules: [rule] }, ways: [] }), { kind: "out", n: 1, dir: acme.dir });
+assert.deepEqual(herd.claudeLine({ accounts: [me, acme], cfg: { default: me.dir, rules: [] }, ways: [direnvWay] }), { kind: "way", tool: "direnv", hook: false, n: 2 });
+assert.deepEqual(herd.claudeLine({ accounts: [me], cfg: { default: "", rules: [] }, ways: [] }), { kind: "one", dir: me.dir });
+assert.deepEqual(herd.claudeLine({ accounts: [me, acme], cfg: { default: acme.dir, rules: [] }, ways: [{ kind: "alias", tool: "c2", folders: null }] }), { kind: "none", dir: acme.dir });
+assert.deepEqual(herd.claudeLine({ accounts: [me, acme], cfg: { default: me.dir, rules: [rule] }, ways: [direnvWay] }), { kind: "rules", n: 2, dir: me.dir, rules: 1 });
+// The Claude part: Claude Code installed there, a rules file, or asked from a space's menu; not while rules are unread.
+assert.ok(herd.claudeHere({ agents: [{ key: "codex", installed: true }, { key: "claude", installed: true }] }));
+assert.ok(!herd.claudeHere({ agents: [{ key: "claude", installed: false }], raw: null }));
+assert.ok(herd.claudeHere({ agents: null, raw: '{"default": "", "rules": []}' }));
+assert.ok(herd.claudeHere({ asked: true }));
+assert.ok(!herd.claudeHere({ agents: [], raw: undefined }));
+// build-box only: this machine has no Claude Code, the remote one has.
+const kn = { "": [{ key: "codex", installed: true }], "build-box": [{ key: "claude", installed: true }] };
+assert.deepEqual([null, "build-box"].filter((m) => herd.claudeHere({ agents: kn[m ?? ""] })), ["build-box"]);
+// "Setup settings" stays on while a rule uses the account (however its folder is written).
+assert.equal(herd.setupLock([rule], "/Users/me/.claude-acme/"), rule);
+assert.equal(herd.setupLock([rule], me.dir), null);
 
 // Revive's English output in French line by line, placeholders translated too; English and unknown lines stay.
 state.shared["i18n.lang"] = "fr";
@@ -116,14 +207,5 @@ const ca = await imp("claude.js");
 assert.equal(ca.slug("  Acme Corp "), "acme-corp");
 assert.equal(ca.slug("Équipe/Ops!"), "equipe-ops");
 assert.equal(ca.slug("..."), "");
-// The Agents step: another way by folder is kept (switch off) until its folders are copied; a swapper alone leaves it off.
-const step = (ways, st = {}) => Object.assign(Object.create(ca.default), { ca: { by: { "": { ways } }, step: { on: null, way: "keep", ...st } } });
-const direnv = { kind: "direnv", tool: "direnv", where: [], folders: [], shellOnly: true };
-assert.equal(step([direnv]).caFound().byFolder, direnv);
-assert.equal(step([direnv]).caStepOn(), false);
-assert.equal(step([direnv], { on: true }).caStepOn(), false);
-assert.equal(step([direnv], { way: "import" }).caStepOn(), true);
-assert.equal(step([{ kind: "swapper", tool: "cswap" }]).caStepOn(), false);
-assert.equal(step([{ kind: "alias", tool: "c2" }], { on: true }).caStepOn(), true);
 fs.rmSync(dir, { recursive: true, force: true });
 console.log("herd check: ok");

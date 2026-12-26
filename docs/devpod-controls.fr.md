@@ -75,7 +75,7 @@ le workspace (« Reconstruire api ? ») :
 
 | Action | Avertissement |
 |--------|---------------|
-| **Arrêter** | Le workspace DevPod s'arrête : les terminaux et agents de son space sont coupés. |
+| **Arrêter** | Le workspace DevPod s'arrête : les terminaux et agents de son espace sont coupés. |
 | **Redémarrer** | Un arrêt puis un démarrage. Ce qui tourne dedans est coupé. |
 | **Reconstruire** | Le conteneur est recréé. Ce qui tourne dedans est coupé, et cela peut prendre plusieurs minutes. |
 | **Supprimer** | Le workspace DevPod et son conteneur sont supprimés. |
@@ -115,7 +115,7 @@ la fenêtre.
 - Erreurs sous les champs : « Utiliser owner/repo ou une URL git », « Choisir un dossier ou saisir son chemin
   absolu », « Nom : minuscules, chiffres et tirets ».
 - **Annuler** / **Créer**. **Entrée** dans n'importe quel champ crée le workspace ; **Échap** ferme la fenêtre.
-- Le workspace est créé sans ouvrir d'IDE (`--ide none`) : l'ouvrir depuis un space Herdr sur cette machine.
+- Le workspace est créé sans ouvrir d'IDE (`--ide none`) : l'ouvrir depuis un espace Herdr sur cette machine.
 
 ![La fenêtre Nouveau workspace DevPod, avec un dépôt GitHub (à gauche) et avec un dossier local et son erreur (à droite)](images/devpod-controls-new.png)
 
@@ -123,7 +123,7 @@ la fenêtre.
 
 Après chaque opération, la carte exécute `~/.config/herdr-app/bin/devpod-ssh-guard --install`. Ce script modifie les entrées
 DevPod de `~/.ssh/config` pour qu'une connexion ssh vers un workspace qui ne tourne pas soit refusée (« devpod api is
-Stopped: not started by ssh ») au lieu de le démarrer en silence. Un space Herdr sur un workspace arrêté reste donc
+Stopped: not started by ssh ») au lieu de le démarrer en silence. Un espace Herdr sur un workspace arrêté reste donc
 déconnecté jusqu'au démarrage du workspace. Seules les lignes `ProxyCommand` de DevPod sont modifiées ; le reste du
 fichier est conservé tel quel.
 
@@ -140,7 +140,7 @@ Aucun. La carte liste tous les workspaces que renvoie `devpod list`.
   tourne pas…). Ouvrir **Logs** pour voir le message de DevPod.
 - **Une opération a échoué** : ouvrir **Logs** depuis le menu **⋯**, lire la fin de la sortie, corriger la cause
   (Docker arrêté, disque plein, erreur de devcontainer) et relancer l'opération.
-- **Un space Herdr sur un workspace DevPod ne se connecte pas** : le workspace est arrêté et la garde ssh refuse de le
+- **Un espace Herdr sur un workspace DevPod ne se connecte pas** : le workspace est arrêté et la garde ssh refuse de le
   démarrer. Le démarrer avec **Démarrer** depuis la carte.
 - **La reconstruction est longue** : elle recrée le conteneur à partir de son image et de son fichier devcontainer ;
   plusieurs minutes, c'est normal. La ligne affiche **Reconstruction…** jusqu'à la fin.

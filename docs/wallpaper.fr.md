@@ -2,11 +2,11 @@
 
 [English](wallpaper.md)
 
-Le volet **Apparence** de la fenêtre Volchan's Herd place une image derrière toute la fenêtre Herdr, de sorte que les
+La section **Apparence** de la fenêtre Volchan's Herd place une image derrière toute la fenêtre Herdr, de sorte que les
 îlots flottent par-dessus, ou revient à la couleur unie du thème, et règle la transparence des îlots. Chaque choix
 s'applique aussitôt, sans redémarrer Herdr : il n'y a pas de bouton pour valider.
 
-![Le volet Apparence avec une image définie](images/wallpaper-page.png)
+![La section Apparence avec une image définie](images/wallpaper-page.png)
 
 ## Où le trouver
 
@@ -14,16 +14,16 @@ s'applique aussitôt, sans redémarrer Herdr : il n'y a pas de bouton pour vali
   [Volchan's Herd](volchan-herd.fr.md#aperçu)).
 - **Palette de commandes** : **Wallpaper** (aussi trouvée avec « fond d'écran », « background » ou « image »).
 
-La barre latérale à gauche mène aux autres volets de la fenêtre. **Échap**, le bouton **x** ou un clic sur la zone
+La barre latérale à gauche mène aux autres sections de la fenêtre. **Échap**, le bouton **x** ou un clic sur la zone
 assombrie ferme la fenêtre.
 
 ## Prérequis
 
 - La disposition islands (le fond d'écran est stocké dans la disposition).
 - herdr-core (`hc`), installé avec Herdr, qui copie l'image sur macOS et Linux (Windows la copie avec PowerShell).
-- Pour les aperçus du volet, un outil qui réduit les images et lit leur taille : `sips` (fourni avec macOS),
+- Pour les aperçus de la section, un outil qui réduit les images et lit leur taille : `sips` (fourni avec macOS),
   ImageMagick (`magick` ou `convert`) sur Linux, Windows PowerShell avec System.Drawing (fourni ; il ne lit pas le
-  webp). Sans cet outil, le volet affiche **Pas d'aperçu pour cette image** ; la fenêtre affiche quand même le fond d'écran.
+  webp). Sans cet outil, la section affiche **Pas d'aperçu pour cette image** ; la fenêtre affiche quand même le fond d'écran.
 
 ## Fonctionnalités
 
@@ -32,9 +32,9 @@ assombrie ferme la fenêtre.
 Une grande vue de la fenêtre, en 16:9 : le fond d'écran (ou la couleur du thème) derrière les contours des îlots,
 dessinés à l'opacité actuelle des îlots. Elle suit chaque changement : image, ajustement et opacité.
 
-Le volet ne dessine jamais l'image en taille réelle, seulement de petits aperçus, faits une fois par image dans
+La section ne dessine jamais l'image en taille réelle, seulement de petits aperçus, faits une fois par image dans
 `~/.config/herdr-app/backgrounds/previews/`. Quand ils ne peuvent pas être faits, l'aperçu montre la couleur du thème
-avec **Pas d'aperçu pour cette image**, et le volet réessaie au plus toutes les 10 minutes. La fenêtre elle-même
+avec **Pas d'aperçu pour cette image**, et la section réessaie au plus toutes les 10 minutes. La fenêtre elle-même
 affiche toujours le fond d'écran.
 
 Déposer un fichier image sur l'aperçu pour l'utiliser. Pendant qu'un fichier passe dessus, l'aperçu affiche un contour
@@ -55,7 +55,7 @@ en pointillés et **Déposer pour appliquer**.
 Pendant la copie, l'en-tête indique **Copie de {name}…** et l'aperçu affiche la même ligne. Pendant l'enregistrement
 d'un changement (image, ajustement ou couleur du thème), **Choisir une image**, **Couleur du thème** et les boutons
 d'ajustement sont estompés (infobulle **Le fond d'écran est en cours de modification**). L'ancien fond reste en place
-jusqu'à ce que le nouveau soit prêt ; ses aperçus sont alors supprimés, et sa copie aussi quand ce volet l'a faite (jamais le fond d'écran du setup), une fois que la disposition montre
+jusqu'à ce que le nouveau soit prêt ; ses aperçus sont alors supprimés, et sa copie aussi quand cette section l'a faite (jamais le fond d'écran du setup), une fois que la disposition montre
 toujours le nouveau un moment plus tard.
 
 ![Copie d'une image déposée](images/wallpaper-copying.png)
@@ -67,7 +67,7 @@ toujours le nouveau un moment plus tard.
 
 Avec la couleur du thème, les deux sont grisés, avec **Seulement avec une image** à droite.
 
-![Le volet avec la couleur du thème](images/wallpaper-theme.png)
+![La section avec la couleur du thème](images/wallpaper-theme.png)
 
 ### Opacité des îlots
 
@@ -97,12 +97,12 @@ Le setup est livré avec un fond d'écran déjà défini :
 
 ## Réglages
 
-Aucun en dehors du volet. Le fond d'écran est enregistré dans le fichier de disposition
+Aucun en dehors de la section. Le fond d'écran est enregistré dans le fichier de disposition
 (`~/.config/herdr-app/layouts/islands.json`, `background`) ; l'opacité dans
 `~/.config/herdr-app/data/islands-workspace-chrome/opacity.json` (`opacity` et `main_opacity` : le curseur écrit
 la même valeur dans les deux, de 0,4 à 1), qui l'emporte sur la valeur par défaut du setup dans
 `mods/islands-workspace-chrome/settings.json`. Les mises à jour du setup gardent les deux, avec l'image dans
-`backgrounds/` : le fond d'écran du setup n'arrive qu'à la première installation. Les aperçus du volet sont dans
+`backgrounds/` : le fond d'écran du setup n'arrive qu'à la première installation. Les aperçus de la section sont dans
 `backgrounds/previews/`.
 
 ## Dépannage
@@ -114,9 +114,9 @@ la même valeur dans les deux, de 0,4 à 1), qui l'emporte sur la valeur par dé
   Réessayer ; si cela continue, lancer `herdr-app status` et regarder `~/.config/herdr-app/layout.error`.
 - **« Le sélecteur de fichiers ne s'est pas ouvert »** : le sélecteur du système manque ou a échoué (sur Linux,
   il faut un sélecteur de fichiers du bureau). Déposer l'image sur l'aperçu à la place.
-- **« Pas d'aperçu pour cette image »** : le volet n'a pas pu faire ses aperçus : l'outil manque (ImageMagick sur
-  Linux) ou ne lit pas l'image (webp sur Windows, fichier abîmé). Seul le volet est concerné ; la fenêtre affiche le
-  fond d'écran. Le volet réessaie au plus toutes les 10 minutes.
+- **« Pas d'aperçu pour cette image »** : la section n'a pas pu faire ses aperçus : l'outil manque (ImageMagick sur
+  Linux) ou ne lit pas l'image (webp sur Windows, fichier abîmé). Seule la section est concernée ; la fenêtre affiche le
+  fond d'écran. La section réessaie au plus toutes les 10 minutes.
 - **« L'opacité n'a pas pu être enregistrée »** : `opacity.json` n'a pas pu être écrit (ou n'est pas du JSON
   valide). Le curseur revient à la valeur enregistrée ; réessayer dans un moment.
 

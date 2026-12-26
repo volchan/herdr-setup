@@ -240,7 +240,7 @@ index 0000000000000000000000000000000000000000..21248c450eca2db9de44d131eb075c71
 +}
 diff --git a/i18n/fr.json b/i18n/fr.json
 new file mode 100644
-index 0000000000000000000000000000000000000000..02ba6bf91c2c0747499e0360193113f82d29bee5
+index 0000000000000000000000000000000000000000..371d4d9462e21cbc4c42b383177131b41dafc32a
 --- /dev/null
 +++ b/i18n/fr.json
 @@ -0,0 +1,16 @@
@@ -254,7 +254,7 @@ index 0000000000000000000000000000000000000000..02ba6bf91c2c0747499e0360193113f8
 +  "sort.title": "Trier les agents",
 +  "sort.tip": "Trier les agents : {sort}",
 +  "sort.priority": "Priorité",
-+  "sort.grouped": "Groupés par space",
++  "sort.grouped": "Groupés par espace",
 +  "section.pinned": "Épinglés",
 +  "pin.add": "Épingler en haut",
 +  "pin.remove": "Désépingler",

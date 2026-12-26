@@ -7,6 +7,12 @@ const literal = (name, vars = {}) => new Function(...Object.keys(vars), `return 
 const IGNORED_PROCESSES = new Function(`${/const IGNORED_PROCESSES = .*;/.exec(src)[0]} return IGNORED_PROCESSES;`)();
 const parsePorts = new Function("IGNORED_PROCESSES", `${/function parsePorts[\s\S]*?\n}\n/.exec(src)[0]}; return parsePorts;`)(IGNORED_PROCESSES);
 const LIST_PORTS = literal("LIST_PORTS");
+const localPorts = new Function("MOVES", "RANDOM", `${/function localPorts[\s\S]*?\n}\n/.exec(src)[0]}; return localPorts;`)(8, 8);
+assert.deepStrictEqual(localPorts(3000, false), [3000], "a dev server keeps its number");
+const plan = localPorts(54222, true, () => 0.5);
+assert.deepStrictEqual(plan.slice(0, 9), [54222, 54223, 54224, 54225, 54226, 54227, 54228, 54229, 54230], "a review tries the next ports first");
+assert.ok(plan.length === 17 && plan.slice(9).every((q) => q === 25000), "then picks below Windows' reserved dynamic ranges");
+assert.ok(localPorts(54222, true).slice(9).every((q) => q >= 20000 && q < 30000), "random picks stay in 20000-29999");
 
 const bin = fs.mkdtempSync(path.join(os.tmpdir(), "ports-check-"));
 const fake = (name, out, code = 0) => fs.writeFileSync(path.join(bin, name), `#!/bin/sh\ncat <<'EOF'\n${out}\nEOF\nexit ${code}\n`, { mode: 0o755 });

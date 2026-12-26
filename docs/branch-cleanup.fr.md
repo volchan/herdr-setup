@@ -12,13 +12,13 @@ base du setup.
 
 ## Où le trouver
 
-Clic droit sur un space dans le rail ou la liste des spaces : **Nettoyer les branches…** se trouve dans le
-[menu du space](islands.fr.md#menus-du-clic-droit), après les entrées worktree, quand le dossier du space est dans un
-dépôt git. La fenêtre travaille sur le dépôt de ce space, sur sa machine (cet ordinateur ou une machine distante).
+Clic droit sur un espace dans le rail ou la liste des espaces : **Nettoyer les branches…** se trouve dans le
+[menu de l'espace](islands.fr.md#menus-du-clic-droit), après les entrées worktree, quand le dossier de l'espace est dans un
+dépôt git. La fenêtre travaille sur le dépôt de cet espace, sur sa machine (cet ordinateur ou une machine distante).
 
 ## Prérequis
 
-- git sur la machine du space.
+- git sur la machine de l'espace.
 - Pour les pull requests fusionnées en squash : le mod optionnel [Pull requests](pull-requests.fr.md) (`gh` pour
   GitHub, `az` pour Azure DevOps). Sans lui, ces branches restent décochées (voir [plus bas](#sûr-ou-non)).
 
@@ -52,20 +52,20 @@ Cochés d'office (rien n'est perdu) :
 - une branche dont la branche distante a été supprimée, quand aucun de ses commits ne manque au dépôt distant et à la
   branche par défaut, ou quand sa pull request a été fusionnée avec le même dernier commit (**Pull request fusionnée** :
   le cas courant d'une fusion en squash) ;
-- un worktree propre, sans space ouvert dessus (retirer un worktree garde sa branche) ;
+- un worktree propre, sans espace ouvert dessus (retirer un worktree garde sa branche) ;
 - un worktree dont le dossier a déjà disparu.
 
 Décochés, teintés en ambre, avec une étiquette qui dit pourquoi :
 
 - **N modifications non commitées** : le worktree contient des modifications qui seraient perdues ;
-- **Ouvert dans un space** : un space affiche ce worktree (son nom en infobulle) ; le supprimer ferme le space ;
+- **Ouvert dans un espace** : un espace affiche ce worktree (son nom en infobulle) ; le supprimer ferme l'espace ;
 - **N commits uniquement ici** : des commits présents sur aucune branche distante ni dans la branche par défaut (une
   branche supprimée sur le dépôt distant sans que sa pull request soit vue comme fusionnée, ou un worktree détaché avec
   ses propres commits).
 
 Un worktree **verrouillé** s'affiche grisé et ne peut pas être coché (la raison du verrou est en infobulle).
 
-Jamais listées : la branche extraite dans le space, la branche par défaut et toutes les branches extraites dans un
+Jamais listées : la branche extraite dans l'espace, la branche par défaut et toutes les branches extraites dans un
 worktree (git refuse de les supprimer ; retirer d'abord le worktree, puis **Relire**). Les branches distantes ne sont
 jamais supprimées.
 
@@ -74,15 +74,15 @@ jamais supprimées.
 ![Le récapitulatif avant la suppression, avec un worktree coché malgré ses modifications](images/branch-cleanup-confirm.png)
 
 **Supprimer N…** relit d'abord tout. Un élément qui a changé depuis la lecture (un nouveau commit, de nouvelles
-modifications, un space ouvert dessus) est retiré du lot et nommé dans une carte ambre : revenir à la liste pour le
+modifications, un espace ouvert dessus) est retiré du lot et nommé dans une carte ambre : revenir à la liste pour le
 revérifier.
 
 Le récapitulatif regroupe ce qui va se passer : worktrees retirés avec leur dossier, worktrees oubliés, branches locales
 supprimées. Chaque élément coché malgré un avertissement a une carte rouge qui dit ce qui est perdu (modifications non
-commitées, commits qui n'existent que là, space qui se ferme). **Supprimer N** (ou **Entrée**) lance la suppression ;
+commitées, commits qui n'existent que là, espace qui se ferme). **Supprimer N** (ou **Entrée**) lance la suppression ;
 **Retour** (ou **Échap**) revient à la liste avec les choix conservés.
 
-Dans l'ordre : les spaces ouverts sur les worktrees cochés se ferment (leurs terminaux s'arrêtent d'abord), les worktrees
+Dans l'ordre : les espaces ouverts sur les worktrees cochés se ferment (leurs terminaux s'arrêtent d'abord), les worktrees
 sont retirés (de force seulement quand leurs modifications ont été acceptées), git oublie les dossiers disparus
 (`git worktree prune`, qui oublie tous les worktrees disparus, cochés ou non : seules les traces de git partent), puis
 les branches sont supprimées.
@@ -101,7 +101,7 @@ message de git en infobulle), et ce qui a été supprimé est listé en dessous.
 - Pull requests : seules les 200 dernières fusionnées sont demandées. Une branche plus ancienne fusionnée en squash
   reste décochée avec « commits uniquement ici ».
 - Un worktree qui contient des sous-modules n'est pas retiré (git refuse sans forcer, et forcer pourrait perdre des
-  commits de sous-modules jamais poussés) : le retirer depuis le menu de son propre space (**Retirer le worktree**), qui
+  commits de sous-modules jamais poussés) : le retirer depuis le menu de son propre espace (**Retirer le worktree**), qui
   les vérifie.
 
 ## Dépannage
@@ -111,7 +111,7 @@ message de git en infobulle), et ce qui a été supprimé est listé en dessous.
 - **« Pull requests non vérifiées »** : le mod Pull requests n'est pas installé, ou `gh` / `az` a échoué (pas connecté,
   GitHub limite les requêtes). Les branches fusionnées en squash restent décochées ; les cocher à la main si leur pull
   request a été fusionnée.
-- **« Les terminaux du space ne sont pas encore arrêtés »** : un programme du space ne s'est pas arrêté en 10 secondes.
+- **« Les terminaux de l'espace ne sont pas encore arrêtés »** : un programme de l'espace ne s'est pas arrêté en 10 secondes.
   **Relire** dans un moment.
-- **« Le worktree est verrouillé »** : le déverrouiller (`git worktree unlock <chemin>`) dans son space, puis relancer
+- **« Le worktree est verrouillé »** : le déverrouiller (`git worktree unlock <chemin>`) dans son espace, puis relancer
   le nettoyage.

@@ -40,11 +40,18 @@ async function checkout(folder, on) {
   return common === `${top}/.git` ? "main" : "linked";
 }
 
+// Claude Code on a space's machine, from the agents list Herdr's + menu (or Volchan's Herd) last kept for it: known
+// from the first frame, so "Claude account…" never appears under the pointer.
+/** @param {string | null | undefined} machine @param {Record<string, { key: string, installed?: boolean }[]> | null} known @returns {boolean} */
+function claudeKnown(machine, known) {
+  return Boolean(known?.[machine ?? ""]?.some((a) => a.key === "claude" && a.installed));
+}
+
 /**
  * The menu's items for what was clicked: [label, command, args].
  * @param {MenuProps | null} p
  * @param {"main" | "linked" | null} git the space's checkout, once known
- * @param {boolean} [claude] its machine has rules by folder
+ * @param {boolean} [claude] its machine has Claude Code or rules by folder
  * @returns {Item[]}
  */
 function items(p, git, claude = false) {
@@ -178,6 +185,8 @@ export default class Menu extends View {
     this.at = Math.max(0, items(props(), null).findIndex((it) => it[1]));
     /** @type {SpaceAccount | null} the space's Claude account, once its machine's rules are read */
     this.claude = null;
+    /** @type {boolean} the space's machine has Claude Code (cached agents list) */
+    this.claudeHere = false;
     /** @type {"main" | "linked" | null} the space's checkout, once known */
     this.git = null;
     /** @type {number | undefined} when the worktree rows appeared */
@@ -188,6 +197,7 @@ export default class Menu extends View {
     const p = /** @type {MenuProps | null} */ (props());
     const space = p?.tab === "space" && spaces().find((s) => s.id === p.target?.id);
     const folder = space && place(space);
+    if (space) this.claudeHere = claudeKnown(space.machine, /** @type {Record<string, { key: string, installed?: boolean }[]> | null} */ (shared("new-menu.agents")));
     if (folder)
       cx.spawn(async (cx) => {
         this.git = await checkout(folder, space.machine).catch(() => /** @type {null} */ (null));
@@ -217,7 +227,7 @@ export default class Menu extends View {
   choose(i, cx) {
     // A click or Enter right after the worktree rows appeared was aimed at the row that moved away.
     if (Date.now() - (this.shiftedAt ?? 0) < 400) return;
-    const it = items(props(), this.git, Boolean(this.claude))[i];
+    const it = items(props(), this.git, this.claudeHere || Boolean(this.claude))[i];
     if (!it?.[1]) return;
     closeOverlay(props()?.overlay);
     // Copy and paste act on the focused terminal: the clicked one is focused first.
@@ -236,7 +246,7 @@ export default class Menu extends View {
   /** @param {Context} cx @returns {Element} */
   render(cx) {
     const t = /** @type {Theme} */ (theme());
-    const list = items(props(), this.git, Boolean(this.claude));
+    const list = items(props(), this.git, this.claudeHere || Boolean(this.claude));
     return v_flex()
       .id("menu")
       .track_focus(this.handle)

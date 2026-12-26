@@ -2,9 +2,9 @@ import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, HoverCard, Switch, InputState, Input } from "gpui-base";
 import { settings, shared, setShared, nextCommand, theme, props, openOverlay, closeOverlay, checking, window } from "herdr";
 import { dragPress, dragOver } from "./drag.js";
-import { dialogKit, maxDialogH, APPLIED_MS, openDialog, closeDialog, markDialog, unmarkDialog, dialogOpen } from "./dialog.js";
+import { dialogKit, maxDialogH, APPLIED_MS, openDialog, closeDialog, markDialog, unmarkDialog, dialogOpen, openHerd } from "./dialog.js";
 import { t, loadStrings } from "./i18n.js";
-import { KINDS, typeName, outlookMissing, platform, readConfig, writeConfig, firstConfig, readAll, testIcal, outlookInstalled, masked, httpUrl, openUrl, calendarApp, playAlert, WORK_DAY, workHours, minutesOf } from "./sources.js";
+import { KINDS, typeName, outlookMissing, platform, readConfig, writeConfig, firstConfig, readAll, testIcal, outlookInstalled, openPrivacy, masked, httpUrl, openUrl, calendarApp, playAlert, WORK_DAY, workHours, minutesOf } from "./sources.js";
 /** @typedef {import("gpui-kit").Color} Color */
 /** @typedef {Record<string, Color>} Theme theme()'s tokens: the host types them as plain strings, they are #rrggbb colours */
 /** @typedef {import("gpui-kit").Context} Context */
@@ -28,7 +28,7 @@ import { KINDS, typeName, outlookMissing, platform, readConfig, writeConfig, fir
  * @property {(id: string, glyph: string | Element, tip: string, onClick: (cx: Context) => void, size?: number) => Element} iconButton
  * @property {(name: string, size: number, color: Color) => Element} icon
  * @property {(state: string, size?: number) => Element} mark
- * @property {(o: { title: string, state?: string, tone?: Color, stateMark?: string | null }) => Element} head
+ * @property {(o: { title: string, state?: string, tone?: Color, stateMark?: string | null, right?: Element[], back?: { label: string, go: (cx: Context) => void } | null }) => Element} head
  * @property {(id: string, o: { header: Element, body: unknown[], foot: Element, fixed?: boolean, width?: number }) => Element} frame
  * @property {(...actions: unknown[]) => Element} footer
  * @property {(title: string, ...children: unknown[]) => Element} section
@@ -157,6 +157,10 @@ function alertText(kind, e, other, now) {
 const REV_KEY = "calendar-day.rev";
 // What Volchan's Herd's "Mod settings" row says of this mod.
 const SUMMARY_KEY = "calendar-day.summary";
+// What Volchan's Herd chains after an install: none (no source: the setup on its iCal field), denied (macOS refused the
+// access), ok (nothing to open).
+/** @param {CalConfig} cfg @param {{ error?: string | null }} d @returns {"none" | "denied" | "ok"} */
+const summaryState = (cfg, d) => (!cfg.sources.length ? "none" : d.error === t("err.denied") ? "denied" : "ok");
 
 export default class CalendarDay extends View {
   /** @param {import("gpui-shell").Props | undefined} _props @param {AsyncContext} cx */
@@ -209,7 +213,8 @@ export default class CalendarDay extends View {
     });
   }
 
-  // One line for Volchan's Herd's "Mod settings" row: sources, calendars shown, work hours. Written only when it changes.
+  // One line for Volchan's Herd's "Mod settings" row: sources, calendars shown, work hours, and its state (none: no
+  // source; denied: macOS refused the access). Written only when it changes.
   publishSummary() {
     const cfg = this.cfg, d = this.data;
     if (!cfg || !d || !t("setup.title")) return;
@@ -218,7 +223,9 @@ export default class CalendarDay extends View {
     const text = cfg.sources.length
       ? [t("setup.sources", { n: cfg.sources.length }), t("setup.shown", { n: shown }), t("summary.hours", { start: cfg.hours.start, end: cfg.hours.end })].join(" · ")
       : t("summary.none");
-    if (/** @type {{ text: string } | null} */ (shared(SUMMARY_KEY))?.text !== text) setShared(SUMMARY_KEY, { text, todo: !cfg.sources.length });
+    const state = summaryState(cfg, d);
+    const was = /** @type {{ text: string, state?: string } | null} */ (shared(SUMMARY_KEY));
+    if (was?.text !== text || was?.state !== state) setShared(SUMMARY_KEY, { text, todo: !cfg.sources.length, state });
   }
 
   openSetup() {
@@ -240,14 +247,14 @@ export default class CalendarDay extends View {
     openDialog(480, this.detailsHeight(e), { event: e });
   }
 
-  // Bar mode, every 30 s and after each read: the morning popup (first time Herdr is used each day,
-  // from 5 h) and the alerts (10 min and 1 min before, at the start, or when the one under way runs over).
+  // Bar mode, every 30 s and after each read: the morning popup when the setting is on (first time Herdr is used each
+  // day, from 5 h) and the alerts (10 min and 1 min before, at the start, or when the one under way runs over).
   tick() {
     const now = new Date(), d = this.data;
     if (!d || d.error || d.none || !this.alerted) return;
     const events = d.events ?? [];
     // Never over a settings window (adding the first calendar): it waits for that window to close.
-    if (now.getHours() >= 5 && shared("calendar.morning") !== dayKey(now) && window()?.visible !== false) {
+    if (this.cfg?.morning && now.getHours() >= 5 && shared("calendar.morning") !== dayKey(now) && window()?.visible !== false) {
       if (dialogOpen()) this.morningWaits = true;
       else { setShared("calendar.morning", dayKey(now)); this.morning(); }
     }
@@ -329,7 +336,7 @@ export default class CalendarDay extends View {
   // The shared dialog pieces for this render (dialog.js).
   /** @param {Theme} th @returns {Kit} */
   kit(th) {
-    return /** @type {Kit} */ (dialogKit(th, { close: () => closeDialog(), esc: t("footer.esc"), toClose: t("footer.toClose"), closeTip: t("close") }));
+    return /** @type {Kit} */ (dialogKit(th, { close: () => closeDialog(), esc: t("footer.esc"), toClose: t("footer.toClose"), closeTip: t("close"), detail: t("dialog.detail") }));
   }
 
   renderAlert() {
@@ -580,6 +587,7 @@ export default class CalendarDay extends View {
       this.cfg = (await readConfig()) ?? (await firstConfig(cx)).cfg;
       this.startIn.set_value(this.cfg.hours.start);
       this.endIn.set_value(this.cfg.hours.end);
+      if (props()?.focus === "ical") this.editIcal(null, cx);
       cx.notify();
       this.outlook = await outlookInstalled();
       await this.refresh(cx);
@@ -806,10 +814,15 @@ export default class CalendarDay extends View {
     if (this.reading && !Object.keys(this.status).length) head = { state: t("setup.readingSources"), tone: th.dim, stateMark: "refreshing" };
     else if (!this.saveError && Date.now() - (this.appliedAt ?? 0) < APPLIED_MS) head = { state: t("setup.hoursSaved"), tone: th.ansi2, stateMark: "success" };
 
-    return frame(k.head({ title: t("setup.title"), ...head }), [
+    // Opened from Volchan's Herd (its Mods, or chained after an install): the way back to it.
+    const back = props()?.from === "volchan-herd" ? { label: t("dialog.backHerd"), go: () => openHerd("mods") } : null;
+    const denied = os === "macos" && this.status.macos?.error === t("err.denied");
+    return frame(k.head({ title: t("setup.title"), ...head, back }), [
       this.saveError ? k.message(th.ansi1, "failed", this.saveError) : null,
       k.section(t("setup.sectionSources"),
+        props()?.focus === "ical" && !cfg.sources.length ? k.help(t("setup.icalHint"), th.muted) : null,
         cfg.sources.map((s) => this.sourceCard(k, th, s)),
+        denied ? h_flex().child(k.button("su-privacy", t("setup.privacy"), () => { openPrivacy(); }, { sm: true, kind: "soft", icon: "settings" })) : null,
         cfg.sources.length ? null : k.help(t("setup.noSource"), th.muted),
         this.form ? this.icalForm(k, th) : h_flex().flex_none().gap(8).flex_wrap().children(add),
         !this.form && this.test?.state === "success" ? h_flex().gap(6).items_center().child(k.mark("success")).child(k.help(this.test.text, th.muted)) : null),
@@ -817,7 +830,8 @@ export default class CalendarDay extends View {
       k.section(t("setup.sectionAlerts"), k.list(
         alertRow("su-alerts", t("setup.alerts"), t("setup.alertsSub"), alerts.enabled, set((a, v) => { a.enabled = v; })),
         ...KINDS().map(([key, label, sub]) => k.nested(alertRow(`su-kind-${key}`, label, sub ?? null, alerts.kinds[key], set((a, v) => { a.kinds[key] = v; }), { indent: true, enabled: alerts.enabled }))),
-        alertRow("su-sound", t("setup.sound"), soundOff ? t("setup.soundOff") : t("setup.soundSub"), alerts.sound, set((a, v) => { a.sound = v; }), { enabled: alerts.enabled && !soundOff }))),
+        alertRow("su-sound", t("setup.sound"), soundOff ? t("setup.soundOff") : t("setup.soundSub"), alerts.sound, set((a, v) => { a.sound = v; }), { enabled: alerts.enabled && !soundOff }),
+        alertRow("su-morning", t("setup.morning"), t("setup.morningText"), cfg.morning, (v, cx) => this.save(cx, (c) => { c.morning = v; })))),
     ]);
   }
 
@@ -846,7 +860,9 @@ export default class CalendarDay extends View {
     /** @type {Element[]} */
     let body;
     if (d?.none) body = [div().id("cal-configure").text_size(11.5).text_color(th.accent).cursor_pointer().on_click(() => this.openSetup()).child(t("island.noSourceConfigure"))];
-    else if (this.failed || d?.error) body = [div().text_size(11.5).text_color(th.ansi1).child(d?.error === t("err.denied") ? d.error : t("island.unavailable"))];
+    else if (d?.error === t("err.denied")) body = [v_flex().gap(6).items_start().child(div().text_size(11.5).text_color(th.accent).whitespace_normal().child(d.error))
+      .child(this.kit(th).button("cal-allow", t("island.allow"), () => { openPrivacy(); }, { kind: "soft", sm: true }))];
+    else if (this.failed || d?.error) body = [div().text_size(11.5).text_color(th.ansi1).child(t("island.unavailable"))];
     else if (!d) body = [div().text_size(11.5).text_color(th.dim).child(t("island.reading"))];
     else if (!d.events?.length) body = [div().text_size(11.5).text_color(th.dim).child(t("island.noEvent"))];
     else body = d.events.map(row);

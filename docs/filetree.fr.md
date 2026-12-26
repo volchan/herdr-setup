@@ -5,7 +5,7 @@
 L'arborescence de fichiers montre le dossier du terminal actif sous forme d'arbre à la façon d'un IDE : état git sur
 chaque fichier, nombre de lignes modifiées, résumé de la branche, recherche dans tout le dossier, aperçus, menu du clic
 droit pour copier des chemins, créer, supprimer ou envoyer des fichiers à l'agent, et glisser-déposer. Elle suit le
-pane actif d'un space à l'autre et d'une machine distante à l'autre.
+pane actif d'un espace à l'autre et d'une machine distante à l'autre.
 
 ![L'arborescence avec les couleurs git, les compteurs de lignes et un résumé de branche d'une ligne](images/filetree-tree.png)
 
@@ -64,7 +64,7 @@ Tous les libellés, ceux d'origine comme ceux ajoutés par le setup, suivent la 
     **Afficher les fichiers cachés (.)**), **Σ** (**Afficher les tailles** / **Afficher les dates**), et **Tout replier** ;
   - dans Récents : **Vider la liste**.
 
-Un dossier épinglé est libéré au changement de space.
+Un dossier épinglé est libéré au changement d'espace.
 
 ### Résumé de la branche
 
@@ -105,7 +105,7 @@ apk ; sur Windows, le zip officiel).
 **p** ou **Espace** sur un fichier (ou l'entrée **Aperçu** du menu) l'affiche dans le panneau : code coloré, Markdown
 rendu. L'en-tête a **‹** (**Retour à l'arbre (Échap)**), le chemin, **↗** (**Ouvrir avec l'app par défaut (o)**), **⧉** (**Copier
 le chemin**) et **@** (**Envoyer à l'agent**). Quand les fichiers s'ouvrent dans l'application par défaut ou une commande
-personnelle, les fichiers des spaces distants s'ouvrent ici à la place.
+personnelle, les fichiers des espaces distants s'ouvrent ici à la place.
 
 ### Menu du clic droit
 
@@ -115,7 +115,7 @@ Sur un fichier ou un dossier : **Aperçu formaté** (fichiers Markdown, dans un
 Neovim**, **Aperçu** (dans le panneau), **Ouvrir avec l'app par défaut**, **Afficher dans le Finder** (**Afficher dans
 le dossier** ailleurs que sous macOS), **Copier le chemin relatif**, **Copier le chemin absolu**, **Envoyer à
 l'agent** ; puis **Nouveau fichier…**, **Nouveau dossier…** ; puis **Supprimer…** (en rouge). Un fichier d'un
-space distant s'ouvre avec l'application par défaut de cet ordinateur : il est d'abord copié dans
+espace distant s'ouvre avec l'application par défaut de cet ordinateur : il est d'abord copié dans
 `~/.cache/herdr-filetree/<machine>/` (sur macOS, il est marqué comme téléchargé : Gatekeeper le vérifie avant que quoi
 que ce soit ne l'exécute). Une page web (`.html`) s'ouvre plutôt dans le navigateur de cet ordinateur, par un tunnel
 SSH vers un petit serveur web sur la machine (Python 3.7 ou plus récent) : les styles, scripts et images posés à côté
@@ -217,7 +217,7 @@ réglages exacts du hook.
 
 ## Dépannage
 
-- **« Aucun dossier »** : aucun terminal n'est actif et le space n'a pas de dossier. Cliquer dans un terminal.
+- **« Aucun dossier »** : aucun terminal n'est actif et l'espace n'a pas de dossier. Cliquer dans un terminal.
 - **« Impossible d'ouvrir ce dossier »** : le dossier n'existe plus ou n'est pas lisible.
 - **Pas de couleurs git** : le dossier n'est pas dans un dépôt git.
 - **Les fichiers s'ouvrent dans l'application par défaut au lieu d'un pane** (ou l'inverse) : vérifier `open` dans

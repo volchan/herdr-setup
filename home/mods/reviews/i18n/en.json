@@ -10,7 +10,7 @@
   "row.unreachableTip": "{machine} is not answering: kept from its last answer, checked again every 10 s",
   "row.started": "Started at {time}",
   "row.version": "plan v{n}",
-  "machine.local": "This computer",
+  "machine.local": "This machine",
   "title.plan": "Plan: {name}",
   "title.review": "Code review: {name}",
   "title.annotate": "Annotate {name}",

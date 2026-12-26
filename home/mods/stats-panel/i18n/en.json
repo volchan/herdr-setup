@@ -125,7 +125,7 @@
   "chip.req": "Required",
   "chip.drv": "Provided by the driver",
   "chip.waiting": "Waiting",
-  "sensors.never": "Don't ask again",
+  "sensors.never": "Hide from Overview",
   "sensors.openBrew": "Open brew.sh",
   "sensors.driversLoaded": "Drivers loaded, and at every boot:",
   "console.sudoPrompt": "[sudo] password:",
@@ -154,5 +154,7 @@
   "summary.text.other": "{machine}: {n} of {total} metrics on · reading every {s} s",
   "ago.s": "{n} s",
   "ago.min": "{n} min",
-  "ago.h": "{n} h"
+  "ago.h": "{n} h",
+  "dialog.detail": "Technical detail",
+  "dialog.backHerd": "Volchan's Herd"
 }

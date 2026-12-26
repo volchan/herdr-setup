@@ -32,7 +32,7 @@ One row per review, the one waiting longest first (rows of machines that stopped
   for a goal setup;
 - its title: "Plan: <the plan's first heading>", "Code review: <repository or pull request>", "Annotate <file>";
   hovering over it shows the full title and when it started;
-- the space it belongs to, the machine (**This computer** or the machine's name) and the agent (for example
+- the space it belongs to, the machine (**This machine** or the machine's name) and the agent (for example
   "Claude Code", with "plan v2" when the plan was revised);
 - how long it has been waiting (refreshed every 30 seconds);
 - **Approve or deny** (violet) when the agent waits for a decision (plans, goal setups, and reviews started with
@@ -77,6 +77,6 @@ None.
   on Windows, where a program's environment can't be read: Windows reviews are matched to a space by folder only.
 - **A row has no space**: no space is open on its folder on that machine, and its terminal isn't one Herdr shows.
 - **A remote review stays greyed**: its port isn't forwarded yet. The Forwarded ports block needs `ssh` to that
-  machine; when the same port is already used here, the review opens on the next free one.
+  machine; when the same port is already used or reserved here, the review opens on another free one.
 - **A review is missing**: its Plannotator process ended (the session file goes with it), or the machine is not
   connected in Herdr.

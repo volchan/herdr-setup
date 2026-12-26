@@ -13,13 +13,13 @@ Il fonctionne avec GitHub (via `gh`) et Azure DevOps (via `az`), sur cet ordinat
 
 - **Le panneau Pull requests** : dans la colonne de droite de la disposition islands, sous la saisie des temps et
   au-dessus du panneau Projet GitHub. Il peut être déplacé par son en-tête vers l'autre colonne latérale.
-- Il suit le terminal courant : le dossier du pane actif de l'onglet actif (ou le dossier du space), sur la machine du
-  space. Passer à un terminal d'un autre dépôt recharge la liste.
+- Il suit le terminal courant : le dossier du pane actif de l'onglet actif (ou le dossier de l'espace), sur la machine de
+  l'espace. Passer à un terminal d'un autre dépôt recharge la liste.
 - **La carte de survol** : survoler un instant la ligne d'une pull request. La carte s'ouvre à gauche du panneau.
 
 ## Prérequis
 
-- **git** sur la machine du space, et **Python 3** sur cet ordinateur (`python3` ; `python` sous Windows).
+- **git** sur la machine de l'espace, et **Python 3** sur cet ordinateur (`python3` ; `python` sous Windows).
 - Le remote `origin` du dépôt sur GitHub ou Azure DevOps.
 
 **GitHub** : la CLI GitHub, connectée.
@@ -61,9 +61,9 @@ et `https://org.visualstudio.com/project/_git/repo`.
 ### À relire
 
 - **À RELIRE** avec un compteur, et un sélecteur à droite :
-  - **Assignées** (par défaut) : « Seulement les PR où ma relecture est demandée, pour ce space » ;
-  - **Toutes** : « Toutes les PR ouvertes du dépôt, pour ce space ». La section s'appelle alors **AUTRES PR**.
-  - Le choix est conservé par space.
+  - **Assignées** (par défaut) : « Seulement les PR où ma relecture est demandée, pour cet espace » ;
+  - **Toutes** : « Toutes les PR ouvertes du dépôt, pour cet espace ». La section s'appelle alors **AUTRES PR**.
+  - Le choix est conservé par espace.
 - Triées par urgence : d'abord les nouveaux commits depuis le vote de l'utilisateur, puis les PR pas encore votées,
   puis celles en attente, refusées et validées.
 - Vide : **Rien à relire**.
@@ -156,7 +156,7 @@ Il n'y a pas de fenêtre de réglages ; les choix faits dans le panneau sont en
 | Réglage | Où | Par défaut |
 |---------|----|------------|
 | Méthode de merge par défaut | **Définir par défaut** dans une carte de survol | squash (ou la première méthode que le dépôt autorise quand squash ne l'est pas) |
-| À relire : Assignées ou Toutes | le sélecteur du panneau, par space | Assignées |
+| À relire : Assignées ou Toutes | le sélecteur du panneau, par espace | Assignées |
 
 ## Dépannage
 

@@ -5,11 +5,11 @@
 Plannotator est un outil de relecture pour les agents de code : un agent lui envoie un plan, un diff ou un document,
 et attend dans son terminal qu'une personne approuve, refuse ou commente dans le navigateur. Avec plusieurs agents et
 plusieurs machines, ces relectures passent facilement inaperçues. Le setup liste chaque relecture en attente, sur cet
-ordinateur et sur chaque machine distante à laquelle Herdr est connecté, et marque le space auquel elle appartient.
+ordinateur et sur chaque machine distante à laquelle Herdr est connecté, et marque l'espace auquel elle appartient.
 
 Il fait partie de la base : rien à installer à part [Plannotator](https://github.com/backnotprop/plannotator) lui-même.
 
-![Le bouton Relectures avec son compteur, et une tuile de space avec la marque violette de relecture](images/reviews-rail.png)
+![Le bouton Relectures avec son compteur, et une tuile d'espace avec la marque violette de relecture](images/reviews-rail.png)
 
 ## Où le trouver
 
@@ -17,8 +17,8 @@ Il fait partie de la base : rien à installer à part [Plannotator](https://git
   lorsqu'au moins une relecture attend. Il est violet, avec un compteur ; avec une seule relecture, son infobulle la
   nomme (« Plan : Ajouter l'export CSV, boutique, 4 min »). Il passe en ambre quand les seules relectures restantes
   appartiennent à des machines qui ne répondent plus.
-- **Tuiles des spaces** : une marque violette en forme de presse-papiers sur la tuile, dans la ligne du tiroir et sur
-  la carte du space, à la place de la marque d'activité de l'agent, tant qu'une relecture attend dans ce space ; la
+- **Tuiles des espaces** : une marque violette en forme de presse-papiers sur la tuile, dans la ligne du tiroir et sur
+  la carte de l'espace, à la place de la marque d'activité de l'agent, tant qu'une relecture attend dans cet espace ; la
   ligne indique **relecture en attente**. Un agent bloqué (marque rouge) reste prioritaire.
 
 Un clic sur le bouton ouvre la liste. Rien ne s'affiche quand aucune relecture n'attend.
@@ -34,7 +34,7 @@ répondent plus à la fin) :
   annotation, une cible pour un objectif ;
 - son titre : « Plan : <premier titre du plan> », « Revue de code : <dépôt ou pull request> », « Annoter <fichier> » ;
   le survol affiche le titre complet et l'heure de début ;
-- le space auquel elle appartient, la machine (**Cet ordinateur** ou le nom de la machine) et l'agent (par exemple
+- l'espace auquel elle appartient, la machine (**Cette machine** ou le nom de la machine) et l'agent (par exemple
   « Claude Code », avec « plan v2 » quand le plan a été révisé) ;
 - depuis combien de temps elle attend (actualisé toutes les 30 secondes) ;
 - **Approuver ou refuser** (violet) quand l'agent attend une décision (plans, objectifs, et relectures lancées avec
@@ -78,10 +78,10 @@ Aucun.
 
 - **Le bouton terminal est grisé** (« Terminal de l'agent introuvable ») : le terminal de l'agent est fermé, ou la
   relecture tourne sous Windows, où l'environnement d'un programme ne peut pas être lu : les relectures Windows sont
-  rattachées à un space par leur dossier seulement.
-- **Une ligne n'a pas de space** : aucun space n'est ouvert sur son dossier sur cette machine, et son terminal n'est pas
+  rattachées à un espace par leur dossier seulement.
+- **Une ligne n'a pas d'espace** : aucun espace n'est ouvert sur son dossier sur cette machine, et son terminal n'est pas
   un de ceux que Herdr affiche.
 - **Une relecture distante reste grisée** : son port n'est pas encore redirigé. Le bloc Ports redirigés a besoin de
-  `ssh` vers cette machine ; quand le même port est déjà utilisé ici, la relecture s'ouvre sur le suivant qui est libre.
+  `ssh` vers cette machine ; quand le même port est déjà utilisé ou réservé ici, la relecture s'ouvre sur un autre port libre.
 - **Une relecture manque** : son processus Plannotator s'est terminé (le fichier de session part avec lui), ou la
   machine n'est pas connectée dans Herdr.

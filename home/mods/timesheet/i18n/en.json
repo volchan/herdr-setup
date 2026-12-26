@@ -166,5 +166,7 @@
   "settings.checkedAgo": "checked {time}",
   "settings.ago.now": "just now",
   "settings.ago.min": "{n} min ago",
-  "settings.ago.h": "{n} h ago"
+  "settings.ago.h": "{n} h ago",
+  "dialog.detail": "Technical detail",
+  "dialog.backHerd": "Volchan's Herd"
 }

@@ -16,11 +16,11 @@ plusieurs, il les liste tous (Manygit) avec leur état.
 - Mod optionnel : l'installer depuis la [fenêtre Volchan's Herd](volchan-herd.fr.md) (**Graphe git**) s'il a été
   ignoré.
 
-Il suit le terminal actif : son dossier et sa machine (spaces distants compris).
+Il suit le terminal actif : son dossier et sa machine (espaces distants compris).
 
 ## Prérequis
 
-- git sur la machine du space.
+- git sur la machine de l'espace.
 - Manygit utilise `sh` et `find` (sous Windows, ceux de Git for Windows).
 - macOS, Linux ou Windows.
 

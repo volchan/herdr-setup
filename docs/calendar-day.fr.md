@@ -3,7 +3,7 @@
 [English](calendar-day.md)
 
 Le mod Calendrier du jour affiche les réunions de la journée en haut de la fenêtre Herdr : ce qui est en cours ou à venir,
-avec une petite frise de la journée. Il prévient avant chaque réunion par une petite fenêtre d'alerte, ouvre un
+avec une petite frise de la journée. Il prévient avant chaque réunion par une petite fenêtre d'alerte, peut ouvrir un
 résumé de la journée chaque matin et permet de rejoindre une visio en un clic. Les événements viennent du
 Calendrier macOS, de n'importe quelle adresse iCal (Google Agenda, Outlook.com, iCloud…) ou d'Outlook classique sous
 Windows, et ces sources peuvent se combiner.
@@ -17,13 +17,15 @@ Windows, et ces sources peuvent se combiner.
 - **La carte du jour** : survoler la barre. Elle se déploie sous la barre avec toute la journée.
 - **Détails d'un événement** : cliquer sur un événement dans la carte du jour, ou sur la barre quand elle affiche un
   événement.
-- **Programme du jour** : une fenêtre qui s'ouvre toute seule la première fois que Herdr passe au premier plan chaque
-  jour, à partir de 05:00.
+- **Programme du jour** : un résumé de la journée, désactivé par défaut. Avec **Programme du jour** activé dans les
+  Alertes des réglages, il s'ouvre la première fois que Herdr passe au premier plan chaque jour, à partir de 05:00.
+  `herdr-app do calendar-day.morning` l'ouvre à tout moment.
 - **Alertes** : de petites fenêtres dans le coin inférieur droit de la fenêtre Herdr, là où vont les notifications de
   Herdr.
 - **Réglages du calendrier** : l'engrenage de la carte du jour ou du Programme du jour, ou un clic sur la barre
   tant qu'elle indique **Configurer le calendrier**. La fenêtre Volchan's Herd propose aussi **Choisir les agendas**
-  tant qu'aucun agenda n'est configuré, et **Mods › Réglages des mods › Calendrier du jour** à tout moment.
+  tant qu'aucun agenda n'est configuré, et **Réglages** sur Calendrier du jour dans **Mods** à tout moment (même quand le bloc du calendrier
+  est masqué).
 
 ## Prérequis
 
@@ -34,6 +36,16 @@ Rien à installer. Il faut au moins une source d'événements :
 | Calendrier macOS | macOS | Autoriser Herdr à lire les calendriers quand macOS le demande (Réglages Système › Confidentialité et sécurité › Calendriers). Chaque compte ajouté à l'app Calendrier (iCloud, Google, Exchange…) en fait partie. |
 | Adresse iCal | macOS, Linux, Windows | L'adresse iCal de l'agenda (voir [Obtenir une adresse iCal](#obtenir-une-adresse-ical)). |
 | Outlook installé | Windows | Outlook classique (l'application de bureau). Le nouvel Outlook ne partage pas son agenda : utiliser plutôt son adresse iCal publiée. |
+
+La première source vient d'elle-même sur un Mac (Calendrier de macOS : macOS demande l'accès la première fois que
+Herdr le lit) et sur un PC avec Outlook classique (Outlook installé, rien à régler). Ailleurs (Linux, un PC sans
+Outlook classique), il n'y en a pas encore. Installé depuis Volchan's Herd, le mod ouvre ses réglages une fois à la fin
+de l'installation quand il n'a rien à montrer : sur **Sources** avec le champ d'adresse iCal prêt et la ligne « Google
+Agenda, Outlook, iCloud : coller l'adresse iCal de l'agenda. Fermer sans rien ajouter garde le mod installé », ou,
+quand macOS a refusé l'accès, avec **Ouvrir les réglages de confidentialité**. Pendant que macOS demande, le pied de
+Volchan's Herd indique « macOS demande l'accès à Calendrier ». L'en-tête des réglages a alors un lien
+**Volchan's Herd** qui ramène aux mods, comme chaque fois qu'ils s'ouvrent depuis là. Fermée sans réponse, la fenêtre ne revient pas : la barre indique
+**Configurer le calendrier**.
 
 Les sons d'alerte fonctionnent d'emblée sous macOS et Windows. Sous Linux, ils demandent `canberra-gtk-play` ou
 `paplay` (PulseAudio / PipeWire) :
@@ -64,7 +76,9 @@ sudo apt install pulseaudio-utils         # ou paplay
   - **Configurer le calendrier** : aucune source activée. Un clic ouvre les réglages.
   - **Calendrier indisponible** : toutes les sources ont échoué. Un clic ouvre les réglages, où chaque source dit
     pourquoi.
-  - **Accès au calendrier refusé** : macOS a refusé l'accès au Calendrier (voir [Dépannage](#dépannage)).
+  - **Accès au calendrier refusé** : macOS a refusé l'accès au Calendrier (voir [Dépannage](#dépannage)). Dans le
+    bloc du jour, il s'affiche dans la couleur d'accent (ce n'est pas une erreur) avec **Autoriser l'accès**, qui
+    ouvre les réglages de confidentialité de macOS sur Calendriers.
 - Les sources sont relues chaque minute tant que la fenêtre est visible, et aussitôt quand les réglages changent.
 
 ![États de la barre : en cours, bientôt, journée terminée, événement sur la journée seulement](images/calendar-day-bar-states.png)
@@ -96,9 +110,11 @@ sudo apt install pulseaudio-utils         # ou paplay
 
 ### Programme du jour (fenêtre du matin)
 
-- S'ouvre une fois par jour, la première fois que la fenêtre Herdr est visible après 05:00, une fois le calendrier lu
-  sans erreur. Si une autre fenêtre de réglages est ouverte, elle attend sa fermeture. L'ajout du premier agenda
-  l'affiche de nouveau pour la journée en cours.
+- Seulement avec **Programme du jour** activé dans les réglages (désactivé par défaut ; gardé activé pour un
+  calendrier dont le programme s'affichait déjà avant ce réglage). Il s'ouvre alors une fois par jour, la première
+  fois que la fenêtre Herdr est visible après 05:00, une fois le calendrier lu sans erreur. Si une autre fenêtre de
+  réglages est ouverte, il attend sa fermeture. L'ajout du premier agenda l'affiche de nouveau pour la journée en
+  cours.
 - En-tête : **Programme du jour**, la date complète et un résumé (« 4 rendez-vous · 3 h 45 en réunion », ou « aucun
   rendez-vous »), un engrenage (réglages) et un bouton de fermeture.
 - Les événements sur la journée sous forme de pastilles.
@@ -151,6 +167,7 @@ quelques secondes. Chaque réglage est une ligne, avec sa commande à droite.
   exemple masquer « Anniversaires »).
 - Boutons d'ajout : **Calendrier macOS** (macOS, quand il n'est pas encore ajouté), **Google Agenda**, **Adresse
   iCal** et **Outlook installé** (Windows ; grisé avec une explication quand Outlook classique est absent).
+- Accès macOS refusé : **Ouvrir les réglages de confidentialité** sous les sources.
 - Une même réunion trouvée dans deux sources (même titre et même début) n'est affichée qu'une fois. Les événements
   annulés sont ignorés.
 
@@ -185,6 +202,7 @@ calendar.google.com/… · vide pour la garder ». Cliquer sur **Tester et enre
   suivante »).
 - **Son** : « un son court avec chaque alerte ». Affiche « coupé dans les réglages de Herdr » quand les sons de Herdr
   sont désactivés.
+- **Programme du jour** : « s'ouvre chaque matin avec les rendez-vous du jour ». Désactivé par défaut.
 
 **Échap** ou le × ferme la fenêtre. Il n'y a pas de bouton Fermer.
 
@@ -246,8 +264,9 @@ adresse iCal est téléchargée au plus toutes les 10 minutes.
 ## Dépannage
 
 - **Configurer le calendrier** : aucune source n'est activée. Cliquer sur la barre et en ajouter une.
-- **Accès au calendrier refusé** (macOS) : l'accès au Calendrier a été refusé à Herdr. Ouvrir Réglages Système ›
-  Confidentialité et sécurité › Calendriers, donner l'accès complet à Herdr, puis attendre une minute ou rouvrir les
+- **Accès au calendrier refusé** (macOS) : l'accès au Calendrier a été refusé à Herdr. **Autoriser l'accès** (bloc du
+  jour) ou **Ouvrir les réglages de confidentialité** (réglages, sous les sources) ouvre Réglages Système ›
+  Confidentialité et sécurité › Calendriers : donner l'accès complet à Herdr, puis attendre une minute ou rouvrir les
   réglages.
 - **Calendrier indisponible** : toutes les sources ont échoué. Ouvrir les réglages : la ligne d'état de chaque source
   dit pourquoi.
@@ -270,8 +289,8 @@ adresse iCal est téléchargée au plus toutes les 10 minutes.
   fermer la boîte de dialogue et attendre une minute.
 - **Pas de son d'alerte** : vérifier le réglage de son de Herdr et l'interrupteur **Son**. Sous Linux, installer
   `canberra-gtk-play` ou `paplay`.
-- **Le Programme du jour ne s'est pas ouvert** : il ne s'ouvre qu'une fois par jour, après 05:00, quand le calendrier
-  a été lu sans erreur. Lancer `herdr-app do calendar-day.morning` pour le rouvrir.
+- **Le Programme du jour ne s'est pas ouvert** : il ne s'ouvre qu'avec **Programme du jour** activé dans les réglages,
+  une fois par jour, après 05:00, quand le calendrier a été lu sans erreur. Lancer `herdr-app do calendar-day.morning` pour le rouvrir.
 - **Une réunion manque** : vérifier que l'interrupteur de son agenda est activé sous sa source. Les participants ne
   s'affichent que pour les événements du Calendrier macOS.
 
@@ -281,6 +300,6 @@ calendar-day-bar-states.png: four crops of the bar stacked: in progress (AI work
 calendar-day-details.png: event details window for "Sprint review": When, Calendar "Work", Location, Organiser, Attendees (4) with accepted / declined / tentative marks, Notes with a Meet link, footer Close + Open the meeting. Fictive names only (Alex Martin, Sam Lee…).
 calendar-day-morning.png: Today's schedule window (`herdr-app do calendar-day.morning-demo`): "Monday, December 21 · 4 meetings · 3 h 45 in meetings", two all-day chips, four rows, the Team check-in row highlighted "Next · in 1 h 12 · video call" with a primary Join button, footer Open the calendar / Close.
 calendar-day-alert.png: two alerts side by side: "Client demo is starting" (45 min, video call; Join and Remind in 5 min) and the red overrun alert "Sprint review is running over" (Join the next one, Ignore).
-calendar-day-settings.png: Calendar settings window: subtitle "2 sources · 2 calendars shown", a macOS Calendar card (3 calendars, Acme and Releases on, Holidays off) and a turned-off Google iCal card "Acme team" with masked address, pencil and bin; switches on the right; add buttons row; Work hours row (09:00 – 18:00 on the right, no Apply); Alerts section with the four alert kinds indented under Meeting alerts, Sound off at the bottom; footer Esc to close only. 640 × 720, the body scrolls.
+calendar-day-settings.png: Calendar settings window: subtitle "2 sources · 2 calendars shown", a macOS Calendar card (3 calendars, Acme and Releases on, Holidays off) and a turned-off Google iCal card "Acme team" with masked address, pencil and bin; switches on the right; add buttons row; Work hours row (09:00 – 18:00 on the right, no Apply); Alerts section with the four alert kinds indented under Meeting alerts, Sound off at the bottom (the Today's schedule switch follows, below the fold); footer Esc to close only. 640 × 720, the body scrolls.
 calendar-day-settings-google.png: same window with the "New Google calendar" form open: Open Google Calendar button and help text, Name "Personal", Address filled with a fake masked Google address, status line "Personal: 4 events today" in green, buttons Cancel / Test and add.
 -->

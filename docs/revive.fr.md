@@ -7,7 +7,7 @@ machine ou de herdr-core : le nouveau shell du terminal reprend la même sessio
 sessions qui ont besoin d'une action, reprend les sessions perdues, dérive une session en cours ou arrêtée dans un
 nouveau pane ou un nouvel onglet (ou, pour Codex, dans un worktree Git séparé), garde des instantanés nommés d'un
 groupe de sessions et envoie un message à tous les agents avant un redémarrage. Ses réglages (installation, messages
-de redémarrage, version) sont un volet de la [fenêtre Volchan's Herd](volchan-herd.fr.md).
+de redémarrage, version) sont une section de la [fenêtre Volchan's Herd](volchan-herd.fr.md).
 
 ![La fenêtre Revive](images/revive-window.png)
 
@@ -16,7 +16,7 @@ de redémarrage, version) sont un volet de la [fenêtre Volchan's Herd](volchan-
 - **Cmd+Maj+R** sous macOS, **Ctrl+Maj+R** sous Windows et Linux : ouvre la fenêtre Revive.
 - Le bouton **Revive** au pied du rail ([islands](islands.fr.md)), affiché quand Revive est installé. Son icône, une
   flèche qui revient autour d'une horloge, est celle de Revive.
-- Ses réglages : le volet **Revive** de la fenêtre Volchan's Herd, **Revive settings** dans la palette de commandes
+- Ses réglages : la section **Revive** de la fenêtre Volchan's Herd, **Revive settings** dans la palette de commandes
   (le titre de l'entrée est en anglais, « réglages de Revive » la trouve aussi), ou **M** et le bouton Réglages de la
   fenêtre Revive.
 - Mod optionnel : à installer depuis la [fenêtre Volchan's Herd](volchan-herd.fr.md) (**Revive**).
@@ -41,7 +41,7 @@ précédente, ou ferme la fenêtre.
 
   Tous les agents sauf Claude Code sont indiqués comme expérimentaux par le projet d'origine. Muse n'est pas pris en
   charge sous Windows. Gemini n'est pas pris en charge.
-- Cet ordinateur uniquement : les sessions des spaces distants ne sont pas encore gérées.
+- Cet ordinateur uniquement : les sessions des espaces distants ne sont pas encore gérées.
 
 ## Origine et modifications du setup
 
@@ -52,7 +52,7 @@ restaurée) ; un nouveau message du moteur reste en anglais jusqu'à la fusion 
 repose aussi sur le verre de la fenêtre, comme les autres blocs, au lieu d'un gris plus clair. Le setup propose
 Revive comme mod optionnel et lie **Cmd+Maj+R** à son ouverture (**Ctrl+Maj+R** sous Windows et Linux).
 
-Le setup sort aussi les réglages de Revive de sa fenêtre, dans un volet Revive de la fenêtre Volchan's Herd : la
+Le setup sort aussi les réglages de Revive de sa fenêtre, dans une section Revive de la fenêtre Volchan's Herd : la
 vérification de l'installation et **Installer**, les messages d'après et d'avant redémarrage, et la version (voir
 [Réglages de Revive](#réglages-de-revive)). La fenêtre garde les sessions et les actions sur elles, dont **Prévenir
 les agents**, qui demande maintenant une confirmation montrant le message et les agents touchés. Le bandeau
@@ -78,7 +78,7 @@ Le pied de la fenêtre indique si Revive est prêt :
 
 Le pied de la fenêtre contient aussi **Prévenir les agents** (**P**, voir [Prévenir les
 agents](#prévenir-les-agents)) et **Actualiser** (**R**). Ensuite, une session est retenue dès son premier message.
-La même vérification, agent par agent, avec son propre **Installer**, se trouve dans le volet [Réglages de
+La même vérification, agent par agent, avec son propre **Installer**, se trouve dans la section [Réglages de
 Revive](#réglages-de-revive).
 
 ![Installation à compléter](images/revive-setup.png)
@@ -173,7 +173,7 @@ ordinateur uniquement ; les conversations restent chez chaque agent.
   (**Supprimer** après confirmation : « Supprimer cet instantané ? Les sessions restent intactes. »).
 - **Nouvel instantané** : un nom (1 à 80 caractères), les sessions actuelles qui seront enregistrées, et
   **Enregistrer l'instantané**.
-- **Voir** ouvre un instantané : chaque session avec son agent, son identifiant court, son space, son terminal, sa
+- **Voir** ouvre un instantané : chaque session avec son agent, son identifiant court, son espace, son terminal, sa
   branche Git, son modèle et son dossier, et un état (**À vérifier** avant une restauration).
 
 ![Un instantané ouvert](images/revive-snapshot.png)
@@ -183,7 +183,7 @@ ordinateur uniquement ; les conversations restent chez chaque agent.
   avec la raison (dossier absent ou peu sûr, données de session locales indisponibles, CLI de l'agent
   indisponible…), ou **Échec**. Une demande encore en attente peut être effacée avec **Effacer la demande en
   attente**, seulement si l'agent n'a pas démarré.
-- Depuis un space distant, la restauration est désactivée (« Passer sur un espace local pour restaurer. »).
+- Depuis un espace distant, la restauration est désactivée (« Passer sur un espace local pour restaurer. »).
 
 ### Dériver dans un worktree Git
 
@@ -209,15 +209,15 @@ cours sur cet ordinateur, comme au clavier. Une confirmation au-dessus du pied l
 message à 3 agents en cours ? », le message tel qu'il sera saisi et les agents touchés (« Claude Code dans acme-web ·
 wishlist, … »), avec **Annuler** (**Échap**) et **Envoyer** ; ouvrir **Instantanés** ou **Reprise** la ferme aussi.
 Les agents en attente d'une réponse sont ignorés. Le résultat liste les agents atteints, et ceux qui ne l'ont pas été
-avec la raison. Le message lui-même s'écrit dans le volet [Réglages de Revive](#réglages-de-revive).
+avec la raison. Le message lui-même s'écrit dans la section [Réglages de Revive](#réglages-de-revive).
 
 ![Prévenir les agents](images/revive-warn.png)
 
 ### Réglages de Revive
 
-Les réglages sont un volet de la [fenêtre Volchan's Herd](volchan-herd.fr.md#revive) : son entrée **Revive** de la barre latérale, **Revive
-settings** dans la palette de commandes, ou **M** et le bouton Réglages ici l'ouvrent (cette fenêtre se ferme). Le
-volet indique **Prêt, déjà actif** ou **Installation à compléter**, et contient :
+Les réglages sont une section de la [fenêtre Volchan's Herd](volchan-herd.fr.md#revive) : son entrée **Revive** de la barre latérale, **Revive
+settings** dans la palette de commandes, ou **M** et le bouton Réglages ici l'ouvrent (cette fenêtre se ferme). La
+section indique **Prêt, déjà actif** ou **Installation à compléter**, et contient :
 
 - **AGENTS ET SHELL** : chaque agent trouvé par Revive avec « Hooks en place », « Extension en place » ou « Plugin en
   place » (ou manquant, en ambre), les shells avec « Bloc de démarrage en place », et **Installer** tant que quelque
@@ -244,7 +244,7 @@ de Revive (dans Volchan's Herd). La fenêtre s'actualise toutes les 4 secondes t
 ## Réglages
 
 - **Auto** par terminal, et **Poursuivre** pour oh-my-pi, dans la fenêtre.
-- L'installation et les messages de redémarrage dans le volet [Réglages de Revive](#réglages-de-revive) de
+- L'installation et les messages de redémarrage dans la section [Réglages de Revive](#réglages-de-revive) de
   Volchan's Herd.
 - `REVIVE_AUTO=0` dans l'environnement désactive la reprise automatique partout.
 - Les messages de redémarrage sont gardés dans `~/.local/state/herdr-revive/messages.json` (seulement ce qui diffère
@@ -252,7 +252,7 @@ de Revive (dans Volchan's Herd). La fenêtre s'actualise toutes les 4 secondes t
 
 ## Dépannage
 
-- **« À compléter »** : cliquer sur **Installer** (dans le pied de la fenêtre ou dans le volet Réglages de Revive).
+- **« À compléter »** : cliquer sur **Installer** (dans le pied de la fenêtre ou dans la section Réglages de Revive).
   Recommencer après l'installation d'un nouvel agent.
 - **« Impossible de lancer Revive »** (note rouge) : Node.js n'est pas installé ou absent du `PATH` que Herdr voit.
   Installer Node.js 22 ou plus récent et redémarrer le terminal.
@@ -263,7 +263,7 @@ de Revive (dans Volchan's Herd). La fenêtre s'actualise toutes les 4 secondes t
   le terminal prêt.
 - **Boutons de dérivation désactivés sur une session arrêtée** : Revive n'a pas pu vérifier la conversation sur cet
   ordinateur (dossier déplacé, données de session absentes). Vérifier le dossier, puis **Actualiser**.
-- **Rien pour un space distant** : Revive ne fonctionne que sur cet ordinateur pour le moment.
+- **Rien pour un espace distant** : Revive ne fonctionne que sur cet ordinateur pour le moment.
 
 <!-- IMAGES:
 revive-window.png: the window with the green "2 sessions came back" strip, a focused Claude Code session Running (chips --model opus, buttons Fork right / Below / New tab), NEEDS ATTENTION with 2 sessions (Codex lost, Claude Code interrupted, Resume buttons), OTHER SESSIONS with 2 rows and Auto switches, footer "Ready 3 agents · zsh" with Warn the agents and Refresh, settings button in the header. Neutral folder and space names.

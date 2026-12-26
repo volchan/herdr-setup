@@ -6,21 +6,27 @@
 #   --lang fr|en                 the language (messages, mods); without it a first install in a terminal asks it,
 #                                with the system's preselected; otherwise the installed one, else the system's.
 # Asks nothing else, and nothing when not run from a terminal.
-# Exit codes: 0 done; 2 a person must do something first, said on a last line starting with "ACTION:"; 1 failure.
+# Exit codes: 0 done; 2 a person must do something first, said on a last line starting with "ACTION:" when stdout is
+# not a terminal (agents, scripts), as a sentence and the command to run again in a terminal; 1 failure.
 set -eu
 cd "$(dirname "$0")"
 os=$(uname -s)
 orig_path=$PATH
+again="./install.sh${*:+ $*}"
 export PATH="$HOME/.local/bin:$PATH"
 
 need() { command -v "$1" >/dev/null 2>&1; }
 # A Python 3 the setup can run: 3.9 or later.
 py_ok() { need python3 && python3 -c 'import sys; sys.exit(sys.version_info < (3, 9))' >/dev/null 2>&1; }
-action() { echo "ACTION: $*"; exit 2; }
-# A message of setup/i18n/<lang>.json (one line each, read without jq), {cmd} filled in.
+# A step only a person can do: sh.stop.<what> in a terminal, sh.action.<what> on an ACTION: line otherwise.
+action() {
+  if [ -t 1 ]; then echo; msg "sh.stop.$1" "${2:-}"; msg sh.runAgain "$again"; else echo "ACTION: $(msg "sh.action.$1" "${2:-}")"; fi
+  exit 2
+}
+# A message of setup/i18n/<lang>.json (one line each, read without jq), its {placeholder} filled in with $2.
 msg() {
   m=$(sed -n "s/^  \"$1\": \"\(.*\)\",\{0,1\}\$/\1/p" "setup/i18n/$lang.json" | sed 's/\\"/"/g; s/\\\\/\\/g')
-  case "$m" in *"{cmd}"*) m="${m%%\{cmd\}*}${2:-}${m#*\{cmd\}}" ;; esac
+  [ $# -ge 2 ] && case "$m" in *"{"*"}"*) m="${m%%\{*}$2${m#*\}}" ;; esac
   printf '%s\n' "$m"
 }
 sudo_ok() { [ "$(id -u)" = 0 ] || sudo -n true 2>/dev/null || [ -t 0 ]; }
@@ -35,7 +41,7 @@ installed=
 [ -f "$setup_json" ] && installed=$(sed -n 's/.*"lang": *"\([a-z]*\)".*/\1/p' "$setup_json" | head -n 1)
 if [ "$os" = Darwin ]; then sys=$(defaults read -g AppleLanguages 2>/dev/null | sed -n 's/^[ (]*"\{0,1\}\([a-z][a-z]\).*/\1/p' | head -n 1)
 else sys=${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}; fi
-case "$sys" in fr*|"") sys=fr ;; C*|POSIX*) sys=fr ;; *) sys=en ;; esac
+case "$sys" in fr*) sys=fr ;; *) sys=en ;; esac
 ask=
 case "$lang" in fr|en) ;; *) lang=${installed:-}; case "$lang" in fr|en) ;; *) lang=$sys; ask=1 ;; esac ;; esac
 case "${1:-}" in --list|--doctor|-h|--help) ask= ;; esac
@@ -69,8 +75,8 @@ set -- "$@" --lang "$lang"
 
 case "${1:-}" in --list|--doctor|-h|--help)
   # Only looks: without Python there is nothing to run, so it says what to do instead of failing.
-  need python3 && python3 -c 'import sys' >/dev/null 2>&1 || action "$(msg sh.action.python)"
-  py_ok || action "$(msg sh.action.pythonOld)"
+  need python3 && python3 -c 'import sys' >/dev/null 2>&1 || action python
+  py_ok || action pythonOld
   exec python3 setup/configure.py "$@" ;;
 esac
 
@@ -78,23 +84,23 @@ esac
 if ! need python3 || ! python3 -c 'import sys' >/dev/null 2>&1 || ! need git; then
   if [ "$os" = Darwin ]; then
     xcode-select --install >/dev/null 2>&1 || true
-    action "$(msg sh.action.clt)"
+    action clt
   fi
   pkgs="python3 git curl fontconfig"
   if need apt-get; then cmd="apt-get update && apt-get install -y $pkgs"
   elif need dnf; then cmd="dnf install -y $pkgs"
   elif need pacman; then pkgs="python git curl fontconfig"; cmd="pacman -Sy --noconfirm $pkgs"
   elif need zypper; then cmd="zypper install -y $pkgs"
-  else action "$(msg sh.action.pkgs)"
+  else action pkgs
   fi
-  sudo_ok || action "$(msg sh.action.sudo "$cmd")"
+  sudo_ok || action sudo "$cmd"
   as_root sh -c "$cmd"
 fi
-py_ok || action "$(msg sh.action.pythonOld)"
+py_ok || action pythonOld
 
 if ! need herdr-app; then
   msg sh.installingHerdr
-  need curl || action "$(msg sh.action.curl)"
+  need curl || action curl
   # Downloaded whole first: a cut connection must not run half a script.
   if t=$(mktemp) && curl -fsSL https://releases.herdr.dev/app/install.sh -o "$t" && sh "$t"; then r=0; else r=1; fi
   rm -f "$t"
@@ -107,5 +113,9 @@ python3 setup/configure.py "$@"
 for c in herdr-app hc; do
   if [ -x "$HOME/.local/bin/$c" ] && ! (PATH=$orig_path; command -v "$c" >/dev/null 2>&1); then msg sh.addPath; break; fi
 done
-herdr-app do layout.switch '{"name":"islands"}' >/dev/null 2>&1 || msg sh.openLayout
-msg sh.done
+keys=other; [ "$os" = Darwin ] && keys=mac
+herdr-app do layout.switch '{"name":"islands"}' >/dev/null 2>&1 || msg "sh.openLayout.$keys"
+echo
+msg sh.done "$(cat VERSION 2>/dev/null)"
+msg sh.next
+msg sh.back

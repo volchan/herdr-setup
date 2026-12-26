@@ -42,8 +42,22 @@ const PLANNOTATOR = "plannotator";
  * @typedef {Forwards & { up: boolean, checkedAt: number, baselined: boolean, target?: string, listFailed?: boolean,
  *   plannotator?: { folder: string | null, at: number } }} MachineState
  */
-// ponytail: P+1..P+8 probe for a Plannotator port already used here; a random free port if collisions show up.
-const MOVES = 8;
+// A Plannotator review whose port is taken here moves to P+1..P+MOVES, then to RANDOM picks in 20000-29999: Windows
+// reserves whole ranges of the dynamic ports (49152-65535) for Hyper-V and WSL, where Plannotator's free port often lands.
+const MOVES = 8, RANDOM = 8;
+
+/**
+ * The local ports to try for a remote port, in order: its own number; for a Plannotator review also the next MOVES,
+ * then RANDOM picks below the dynamic range.
+ * @param {number} p
+ * @param {boolean} plan
+ * @param {() => number} [rnd]
+ * @returns {number[]}
+ */
+function localPorts(p, plan, rnd = Math.random) {
+  if (!plan) return [p];
+  return [...Array.from({ length: MOVES + 1 }, (_, i) => p + i), ...Array.from({ length: RANDOM }, () => 20000 + Math.floor(rnd() * 10000))];
+}
 const BLOCK = "ports", PAD_Y = 10;
 // Coding agents' own servers (IDE bridges, local MCP) aren't the person's: every agent Herdr knows, by command and process name.
 // ssh listeners are forwards (this mod's own on a machine running Herdr) and devpod-cli's are its ssh proxy: forwarding them chains tunnels.
@@ -252,9 +266,9 @@ export default class PortForward extends View {
     for (const [p, { to, proc }] of ports) {
       // Failed ports are tried again on every listing: the one holding the local port (often another machine) may let go.
       if (st.forwarded.has(p)) continue;
-      // A dev server keeps its number here; a Plannotator review moves to the next free port (its page uses relative paths).
+      // A dev server keeps its number here; a Plannotator review moves to a free port (its page uses relative paths).
       let spec = null, local = p;
-      for (const q of proc === PLANNOTATOR ? Array.from({ length: MOVES + 1 }, (_, i) => p + i) : [p]) {
+      for (const q of localPorts(p, proc === PLANNOTATOR)) {
         const s = `127.0.0.1:${q}:${to}:${p}`;
         if ((await ssh("-O", "forward", "-L", s)).code === 0) { spec = s; local = q; break; }
       }

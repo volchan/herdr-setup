@@ -13,15 +13,15 @@ dans le cas contraire.
 
 - **Le panneau Projet** : dans la colonne de droite de la disposition islands, sous Pull requests. Il peut être
   déplacé par son en-tête vers l'autre colonne latérale.
-- Il suit le terminal courant : le dossier du pane actif de l'onglet actif (ou le dossier du space), sur la machine du
-  space.
+- Il suit le terminal courant : le dossier du pane actif de l'onglet actif (ou le dossier de l'espace), sur la machine de
+  l'espace.
 - Il s'affiche quand le dépôt est sur GitHub et a au moins un projet ouvert, ou quand l'accès à GitHub doit être
   réparé (pour le signaler). Sinon il se replie. Pour un dépôt déjà vu, il s'affiche ou se masque aussitôt.
 - **La carte d'élément** : survoler un élément. La carte s'ouvre à côté du panneau.
 
 ## Prérequis
 
-- **git** sur la machine du space, et **Python 3** sur cet ordinateur (`python3` ; `python` sous Windows).
+- **git** sur la machine de l'espace, et **Python 3** sur cet ordinateur (`python3` ; `python` sous Windows).
 - Le remote `origin` du dépôt sur github.com.
 - La CLI GitHub connectée **avec la portée `read:project`** :
 

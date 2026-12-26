@@ -52,7 +52,7 @@ for git, pull requests, calendars, machines, containers and more. It runs on mac
 | [GitHub project](docs/gh-project.md) | The GitHub Project board of the active repository | `gh` |
 | [DevPod controls](docs/devpod-controls.md) | Start, stop and rebuild DevPod workspaces | `devpod` |
 | [Forwarded ports](docs/port-forward.md) | Ports of remote machines, forwarded to this one | `ssh` |
-| [Today's calendar](docs/calendar-day.md) | Today's events, with a morning summary | an iCal address |
+| [Today's calendar](docs/calendar-day.md) | Today's events, with a morning summary | macOS Calendar, classic Outlook on Windows, or an iCal address |
 | [Atiméüs timesheet](docs/timesheet.md) | Monthly timesheet for Atiméüs, filled with Claude | Claude Code |
 | [Automatic titles](docs/auto-title.md) | Tab titles written from what the agent works on | |
 | [Revive](docs/revive.md) | Reopens agent sessions after a restart; snapshots, forks, reboot messages | |
@@ -61,88 +61,48 @@ for git, pull requests, calendars, machines, containers and more. It runs on mac
 
 ## Install
 
-### 1. Requirements
-
-Only git. The repository is public: cloning it and updating need no GitHub account. The installer adds the
-rest (Python, Herdr, the font).
-
-### 2. Clone and run the installer
-
-`<repository url>` is this repository's address, from the **Code** button on its GitHub page.
-
 **macOS / Linux**
 
 ```sh
-git clone <repository url> ~/herdr-setup
+git clone https://github.com/volchan/volchan-herd.git ~/herdr-setup
 ~/herdr-setup/install.sh
 ```
 
 **Windows** (PowerShell)
 
 ```powershell
-git clone <repository url> $HOME\herdr-setup; powershell -ExecutionPolicy Bypass -File $HOME\herdr-setup\install.ps1
+git clone https://github.com/volchan/volchan-herd.git $HOME\herdr-setup; powershell -ExecutionPolicy Bypass -File $HOME\herdr-setup\install.ps1
 ```
 
-No git on Windows? Run `winget install Git.Git`, then open a new PowerShell window. On a PC that runs an SSH server,
-Windows asks once for permission during the install: it adds the core guard (step 6 below).
+It installs Herdr when missing, then the base of the setup (islands layout, theme, font, base mods); the optional mods
+are chosen afterwards in Herdr, and the clone stays where it is, as updates go through it (moved or deleted, Volchan's
+Herd says so in red, with the command that puts it back). The Herdr config from
+before is backed up first and kept for good. To go back: Volchan's Herd › Backup › Uninstall.
 
-Keep the clone where it is: updates go through it.
-
-### 3. Pick the language
-
-The first step asks **Langue / Language**: choose with the arrow keys, then press Enter (the system language is preselected).
-It sets the language of the installer and of every mod in the setup, and is kept for updates.
-`--lang en` or `--lang fr` skips the question.
-
-### 4. What the installer does
-
-1. Installs what is missing: Herdr and herdr-core (official scripts from herdr.dev), git and Python 3
-   (on Windows, Git for Windows also brings `sh` and `bash`). It needs Python 3.9 or later and Herdr 0.1.21 or later
-   (`min_herdr` in `setup/mods.json`); with an older Herdr it stops and says to update it.
-2. Backs up the current Herdr folder (see [Backups](#backups-and-personal-files)). The first install replaces
-   `settings.json` and `keys.json` with the setup's and says so; the previous ones stay in that backup.
-3. Downloads the external mods from their original repositories, one line per mod
-   (`Downloading islands-agents from github.com/…`), and applies the setup's changes to them.
-4. Copies the base of the setup, installs the JetBrainsMono Nerd Font and switches Herdr to the islands layout.
-5. Lists the coding agents it finds (Claude Code, Codex, Copilot, Cursor, Gemini, OpenCode, Pi). Which ones the
-   setup works with is chosen in Herdr.
-6. Windows, on a PC that runs an SSH server (OpenSSH, service `sshd`): adds the core guard, with one Windows
-   permission prompt (UAC). After a reboot, Herdr on another machine can reconnect over SSH before anyone logs in and
-   start Herdr's core there, elevated and outside the desktop session; the desktop Herdr then cannot reach it ("cannot
-   access its pipe"). At each logon the Task Scheduler task **Herdr core guard** (elevated) stops a core that runs outside the
-   desktop session, then, when no core runs in the desktop session, runs **Herdr core start** (unelevated,
-   `bin/herdr-core-guard.ps1 -Start`), which starts it there: sessions can be resumed right after logon, without opening
-   Herdr first. The elevated task
-   runs only Windows' own programs with a command written at install: nothing in the Herdr folder, which the account
-   can change, runs elevated. One line in `%LOCALAPPDATA%\herdr-core\guard.log` each time it starts the core.
-   Updates ask nothing once the tasks are there (tasks from an older version are replaced once, with one prompt). Permission refused: the install goes on without the guard (see
-   [Troubleshooting](#troubleshooting)).
-
-It needs a network connection. Offline, it stops before changing anything.
-
-### Install with an agent
-
-Give this repository to a coding agent (such as Claude Code) and ask it to "install this setup". It follows
-[INSTALL.md](INSTALL.md), which runs without interactive questions and only asks for what the agent cannot do itself.
+Requirements, language, every step, the Windows core guard and the install by a coding agent:
+[docs/install.md](docs/install.md).
 
 ## First launch: the Volchan's Herd window
 
-After the install, open the **Volchan's Herd** window with the package icon at the bottom of the rail. The icon
-carries a small mark while something is left to do (agents to choose, settings, optional mods to decide; mods set to
-**Never** don't count; agents and mods even before the window was ever opened). The window opens on **Overview**,
-which lists what is left under **To do**, then what is already in place; a sidebar leads to each section (Agents,
-Connections, Browsers, Appearance, Revive, Mods, Machines, Backup). The window doesn't open by itself, except to follow an
-install still running after a reload, or to ask a new remote machine's agents.
+At the first Herdr launch after the install, the **Volchan's Herd** window opens once, on its welcome: the only
+window the setup ever opens by itself.
 
-![The Volchan's Herd window](docs/images/volchan-herd-welcome.png)
+![The welcome of Volchan's Herd](docs/images/volchan-herd-welcome.png)
 
-1. **Agents**: check the coding agents the setup should work with, and pick the main one.
-2. **Mods**: each card says what the mod does and what it needs. Choose **Install**, **Later** or
-   **Never** for each one; mods whose requirements are missing start on Later.
-3. Click **Install N mods**. The checked agents are recorded with them. The list tracks the install as it goes:
-   mods that come with the setup first, then each download, then the copy. Nothing restarts.
-4. When everything is installed, the footer says so. Open **Overview** from the sidebar: it shows what is
-   left to set up (connect GitHub, choose calendars…), each with its button.
+1. **Already done**: the islands layout, theme and font; the agents the installer found and applied (Claude Code as
+   the main one when it is there; **Change** leads to Agents); the backup of the config from before.
+2. **Mods offered for this Mac** (this PC, this machine): the recommended ones are checked: File tree, Git graph,
+   Machine stats, Claude Code session bar, Pull requests, Automatic titles, Revive, and Today's calendar on a Mac or
+   on a PC with classic Outlook. Each line says what the mod finds here or still needs; one whose requirements are
+   missing can't be checked.
+3. Click **Install N mods**: the full window opens on Mods and tracks the install (mods that come with the setup
+   first, then each download, then the copy). Nothing restarts. **Later** just closes: the mods stay in Mods.
+   Each installed mod can be removed later from Mods (**Remove**); its settings are kept for a reinstall.
+
+The window is then opened with the package icon at the bottom of the rail. The icon carries a small mark while
+something is left to do (a setting, new optional mods a version added, the setup folder gone). It opens on
+**Overview**, which lists what is left under **To do**, then what is already in place; a sidebar leads to each
+section (Agents, Connections, Browsers, Claude accounts, Appearance, Revive, Mods, Machines, Backup).
 
 ![Installing mods](docs/images/volchan-herd-install.png)
 
@@ -150,7 +110,7 @@ The window stays available afterwards: it is where to change agents, add a skipp
 See [docs/volchan-herd.md](docs/volchan-herd.md).
 
 Its **Browsers** section picks the browser that opens Herdr's links (Claude Code and Plannotator pages, forwarded
-ports, links from the mods), with exceptions by folder and machine; each machine that runs Herdr keeps its own list.
+ports, links from the mods), with rules by folder and machine; each machine that runs Herdr keeps its own list.
 Links Cmd-clicked (Ctrl-clicked) in a terminal are not covered: they open in the system browser.
 
 ## Updates
@@ -215,9 +175,9 @@ What the setup does with them:
   is installed, it also adds one line to the account's `CLAUDE.md`, so agents read a review's address instead of
   assuming a port: "Never pick or assume a Plannotator port: read the review's URL (`url`) in
   `~/.plannotator/sessions/<pid>.json`." A line that already mentions `~/.plannotator/sessions` or `PLANNOTATOR_PORT`,
-  edited or not, is left as it is and nothing is added. With several accounts, the Volchan's Herd window lists
-  them under Claude Code in [Agents](docs/volchan-herd.md#agents), each with a checkbox, all checked by default: the
-  setup goes into the checked ones and is taken out of the others. An account found later gets the settings at the
+  edited or not, is left as it is and nothing is added. In the Volchan's Herd window,
+  [Claude accounts](docs/volchan-herd.md#claude-accounts) gives each account a **Setup settings** switch, on by
+  default: off takes the setup's settings out of that account. An account found later gets the settings at the
   next install or update.
 - The [session bar](docs/session-bar.md) names the account a Claude Code session runs under (its organisation) when
   there are several.
@@ -243,9 +203,10 @@ link), in `~/.local/state/herdr/claude-accounts.json`.
 - A running Claude Code session keeps its account: the shells it starts (status line, hooks, its Bash tool) don't
   follow the folder they run in.
 - Another way that already picks the account by folder (direnv, mise, a hook in a shell profile, a tool such as
-  claudenv, the Claude Accounts mod) is named in [Agents](docs/volchan-herd.md#agents) and kept: its folders can be
-  copied into the rules, its files are not touched. Account swappers (which change who is signed in to one config
-  folder) leave the rules off by default: together, a folder can open on the wrong account.
+  claudenv, the Claude Accounts mod) is listed under **Already in place** in
+  [Claude accounts](docs/volchan-herd.md#claude-accounts) and kept: its folders can be copied into the rules, its files
+  are not touched. Account swappers (which change who is signed in to one config folder) are pointed out in amber:
+  used with rules, a folder can open on the wrong account.
 - An account given to a folder gets the setup's settings (`--claude-on`). fish is not covered.
 
 ## External mods
@@ -264,7 +225,7 @@ Run from the clone (`python` on Windows).
 | `install.sh` / `install.ps1` | First install, or reinstall the same mods |
 | `python3 setup/configure.py --list` | List the optional mods and their IDs |
 | `python3 setup/configure.py --add a,b` | Install these optional mods |
-| `python3 setup/configure.py --never a,b` | Stop offering these mods |
+| `python3 setup/configure.py --remove a,b` | Remove these optional mods (their settings are kept, for a reinstall) |
 | `python3 setup/configure.py --agents claude,codex --main claude` | Set the agents the setup works with |
 | `… --claude-accounts ~/.claude,~/.claude-work` | With `--agents`: the Claude Code accounts the setup goes into (see [Several Claude Code accounts](#several-claude-code-accounts)) |
 | `python3 setup/configure.py --claude-on ~/.claude-acme` | Add the setup's settings to these Claude Code accounts (the Claude accounts page runs it for an account given to a folder) |
@@ -279,8 +240,9 @@ request). An unknown option stops with a message before anything changes.
 
 ## Troubleshooting
 
-- **The installer stops with `ACTION:`**: it needs a manual step (a password, a system window). Complete it, then run
-  the same command again.
+- **The installer stops on a step for a person** (a password, a system window): it says which one, then the command
+  to run again. Run by an agent or a script (output not a terminal), the same step comes as a last line starting with
+  `ACTION:`.
 - **Windows, Claude Code session bar stays empty**: the original plugin `session-bar@herdr-mods` writes to
   `C:\c\Users\<name>\…`. The setup installs a fixed copy, `session-bar@herdr-setup`. If the original was installed by
   hand, run `claude plugin uninstall session-bar@herdr-mods`. Pass Windows paths to `claude` with `/`, not `\`.

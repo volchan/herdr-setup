@@ -2,8 +2,8 @@
 
 [English](stats-panel.md)
 
-Stats machine affiche en direct l'utilisation du CPU, de la mémoire et du disque de la machine sur laquelle tourne le
-space actif, cet ordinateur ou une machine distante, sous forme de trois petites jauges en haut de la fenêtre. Le
+Stats machine affiche en direct l'utilisation du CPU, de la mémoire et du disque de la machine sur laquelle tourne
+l'espace actif, cet ordinateur ou une machine distante, sous forme de trois petites jauges en haut de la fenêtre. Le
 survol ouvre une carte détaillée : température, ventilateurs, GPU, réseau, batterie et processus les plus gourmands,
 avec une courbe CPU sur 5 minutes. Quand les outils qui lisent les températures et les ventilateurs manquent, le mod
 propose de les installer.
@@ -15,13 +15,14 @@ propose de les installer.
 - **La barre de stats** : un îlot en haut de la colonne de gauche de la disposition en îlots, au-dessus de l'îlot
   Fichiers.
 - **La carte de survol** : survoler la barre ; la carte se déploie en dessous.
-- **Métriques affichées** : l'engrenage dans l'en-tête de la carte de survol, ou **Volchan's Herd › Mods ›
-  Réglages des mods › Stats machine** (elle s'ouvre sur la machine du space actif).
-- **Installer les capteurs** : s'ouvre d'elle-même une fois par jour quand un outil de capteur manque sur la machine.
-  Elle s'ouvre aussi depuis les boutons **Installer** de Métriques affichées et depuis **Installer les capteurs** dans
-  la fenêtre Volchan's Herd.
+- **Métriques affichées** : l'engrenage dans l'en-tête de la carte de survol, ou **Réglages** sur Stats machine dans
+  **Volchan's Herd › Mods** (les réglages de cette machine, même quand le bloc des stats est masqué ; le lien
+  **Volchan's Herd** de l'en-tête y ramène).
+- **Installer les capteurs** : ne s'ouvre jamais d'elle-même. Elle s'ouvre depuis les boutons **Installer** de
+  Métriques affichées et depuis **Installer les capteurs** dans la fenêtre Volchan's Herd (Aperçu et Connexions, tant
+  qu'un outil de capteur manque).
 
-La barre suit le space actif : après le passage à un space d'une autre machine, elle lit aussitôt cette machine.
+La barre suit l'espace actif : après le passage à un espace d'une autre machine, elle lit aussitôt cette machine.
 
 ## Prérequis
 
@@ -61,7 +62,7 @@ machine virtuelle ou un conteneur, puis :
 - Jusqu'à trois jauges, chacune une icône, une fine barre et un pourcentage : **CPU** (vert), **Mémoire** (accent),
   **Disque** (le disque système). Une métrique désactivée dans les réglages disparaît de la barre.
 - Les couleurs avertissent : ambre à partir de 80 %, rouge à partir de 95 % (la valeur devient rouge aussi).
-- Une icône de serveur à gauche signifie que le space actif est sur une machine distante.
+- Une icône de serveur à gauche signifie que l'espace actif est sur une machine distante.
 - Pendant l'arrivée de la première lecture, les jauges sont estompées avec un reflet lumineux qui les parcourt.
 - La bordure s'allume au survol.
 - La lecture se fait toutes les 2 secondes par défaut (de 1 à 5 s, voir [Réglages](#réglages)) et se met en pause quand la
@@ -95,7 +96,7 @@ machine virtuelle ou un conteneur, puis :
 
 ### Métriques affichées
 
-La fenêtre s'applique à la machine du space actif (aussi quand elle s'ouvre depuis Volchan's Herd) ; chaque machine
+La fenêtre s'applique à la machine de l'espace actif (aussi quand elle s'ouvre depuis Volchan's Herd) ; chaque machine
 garde ses propres choix. La ligne sous le titre compte les métriques actives (« 8 métriques actives sur 12 »), puis
 affiche « Appliqué, déjà actif » quelques secondes après un changement. Chaque changement est enregistré aussitôt.
 
@@ -138,7 +139,7 @@ affiche « Appliqué, déjà actif » quelques secondes après un changement. 
 
 ### Installer les capteurs
 
-Cette fenêtre s'ouvre d'elle-même au plus une fois par jour et par machine tant qu'un outil de capteur manque et peut être installé.
+Cette fenêtre s'ouvre seulement sur un clic (voir plus haut), jamais d'elle-même.
 La ligne sous le titre donne l'état (« 2 outils manquants », « installation en cours », « tout est installé »,
 « rien à installer », « Homebrew requis », « 1 en échec ») ; la machine, son système et son architecture
 (« VM » ou « conteneur » le cas échéant) sont à droite du titre.
@@ -150,13 +151,13 @@ La ligne sous le titre donne l'état (« 2 outils manquants », « installati
 - Machine virtuelle ou conteneur : une seule carte **Machine virtuelle** (ou **Conteneur**), « Aucun capteur matériel à
   lire ici : aucun outil à installer », et aucun bouton d'installation.
 - macOS sans Homebrew : une carte **Homebrew** dit qu'il est nécessaire et renvoie vers brew.sh ; le bouton principal
-  devient **Ouvrir brew.sh**. Herdr n'installe pas Homebrew lui-même ; la fenêtre revient à la prochaine ouverture.
+  devient **Ouvrir brew.sh**. Herdr n'installe pas Homebrew lui-même.
 - Une note par système sous les cartes. Linux : le terminal s'ouvre sur la machine et sudo y demande le mot de passe ;
   sur un serveur virtuel, les capteurs manquent souvent même après l'installation. Windows : après l'installation,
   lancer LibreHardwareMonitor en administrateur et le laisser tourner.
-- Boutons : **Ne plus demander** (la fenêtre ne s'ouvre plus d'elle-même pour cette machine) et **Installer**
-  (principal). Pendant l'exécution : **Installation…**. **Échap** ou le × ferme la fenêtre : elle revient le
-  lendemain.
+- Boutons : **Masquer de l'Aperçu** (la ligne **Installer les capteurs** de Volchan's Herd devient une ligne discrète
+  pour cette machine) et **Installer** (principal). Pendant l'exécution : **Installation…**. **Échap** ou le × ferme
+  la fenêtre.
 - **Sortie**, la console d'installation, s'affiche sous les outils : un onglet par outil avec son état, le nombre de lignes,
   **Copier** (puis **Copié**), et la sortie colorée, qui suit la fin sauf défilement vers le haut. Une ligne de résultat clôt
   chaque exécution (« macmon installé », « iSMC en échec (code 1) »).
@@ -179,7 +180,7 @@ La ligne sous le titre donne l'état (« 2 outils manquants », « installati
 |---------|----|------------|
 | Métriques affichées | Métriques affichées, par machine | toutes actives sauf **IP publique** |
 | Fréquence de lecture | Métriques affichées, par machine | 2 s |
-| Fenêtre des capteurs | **Ne plus demander** dans Installer les capteurs | s'ouvre une fois par jour tant qu'un outil manque |
+| Ligne des capteurs dans Volchan's Herd | **Masquer de l'Aperçu** dans Installer les capteurs | affichée tant qu'un outil manque |
 
 Les réglages sont conservés dans l'état partagé de Herdr (`~/.config/herdr-app/shared.json`, clés `stats.metrics` et
 `stats.sensors`).
@@ -198,8 +199,6 @@ Les réglages sont conservés dans l'état partagé de Herdr (`~/.config/herdr-a
 - **L'installation a échoué** : ouvrir l'onglet de la console de l'outil et lire la sortie ; **Copier** la place dans
   le presse-papiers. Corriger la cause (réseau, verrou du gestionnaire de paquets, mot de passe) et cliquer sur
   **Réessayer**.
-- **La fenêtre des capteurs s'ouvre sans cesse** : la fermer avec **Échap** (elle revient une fois par jour) ou
-  cliquer sur **Ne plus demander**. Avec Homebrew absent sous macOS, elle revient à chaque lancement tant que Homebrew n'est pas installé.
 - **IP publique absente** : la métrique est désactivée par défaut ; activer **IP publique**. Elle nécessite `curl` et
   l'accès à api.ipify.org.
 

@@ -24,6 +24,8 @@ const TONE = { success: "ansi2", failed: "ansi1", warning: "ansi3", working: "wo
 const FOOT_H = 55;
 // How long the state line says "Applied, already active" after a change.
 export const APPLIED_MS = 3000;
+// The message cards whose "Technical detail" is unfolded, by their detail text.
+const unfolded = new Set();
 
 /**
  * Theme tokens and their tints are #rrggbb(aa) strings; the element methods want them as Color.
@@ -60,6 +62,16 @@ export function openDialog(width, height, p = {}) {
 }
 /** @returns {null} */
 export const closeDialog = () => closeOverlay(props().overlay);
+/**
+ * Volchan's Herd on one of its sections, at its full size (960 x 720, within the app less 40 px); this dialog makes way.
+ * @param {string} page
+ * @returns {void}
+ */
+export function openHerd(page) {
+  const width = Math.min(960, viewportW() - 40);
+  openOverlay({ mod: "volchan-herd", kind: "dialog", width, height: Math.min(720, viewportH() - 40), props: { page, width } });
+  closeDialog();
+}
 /** @returns {null} */
 export const markDialog = () => { const modal = props()?.overlay; if (modal) setShared("ui.modal", { mod: DIALOG_MOD, modal }); return null; };
 /** @returns {void} */
@@ -68,11 +80,11 @@ export const unmarkDialog = () => { if (/** @type {ModalMark | null} */ (shared(
 export const dialogOpen = () => Boolean(/** @type {ModalMark | null} */ (shared("ui.modal"))?.modal);
 
 /**
- * close(cx): what × does; esc, toClose, closeTip: the words.
+ * close(cx): what × does; esc, toClose, closeTip, detail ("Technical detail" of a message card): the words.
  * @param {Theme} th
- * @param {{ close: (cx: Context) => void, esc: string, toClose: string, closeTip: string }} words
+ * @param {{ close: (cx: Context) => void, esc: string, toClose: string, closeTip: string, detail?: string }} words
  */
-export function dialogKit(th, { close, esc, toClose, closeTip }) {
+export function dialogKit(th, { close, esc, toClose, closeTip, detail: detailWord = "" }) {
   const line = th.foreground + "14";
   /** @type {(_e: unknown, cx: Context) => void} */
   const stop = (_e, cx) => cx.stop_propagation();
@@ -91,11 +103,12 @@ export function dialogKit(th, { close, esc, toClose, closeTip }) {
     .child(typeof glyph === "string" ? icon(glyph, 13, th.dim) : glyph);
 
   /**
-   * tile: an icon tile left of the title; right: controls before ×; meta: a mono line beside the title.
-   * @param {{ title: string | Element, state?: string | null, tone?: string, stateMark?: string | null, meta?: string | null, tile?: string | null, right?: Child[] }} o
+   * tile: an icon tile left of the title; right: controls before ×; meta: a mono line beside the title; back: a ghost
+   * link before × to the window this one was opened from (Volchan's Herd).
+   * @param {{ title: string | Element, state?: string | null, tone?: string, stateMark?: string | null, meta?: string | null, tile?: string | null, right?: Child[], back?: { label: string, go: (cx: Context) => void } | null }} o
    * @returns {Element}
    */
-  const head = ({ title, state, tone = th.muted, stateMark = null, meta = null, tile: tileIcon = null, right = [] }) => h_flex().id(`${DIALOG_MOD}-head`).flex_none().px(20).pt(18).pb(16).gap(12).items_start()
+  const head = ({ title, state, tone = th.muted, stateMark = null, meta = null, tile: tileIcon = null, right = [], back = null }) => h_flex().id(`${DIALOG_MOD}-head`).flex_none().px(20).pt(18).pb(16).gap(12).items_start()
     .border_b(1).border_color(hex(line))
     .when(Boolean(tileIcon), (el) => el.child(tile(tileIcon, 38, th.accent)))
     .child(v_flex().flex_1().min_w(0).gap(2)
@@ -104,6 +117,9 @@ export function dialogKit(th, { close, esc, toClose, closeTip }) {
         .child(div().min_w(0).truncate().text_size(12.5).text_color(hex(tone)).child(state ?? ""))))
     .when(Boolean(meta), (el) => el.child(div().flex_none().pt(6).font_family(MONO).text_size(10.5).text_color(hex(th.dim)).child(meta)))
     .child(h_flex().flex_none().gap(10).items_center().children(right.filter(Boolean))
+      .when(Boolean(back), (el) => el.child(div().id(`${DIALOG_MOD}-back`).h(26).px(10).flex().items_center().rounded(8).text_size(12).font_semibold()
+        .text_color(hex(th.muted)).cursor_pointer().hover((s) => s.text_color(hex(th.foreground)).bg(hex(th.hover)))
+        .on_mouse_down("left", stop).on_click((_e, cx) => { cx.stop_propagation(); back.go(cx); }).child(back.label)))
       .child(iconButton(`${DIALOG_MOD}-x`, icon("x", 14, th.muted), closeTip, (cx) => close(cx), 28)));
 
   /** @type {(...actions: (Child | Child[])[]) => Element} */
@@ -216,23 +232,36 @@ export function dialogKit(th, { close, esc, toClose, closeTip }) {
     .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); input.focus(); })
     .child(Input.new(input).flex_1().text_size(12.5).text_color(hex(th.foreground)).when(mono, (el) => el.font_family(MONO)));
 
+  // A message card's raw error: a ghost "Technical detail" row that unfolds it, mono 10.5 dim.
+  /** @type {(id: string, detail: string) => Element} */
+  const detailFold = (id, detail) => {
+    const open = unfolded.has(detail);
+    return v_flex().gap(4)
+      .child(h_flex().id(id).flex_none().gap(4).items_center().text_size(11.5).text_color(hex(th.dim)).cursor_pointer()
+        .hover((s) => s.text_color(hex(th.foreground))).on_mouse_down("left", stop)
+        .on_click((_e, cx) => { cx.stop_propagation(); if (open) unfolded.delete(detail); else unfolded.add(detail); cx.notify(); })
+        .child(icon(open ? "chevron-down" : "chevron-right", 12, th.dim)).child(detailWord))
+      .when(open, (el) => el.child(div().font_family(MONO).text_size(10.5).line_height("15px").whitespace_normal().text_color(hex(th.dim)).child(detail)));
+  };
+
   /**
-   * Red for a failure, amber for something to do or that recovers by itself. tip: the raw error (tooltip);
-   * extra: elements under the text.
+   * Red for a failure, amber for something to do or that recovers by itself. tip: a tooltip; extra: elements under
+   * the text; detail: the raw error, folded under "Technical detail".
    * @param {string} color
    * @param {string} state a state mark
    * @param {string} title
    * @param {string | Element | null} [text]
-   * @param {{ tip?: string | null, extra?: Child[] }} [o]
+   * @param {{ tip?: string | null, extra?: Child[], detail?: string | null }} [o]
    * @returns {Element}
    */
-  const message = (color, state, title, text = null, { tip = null, extra = [] } = {}) => h_flex().flex_none().gap(10).items_start().px(12).py(10).rounded(8).bg(hex(color + "14")).border_1().border_color(hex(color + "40"))
+  const message = (color, state, title, text = null, { tip = null, extra = [], detail = null } = {}) => h_flex().flex_none().gap(10).items_start().px(12).py(10).rounded(8).bg(hex(color + "14")).border_1().border_color(hex(color + "40"))
     .when(Boolean(tip), (el) => el.tooltip(tip))
     .child(div().pt(1).child(mark(state, 14)))
     .child(v_flex().flex_1().min_w(0).gap(3)
       .child(div().text_size(11.5).font_semibold().whitespace_normal().text_color(hex(color)).child(title))
       .when(Boolean(text), (el) => el.child(div().text_size(11.5).line_height("16px").whitespace_normal().text_color(hex(th.muted)).child(text)))
-      .children(extra.filter(Boolean).map((x) => div().mt(5).child(x))));
+      .children(extra.filter(Boolean).map((x) => div().mt(5).child(x)))
+      .when(Boolean(detail), (el) => el.child(div().mt(5).child(detailFold(`${DIALOG_MOD}-detail-${title}`, String(detail))))));
 
   return { MONO, line, mark, icon, tile, chip, head, footer, frame, label, section, help, sub, para, card, list, row, nested, toggle, button, iconButton, segmented, field, message };
 }

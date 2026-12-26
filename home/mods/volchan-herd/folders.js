@@ -198,7 +198,7 @@ export default {
 
   /** The form whose explorer is shown (Esc folds it before closing the window). @this {VolchanHerd} @returns {{ fx?: Explorer | null } | null} */
   fxOwner() {
-    const o = this.section === "browsers" ? this.br?.form : this.section === "claude" ? this.ca?.form : this.section === "agents" ? this.ca?.step : null;
+    const o = this.section === "browsers" ? this.br?.form : this.section === "claude" ? this.ca?.form : null;
     return o?.fx ? o : null;
   },
 

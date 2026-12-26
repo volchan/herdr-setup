@@ -661,7 +661,7 @@ export default class ModUpdates extends View {
   // selection), the agent's panel, the hints, the way to Volchan's Herd.
   pieces() {
     const th = /** @type {Theme} */ (theme()), close = () => closeDialog();
-    const k = dialogKit(th, { close: () => close(), esc: t("footer.esc"), toClose: t("footer.toClose"), closeTip: t("header.close") });
+    const k = dialogKit(th, { close: () => close(), esc: t("footer.esc"), toClose: t("footer.toClose"), closeTip: t("header.close"), detail: t("dialog.detail") });
     const { MONO: mono, mark, icon, tile, chip, button, sub, para, label: lbl, section: sec, message, iconButton, footer: footerBar } = k;
     // The kit's hairline: a #rrggbbaa colour it types as a plain string.
     const line = /** @type {Color} */ (k.line);

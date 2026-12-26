@@ -32,5 +32,10 @@ assert.equal(menuIcon("pane.split", { direction: "down" }), "mods/workspace-chro
 assert.equal(menuIcon("pane.split", { direction: "right" }), "mods/workspace-chrome/panel-right.svg");
 assert.equal(menuIcon("worktree"), "mods/workspace-chrome/git-branch.svg");
 assert.equal(menuIcon("something.else"), "mods/workspace-chrome/terminal.svg");
+// "Claude account…": Claude Code in the cached agents list of the space's machine ("" = this one).
+const claudeKnown = pull(/function claudeKnown[\s\S]*?\n}\n/, "claudeKnown");
+const known = { "": [{ key: "claude", installed: true }], "build-box": [{ key: "codex", installed: true }, { key: "claude", installed: false }] };
+assert.ok(claudeKnown(null, known) && claudeKnown(undefined, known));
+assert.ok(!claudeKnown("build-box", known) && !claudeKnown("homelab", known) && !claudeKnown(null, null));
 for (const name of Object.values(OWN_ICONS)) assert.ok(fs.existsSync(new URL(`./${name}.svg`, import.meta.url)), name);
 console.log("menu check: ok");

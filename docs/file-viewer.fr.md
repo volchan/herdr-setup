@@ -3,7 +3,7 @@
 [English](file-viewer.md)
 
 La visionneuse de fichiers ouvre un fichier dans un pane à côté du terminal, en lecture seule : du code avec coloration
-syntaxique, du Markdown rendu, ou une image. Elle fonctionne aussi pour les fichiers des spaces distants. Elle fait
+syntaxique, du Markdown rendu, ou une image. Elle fonctionne aussi pour les fichiers des espaces distants. Elle fait
 partie de la base du setup.
 
 ![Un fichier TypeScript et un fichier Markdown côte à côte](images/file-viewer-code.png)
@@ -39,7 +39,7 @@ Windows et Linux).
 - **Markdown** (`.md`, `.markdown`, `.mdx`) : rendu, sélectionnable, avec défilement.
 - **Images** (png, jpg, jpeg, gif, webp, bmp, ico, svg, avif) : ajustées au pane.
 - **Gros fichiers** : coupés après 400 000 caractères, avec « … (fichier tronqué) » à la fin.
-- **Fichiers distants** : le texte est lu via Herdr sur la machine du space ; les images sont d'abord copiées avec
+- **Fichiers distants** : le texte est lu via Herdr sur la machine de l'espace ; les images sont d'abord copiées avec
   `scp` (en mode SFTP : un nom avec des espaces ou des caractères spéciaux du shell est pris tel quel ; par la
   connexion de la carte Ports quand elle est active).
 - **Dossiers protégés sur macOS** : les fichiers de Téléchargements, Documents ou Bureau sont lus via herdr-core, et

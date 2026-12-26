@@ -104,9 +104,9 @@
   "list.nothing": "Rien à relire",
   "list.loading": "Chargement…",
   "scope.assigned": "Assignées",
-  "scope.assignedTip": "Seulement les PR où ma relecture est demandée, pour ce space",
+  "scope.assignedTip": "Seulement les PR où ma relecture est demandée, pour cet espace",
   "scope.all": "Toutes",
-  "scope.allTip": "Toutes les PR ouvertes du dépôt, pour ce space",
+  "scope.allTip": "Toutes les PR ouvertes du dépôt, pour cet espace",
   "header.listAt": "Liste de {time}",
   "header.failedAt": " · échec à {time}",
   "action.rejectBody": "Changements demandés"

@@ -3,7 +3,7 @@
 [Français](calendar-day.fr.md)
 
 Today's calendar shows the day's meetings at the top of the Herdr window: what is on now or next, with a small
-timeline of the day. It gives a warning before each meeting with a small alert window, opens a summary of the day
+timeline of the day. It gives a warning before each meeting with a small alert window, can open a summary of the day
 each morning, and joins a video call in one click. Events come from macOS Calendar, from any iCal address
 (Google Calendar, Outlook.com, iCloud…) or from classic Outlook on Windows, and can be mixed.
 
@@ -15,11 +15,13 @@ each morning, and joins a video call in one click. Events come from macOS Calend
   pull requests panels. This is the main entry point.
 - **The day card**: hover over the bar. It drops down under the bar with the whole day.
 - **Event details**: click an event in the day card, or click the bar when it shows an event.
-- **Today's schedule**: a window that opens by itself the first time Herdr is in the foreground each day, from 05:00.
+- **Today's schedule**: a summary of the day, off by default. With **Today's schedule** on in the settings' Alerts, it
+  opens the first time Herdr is in the foreground each day, from 05:00. `herdr-app do calendar-day.morning` opens it
+  at any time.
 - **Alerts**: small windows in the bottom-right corner of the Herdr window, where Herdr's notifications go.
 - **Calendar settings**: the gear in the day card or in Today's schedule, or a click on the bar while it says
   **Set up the calendar**. The Volchan's Herd window also offers **Choose calendars** while no calendar is set up, and
-  **Mods › Mod settings › Today's calendar** at any time.
+  **Settings** on Today's calendar in **Mods** at any time (even when the calendar block is hidden).
 
 ## Requirements
 
@@ -30,6 +32,15 @@ Nothing to install. At least one source of events is needed:
 | macOS Calendar | macOS | Allow Herdr to read the calendars when macOS asks (System Settings › Privacy & Security › Calendars). Every account added to the Calendar app (iCloud, Google, Exchange…) is included. |
 | iCal address | macOS, Linux, Windows | The calendar's iCal address (see [Getting an iCal address](#getting-an-ical-address)). |
 | Installed Outlook | Windows | Classic Outlook (the desktop app). The new Outlook does not share its calendar: use its published iCal address instead. |
+
+The first source comes by itself on a Mac (macOS Calendar: macOS asks for access the first time Herdr reads it) and
+on a PC with classic Outlook (Installed Outlook, nothing to set up). Elsewhere (Linux, a PC without classic Outlook)
+there is none yet. Installed from Volchan's Herd, the mod opens its settings once at the end of the install when it
+has nothing to show: on **Sources** with the iCal address field ready and the line "Google Calendar, Outlook,
+iCloud: paste the calendar's iCal address. Closing without adding keeps the mod installed", or, when macOS refused
+the access, with **Open privacy settings**. While macOS asks, Volchan's Herd's footer says "macOS asks for access
+to Calendar". The settings' header then has a **Volchan's Herd** link back to the mods, as whenever they open from there. Closed without an answer,
+the window doesn't come back: the bar says **Set up the calendar**.
 
 Alert sounds play out of the box on macOS and Windows. On Linux they need `canberra-gtk-play` or `paplay`
 (PulseAudio / PipeWire):
@@ -59,7 +70,9 @@ sudo apt install pulseaudio-utils         # or paplay
   - **Reading…**: first load.
   - **Set up the calendar**: no source turned on. A click opens the settings.
   - **Calendar unavailable**: every source failed. A click opens the settings, where each source says why.
-  - **Calendar access denied**: macOS refused access to Calendar (see [Troubleshooting](#troubleshooting)).
+  - **Calendar access denied**: macOS refused access to Calendar (see [Troubleshooting](#troubleshooting)). In the
+    day block it shows in the accent colour (not an error) with **Allow access**, which opens macOS's privacy
+    settings on Calendars.
 - Sources are read again every minute while the window is visible, and immediately when the settings change.
 
 ![Calendar bar states: in progress, starting soon, workday over, all-day event only](images/calendar-day-bar-states.png)
@@ -91,9 +104,10 @@ sudo apt install pulseaudio-utils         # or paplay
 
 ### Today's schedule (morning window)
 
-- Opens once a day, the first time the Herdr window is visible after 05:00, once the calendar has been read
-  without error. If another settings window is open, it waits for it to close. Adding the first calendar shows it
-  again for the current day.
+- Only with **Today's schedule** on in the settings (off by default; kept on for a calendar whose schedule already
+  showed before the setting existed). It then opens once a day, the first time the Herdr window is visible after
+  05:00, once the calendar has been read without error. If another settings window is open, it waits for it to
+  close. Adding the first calendar shows it again for the current day.
 - Header: **Today's schedule**, the full date and a summary ("4 meetings · 3 h 45 in meetings", or "no
   meetings"), a gear (settings) and a close button.
 - All-day events as chips.
@@ -143,6 +157,7 @@ Each setting is a row with its control on the right.
   hide "Birthdays").
 - Add buttons: **macOS Calendar** (macOS, when not added yet), **Google Calendar**, **iCal address**, and
   **Installed Outlook** (Windows; greyed out with an explanation when classic Outlook is missing).
+- macOS access refused: **Open privacy settings** under the sources.
 - The same meeting found in two sources (same title and start) is shown once. Cancelled events are skipped.
 
 **Adding an iCal address**
@@ -172,6 +187,7 @@ leave empty to keep it". Click **Test and save**.
 - **10 min before**, **1 min before**, **At the start**, **Overrun** ("when the current meeting runs into the next
   one").
 - **Sound**: "a short sound with each alert". Shows "turned off in Herdr's settings" when Herdr's sounds are off.
+- **Today's schedule**: "opens each morning with the day's events". Off by default.
 
 **Esc** or the × closes the window. There is no Close button.
 
@@ -232,8 +248,9 @@ is downloaded at most every 10 minutes.
 ## Troubleshooting
 
 - **Set up the calendar**: no source is turned on. Click the bar and add one.
-- **Calendar access denied** (macOS): Herdr was refused access to Calendar. Open System Settings › Privacy &
-  Security › Calendars, give Herdr full access, then wait a minute or reopen the settings.
+- **Calendar access denied** (macOS): Herdr was refused access to Calendar. **Allow access** (day block) or **Open
+  privacy settings** (settings, under the sources) opens System Settings › Privacy & Security › Calendars: give Herdr
+  full access, then wait a minute or reopen the settings.
 - **Calendar unavailable**: every source failed. Open the settings: each source's status line says why.
 - Messages while testing an address:
   - **Paste the calendar's iCal address**: the Address field is empty.
@@ -252,8 +269,8 @@ is downloaded at most every 10 minutes.
   dialog and wait a minute.
 - **No alert sound**: check Herdr's sound setting and the **Sound** switch. On Linux, install `canberra-gtk-play`
   or `paplay`.
-- **Today's schedule did not open**: it opens only once a day, after 05:00, when the calendar was read without
-  error. Run `herdr-app do calendar-day.morning` to open it again.
+- **Today's schedule did not open**: it opens only with **Today's schedule** on in the settings, once a day, after
+  05:00, when the calendar was read without error. Run `herdr-app do calendar-day.morning` to open it again.
 - **A meeting is missing**: check that its calendar's switch is on under its source. Attendees are only shown for
   macOS Calendar events.
 
@@ -263,6 +280,6 @@ calendar-day-bar-states.png: four crops of the bar stacked: in progress (AI work
 calendar-day-details.png: event details window for "Sprint review": When, Calendar "Work", Location, Organiser, Attendees (4) with accepted / declined / tentative marks, Notes with a Meet link, footer Close + Open the meeting. Fictive names only (Alex Martin, Sam Lee…).
 calendar-day-morning.png: Today's schedule window (`herdr-app do calendar-day.morning-demo`): "Monday, December 21 · 4 meetings · 3 h 45 in meetings", two all-day chips, four rows, the Team check-in row highlighted "Next · in 1 h 12 · video call" with a primary Join button, footer Open the calendar / Close.
 calendar-day-alert.png: two alerts side by side: "Client demo is starting" (45 min, video call; Join and Remind in 5 min) and the red overrun alert "Sprint review is running over" (Join the next one, Ignore).
-calendar-day-settings.png: Calendar settings window: subtitle "2 sources · 2 calendars shown", a macOS Calendar card (3 calendars, Acme and Releases on, Holidays off) and a turned-off Google iCal card "Acme team" with masked address, pencil and bin; switches on the right; add buttons row; Work hours row (09:00 – 18:00 on the right, no Apply); Alerts section with the four alert kinds indented under Meeting alerts, Sound off at the bottom; footer Esc to close only. 640 × 720, the body scrolls.
+calendar-day-settings.png: Calendar settings window: subtitle "2 sources · 2 calendars shown", a macOS Calendar card (3 calendars, Acme and Releases on, Holidays off) and a turned-off Google iCal card "Acme team" with masked address, pencil and bin; switches on the right; add buttons row; Work hours row (09:00 – 18:00 on the right, no Apply); Alerts section with the four alert kinds indented under Meeting alerts, Sound off at the bottom (the Today's schedule switch follows, below the fold); footer Esc to close only. 640 × 720, the body scrolls.
 calendar-day-settings-google.png: same window with the "New Google calendar" form open: Open Google Calendar button and help text, Name "Personal", Address filled with a fake masked Google address, status line "Personal: 4 events today" in green, buttons Cancel / Test and add.
 -->

@@ -74,7 +74,7 @@ full list; a quick pass toward the window edge doesn't open it. It folds back wh
 shows:
 
 - **Spaces** and a **+** button;
-- with remote machines, one group per machine: **This computer** or the machine name, its state when it is not
+- with remote machines, one group per machine: **This machine** or the machine name, its state when it is not
   connected (for example "asleep", "unreachable"), a **+** to create a space there, a connected / offline mark, and a
   chevron to collapse the group. An empty connected machine offers **New space there**; a machine still loading shows
   **Loading…**;
@@ -99,7 +99,7 @@ the name appears next to the icon. Resting on them unfolds the drawer, the same 
 |--------|-------|-------|
 | **Reviews** (clipboard with a check; labelled "3 reviews waiting", or with a single review its title, space and age) | The [reviews list](reviews.md). Only shown while a Plannotator review waits. | Violet, with a count; amber when the only reviews left belong to machines that stopped answering |
 | **Containers** (orbit icon for OrbStack, Docker mark otherwise; labelled with the runtime and its version, e.g. "OrbStack 2.2.5") | The [Containers window](containers.md) for the shown space's machine. Only shown when that machine has Docker. | Accent dot and "{runtime} {version} available" when an OrbStack, Docker Desktop or Docker Engine update is out |
-| **Volchan's Herd** | The [Volchan's Herd window](volchan-herd.md); its Appearance section holds the [wallpaper](wallpaper.md) settings | Accent icon and a small mark while something is left: agents not chosen yet, settings to do, optional mods still to decide (**Never** doesn't count), even if the window was never opened |
+| **Volchan's Herd** | The [Volchan's Herd window](volchan-herd.md); its Appearance section holds the [wallpaper](wallpaper.md) settings | Accent icon and a small mark while something is left: settings to do, optional mods a new version added and not shown yet, the setup folder gone, even if the window was never opened. It opens by itself once, on its welcome, at the first launch after a first install |
 | **Revive** | The [Revive window](revive.md). Only shown when Revive is installed. | |
 | **Updates** | The [Updates window](mod-updates.md) | Accent icon and a number badge when updates are waiting |
 | **Add a machine** | Herdr's dialog to add a remote machine over SSH | |
@@ -211,9 +211,9 @@ A small menu opens at the pointer. Each item shows its keyboard shortcut when it
 - **Space menu** (right-click a space tile or row): **Rename**; when the space's folder is in a git repository, **New
   worktree** and **Open a worktree**; when it is a linked worktree, **Remove the worktree**; in a git repository,
   **Clean up branches…** (opens the [branch clean-up](branch-cleanup.md) dialog); then **Browser…** (opens
-  [Volchan's Herd › Browsers](volchan-herd.md#browsers) with an exception for the space's folder); **Claude account…**
-  when the space's machine has Claude account rules by folder, with the account new agents there get on the right
-  (amber "{account}, not signed in" when it has no login; opens
+  [Volchan's Herd › Browsers](volchan-herd.md#browsers) with a rule for the space's folder); **Claude account…**
+  when the space's machine has Claude Code (or Claude account rules by folder), with the account new agents there get
+  on the right once its rules are read (amber "{account}, not signed in" when it has no login; opens
   [Volchan's Herd › Claude accounts](volchan-herd.md#claude-accounts) on the folder's rule); then **Close space**
   (red, Herdr asks for confirmation). The worktree items open Herdr's worktree dialog. They and Clean up branches…
   appear a moment after the menu opens, once git has answered.
@@ -307,7 +307,7 @@ islands-rail-foot.png: the drawer open on the rail foot, labels visible (Docker 
 islands-topbar.png: the top bar alone: space name "acme-shop", tabs "auth refactor" (active, with x), "release notes" (waiting mark), "flaky tests" (done mark), "server", then +, and on the right the Commands box with ⇧⌘P.
 islands-pane-headers.png: a tab split in two: left Claude Code pane header "Claude Code · Refactor auth middleware", ~/code/acme-shop, working mark; right zsh pane in ~/code/acme-shop/packages/server, hovered so the four buttons show; the left pane focused with its outline.
 islands-changes.png: the Files island on the Changes tab for a demo repo: 5 files (one A new, three M, one D), +/- counts, the first file's diff shown, commit message typed in the field, Commit enabled. The segment shows "Changes 5".
-islands-menu-space.png: the space menu opened on a space in a git repository: Rename (Shift F2 chip), New worktree, Open a worktree, Clean up branches…, Browser…, Close space in red; keyboard highlight on New worktree.
+islands-menu-space.png: the space menu opened on a space in a git repository: Rename (Shift F2 chip), New worktree, Open a worktree, Clean up branches…, Browser…, Claude account… (Claude Code on that machine), Close space in red; keyboard highlight on New worktree.
 islands-toast.png: two notifications stacked: the info "Volchan's Herd update" with Open and its time bar, and a red error notification without bar.
 islands-drag.png: mid-drag of the Pull requests block: the dashed outline in the left column under the Files island, a ghost card of the block (no pointer shown).
 -->

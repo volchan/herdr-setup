@@ -65,7 +65,7 @@ Une petite carte avec un point de couleur, **Auto Title**, **Échap**, une ligne
 ![La fenêtre contextuelle avec une mise à jour](images/auto-title-update.png)
 
 **Installer**, **Mettre à jour vers** ou **Réinstaller** ouvre un onglet de terminal nommé « Installation d'Auto Title » (sur cet
-ordinateur, même si un space distant est affiché). Il affiche « Downloading Auto Title {version} » avec une barre de
+ordinateur, même si un espace distant est affiché). Il affiche « Downloading Auto Title {version} » avec une barre de
 progression, vérifie le téléchargement, installe le service, puis ferme son onglet. Pendant ce temps, la fenêtre
 contextuelle indique « Installation de {version} dans un nouvel onglet… ». En cas d'échec, l'onglet affiche la raison et « Press Enter to
 close. », et la fenêtre contextuelle affiche l'erreur au-dessus de son bouton, par exemple **L'installation a échoué.** ou

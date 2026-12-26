@@ -524,7 +524,7 @@ export default class BranchCleanup extends View {
   /** @param {import("gpui-kit").Context} _cx */
   render(_cx) {
     const th = /** @type {Theme} */ (theme());
-    const k = dialogKit(th, { close: () => closeDialog(), esc: t("esc"), toClose: t(this.step === "confirm" ? "toBack" : "toClose"), closeTip: t("closeTip") });
+    const k = dialogKit(th, { close: () => closeDialog(), esc: t("esc"), toClose: t(this.step === "confirm" ? "toBack" : "toClose"), closeTip: t("closeTip"), detail: t("dialog.detail") });
     const view = this.step === "confirm" ? this.renderConfirm(k, th) : this.step === "result" ? this.renderResult(k, th) : this.renderList(k, th);
     return view.track_focus(this.keys).on_key_down((e, cx) => this.key(e, cx));
   }

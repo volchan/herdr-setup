@@ -38,8 +38,7 @@ again: never an empty window. **Esc**, the **x** button or a click on the dimmed
 
 - The setup, installed with its installer (a clone of the setup repository), Python 3.9 or later and git.
 - A network connection: the setup repository and the original repositories of the external mods are fetched from GitHub.
-  The setup repository is private, so this machine needs a GitHub login for git (`gh auth login`, then
-  `gh auth setup-git`).
+  Both are public: no GitHub account is needed.
 - Resolving a conflict with an agent needs one of the coding agents chosen in the
   [Volchan's Herd window](volchan-herd.md).
 - macOS, Linux or Windows.
@@ -56,7 +55,7 @@ again: never an empty window. **Esc**, the **x** button or a click on the dimmed
 ### Header
 
 - The title **Updates** (with the **Publisher** chip and its key icon on the publishing computer; tooltip: "This
-  computer signs Volchan's Herd: it publishes the setup, it doesn't update it") and a headline coloured by state, for
+  machine signs Volchan's Herd: it publishes the setup, it doesn't update it") and a headline coloured by state, for
   example **Everything is up to date**, **Version 2026.12.21.1 is available**, **1 conflict to merge before updating**,
   **3 updates available, 1 check failed**, **1 conflict, 2 updates ready**, **Claude Code is resolving kanban**,
   **Setup applied, already active**, **The check failed**.
@@ -74,13 +73,13 @@ is in the footer.
 - **What changes**: the changelog of every version in between, in the setup's language. A note that starts with an
   area ("Docker: …") shows the area as a small label.
 - **New with this version** / **Offered mods**: the optional mods offered, each with what it does. They are
-  installed, put off or refused in the Mods section of the [Volchan's Herd window](volchan-herd.md); an update leaves
-  them offered. When there is no new version but mods are offered, the main button is **Choose in Volchan's Herd**.
+  checked and installed in the Mods section of the [Volchan's Herd window](volchan-herd.md), where each one is new until
+  that list has been shown. When there is no new version but mods are offered, the main button is **Choose in Volchan's Herd**.
 - **Changes made here**: the setup files edited locally, external mods included, shown even before a new version is
   out (also while checking, from the last check). They are kept and merged with the new version.
-- Footer: **Update to {latest}** ("Backup first, nothing restarts"), and **Open the catalogue**, which opens the
-  [Volchan's Herd window](volchan-herd.md). When everything is up to date, the button is **Close** and a line
-  "The N other setup mods are in the catalogue." opens the catalogue too.
+- Footer: **Update to {latest}** ("Backup first, nothing restarts"), and **Open Mods**, which opens the
+  [Volchan's Herd window](volchan-herd.md) on Mods. When everything is up to date, the button is **Close** and a line
+  "The N other mods of the setup are in Mods." opens Mods too.
 - **Updating…**: "Backup, then apply. Nothing restarts". **Applied**: "Applied, already active, without restarting
   Herdr. Backup kept", the mods added by this version under **Added by this version**, and the files changed here
   that were kept and merged.
@@ -214,11 +213,11 @@ The same checks are available from the command line: `python3 setup/configure.py
 
 ## Troubleshooting
 
-- **"The setup can't be checked"** with "Access to the setup repository denied": the repository is private and this
-  machine has no GitHub login for git. Run `gh auth login`, then `gh auth setup-git`, then **Check again**.
-- **"This mod's origin isn't responding"** (red card, **Check failed**): the mod's original repository did not respond
-  within 30 seconds. The last known state is kept and the other mods are not touched. Click **Retry** in a moment.
-  The error detail under the card can be in French.
+- **"The setup can't be checked"** with "GitHub isn't answering": GitHub or the network did not respond. The check runs
+  again by itself 2 minutes later; **Check again** tries at once.
+- **"This mod's origin isn't responding"** (red card, **Check failed**): "{repo} didn't answer" within 30 seconds. The
+  last known state is kept and the other mods are not touched. Click **Retry** in a moment. Git's own message is under
+  **Technical detail** on the card; it can be in French.
 - **Update all stays disabled**: open each mod marked **To review** so its code is shown once.
 - **"Conflict in …"** and no agent: install one of the supported agents, choose it in the
   [Volchan's Herd window](volchan-herd.md), then come back. Alternatively, merge the files by hand.
@@ -228,7 +227,7 @@ The same checks are available from the command line: `python3 setup/configure.py
   Run the installer again from the clone.
 
 <!-- IMAGES:
-mod-updates-setup.png: install view, whole window (1200x799, app 1500x940), English: Volchan's Herd 2026.12.20.22 -> 2026.12.21.1, "2 versions, 1 mod offered", What changes with notes for two versions (area labels), New with this version: port-forward listed, with the note to choose in Volchan's Herd's Mods section, Changes made here listing one file; footer "Backup first, nothing restarts", Open the catalogue, Update to 2026.12.21.1.
+mod-updates-setup.png: install view, whole window (1200x799, app 1500x940), English: Volchan's Herd 2026.12.20.22 -> 2026.12.21.1, "2 versions, 1 mod offered", What changes with notes for two versions (area labels), New with this version: port-forward listed, with the note to choose in Volchan's Herd's Mods section, Changes made here listing one file; footer "Backup first, nothing restarts", Open Mods, Update to 2026.12.21.1.
 mod-updates-install-conflict.png: install view with a local conflict: header "1 conflict to merge before updating", "1 file to merge first", the amber conflict card first (file, Resolve with Claude Code), What changes below; footer "Merge the file changed here first" and Update to ... disabled.
 mod-updates-review.png: publisher view, whole window: Publisher chip, "1 conflict, 1 update ready", list To handle (2): kanban (conflict in main.js), notes (Reviewed), Up to date (9) with every mod listed; notes selected: origin line acme-tools/herdr-notes, commits | files side by side, the diff marked Reviewed; footer "kanban is set aside, the rest can go ahead", "Update all (1)".
 mod-updates-diff.png: the detail pane of notes (publisher view): subtitle "3 files changed at the origin, 2 setup changes kept, 1 touched on both sides", Update, origin line, What changes (3 commits) | Files icons/pin.svg new / main.js merged / search.js new, the coloured diff with the Reviewed eye mark.

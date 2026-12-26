@@ -178,7 +178,7 @@ export default {
       if (r.failed && !x.busy && !res) {
         const known = knownMeta(r);
         return [paneHead(r.name, para(t("mod.checkFailed"), th.ansi1), button(`mu-recheck-${r.name}`, t("mod.retry"), recheck, { kind: "soft", icon: "rotate-ccw", off: Boolean(r.checking) }), "failed"),
-          message(th.ansi1, "failed", t("mod.originDown"), t("mod.originDownText", { error: helperText(r.failed) })),
+          message(th.ansi1, "failed", t("mod.originDown"), t("mod.originDownText", { repo: this.upstream?.[r.name]?.repo ? repoName(this.upstream[r.name].repo) : r.name }), { detail: helperText(r.failed) }),
           ...(known ? [sec(t("mod.lastKnown"), h_flex().gap(8).items_center().child(mark(r.update ? "refresh" : "success", 13)).child(para(t("mod.lastKnownKept", { known }))))] : []),
           ...originSecs(r)];
       }

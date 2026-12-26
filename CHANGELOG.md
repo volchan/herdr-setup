@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026.12.26.1
+- Guided first launch: the Volchan's Herd window opens once after install, agents already set, recommended mods pre-checked, one button
+Reversible mods: an Install checkbox and a Remove button on every mod (its settings are kept), Later and Never are gone, Settings opens the mod's window with a way back to Volchan's Herd
+Agents and Claude accounts: Agents shows only agents, accounts and folder rules live in Claude accounts, a page shown only where Claude Code is found
+Fewer interruptions: no dialog when a remote space opens, no daily sensors prompt, Today's schedule behind a setting
+Installer: English unless the system is in French, a final summary, removing a mod (--remove), a missing setup folder named with the command to restore it
+Requirements computed on each machine (this Mac, this PC, this machine) with the install command, calendar on Outlook by default on a PC, one word per thing, an Install page in the docs
+Ports: a Plannotator review avoids the port ranges Windows reserves
+
 ## 2026.12.25.2
 - Claude accounts by folder: a Claude accounts page in Volchan's Herd (an account per folder, subfolders included, remote machines too, with a folder explorer), "Claude account…" in a space's menu, the choice in Agents; other tools that already pick the account are found and kept, a running Claude Code session keeps its account
 Reviews: Plannotator reviews waiting on every machine, in a rail button, with a violet mark on their space; each review takes a free port and goes through the Ports mod

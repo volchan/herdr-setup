@@ -72,7 +72,8 @@ Herdr, forwards each one over ssh, and lists them: one click opens the port in t
 
 - A review page of the Plannotator tool opens in the browser automatically when it appears. It is recognised by its
   program, whatever its port (each review takes a free one). When that port is already in use on this computer, the
-  page opens on the next free one (up to 8 further) and its chip shows both, `:52114 → :52115`.
+  page opens on the next free one (up to 8 further, then a free one between 20000 and 29999: Windows reserves whole
+  ranges of high ports for Hyper-V and WSL) and its chip shows both, `:52114 → :52115`.
 - A program that left its terminal (Plannotator's server, a background agent) is still found on Linux and macOS, by the
   terminal it came from. On a Windows machine only the programs still under Herdr's core are found.
 - A remote machine can ask this computer to open a claude.ai or console.anthropic.com page: write the address on its own

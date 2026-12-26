@@ -97,5 +97,7 @@
   "reason.submodules": "It has submodules: remove it from its own space menu",
   "reason.checkedOut": "Checked out in a worktree",
   "reason.notMerged": "Not fully merged",
-  "reason.terminals": "The space's terminals haven't stopped yet: scan again in a moment"
+  "reason.terminals": "The space's terminals haven't stopped yet: scan again in a moment",
+  "dialog.detail": "Technical detail",
+  "dialog.backHerd": "Volchan's Herd"
 }

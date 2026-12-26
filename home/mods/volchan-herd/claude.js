@@ -1,10 +1,10 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex, InputState } from "gpui-base";
-import { theme, exec, readTextFile, machines, spaces, run, props, checking, appHome, window } from "herdr";
+import { theme, exec, readTextFile, spaces, run, props, checking, appHome, window } from "herdr";
 import { t } from "./i18n.js";
 import { APPLIED_MS } from "./dialog.js";
-import { machineWord, failure } from "./herd.js";
-import { readJson } from "./setup.js";
+import { machineWord, failure, setupLock } from "./herd.js";
+import { readJson, lastLine } from "./setup.js";
 import { claudeAccounts, findAccount, sameAccount, readRules, writeRules, ruleFor, realFolder, otherWays, homeOf, signIn, signInArgv, norm, depth, within, absolute } from "./claude-accounts.js";
 
 // Volchan's Herd's Claude accounts section: per machine, its Claude Code accounts (signed in or not, the default one)
@@ -39,7 +39,6 @@ import { claudeAccounts, findAccount, sameAccount, readRules, writeRules, ruleFo
  * @property {string | null} error
  */
 /** The add / edit form; key: the edited rule's folder (norm), null for a new one; dir: the account picked (null: none). @typedef {{ machine: string | null, dir: string | null, key: string | null, space: string | null, error: string | null, busy?: boolean, fx?: Explorer | null }} CaForm */
-/** The Agents step's rules (S1): on (null: not chosen yet), the account of each folder row, the other folders' one, keep or copy another way, one account's Yes, the folder explorer open under row fxRow. @typedef {{ on: boolean | null, rows: number, dirs: (string | null)[], other: string | null, way: "keep" | "import", yes: boolean, fx?: Explorer | null, fxRow?: number }} CaStep */
 /**
  * The section's state.
  * @typedef {object} CaState
@@ -55,12 +54,12 @@ import { claudeAccounts, findAccount, sameAccount, readRules, writeRules, ruleFo
  * @property {RuleHit | { bad: true } | null} tryRes
  * @property {number} tryGen
  * @property {string | null} typing the input with the keyboard
- * @property {CaStep} step
+ * @property {boolean} [setupBusy] a "Setup settings" switch is being applied
+ * @property {string | null} [setupError] what configure.py said when it failed
  * @property {{ folder: string, machine: string | null, space: string | null } | null} prefill from a space's menu, applied once the rules are read
  */
-/** The section's fields on the view. @typedef {{ ca: CaState, caFolder: InputState, caTry: InputState, caName: InputState, caRows: InputState[], caNewName: InputState, caNewDir: InputState, caNewFolder: InputState }} ClaudeState */
+/** The section's fields on the view. @typedef {{ ca: CaState, caFolder: InputState, caTry: InputState, caName: InputState }} ClaudeState */
 
-const MAX_ROWS = 3;
 /** @param {string | null | undefined} m @returns {string} */
 const keyM = (m) => m ?? "";
 /** @param {string} name @returns {string} */
@@ -72,7 +71,6 @@ export default {
   initClaude() {
     const pre = props()?.prefill;
     this.ca = { machine: null, by: {}, form: null, creating: null, savedAt: 0, signedAt: 0, error: null, note: null, removing: null, tryRes: null, tryGen: 0, typing: null,
-      step: { on: null, rows: 1, dirs: [null, null, null], other: null, way: "keep", yes: false },
       prefill: props()?.page === "claude" && pre?.folder ? { folder: pre.folder, machine: pre.machine ?? null, space: pre.space ?? null } : null };
     if (this.ca.prefill) this.ca.machine = this.ca.prefill.machine;
     if (checking()) this.ca.by[""] = { accounts: [], cfg: { default: "", rules: [] }, raw: null, home: "/", ways: [], source: null, loading: false, error: null };
@@ -86,14 +84,9 @@ export default {
     this.caFolder = typed("folder", InputState.new({ placeholder: "~/code" }));
     this.caTry = typed("try", InputState.new({ placeholder: "~/code" }));
     this.caName = typed("name", InputState.new({ placeholder: "Acme" }));
-    this.caRows = [0, 1, 2].map((i) => typed(`row${i}`, InputState.new({ placeholder: "~/code" })));
-    this.caNewName = typed("newName", InputState.new({ placeholder: "Acme" }));
-    this.caNewDir = typed("newDir", InputState.new({ placeholder: "~/.claude-acme" }));
-    this.caNewFolder = typed("newFolder", InputState.new({ placeholder: "~/code/acme" }));
     this.caFolder.on("submit", (_e, cx) => this.caSubmit(cx));
     this.caTry.on("change", (_e, cx) => this.caTryNow(cx));
     this.caName.on("submit", (_e, cx) => this.caCreate(cx));
-    this.caNewName.on("change", (_e, cx) => { const s = slug(this.caNewName.value()); this.caNewDir.set_value(s ? `~/.claude-${s}` : ""); cx.notify(); });
   },
 
   /** @this {VolchanHerd} @returns {CaMachine | null} */
@@ -139,7 +132,7 @@ export default {
   /** @this {VolchanHerd} @param {string | null} m @returns {string} */
   caMachineName(m) { return m ?? t(`br.thisMachine.${machineWord()}`); },
   /** @this {VolchanHerd} @returns {(string | null)[]} this machine, then the others */
-  caMachines() { return [null, ...new Set((machines() ?? []).map((m) => m.name).filter(Boolean))]; },
+  caMachines() { const here = this.claudeMachines(); return here.includes(this.ca.machine) ? here : [...here, this.ca.machine]; },
   // A folder as shown: ~ for its machine's home.
   /** @this {VolchanHerd} @param {string} folder @param {string | null} machine @returns {string} */
   caShow(folder, machine) { const h = this.ca.by[keyM(machine)]?.home; return h && h !== "/" && (folder === h || folder.startsWith(`${h}/`)) ? `~${folder.slice(h.length)}` : folder; },
@@ -354,6 +347,7 @@ export default {
   caAccountsCard() {
     const th = /** @type {Theme} */ (theme()), { card, button, sub, mono, mark } = this.ui, machine = this.ca.machine, m = this.caShown();
     const name = this.caMachineName(machine), canSign = this.caCanSignIn(machine);
+    const setupHere = machine === null && this.local?.role === "install" && (this.chosen()?.agents ?? []).includes("claude");
     const rows = (m?.accounts ?? []).map((a, i) => {
       const isDefault = sameAccount(a.dir, m.cfg?.default ?? "");
       return h_flex().id(`ca-acc-${i}`).min_h(40).gap(10).items_center()
@@ -363,6 +357,7 @@ export default {
         .child(a.logged ? h_flex().flex_none().gap(5).items_center().child(mark("success", 12)).child(div().text_size(11.5).text_color(th.muted).child(t("ca.signedIn")))
           : h_flex().flex_none().gap(8).items_center().child(mark("warning", 12)).child(div().text_size(11.5).text_color(th.ansi3).child(t("accounts.signedOut")))
             .child(button(`ca-sign-${i}`, t("ca.signIn"), () => this.caSignIn(machine, a.dir), { kind: "soft", sm: true, off: !canSign, why: t("ca.signInRemoteOff", { machine }) })))
+        .when(setupHere, (el) => el.child(this.caSetupSwitch(a, i)))
         .child(h_flex().w(118).flex_none().justify_end().child(isDefault ? this.ui.chip(t("ca.default"), th.muted, `${th.foreground}0d`)
           : button(`ca-default-${i}`, t("ca.makeDefault"), (cx) => this.caSave(machine, (cfg) => { cfg.default = a.dir; }, cx), { kind: "ghost", sm: true })));
     });
@@ -374,6 +369,7 @@ export default {
       .when(!loading && !m?.error && !m?.accounts?.length, (el) => el.child(sub(t("ca.noAccount")).py(6)))
       .children(loading ? [] : rows)
       .when(Boolean(this.ca.creating) && !this.ca.creating?.forForm, (el) => el.child(this.caCreator()))
+      .when(Boolean(this.ca.setupError), (el) => el.child(sub(t("agents.applyFailed", { error: this.ca.setupError }), th.ansi1).whitespace_normal()))
       .when(Date.now() - this.ca.signedAt < 120000, (el) => el.child(sub(t("ca.signInOpened")).pt(4).whitespace_normal()))
       .child(h_flex().pt(4).gap(6).items_center()
         .child(button("ca-other", t("ca.signInOther"), (cx) => { this.ca.creating = { machine }; this.caName.set_value(""); this.caName.focus(); cx.notify(); },
@@ -382,15 +378,66 @@ export default {
         .child(button("ca-again", t("ca.lookAgain"), (cx) => this.loadClaude(cx, machine, true), { kind: "ghost", sm: true, icon: "refresh-cw", busy: Boolean(m?.loading) })));
   },
 
-  // What else picks an account there, in one quiet line each.
-  /** @this {VolchanHerd} @param {OtherWay} w @returns {string} */
-  caWayLine(w) {
-    const where = w.where.join(", ");
-    if (w.kind === "swapper") return t("ca.swapperTitle", { tool: w.tool });
-    if (w.kind === "export") return t("ca.exportTitle", { file: where });
-    if (w.kind === "alias") return t("ca.alsoFound", { what: t("ca.aliasWhat", { names: w.tool, file: where }) });
-    if (w.kind === "cca") return t("ca.way.cca");
-    return t("ca.wayLine", { tool: w.kind === "hook" ? t("ca.hookName") : w.tool, where });
+  // "Setup settings": the setup's additions in this account (configure.py --claude-accounts); on while a rule uses it.
+  /** @this {VolchanHerd} @param {ClaudeAccount} a @param {number} i @returns {Element} */
+  caSetupSwitch(a, i) {
+    const { toggle, sub } = this.ui, rule = setupLock(this.ca.by[""]?.cfg?.rules ?? [], a.dir);
+    const on = Boolean(rule) || !(this.local?.answers?.claude_accounts_off ?? []).some((d) => sameAccount(d, a.path));
+    return h_flex().id(`ca-setup-${i}`).flex_none().gap(6).items_center()
+      .when(Boolean(rule), (el) => el.opacity(0.6).tooltip(t("ca.setupSettingsLocked", { folder: rule ? this.caShow(rule.folder, null) : "" })))
+      .child(sub(t("ca.setupSettings")))
+      .child(toggle(`ca-setup-t-${i}`, on, (v, cx) => this.caSetSetup(a.path, v, cx), !rule && !this.ca.setupBusy));
+  },
+
+  /** @this {VolchanHerd} @param {string} path @param {boolean} on @param {Context} cx @returns {void} */
+  caSetSetup(path, on, cx) {
+    const c = this.chosen(), off = this.local?.answers?.claude_accounts_off ?? [];
+    const keep = (this.accounts ?? []).map((a) => a.path).filter((p) => (sameAccount(p, path) ? on : !off.some((d) => sameAccount(d, p))));
+    if (!c?.agents?.length) return;
+    this.ca.setupBusy = true; this.ca.setupError = null; cx.notify();
+    cx.spawn(async (cx) => {
+      const r = await this.setupRun(["--agents", c.agents.join(","), "--main", c.main ?? c.agents[0], "--claude-accounts", keep.join(",")]).catch(failure);
+      if (r.code === 0) this.local = { ...this.local, answers: /** @type {import("./herd.js").SetupAnswers | null} */ (await readJson(`${appHome()}/setup.json`)) };
+      else this.ca.setupError = lastLine(r);
+      this.ca.setupBusy = false; cx.notify();
+    });
+  },
+
+  // What else picks an account there: its title, and the files it was found in when the title doesn't name them.
+  /** @this {VolchanHerd} @param {OtherWay} w @returns {{ title: string, where: string | null, text: string | null }} */
+  caWay(w) {
+    const where = w.where.join(", "), n = w.folders?.length ?? 0;
+    if (w.kind === "direnv" || w.kind === "mise") return { title: t(`ca.way.${w.kind}`, { n }), where, text: null };
+    if (w.kind === "hook") return { title: t("ca.way.hook", { file: where }), where: null, text: null };
+    if (w.kind === "cca") return { title: t("ca.way.cca"), where, text: null };
+    if (w.kind === "swapper") return { title: t("ca.swapperTitle", { tool: w.tool }), where, text: t("ca.swapperText", { tool: w.tool }) };
+    if (w.kind === "export") return { title: t("ca.exportTitle", { file: where }), where: null, text: t("ca.exportText") };
+    if (w.kind === "alias") return { title: t("ca.aliasesFound", { names: w.tool, file: where }), where: null, text: null };
+    return { title: t("ca.way.tool", { tool: w.tool }), where, text: null };
+  },
+
+  // Above the rules: each other way found there, with "Copy its folders into the rules" when its folders can be read.
+  /** @this {VolchanHerd} @returns {Element | null} */
+  caInPlaceCard() {
+    const th = /** @type {Theme} */ (theme()), { card, sub, button, icon, mono } = this.ui, machine = this.ca.machine, m = this.caShown(), ways = m?.ways ?? [];
+    if (!ways.length) return null;
+    const rules = m?.cfg?.rules ?? [], def = this.caLabel(machine, m?.cfg?.default ?? "");
+    return card().gap(6)
+      .child(this.brCardHead("info", t("ca.inPlace"), t("ca.inPlaceText", { machine: this.caMachineName(machine) })))
+      .children(ways.map((w, i) => {
+        const { title, where, text } = this.caWay(w), folders = w.folders ?? [], warn = w.kind === "swapper" || w.kind === "export";
+        const copied = folders.every((f) => rules.some((r) => norm(r.folder) === norm(f.folder)));
+        return h_flex().id(`ca-way-${i}`).gap(8).items_start().py(2)
+          .child(div().pt(2).child(icon("info", 12, warn ? th.ansi3 : th.dim)))
+          .child(v_flex().flex_1().min_w(0).gap(1)
+            .child(div().text_size(12).whitespace_normal().child(title))
+            .when(Boolean(where), (el) => el.child(div().truncate().font_family(mono).text_size(10.5).text_color(th.dim).child(where)))
+            .when(Boolean(text), (el) => el.child(sub(text).whitespace_normal()))
+            .when(w.shellOnly, (el) => el.child(sub(t("ca.shellOnlyText", { account: def }), th.ansi3).whitespace_normal())))
+          .when(folders.length > 0 && !copied && !warn, (el) => el.child(button(`ca-way-copy-${i}`, t("ca.copyWay", { n: folders.length }), (cx) => this.caSave(machine, (cfg) => {
+            cfg.rules = [...cfg.rules.filter((r) => !folders.some((f) => norm(f.folder) === norm(r.folder))), ...folders.map((f) => ({ folder: f.folder, dir: f.dir, label: this.caLabel(machine, f.dir) }))];
+          }, cx), { kind: "soft", sm: true })));
+      }));
   },
 
   /** @this {VolchanHerd} @param {AccountRule} r @param {number} i @returns {Element[]} the row, and the card of a signed-out account */
@@ -418,7 +465,6 @@ export default {
   caRulesCard(dim) {
     const th = /** @type {Theme} */ (theme()), { card, label, button, sub, icon } = this.ui, m = this.caShown(), rules = m?.cfg?.rules ?? [], name = this.caMachineName(this.ca.machine);
     const sorted = [...rules].sort((a, b) => norm(a.folder).localeCompare(norm(b.folder)));
-    const ways = dim ? [] : m?.ways ?? [];
     const dimRow = (/** @type {AccountRule} */ r) => {
       const name = this.caLabel(this.ca.machine, r.dir, r.label);
       return h_flex().min_h(30).gap(10).items_center()
@@ -431,9 +477,6 @@ export default {
         .child(div().flex_1().child(label(t("ca.col.folder")))).child(div().w(220).flex_none().child(label(t("ca.col.account")))).child(div().w(52).flex_none()))
         .children(sorted.flatMap((r, i) => (dim ? [dimRow(r)] : this.caRuleRow(r, i)))))
       .when(!rules.length && Boolean(m?.cfg), (el) => el.child(sub(t("ca.rulesEmpty")).py(6)))
-      .children(ways.map((w, i) => h_flex().id(`ca-way-${i}`).gap(6).items_start().pt(2)
-        .child(div().pt(2).child(icon("info", 12, w.kind === "swapper" || w.kind === "export" ? th.ansi3 : th.dim)))
-        .child(div().flex_1().min_w(0).text_size(11.5).line_height("16px").text_color(th.muted).whitespace_normal().child(this.caWayLine(w)))))
       .when(!dim, (el) => el.child(div().mt(4).child(button("ca-add", t("ca.add"), (cx) => { this.caOpenForm({ folder: "", dir: null }, this.ca.machine, null); cx.notify(); },
         { kind: "ghost", sm: true, icon: "plus", off: !m?.cfg || Boolean(m?.error), why: m?.error ?? t("state.checking") }))));
   },
@@ -534,196 +577,9 @@ export default {
       .child(div().flex_1().min_w(0).text_size(11.5).line_height("16px").text_color(th.dim).whitespace_normal().child(t("ca.note")));
     const error = this.ca.error ? this.ui.message(th.ansi1, "failed", t("ca.saveFailed"), this.ca.error) : null;
     const quiet = this.ca.note ? sub(this.ca.note).whitespace_normal() : null;
-    const body = f ? [error, this.caFormCard(), this.caRulesCard(true)] : [this.caMachineBar(), note, error, quiet, this.caAccountsCard(), this.caRulesCard(false), this.caTryCard()];
+    const body = f ? [error, this.caFormCard(), this.caRulesCard(true)] : [this.caMachineBar(), note, error, quiet, this.caAccountsCard(), this.caInPlaceCard(), this.caRulesCard(false), this.caTryCard()];
     const applied = Date.now() - this.ca.savedAt < APPLIED_MS
       ? h_flex().gap(6).items_center().child(mark("success", 13)).child(div().text_size(11.5).text_color(th.ansi2).child(t("st.applied"))) : null;
     return { ...this.caState(th), body, actions: [applied] };
-  },
-
-  // ---------- the Agents step (S1, S1b, S1c) ----------
-
-  // Several accounts here: what picks one by folder already, and whether to add rules (1 to 3 folders, the others').
-  // One account: a quiet question; Yes makes ~/.claude-<name> and signs it in. Written by "Use these agents".
-  /** @this {VolchanHerd} @returns {{ ways: OtherWay[], byFolder: OtherWay | null, swapper: OtherWay | null, cca: OtherWay | null, exported: OtherWay | null, aliases: OtherWay | null }} */
-  caFound() {
-    const ways = this.ca.by[""]?.ways ?? [], kind = (/** @type {string} */ k) => ways.find((w) => w.kind === k) ?? null;
-    return { ways, byFolder: ways.find((w) => ["direnv", "mise", "hook", "tool"].includes(w.kind)) ?? null, swapper: kind("swapper"), cca: kind("cca"), exported: kind("export"), aliases: kind("alias") };
-  },
-
-  /** @this {VolchanHerd} @returns {boolean} the switch is on (copying another way's folders turns it on) */
-  caStepOn() {
-    const s = this.ca.step, f = this.caFound();
-    if (f.byFolder || f.cca) return s.way === "import";
-    return s.on ?? false;
-  },
-
-  /** @this {VolchanHerd} @returns {Element[]} under Claude Code's row */
-  caStepRows() {
-    if (this.remote || this.local?.role !== "install" || !this.accounts) return [];
-    const n = this.accounts.length, cfg = this.ca.by[""]?.cfg;
-    if (n === 1) return [this.caOneAccount()];
-    if (n < 2 || !cfg) return [];
-    const th = /** @type {Theme} */ (theme()), { toggle, sub, message, button, icon } = this.ui, s = this.ca.step, f = this.caFound();
-    const box = v_flex().flex_none().gap(8).ml(42).mr(8).mt(4).p(12).rounded(10).bg(`${th.foreground}0d`).border_1().border_color(`${th.foreground}24`);
-    if (cfg.rules.length) {
-      return [box.child(h_flex().gap(8).items_center().child(icon("folder", 13, th.dim))
-        .child(div().flex_1().min_w(0).text_size(12).text_color(th.muted).whitespace_normal().child(t("ca.rulesAlready", { rules: t("ca.rules", { n: cfg.rules.length }) })))
-        .child(button("ca-step-page", t("nav.claude"), (cx) => this.openSection("claude", cx), { kind: "ghost", sm: true, icon: "chevron-right" })))];
-    }
-    /** @type {Element[]} */
-    const parts = [];
-    if (f.exported) parts.push(message(th.ansi3, "warning", t("ca.exportTitle", { file: f.exported.where.join(", ") }), t("ca.exportText")));
-    if (f.byFolder || f.cca) parts.push(this.caWayCard(f.byFolder ?? f.cca));
-    else {
-      if (f.swapper) parts.push(message(th.ansi3, "warning", t("ca.swapperTitle", { tool: f.swapper.tool }), t("ca.swapperText", { tool: f.swapper.tool })));
-      if (f.aliases) parts.push(h_flex().gap(6).items_start().child(div().pt(2).child(icon("info", 12, th.dim))).child(sub(t("ca.aliasesFound", { names: f.aliases.tool, file: f.aliases.where.join(", ") })).flex_1().min_w(0).whitespace_normal()));
-      const on = this.caStepOn(), def = this.caLabel(null, cfg.default);
-      const text = f.swapper && !on ? t("ca.swapperOff", { tool: f.swapper.tool }) : f.aliases ? t("ca.aliasesText") : on ? t("ca.byFolderText", { n: this.accounts.length }) : t("ca.byFolderOff", { n: this.accounts.length, account: def });
-      parts.push(h_flex().id("ca-step-switch").gap(10).items_center()
-        .child(v_flex().flex_1().min_w(0).child(div().text_size(12.5).font_semibold().child(t("ca.byFolder"))).child(sub(text).whitespace_normal()))
-        .child(toggle("ca-step-toggle", on, (v, cx) => { s.on = v; cx.notify(); })));
-    }
-    if (this.caStepOn()) parts.push(...this.caStepEditor());
-    else if (!f.byFolder && !f.cca) parts.push(h_flex().gap(6).items_center().child(icon("info", 12, th.dim)).child(sub(t("ca.offNothing")).whitespace_normal()));
-    if (f.aliases && (f.byFolder || f.cca)) parts.push(sub(t("ca.alsoFound", { what: t("ca.aliasWhat", { names: f.aliases.tool, file: f.aliases.where.join(", ") }) })).whitespace_normal());
-    return [box.children(parts)];
-  },
-
-  // Another way found (S1b): what it does, keep it (default) or copy its folders; the amber card when it acts only in a shell.
-  /** @this {VolchanHerd} @param {OtherWay} w @returns {Element} */
-  caWayCard(w) {
-    const th = /** @type {Theme} */ (theme()), { sub, message, icon, mono } = this.ui, s = this.ca.step, n = w.folders?.length ?? 0, def = this.caLabel(null, this.ca.by[""]?.cfg?.default ?? "");
-    let title = t("ca.way.tool", { tool: w.tool });
-    if (w.kind === "direnv" || w.kind === "mise") title = t(`ca.way.${w.kind}`, { n });
-    else if (w.kind === "hook") title = t("ca.way.hook", { file: w.where.join(", ") });
-    else if (w.kind === "cca") title = t("ca.way.cca");
-    const radio = (/** @type {"keep" | "import"} */ v, /** @type {string} */ label, /** @type {string} */ text, off = false) => h_flex().id(`ca-way-${v}`).gap(10).items_start().py(4)
-      .when(off, (el) => el.opacity(0.45).tooltip(t("ca.moveModOff")))
-      .when(!off, (el) => el.cursor_pointer().on_click((_e, cx) => { s.way = v; if (v === "import") this.caPrefillRows(w); cx.notify(); }))
-      .child(div().mt(2).size(12).rounded_full().when(s.way === v, (el) => el.border_4().border_color(th.accent)).when(s.way !== v, (el) => el.border_1().border_color(`${th.foreground}55`)))
-      .child(v_flex().flex_1().min_w(0).child(div().text_size(12.5).child(label)).child(sub(text).whitespace_normal()));
-    return v_flex().gap(8)
-      .child(h_flex().gap(8).items_start().child(div().pt(1).child(icon("info", 14, th.accent)))
-        .child(v_flex().flex_1().min_w(0).child(div().text_size(12.5).font_semibold().child(title))
-          .child(sub(w.kind === "cca" ? t("ca.ccaText", { where: w.where.join(", ") }) : t("ca.wayFoundText", { files: w.where.join(", ") })).whitespace_normal())))
-      .children((w.folders ?? []).slice(0, 4).map((r, i) => h_flex().id(`ca-way-folder-${i}`).gap(8).items_center().pl(22)
-        .child(div().flex_1().min_w(0).truncate().font_family(mono).text_size(11.5).child(this.caShow(r.folder, null)))
-        .child(icon("corner-down-right", 11, th.dim)).child(this.caLetter(this.caLabel(null, r.dir), 16)).child(div().text_size(11.5).child(this.caLabel(null, r.dir)))))
-      .when(w.shellOnly, (el) => el.child(message(th.ansi3, "warning", t("ca.shellOnlyTitle", { tool: w.kind === "hook" ? t("ca.hookName") : w.tool }), t("ca.shellOnlyText", { account: def }))))
-      .child(radio("keep", w.kind === "cca" ? t("ca.keepMod") : t("ca.keep", { tool: w.kind === "hook" ? t("ca.hookName") : w.tool }), t("ca.keepText")))
-      .when(w.kind === "cca", (el) => el.child(radio("import", t("ca.moveMod"), t("ca.moveModOff"), true)))
-      .when(w.kind !== "cca" && n > 0, (el) => el.child(radio("import", t("ca.import"), t("ca.importText"))));
-  },
-
-  /** @this {VolchanHerd} @param {OtherWay} w @returns {void} */
-  caPrefillRows(w) {
-    const rows = (w.folders ?? []).slice(0, MAX_ROWS), s = this.ca.step;
-    rows.forEach((r, i) => { this.caRows[i].set_value(this.caShow(r.folder, null)); s.dirs[i] = r.dir; });
-    s.rows = Math.max(1, rows.length);
-    if (w.fallback !== undefined && w.fallback !== null) s.other = w.fallback;
-  },
-
-  // The rows: folder (Browse) → account, at most 3; then the other folders' account.
-  /** @this {VolchanHerd} @returns {Element[]} */
-  caStepEditor() {
-    const th = /** @type {Theme} */ (theme()), { field, button, iconButton, sub, icon } = this.ui, s = this.ca.step, def = this.ca.by[""]?.cfg?.default ?? "";
-    const rows = [...Array(s.rows).keys()].flatMap((i) => { const open = Boolean(s.fx) && s.fxRow === i; return [h_flex().id(`ca-step-row-${i}`).gap(8).items_center()
-      .child(field(`ca-row-${i}`, this.caRows[i], 170))
-      .child(iconButton(`ca-row-browse-${i}`, icon(open ? "chevron-down" : "folder-open", 13, open ? th.accent : th.dim), t("br.browse"), (cx) => {
-        s.fx = open ? null : this.fxOpen(null, this.caRows[i].value(), cx); s.fxRow = i;
-        if (open) this.keys.focus();
-        cx.notify();
-      }))
-      .child(icon("arrow-right", 12, th.dim))
-      .child(this.caDrop(`row${i}`, null, s.dirs[i], (dir, cx) => { s.dirs[i] = dir; cx.notify(); }, { create: false, w: 190 }))
-      .child(div().flex_1())
-      .child(iconButton(`ca-row-x-${i}`, "x", t("ca.removeRow"), (cx) => {
-        for (let j = i; j < MAX_ROWS - 1; j++) { this.caRows[j].set_value(this.caRows[j + 1].value()); s.dirs[j] = s.dirs[j + 1]; }
-        this.caRows[MAX_ROWS - 1].set_value(""); s.dirs[MAX_ROWS - 1] = null; s.rows = Math.max(1, s.rows - 1); s.fx = null; cx.notify();
-      }, 24)),
-      open ? this.fxView(s.fx, `ca-row-fx-${i}`, (path, _home, cx) => { this.caRows[i].set_value(this.caShow(norm(path), null)); s.fx = null; this.keys.focus(); cx.notify(); },
-        (cx) => { s.fx = null; this.keys.focus(); cx.notify(); }) : null]; });
-    return [...rows,
-      s.rows < MAX_ROWS ? h_flex().child(button("ca-step-more", t("ca.addFolder"), (cx) => { s.rows += 1; cx.notify(); }, { kind: "ghost", sm: true, icon: "plus" })) : null,
-      div().h(1).bg(`${th.foreground}14`),
-      h_flex().gap(8).items_center().child(div().w(170 + 8 + 26).text_size(12).text_color(th.muted).child(t("ca.everyOther")))
-        .child(icon("arrow-right", 12, th.dim)).child(this.caDrop("other", null, s.other ?? def, (dir, cx) => { s.other = dir; cx.notify(); }, { create: false, w: 190 })),
-      h_flex().gap(6).items_center().child(icon("info", 12, th.dim)).child(sub(t("ca.appliedAtStart")).whitespace_normal())].filter(Boolean);
-  },
-
-  // One account (S1c): "Another Claude account for some folders?"; Yes: name → config folder → the folder, and its sign-in.
-  /** @this {VolchanHerd} @returns {Element} */
-  caOneAccount() {
-    const th = /** @type {Theme} */ (theme()), { field, button, sub, segmented, label } = this.ui, s = this.ca.step;
-    const box = v_flex().flex_none().gap(8).ml(42).mr(8).mt(4).p(12).rounded(10).bg(`${th.foreground}0d`).border_1().border_color(`${th.foreground}24`)
-      .child(h_flex().gap(10).items_center().child(div().flex_1().text_size(12.5).text_color(th.muted).child(t("ca.oneQuestion")))
-        .child(segmented("ca-one", [["no", t("ca.no")], ["yes", t("ca.yes")]], s.yes ? "yes" : "no", (v, cx) => { s.yes = v === "yes"; cx.notify(); })));
-    if (!s.yes) return box;
-    const line = (/** @type {string} */ title, /** @type {Element} */ el) => h_flex().gap(10).items_center().child(div().w(130).flex_none().child(label(title))).child(el);
-    const dir = this.caNewDirPath(), known = dir && findAccount(this.accounts, dir);
-    return box
-      .child(line(t("ca.accountName"), field("ca-new-name", this.caNewName, 200, { mono: false })))
-      .child(line(t("ca.configFolder"), field("ca-new-dir", this.caNewDir, 200)))
-      .child(line(t("ca.forFolder"), field("ca-new-folder", this.caNewFolder, 200)))
-      .child(h_flex().gap(8).items_center()
-        .child(button("ca-new-sign", t("ca.signInThis"), (cx) => this.caSignInNew(cx), { kind: "soft", sm: true, icon: "key-round", off: !dir, why: t("ca.accountName") }))
-        .when(Boolean(known?.logged), (el) => el.child(this.ui.mark("success", 12)).child(sub(t("ca.signedIn")))))
-      .when(Boolean(dir) && !known?.logged, (el) => el.child(sub(t("ca.newSignedOut"), th.ansi3).whitespace_normal()));
-  },
-
-  /** @this {VolchanHerd} @returns {string | null} the new account's folder, ~ expanded */
-  caNewDirPath() {
-    const v = this.caNewDir.value().trim(), h = this.ca.by[""]?.home ?? null;
-    const d = v === "~" || v.startsWith("~/") ? (h ? h + v.slice(1) : null) : v;
-    return d && absolute(d) ? norm(d) : null;
-  },
-
-  /** @this {VolchanHerd} @param {Context} cx @returns {void} */
-  caSignInNew(cx) {
-    const dir = this.caNewDirPath();
-    if (!dir) return;
-    cx.spawn(async (cx) => {
-      await exec("mkdir", ["-p", dir], { timeout: 20000 }).catch(failure);
-      if (!findAccount(this.accounts, dir)) this.accounts = [...this.accounts, { dir, path: dir, label: this.caNewName.value().trim() || dir.split(/[\\/]/).pop(), org: null, logged: false, expiresAt: null }];
-      const m = this.ca.by[""];
-      if (m) m.accounts = this.accounts;
-      this.caSignIn(null, dir);
-      cx.notify();
-    });
-  },
-
-  // "Use these agents": the rows (or Yes's folder) written as this machine's rules; null, or what went wrong.
-  /** @this {VolchanHerd} @returns {Promise<string | null>} */
-  async caWriteStep() {
-    if (this.remote || this.local?.role !== "install" || !this.accounts) return null;
-    const s = this.ca.step, cfg = this.ca.by[""]?.cfg;
-    /** @type {{ text: string, dir: string, label?: string }[]} */
-    const wanted = [];
-    if (this.accounts.length === 1 && s.yes) {
-      const dir = this.caNewDirPath();
-      if (dir && this.caNewFolder.value().trim()) {
-        await exec("mkdir", ["-p", dir], { timeout: 20000 }).catch(failure);
-        wanted.push({ text: this.caNewFolder.value(), dir, label: this.caNewName.value().trim() || undefined });
-      }
-    } else if (this.accounts.length > 1 && !cfg?.rules.length && this.caStepOn()) {
-      for (let i = 0; i < s.rows; i++) if (this.caRows[i].value().trim() && s.dirs[i] !== null) wanted.push({ text: this.caRows[i].value(), dir: s.dirs[i] });
-    }
-    const other = this.accounts.length > 1 && this.caStepOn() ? s.other : null;
-    if (!wanted.length && other === null) return null;
-    /** @type {AccountRule[]} */
-    const rules = [];
-    for (const w of wanted) {
-      const typed = await this.brExpand(w.text, null), folder = typed && await realFolder(typed);
-      if (!folder) return t("ca.badFolder", { machine: this.caMachineName(null) });
-      rules.push({ folder, dir: w.dir, label: w.label ?? this.caLabel(null, w.dir) });
-    }
-    try {
-      const { cfg: now } = await readRules();
-      now.rules = [...now.rules.filter((r) => !rules.some((x) => norm(x.folder) === norm(r.folder))), ...rules];
-      if (other !== null) now.default = other;
-      await writeRules(now);
-      this.ca.by[""] = { ...this.ca.by[""], cfg: now, raw: JSON.stringify(now) };
-    } catch (e) { return t("ca.saveFailedText", { machine: this.caMachineName(null) }) + ` (${String(/** @type {Error} */ (e)?.message ?? e)})`; }
-    return null;
   },
 };

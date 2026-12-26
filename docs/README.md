@@ -3,7 +3,7 @@
 [Français](README.fr.md)
 
 One page per mod: what it does, where to find it, what it needs, every feature, its settings and known problems.
-For the install itself, see the [main README](../README.md).
+For the install itself, see [Install](install.md): requirements, language, every step of the installer.
 
 ![The whole setup](images/setup.png)
 

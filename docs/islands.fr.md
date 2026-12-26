@@ -3,7 +3,7 @@
 [English](islands.md)
 
 Islands est l'apparence de tout le setup : chaque partie de la fenêtre Herdr est une carte arrondie (un « îlot ») qui
-flotte au-dessus du fond d'écran, avec un rail étroit de spaces à gauche, une barre du haut avec les onglets, des
+flotte au-dessus du fond d'écran, avec un rail étroit d'espaces à gauche, une barre du haut avec les onglets, des
 panes de terminal encadrés au centre, et des colonnes latérales de panneaux. Cette page décrit la disposition et les
 parties qui lui appartiennent : le rail, la barre du haut, les en-têtes de pane, l'îlot Fichiers / Modifications /
 Git, les menus du clic droit, les notifications et le déplacement des blocs latéraux. Les panneaux qui remplissent
@@ -20,8 +20,8 @@ setup).
 ## Prérequis
 
 - Herdr avec le setup installé. macOS, Linux ou Windows.
-- git, pour l'onglet Modifications, les entrées worktree et Nettoyer les branches… du menu d'un space et la ligne
-  git de la liste des spaces.
+- git, pour l'onglet Modifications, les entrées worktree et Nettoyer les branches… du menu d'un espace et la ligne
+  git de la liste des espaces.
 - La police JetBrainsMono Nerd Font, installée par l'installeur, pour le code, les chemins et les compteurs.
 
 ## Plan de la disposition
@@ -32,7 +32,7 @@ Les raccourcis de cette page sont ceux de macOS. Windows et Linux reçoivent les
 (**Ctrl+Maj+…** et **Alt+…**, par exemple **Ctrl+Maj+T** pour un nouvel onglet), plus **Ctrl+Maj+R** pour Revive et
 **Ctrl+Maj+A** pour les titres automatiques. L'aide de Herdr (**Ctrl+?**) les liste tous.
 
-- **Rail** (bord gauche) : boutons de fenêtre, spaces et boutons du pied du rail.
+- **Rail** (bord gauche) : boutons de fenêtre, espaces et boutons du pied du rail.
 - **Colonne latérale gauche** : [Stats machine](stats-panel.fr.md) en haut, l'**îlot Fichiers**
   ([Arborescence de fichiers](filetree.fr.md), [Modifications](#onglet-modifications),
   [Graphe git](git-graph.fr.md)), puis [Contrôles DevPod](devpod-controls.fr.md) et
@@ -56,59 +56,59 @@ ronds au même endroit : fermer, réduire, agrandir (les symboles apparaissent 
 quand la fenêtre est agrandie). Faire glisser le haut du rail, la bande d'onglets ou la zone autour de **Commandes** déplace la
 fenêtre ; un double-clic l'agrandit.
 
-### Spaces
+### Espaces
 
 ![Le rail replié et le tiroir ouvert](images/islands-rail-drawer.png)
 
-Replié (par défaut), le rail montre une tuile par space :
+Replié (par défaut), le rail montre une tuile par espace :
 
-- la première lettre du nom du space ; le space affiché est teinté avec la couleur d'accent et entouré ;
-- une petite marque en haut à droite quand un agent du space travaille, attend une réponse ou a terminé ; un
+- la première lettre du nom de l'espace ; l'espace affiché est teinté avec la couleur d'accent et entouré ;
+- une petite marque en haut à droite quand un agent de l'espace travaille, attend une réponse ou a terminé ; un
   presse-papiers violet quand une [relecture Plannotator](reviews.fr.md) y attend (la marque rouge d'un agent bloqué
   reste prioritaire) ;
 - pas d'infobulle : quand le pointeur reste sur une tuile, le tiroir s'ouvre. Quand le rail reste replié (par
-  exemple avec le pointeur tout au bord de la fenêtre), une carte à côté de la tuile montre le nom du space, sa
+  exemple avec le pointeur tout au bord de la fenêtre), une carte à côté de la tuile montre le nom de l'espace, sa
   branche ou son dossier, et l'état de son agent ;
-- un clic affiche le space, un clic droit ouvre le [menu du space](#menus-du-clic-droit) ;
-- une tuile **+** en pointillés à la fin crée un space dans le dossier personnel (infobulle **Nouveau space**) ;
+- un clic affiche l'espace, un clic droit ouvre le [menu de l'espace](#menus-du-clic-droit) ;
+- une tuile **+** en pointillés à la fin crée un espace dans le dossier personnel (infobulle **Nouvel espace**) ;
 - avec des machines distantes, les tuiles sont groupées par machine sous une petite étiquette (« mac », « pc » ou
-  « local » pour ce poste, le nom de la machine sinon) ; cliquer sur l'étiquette replie ou déplie les tuiles de cette
+  « local » pour cette machine, le nom de la machine sinon) ; cliquer sur l'étiquette replie ou déplie les tuiles de cette
   machine.
 
-**Tiroir** : quand le pointeur reste un instant sur le rail (une tuile de space ou un bouton du pied), celui-ci glisse
+**Tiroir** : quand le pointeur reste un instant sur le rail (une tuile d'espace ou un bouton du pied), celui-ci glisse
 et s'ouvre sur la liste complète ; un passage rapide vers le bord de la fenêtre ne l'ouvre pas. Il se replie quand le
 pointeur le quitte. Le tiroir montre :
 
-- **Spaces** et un bouton **+** ;
-- avec des machines distantes, un groupe par machine : **Ce poste** ou le nom de la machine, son état quand elle n'est
-  pas connectée (par exemple « en veille », « injoignable »), un **+** pour y créer un space, une marque connecté /
-  hors ligne, et un chevron pour replier le groupe. Une machine connectée vide propose **Nouveau space ici** ; une
+- **Espaces** et un bouton **+** ;
+- avec des machines distantes, un groupe par machine : **Cette machine** ou le nom de la machine, son état quand elle n'est
+  pas connectée (par exemple « en veille », « injoignable »), un **+** pour y créer un espace, une marque connecté /
+  hors ligne, et un chevron pour replier le groupe. Une machine connectée vide propose **Nouvel espace ici** ; une
   machine encore en chargement affiche **Chargement…** ;
 - une machine reconstruite ou remplacée affiche « reconstruite · » et **Connecter** (infobulle **Cette machine a été
   reconstruite ou remplacée. Cliquer pour se connecter à la nouvelle.**), puis **Connexion…** ; une erreur s'affiche en
   rouge ;
-- une ligne par space : la tuile avec la lettre et la marque de l'agent, le nom et une seconde ligne. La seconde ligne
+- une ligne par espace : la tuile avec la lettre et la marque de l'agent, le nom et une seconde ligne. La seconde ligne
   est une pastille jaune avec la branche et les compteurs d'avance / de retard (par exemple « feat/wishlist ↑2 ↓1 »)
-  quand la branche est inhabituelle (ni main ni master, ni le nom du space) ou pas synchronisée ; sinon, un court état
+  quand la branche est inhabituelle (ni main ni master, ni le nom de l'espace) ou pas synchronisée ; sinon, un court état
   de l'agent (**agent en cours**, **agent bloqué**, **agent terminé**, **relecture en attente**), la branche ou le dossier ;
-- les spaces de worktree sont listés juste sous le space de leur checkout principal, en retrait, avec une icône de
+- les espaces de worktree sont listés juste sous l'espace de leur checkout principal, en retrait, avec une icône de
   branche ;
-- faire glisser une ligne sur une autre ligne de la même machine réordonne les spaces (un trait d'accent montre où
+- faire glisser une ligne sur une autre ligne de la même machine réordonne les espaces (un trait d'accent montre où
   elle atterrit).
 
-Clavier (touches du setup, macOS) : **Cmd+N** nouveau space, **Ctrl+1…9** afficher le space N, **Cmd+Alt+]** /
-**Cmd+Alt+[** space suivant / précédent, **Maj+F2** renommer le space, **Cmd+B** masquer ou afficher le rail.
+Clavier (touches du setup, macOS) : **Cmd+N** nouvel espace, **Ctrl+1…9** afficher l'espace N, **Cmd+Alt+]** /
+**Cmd+Alt+[** espace suivant / précédent, **Maj+F2** renommer l'espace, **Cmd+B** masquer ou afficher le rail.
 
 ### Pied du rail
 
 Des boutons d'icônes en bas du rail. Quand le rail est replié, chacun a une infobulle avec son nom ; dans le tiroir
-ouvert, le nom est écrit à côté de l'icône. Quand le pointeur reste sur eux, le tiroir s'ouvre, comme sur les spaces.
+ouvert, le nom est écrit à côté de l'icône. Quand le pointeur reste sur eux, le tiroir s'ouvre, comme sur les espaces.
 
 | Bouton | Ouvre | Marques |
 |--------|-------|---------|
-| **Relectures** (presse-papiers coché ; libellé « 3 relectures en attente », ou avec une seule relecture son titre, son space et son ancienneté) | La [liste des relectures](reviews.fr.md). Affiché seulement quand une relecture Plannotator attend. | Violet, avec un compteur ; ambre quand les seules relectures restantes appartiennent à des machines qui ne répondent plus |
-| **Conteneurs** (icône d'orbite pour OrbStack, marque Docker sinon ; libellé avec le moteur et sa version, par ex. « OrbStack 2.2.5 ») | La [fenêtre Conteneurs](containers.fr.md) de la machine du space affiché. Affiché seulement quand cette machine a Docker. | Point d'accent et « {moteur} {version} disponible » quand une mise à jour d'OrbStack, de Docker Desktop ou de Docker Engine est sortie |
-| **Volchan's Herd** | La [fenêtre Volchan's Herd](volchan-herd.fr.md) ; son volet Apparence contient les réglages du [fond d'écran](wallpaper.fr.md) | Icône d'accent et petite marque tant que quelque chose reste : agents pas encore choisis, réglages à faire, mods optionnels à décider (**Jamais** ne compte pas), même si la fenêtre n'a jamais été ouverte |
+| **Relectures** (presse-papiers coché ; libellé « 3 relectures en attente », ou avec une seule relecture son titre, son espace et son ancienneté) | La [liste des relectures](reviews.fr.md). Affiché seulement quand une relecture Plannotator attend. | Violet, avec un compteur ; ambre quand les seules relectures restantes appartiennent à des machines qui ne répondent plus |
+| **Conteneurs** (icône d'orbite pour OrbStack, marque Docker sinon ; libellé avec le moteur et sa version, par ex. « OrbStack 2.2.5 ») | La [fenêtre Conteneurs](containers.fr.md) de la machine de l'espace affiché. Affiché seulement quand cette machine a Docker. | Point d'accent et « {moteur} {version} disponible » quand une mise à jour d'OrbStack, de Docker Desktop ou de Docker Engine est sortie |
+| **Volchan's Herd** | La [fenêtre Volchan's Herd](volchan-herd.fr.md) ; sa section Apparence contient les réglages du [fond d'écran](wallpaper.fr.md) | Icône d'accent et petite marque tant que quelque chose reste : réglages à faire, mods optionnels ajoutés par une nouvelle version et pas encore affichés, dossier du setup disparu, même si la fenêtre n'a jamais été ouverte. Elle s'ouvre d'elle-même une fois, sur son accueil, au premier lancement après une première installation |
 | **Revive** | La [fenêtre Revive](revive.fr.md). Affiché seulement quand Revive est installé. | |
 | **Mises à jour** | La [fenêtre Mises à jour](mod-updates.fr.md) | Icône d'accent et badge numérique quand des mises à jour attendent |
 | **Ajouter une machine** | Le dialogue de Herdr pour ajouter une machine distante via SSH | |
@@ -125,7 +125,7 @@ l'application assombrie ; en ouvrir une ferme les autres.
 
 ![La barre du haut](images/islands-topbar.png)
 
-- Le nom du space affiché, puis une pastille par onglet, puis **+**.
+- Le nom de l'espace affiché, puis une pastille par onglet, puis **+**.
 - L'onglet actif est teinté avec la couleur d'accent et a un petit **x** pour le fermer.
 - Une marque avant le nom quand l'agent de l'onglet travaille, attend une réponse ou a terminé.
 - Noms d'onglets : le nom donné, sinon le nom du programme (ou « Terminal ») ; un onglet zoomé se termine par « Z ».
@@ -138,7 +138,7 @@ l'application assombrie ; en ouvrir une ferme les autres.
 - Quand les onglets ne tiennent pas, les onglets inactifs se réduisent à l'icône de leur programme (le nom dans une
   infobulle) ; avec encore plus d'onglets, ceux qui entourent l'onglet actif sont affichés et ceux des bords
   s'estompent.
-- **+** (infobulle **Nouvel onglet**) ouvre le menu de création de Herdr : un terminal, un agent, un nouveau space, un
+- **+** (infobulle **Nouvel onglet**) ouvre le menu de création de Herdr : un terminal, un agent, un nouvel espace, un
   worktree nouveau ou existant.
 
 Clavier (macOS) : **Cmd+T** nouvel onglet, **Cmd+W** fermer l'onglet, **Ctrl+Tab** / **Ctrl+Maj+Tab** ou
@@ -186,7 +186,7 @@ aucun travail et Modifications ne fait que compter les fichiers modifiés pour s
 ![L'onglet Modifications avec un diff](images/islands-changes.png)
 
 Les modifications non commitées du dépôt courant, avec un diff et un commit en une étape. Il suit le
-terminal actif : son dossier (ou celui du space) et sa machine, il fonctionne donc aussi dans les spaces distants.
+terminal actif : son dossier (ou celui de l'espace) et sa machine, il fonctionne donc aussi dans les espaces distants.
 
 - En-tête : **Modifications**, « N fichiers », et le total des lignes ajoutées (vert) et retirées (rouge).
 - Liste des fichiers (jusqu'à 1 000 fichiers, avec « Seuls les 1 000 premiers fichiers modifiés sont affichés » au-delà) :
@@ -214,7 +214,7 @@ terminal actif : son dossier (ou celui du space) et sa machine, il fonctionne d
 
 ## Menus du clic droit
 
-![Le menu d'un space sur un dépôt git](images/islands-menu-space.png)
+![Le menu d'un espace sur un dépôt git](images/islands-menu-space.png)
 
 Un petit menu s'ouvre au pointeur. Chaque entrée montre son raccourci clavier quand elle en a un. Utiliser la souris,
 ou **↑** / **↓** pour se déplacer, **Entrée** pour exécuter et **Échap** pour fermer.
@@ -224,15 +224,15 @@ ou **↑** / **↓** pour se déplacer, **Entrée** pour exécuter et **Échap**
   **Copier** (la sélection ; dans les programmes qui prennent la souris comme Claude Code, sélectionner
   avec Maj+glisser), **Coller**, **Tout sélectionner**, puis **Renommer**, **Diviser à
   droite**, **Diviser en bas**, **Agrandir**, la destination des clics droits, **Fermer le pane** (rouge).
-- **Menu d'un space** (clic droit sur une tuile ou une ligne de space) : **Renommer** ; quand le dossier du space est
+- **Menu d'un espace** (clic droit sur une tuile ou une ligne d'espace) : **Renommer** ; quand le dossier de l'espace est
   dans un dépôt git, **Nouveau worktree** et **Ouvrir un worktree** ; quand c'est un worktree lié, **Retirer le
   worktree** ; dans un dépôt git, **Nettoyer les branches…** (ouvre la fenêtre de
   [nettoyage des branches](branch-cleanup.fr.md)) ; **Navigateur…** (ouvre
-  [Volchan's Herd › Navigateurs](volchan-herd.fr.md#navigateurs) avec une exception
-  pour le dossier du space) ; **Compte Claude…** quand la machine du space a des règles de compte Claude par dossier,
-  avec à droite le compte des nouveaux agents (en ambre « {compte}, non connecté » quand il n'a pas de connexion ;
+  [Volchan's Herd › Navigateurs](volchan-herd.fr.md#navigateurs) avec une règle
+  pour le dossier de l'espace) ; **Compte Claude…** quand la machine de l'espace a Claude Code (ou des règles de compte Claude
+  par dossier), avec à droite le compte des nouveaux agents une fois ses règles lues (en ambre « {compte}, non connecté » quand il n'a pas de connexion ;
   ouvre [Volchan's Herd › Comptes Claude](volchan-herd.fr.md#comptes-claude) sur la règle du dossier) ; puis
-  **Fermer le space** (rouge, Herdr demande une confirmation). Les entrées worktree
+  **Fermer l'espace** (rouge, Herdr demande une confirmation). Les entrées worktree
   ouvrent le dialogue worktree de Herdr. Elles et Nettoyer les branches… apparaissent un instant après l'ouverture du
   menu, une fois que git a répondu.
 
@@ -285,7 +285,7 @@ Les barres Stats machine et Calendrier du jour en haut des colonnes restent où 
   `opacity` est le remplissage des îlots et des panneaux latéraux, `main_opacity` le fond des panes de terminal et de
   leurs en-têtes, de 0 (totalement transparent) à 1 (opaque). La valeur par défaut du setup est 0,95 : le fond d'écran
   transparaît légèrement. Les changements s'appliquent dès l'enregistrement du fichier. `opacity` et `main_opacity`
-  partagent un curseur dans le [volet Apparence](wallpaper.fr.md) de Volchan's Herd, qui règle les deux à la même valeur
+  partagent un curseur dans la [section Apparence](wallpaper.fr.md) de Volchan's Herd, qui règle les deux à la même valeur
   dans `opacity.json`.
 - **Fond d'écran** : voir [Fond d'écran](wallpaper.fr.md).
 - **Thème** : la disposition suit le thème choisi dans les réglages de Herdr.
@@ -296,7 +296,7 @@ Les barres Stats machine et Calendrier du jour en haut des colonnes restent où 
 
 La disposition et quatre de ses mods viennent du projet islands de
 [github.com/CodeyPacker/herdr-mods](https://github.com/CodeyPacker/herdr-mods) (la disposition, l'habillage du rail et
-de la barre du haut, la liste des spaces, la bande d'onglets, l'en-tête de pane). L'installeur les télécharge à un
+de la barre du haut, la liste des espaces, la bande d'onglets, l'en-tête de pane). L'installeur les télécharge à un
 commit enregistré et applique les modifications du setup. Ce que le setup y change de visible :
 
 - un rail de tuiles à lettre à la place d'une large barre latérale, qui s'ouvre en tiroir au survol, avec les boutons
@@ -320,7 +320,7 @@ jour des parties externes apparaissent dans la [fenêtre Mises à jour](mod-upda
   sélecteur de disposition de Herdr.
 - **Le rail ne s'ouvre pas au survol** : amener le pointeur dessus et attendre un instant ; un balayage rapide jusqu'au
   bord de l'écran ne l'ouvre pas. **Cmd+B** masque tout le rail ; un nouvel appui le fait revenir.
-- **Le bouton Conteneurs est absent** : la machine du space affiché n'a pas la commande `docker`. Voir
+- **Le bouton Conteneurs est absent** : la machine de l'espace affiché n'a pas la commande `docker`. Voir
   [Conteneurs](containers.fr.md).
 - **Modifications indique « Pas de dépôt git »** : le terminal actif n'est pas dans un dépôt git. Donner le focus à un
   terminal qui l'est.
@@ -335,7 +335,7 @@ islands-rail-foot.png: the drawer open on the rail foot, labels visible (Docker 
 islands-topbar.png: the top bar alone: space name "acme-shop", tabs "auth refactor" (active, with x), "release notes" (waiting mark), "flaky tests" (done mark), "server", then +, and on the right the Commands box with ⇧⌘P.
 islands-pane-headers.png: a tab split in two: left Claude Code pane header "Claude Code · Refactor auth middleware", ~/code/acme-shop, working mark; right zsh pane in ~/code/acme-shop/packages/server, hovered so the four buttons show; the left pane focused with its outline.
 islands-changes.png: the Files island on the Changes tab for a demo repo: 5 files (one A new, three M, one D), +/- counts, the first file's diff shown, commit message typed in the field, Commit enabled. The segment shows "Changes 5".
-islands-menu-space.png: the space menu opened on a space in a git repository: Rename (Shift F2 chip), New worktree, Open a worktree, Clean up branches…, Browser…, Close space in red; keyboard highlight on New worktree.
+islands-menu-space.png: the space menu opened on a space in a git repository: Rename (Shift F2 chip), New worktree, Open a worktree, Clean up branches…, Browser…, Claude account… (Claude Code on that machine), Close space in red; keyboard highlight on New worktree.
 islands-toast.png: two notifications stacked: the info "Volchan's Herd update" with Open and its time bar, and a red error notification without bar.
 islands-drag.png: mid-drag of the Pull requests block: the dashed outline in the left column under the Files island, a ghost card of the block (no pointer shown).
 -->

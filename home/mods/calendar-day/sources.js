@@ -1,7 +1,7 @@
 // Where the day's events come from (the macOS Calendar, iCal addresses, Outlook on Windows) and the
 // calendar setup, kept in data/calendar-day.json: iCal addresses are secrets, so never in the mod folder
 // (tracked, exported, and a write there reloads the mod).
-import { exec, hc, appHome, readTextFile, writeTextFile, window, settings, spaces } from "herdr";
+import { exec, hc, appHome, readTextFile, writeTextFile, window, settings, spaces, shared } from "herdr";
 import { readIcs } from "./ical.js";
 import { t } from "./i18n.js";
 import { openLink } from "./open-url.js";
@@ -11,7 +11,7 @@ import { openLink } from "./open-url.js";
 /** @typedef {{ id: string, type: SourceType, enabled: boolean, name?: string, url?: string, google?: boolean }} Source url: an iCal source's address (a secret). */
 /** @typedef {{ enabled: boolean, sound: boolean, kinds: Record<string, boolean> }} Alerts kinds: "10", "1", "now", "overlap". */
 /** @typedef {{ start: string, end: string }} Hours "HH:MM" each. */
-/** @typedef {{ sources: Source[], hidden: string[], alerts: Alerts, hours: Hours }} CalConfig hidden: "sourceId|calendar". */
+/** @typedef {{ sources: Source[], hidden: string[], alerts: Alerts, hours: Hours, morning: boolean }} CalConfig hidden: "sourceId|calendar"; morning: the programme of the day opens each morning. */
 /** @typedef {{ name: string, status: number }} Attendee status: 2 accepted, 3 declined, 4 tentative (the macOS helper's). */
 /**
  * An event as the sources give it (ISO times).
@@ -30,12 +30,14 @@ export const typeName = (type) => ({ macos: t("types.macos"), ical: t("types.ica
 export const platform = () => window()?.platform ?? "macos";
 const configPath = () => `${appHome()}/data/calendar-day.json`;
 
-/** @param {Partial<CalConfig> | null | undefined} c @returns {CalConfig} */
-function normalize(c) {
+// morning, when the file doesn't say: off, but on for a calendar set up before the setting existed whose programme
+// already showed (used: shared "calendar.morning" is set).
+/** @param {Partial<CalConfig> | null | undefined} c @param {boolean} [used] @returns {CalConfig} */
+function normalize(c, used = false) {
   const alerts = { enabled: true, sound: true, ...c?.alerts };
   alerts.kinds = Object.fromEntries(KINDS().map(([k]) => [k, c?.alerts?.kinds?.[k] !== false]));
   const hours = workHours(c?.hours?.start, c?.hours?.end) ? c.hours : { ...WORK_DAY };
-  return { sources: c?.sources ?? [], hidden: c?.hidden ?? [], alerts, hours };
+  return { sources: c?.sources ?? [], hidden: c?.hidden ?? [], alerts, hours, morning: typeof c?.morning === "boolean" ? c.morning : used };
 }
 
 // The work day, "HH:MM" each way: the frieze spans it, and past its end the bar says the day is over.
@@ -64,7 +66,7 @@ let snapshot = null;
 export async function readConfig() {
   const raw = await readTextFile(configPath()).catch(() => /** @type {string | null} */ (null));
   snapshot = raw;
-  try { return raw ? normalize(JSON.parse(raw)) : null; } catch { return null; }
+  try { return raw ? normalize(JSON.parse(raw), shared("calendar.morning") != null) : null; } catch { return null; }
 }
 
 /** @param {CalConfig} cfg */
@@ -77,11 +79,15 @@ export async function writeConfig(cfg) {
   if (platform() !== "windows") await exec("chmod", ["600", configPath()]).catch(() => {});
 }
 
-// The first setup: the macOS Calendar where there is one, keeping the calendars the old
-// mods/calendar-day/config.json listed. `migrated`: there was such a list, so nothing to ask.
+// The first setup: the macOS Calendar where there is one, classic Outlook on a PC that has it, keeping the calendars
+// the old mods/calendar-day/config.json listed. `migrated`: there was such a list, so nothing to ask.
 /** @param {AsyncContext} cx @returns {Promise<{ cfg: CalConfig, migrated: boolean }>} */
 export async function firstConfig(cx) {
-  const cfg = normalize({ sources: platform() === "macos" ? [{ id: "macos", type: "macos", enabled: true }] : [] });
+  /** @type {Source[]} */
+  let sources = [];
+  if (platform() === "macos") sources = [{ id: "macos", type: "macos", enabled: true }];
+  else if (await outlookInstalled()) sources = [{ id: "outlook", type: "outlook", enabled: true }];
+  const cfg = normalize({ sources });
   /** @type {string[] | null} */
   let legacy = null;
   try { legacy = JSON.parse(await readTextFile(`${appHome()}/mods/calendar-day/config.json`) ?? "null")?.calendars; } catch {}
@@ -205,6 +211,10 @@ async function readOutlook() {
   if (raw.error) throw new Error(raw.error === "missing" ? outlookMissing() : t("err.outlookDown"));
   return { calendars: raw.calendars ?? [], events: raw.events ?? [], next: raw.next ?? null };
 }
+
+// macOS's privacy settings, on Calendars: where a refused access is given back.
+/** @returns {Promise<unknown>} */
+export const openPrivacy = () => exec("open", ["x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars"]).catch(() => /** @type {null} */ (null));
 
 // Whether classic Outlook (the one with COM) is installed: a registry key, no Outlook start.
 /** @returns {Promise<boolean>} */

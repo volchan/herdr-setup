@@ -14,8 +14,8 @@ to Atiméüs through Claude Code and the claude.ai **Atimeus** connector: nothin
 - **The Timesheet panel**: in the right column of the islands layout, under the calendar bar and above Pull
   requests. It grows and shrinks with the number of weeks shown. Drag it by its header to move it.
 - **The day editor**: click a day square, or the to-do banner.
-- **Timesheet settings**: the gear at the right of the panel's header, or **Volchan's Herd › Mods › Mod settings ›
-  Atiméüs timesheet** (the `timesheet.settings` command).
+- **Timesheet settings**: the gear at the right of the panel's header, or **Settings** on Atiméüs timesheet in
+  **Volchan's Herd › Mods** (even when the panel is hidden; the header's **Volchan's Herd** link goes back).
 - **The legend**: hover over the (i) icon in the header.
 - **The month picker**: click the month name in the header.
 

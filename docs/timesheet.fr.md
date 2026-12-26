@@ -16,8 +16,9 @@ Claude rédige à partir des commits git du jour. Le panneau parle à Atiméüs 
   du panneau Pull requests. Il grandit et rétrécit avec le nombre de semaines affichées. Le déplacer en le faisant glisser
   par son en-tête.
 - **L'éditeur de jour** : cliquer sur un carré de jour, ou sur le bandeau des tâches à faire.
-- **Les réglages du temps** : l'engrenage à droite de l'en-tête du panneau, ou **Volchan's Herd › Mods ›
-  Réglages des mods › Saisie des temps Atiméüs** (la commande `timesheet.settings`).
+- **Les réglages du temps** : l'engrenage à droite de l'en-tête du panneau, ou **Réglages** sur Saisie des temps
+  Atiméüs dans **Volchan's Herd › Mods** (même quand le panneau est masqué ; le lien **Volchan's Herd** de l'en-tête
+  y ramène).
 - **La légende** : survoler l'icône (i) de l'en-tête.
 - **Le sélecteur de mois** : cliquer sur le nom du mois dans l'en-tête.
 
@@ -28,7 +29,7 @@ Claude rédige à partir des commits git du jour. Le panneau parle à Atiméüs 
   trouver Atimeus et le connecter. Claude Code utilise les connecteurs du compte claude.ai avec lequel il est connecté ;
   avec plusieurs comptes sur cet ordinateur, celui à utiliser se choisit dans les réglages (**Agent**).
 - **Python 3** sur cet ordinateur (`python3`, ou `python` sous Windows).
-- **git** et **Claude Code** (connecté) sur les machines des spaces liés aux projets, pour les commentaires rédigés à
+- **git** et **Claude Code** (connecté) sur les machines des espaces liés aux projets, pour les commentaires rédigés à
   partir des commits. Sans eux, seuls les commentaires proposés manquent.
 - macOS uniquement : le setup le propose sous macOS une fois Claude Code présent sur cet
   ordinateur. `--all` ne l'installe pas : seulement sur demande (`--add timesheet`).
@@ -66,7 +67,7 @@ qu'un agent de code peut aussi exécuter (« installer le mod timesheet en suiv
 4. **Vérifier.** Le panneau affiche **Lecture d'Atiméüs…**, puis le mois (une à deux minutes la première fois).
    `~/.local/state/herdr/atimeus-YYYY-MM.json` apparaît sur cet ordinateur.
 
-5. **Lier les projets aux spaces** : ouvrir les réglages (engrenage) et lier chaque projet au space Herdr de son
+5. **Lier les projets aux espaces** : ouvrir les réglages (engrenage) et lier chaque projet à l'espace Herdr de son
    dépôt, ou le passer en saisie manuelle. Voir [Réglages](#réglages).
 
 ## Fonctionnalités
@@ -89,7 +90,7 @@ priorité :
 
 | Bandeau | Pastille | Clic |
 |---------|----------|------|
-| **Projet sans space** (alerte, rouge) : « Saisie automatique sans space lié : Acme Platform » | **Régler** | ouvre les réglages |
+| **Projet sans espace** (alerte, rouge) : « Saisie automatique sans espace lié : Acme Platform » | **Régler** | ouvre les réglages |
 | « 3 jours à rattraper en novembre · lun. 24, mar. 25, ven. 28 » (le mois précédent est encore ouvert, le mois en cours est affiché) | **Voir** | affiche ce mois |
 | « 2 jours à rattraper · lun. 14, mar. 15 · + aujourd'hui » (jours en retard) | **Saisir** | ouvre le premier |
 | **Aujourd'hui à saisir** (accent) : « Cliquer pour saisir la journée » (après l'heure de « Demander la journée en cours ») | **Saisir** | ouvre aujourd'hui |
@@ -146,7 +147,7 @@ L'infobulle du bandeau donne le détail.
   - la quantité : **¼ ½ ¾ 1 j** (plus la valeur existante si Atiméüs en contient une autre) ;
   - un bouton de suppression (x) ;
   - une zone de commentaire, avec le texte indicatif « Ce qui a été fait (facultatif) », qui grandit jusqu'à 6 lignes.
-- **Commentaire proposé** : sous un projet lié à un space qui a eu des commits ce jour-là, une zone avec des étincelles :
+- **Commentaire proposé** : sous un projet lié à un espace qui a eu des commits ce jour-là, une zone avec des étincelles :
   - « Proposition · 5 commits » avec le texte que Claude a rédigé à partir des messages de commit, et **Utiliser**
     (commentaire vide) ou **Remplacer** (commentaire existant) ;
   - « Proposition utilisée · 5 commits » quand le commentaire est la proposition, avec **Refaire** pour en demander une
@@ -200,11 +201,11 @@ une notification pendant 15 secondes : **Temps à saisir**, « 2 jours à déc
 - Chaque ordinateur lit Atiméüs lui-même et garde son propre cache dans `~/.local/state/herdr/`, relu toutes les 10
   minutes.
 - Au clic sur **Actualiser**, et après chaque enregistrement.
-- Avant chaque lecture, le panneau collecte les commits dont l'auteur est le `user.name` de git dans les spaces liés,
+- Avant chaque lecture, le panneau collecte les commits dont l'auteur est le `user.name` de git dans les espaces liés,
   à partir d'une semaine avant le début du mois. Les messages de commit ne sont envoyés à Claude que pour rédiger les
   commentaires.
-- Les commentaires proposés sont rédigés sur la machine du space lié à chaque projet, dans le dossier de ce space, par
-  son `claude` (modèle Haiku, sans outil ni serveur MCP) ; un space sur cet ordinateur utilise le compte choisi dans les
+- Les commentaires proposés sont rédigés sur la machine de l'espace lié à chaque projet, dans le dossier de cet espace, par
+  son `claude` (modèle Haiku, sans outil ni serveur MCP) ; un espace sur cet ordinateur utilise le compte choisi dans les
   réglages. Si cette machine est injoignable ou que son `claude` est déconnecté, seule la proposition manque : lire et
   enregistrer Atiméüs n'en dépendent jamais.
 - Les anciennes données restent affichées pendant la lecture.
@@ -212,7 +213,7 @@ une notification pendant 15 secondes : **Temps à saisir**, « 2 jours à déc
 ## Réglages
 
 Ils s'ouvrent avec l'engrenage de l'en-tête. La fenêtre **Temps** a trois sections, **Agent**, **Horaires** et
-**Projets et spaces**, chaque commande à droite. La ligne sous le titre dit combien de projets attendent un space, sinon
+**Projets et espaces**, chaque commande à droite. La ligne sous le titre dit combien de projets attendent un espace, sinon
 « Mise à jour automatique à 17:15 », et « Appliqué, déjà actif » quelques secondes après un changement. Chaque
 changement est enregistré aussitôt ; fermer la fenêtre après un changement de lien actualise le panneau. **Échap**
 ou le × ferme la fenêtre ; il n'y a pas de bouton Fermer.
@@ -223,7 +224,7 @@ ou le × ferme la fenêtre ; il n'y a pas de bouton Fermer.
 | **Mise à jour automatique** | « Chaque jour à cette heure, le panneau relit Atiméüs. » Utiliser − / + (par pas de 15 min) ou taper 17:30, 17h30 ou 1730. | 17:15 |
 | **Demander la journée en cours** | « Avant cette heure, aujourd'hui n'est pas compté comme à saisir. » | 17:15 |
 | **Notification de rappel** | « Après la mise à jour automatique, s'il reste des jours à saisir. » | activée |
-| **Projets et spaces** | Par projet : saisie **Automatique** ou **Manuelle**, et le space lié. | Automatique, sans space |
+| **Projets et espaces** | Par projet : saisie **Automatique** ou **Manuelle**, et l'espace lié. | Automatique, sans espace |
 
 **Agent**, le compte Claude Code qui appelle Atiméüs :
 
@@ -247,14 +248,14 @@ ou le × ferme la fenêtre ; il n'y a pas de bouton Fermer.
   `"agent": { "id": "claude", "configDir": "<dossier>" }` (sans `configDir` pour le compte par défaut). Sans choix, le
   premier compte qui atteint Atiméüs est gardé automatiquement.
 
-**Projets et spaces**, une carte par projet Atiméüs :
+**Projets et espaces**, une carte par projet Atiméüs :
 
-- **Automatique** : les commits du space lié préremplissent le commentaire du projet et répartissent la journée.
-  **Space :** affiche le space lié (nom, machine ; infobulle « machine · dossier » ; x pour le délier), et **Lier un
-  space** / **Changer** ouvre la liste des spaces Herdr (avec leur machine, ou « ce Mac »). Un space déjà lié à un autre
+- **Automatique** : les commits de l'espace lié préremplissent le commentaire du projet et répartissent la journée.
+  **Espace :** affiche l'espace lié (nom, machine ; infobulle « machine · dossier » ; x pour le délier), et **Lier un
+  espace** / **Changer** ouvre la liste des espaces Herdr (avec leur machine, ou « ce Mac »). Un espace déjà lié à un autre
   projet affiche « aussi Acme Platform » : ses commits compteront pour les deux projets.
-- Automatique sans space affiche une carte ambre, **Aucun space lié** : « Saisie automatique sans space : aucun commentaire ne pourra être
-  prérempli. Lier un space ou passer en saisie manuelle. »
+- Automatique sans espace affiche une carte ambre, **Aucun espace lié** : « Saisie automatique sans espace : aucun commentaire ne pourra être
+  prérempli. Lier un espace ou passer en saisie manuelle. »
 - **Manuelle** : « Commentaire saisi à la main : aucun commit lu, aucun résumé généré. »
 - Aucun projet listé : « Aucun projet : actualiser le panneau. »
 
@@ -276,10 +277,10 @@ ou le × ferme la fenêtre ; il n'y a pas de bouton Fermer.
   le compte de l'organisation qui l'a, ou connecter Atimeus sur claude.ai avec ce compte.
 - **Connecteur Atiméüs à reconnecter** (Réglages › Agent) : le connecteur doit être reconnecté sur claude.ai
   (**Paramètres › Connecteurs**). Cliquer ensuite sur la flèche circulaire (**Vérifier à nouveau**).
-- **Projet sans space** : un projet en mode Automatique n'a pas de space lié. Cliquer sur **Régler**, puis lier un
-  space ou passer le projet en saisie **Manuelle**.
-- **Aucune suggestion** : le space lié au projet n'avait aucun commit ce jour-là sous le `user.name` de git, ou le
-  dossier du space n'est pas un dépôt git. Vérifier `git config user.name` dans ce dépôt. La machine du space peut aussi
+- **Projet sans espace** : un projet en mode Automatique n'a pas d'espace lié. Cliquer sur **Régler**, puis lier un
+  espace ou passer le projet en saisie **Manuelle**.
+- **Aucune suggestion** : l'espace lié au projet n'avait aucun commit ce jour-là sous le `user.name` de git, ou le
+  dossier de l'espace n'est pas un dépôt git. Vérifier `git config user.name` dans ce dépôt. La machine de l'espace peut aussi
   être injoignable, ou son `claude` déconnecté : **Proposer un commentaire** dans l'éditeur de jour dit alors pourquoi.
   S'y reconnecter avec `claude auth login` dans un de ses terminaux.
 - **Le raccourci Congé ne fait rien** : il faut une activité de congé payé dans les projets Atiméüs.

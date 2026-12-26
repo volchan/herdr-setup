@@ -15,6 +15,7 @@
   "island.settings": "Calendar settings",
   "island.configure": "Set up the calendar",
   "island.unavailable": "Calendar unavailable",
+  "island.allow": "Allow access",
   "island.reading": "Reading…",
   "island.noMore": "No more meetings today",
   "island.nothing": "Nothing planned",
@@ -69,6 +70,8 @@
   "setup.shown.other": "{n} calendars shown",
   "setup.sectionSources": "Sources",
   "setup.noSource": "No source: add a calendar to see the day.",
+  "setup.privacy": "Open privacy settings",
+  "setup.icalHint": "Google Calendar, Outlook, iCloud: paste the calendar's iCal address. Closing without adding keeps the mod installed",
   "setup.googleCalendar": "Google Calendar",
   "setup.sectionAlerts": "Alerts",
   "setup.alerts": "Meeting alerts",
@@ -76,6 +79,8 @@
   "setup.sound": "Sound",
   "setup.soundOff": "turned off in Herdr's settings",
   "setup.soundSub": "a short sound with each alert",
+  "setup.morning": "Today's schedule",
+  "setup.morningText": "opens each morning with the day's events",
   "setup.saveFailed": "Settings not saved: the file data/calendar-day.json can't be read",
   "kinds.10": "10 min before",
   "kinds.1": "1 min before",
@@ -136,5 +141,7 @@
   "setup.hoursOrder": "The end must come after the start",
   "setup.hoursSaved": "Applied, already active",
   "summary.hours": "work hours {start}–{end}",
-  "summary.none": "No calendar yet"
+  "summary.none": "No calendar yet",
+  "dialog.detail": "Technical detail",
+  "dialog.backHerd": "Volchan's Herd"
 }

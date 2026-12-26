@@ -1,5 +1,14 @@
 # Journal des modifications
 
+## 2026.12.26.1
+- Premier lancement guidé : la fenêtre Volchan's Herd s'ouvre une fois après l'installation, agents déjà réglés, mods conseillés précochés, un seul bouton
+Mods réversibles : une case Installer et un bouton Retirer sur chaque mod (ses réglages sont gardés), Plus tard et Jamais disparaissent, Réglages ouvre la fenêtre du mod avec un retour vers Volchan's Herd
+Agents et comptes Claude : Agents ne montre que les agents, les comptes et les règles par dossier vivent dans Comptes Claude, page affichée seulement là où Claude Code est trouvé
+Moins d'interruptions : plus de boîte à l'ouverture d'un espace distant, ni de demande quotidienne pour les capteurs, Programme du jour derrière un réglage
+Installeur : anglais hors système en français, récapitulatif final, retrait d'un mod (--remove), dossier du setup disparu signalé avec la commande pour le remettre
+Prérequis calculés sur chaque machine (ce Mac, ce PC, cette machine) avec la commande d'installation, calendrier sur Outlook par défaut sur PC, vocabulaire unifié, page Installation dans la doc
+Ports : une relecture Plannotator évite les plages de ports réservées par Windows
+
 ## 2026.12.25.2
 - Comptes Claude par dossier : une page Comptes Claude dans Volchan's Herd (un compte par dossier, sous-dossiers compris, machines distantes aussi, avec un explorateur de dossiers), « Compte Claude… » dans le menu d'un espace, le choix dans Agents ; les autres outils qui choisissent déjà le compte sont repérés et gardés, une session Claude Code en cours garde son compte
 Relectures : les relectures Plannotator en attente sur toutes les machines, dans un bouton du rail, avec une marque violette sur leur espace ; chaque relecture prend un port libre et passe par le mod des ports

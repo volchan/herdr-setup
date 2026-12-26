@@ -96,7 +96,7 @@ export default {
   // A failed read keeps the last state and says so.
   /** @this {VolchanHerd} @param {Context} cx @param {{ messages?: boolean }} [opts] messages: read the messages too @returns {void} */
   loadRevive(cx, { messages = true } = {}) {
-    if (this.remote || checking()) return;
+    if (checking()) return;
     // One read at a time; asked meanwhile (an install just ended), one more read follows.
     if (this.rvLoading) { this.rvAgain = { messages: messages || Boolean(this.rvAgain?.messages) }; return; }
     this.rvLoading = true;
@@ -310,7 +310,7 @@ export default {
         .child(h_flex().flex_1().min_w(0).gap(6).items_center().child(icon("megaphone", 12, th.dim)).child(sub(t("rv.preWhere")).min_w(0).truncate()))
         .when(differs("pre"), (el) => el.child(reset("pre")))) : null;
     return [
-      this.rvError ? message(th.ansi1, "failed", this.rvError.title, this.rvError.text, { tip: this.rvError.detail }) : null,
+      this.rvError ? message(th.ansi1, "failed", this.rvError.title, this.rvError.text, { detail: this.rvError.detail }) : null,
       sec(t("rv.sec.agents"), install, note),
       sec(t("rv.sec.after"), after),
       before ? sec(t("rv.sec.before"), before) : null,

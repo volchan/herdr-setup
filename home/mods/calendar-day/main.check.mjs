@@ -6,9 +6,15 @@ const src = fs.readFileSync(new URL("./main.js", import.meta.url), "utf8");
 const pick = (re) => re.exec(src)[0];
 const parts = [
   /const MEETING = .*;/, /const firstLink = .*;/, /const timed = .*;/, /const hours = .*;/, /function dayHours[\s\S]*?\n}\n/, /function focus[\s\S]*?\n}\n/,
-  /function range[\s\S]*?\n}\n/, /const place = .*;/,
+  /function range[\s\S]*?\n}\n/, /const place = .*;/, /const summaryState = .*;/,
 ].map(pick).join("\n");
-const { firstLink, focus, range, place } = new Function("t", `${parts}; return { firstLink, focus, range, place };`)((key) => key);
+const { firstLink, focus, range, place, summaryState } = new Function("t", `${parts}; return { firstLink, focus, range, place, summaryState };`)((key) => key);
+
+// The summary's state for Volchan's Herd: no source, macOS access refused, else ok (another error opens nothing).
+assert.equal(summaryState({ sources: [] }, { error: null }), "none");
+assert.equal(summaryState({ sources: [{ id: "macos" }] }, { error: "err.denied" }), "denied");
+assert.equal(summaryState({ sources: [{ id: "macos" }] }, { error: null }), "ok");
+assert.equal(summaryState({ sources: [{ id: "ical-1" }] }, { error: "offline" }), "ok");
 
 const at = (h, m = 0, d = 23) => new Date(2026, 11, d, h, m);
 const e = (title, from, to, extra = {}) => ({ title, start: from.toISOString(), end: to.toISOString(), allDay: false, url: "", location: "", notes: "", ...extra });

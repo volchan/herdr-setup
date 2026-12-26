@@ -1,10 +1,10 @@
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
-import { exec, theme, props, appHome, checking, run, window, shared, setShared, readTextFile, knownAgents } from "herdr";
+import { exec, theme, props, appHome, checking, run, window, shared, setShared, readTextFile, knownAgents, machines } from "herdr";
 import { t, loadStrings, lang } from "./i18n.js";
-import { dialogKit, openDialog, closeDialog, markDialog, unmarkDialog } from "./dialog.js";
+import { dialogKit, closeDialog, markDialog, unmarkDialog } from "./dialog.js";
 import { HERD, tool, py, readJson, lastLine, readSetup, readDoctor, doctorMod } from "./setup.js";
-import { runFile, KNOWN, STATUS, GH_LOGIN, reachable, SECTIONS, CONNECTIONS, HERD_W, SIDEBAR_W, SIDEBAR_NARROW, NARROW_W, SENSOR_TOOLS, machineWord, failure, editSetup } from "./herd.js";
+import { runFile, KNOWN, STATUS, GH_LOGIN, reachable, SECTIONS, CONNECTIONS, HERD_W, SIDEBAR_W, SIDEBAR_NARROW, NARROW_W, SENSOR_TOOLS, machineWord, machineAgents, failure, editSetup, claudeHere } from "./herd.js";
 import { wallpaper, PREVIEW_MAX } from "./wallpaper.js";
 
 import wallpaperView from "./wallpaper.js";
@@ -14,6 +14,7 @@ import modsView from "./mods.js";
 import browsersView from "./browsers.js";
 import claudeView from "./claude.js";
 import foldersView from "./folders.js";
+import welcomeView, { WELCOME_W } from "./welcome.js";
 
 /** @typedef {import("./herd.js").Theme} Theme */
 /** @typedef {import("./herd.js").Color} Color */
@@ -70,13 +71,12 @@ import foldersView from "./folders.js";
  * @property {ModRow[]} out not installed
  * @property {ModRow[]} inMods installed
  * @property {ModRow[]} toAdd
- * @property {number} undecided
+ * @property {number} undecided the new mods (offered by a version, never shown)
  * @property {string | undefined} failed the first mod whose install failed
  * @property {boolean} allIn
  * @property {TodoRow[]} conn
  * @property {TodoRow[]} connTodo
- * @property {TodoRow[]} later the remote machines put off
- * @property {[string, AgentChoice | null][]} machines
+ * @property {string[]} machines the remote machines Herdr knows
  * @property {ReviveStatus} rv
  * @property {TodoRow[]} rows Overview's to-do list
  * @property {TodoRow[]} open its rows that aren't optional
@@ -95,7 +95,7 @@ import foldersView from "./folders.js";
  * @property {(a: AgentLike, size?: number) => Element} agentIcon
  * @property {() => Element} langSwitch
  * @property {(tileIcon: string | null, state: string, tone: Color, right: (Element | null)[], stateMark?: StateMark | null, title?: string) => Element} head
- * @property {(header: Element, body: (Element | null)[], foot: Element, side?: Element) => Element} frame
+ * @property {(header: Element, body: (Element | null)[], foot: Element, side?: Element | null, width?: number) => Element} frame a width: content-sized, no sidebar (the welcome)
  */
 /** @typedef {Omit<ReturnType<typeof dialogKit>, "head" | "frame"> & HerdKit} UI */
 
@@ -105,7 +105,7 @@ import foldersView from "./folders.js";
  * @property {import("gpui-kit").FocusHandle} keys
  * @property {import("gpui-kit").FocusHandle} fxKeys the folder explorer shown (folders.js)
  * @property {import("gpui-base").ScrollHandle} fxScroll its list
- * @property {string | null} remote the remote machine this small dialog chooses agents for
+ * @property {Record<string, KnownAgent[] | null>} machineFound each remote machine's agents, as Machines last checked them (null: no answer)
  * @property {Section} section
  * @property {SetupLocal | null} local
  * @property {CatalogueMod[]} catalogue
@@ -117,7 +117,6 @@ import foldersView from "./folders.js";
  * @property {KnownAgent[] | null} known
  * @property {boolean} agentsChecking
  * @property {ClaudeAccount[] | null} accounts
- * @property {string[] | null} accountPick the accounts checked, before Apply
  * @property {string[] | null} pick the agents checked, before Apply
  * @property {string | null} main the main agent picked, before Apply
  * @property {boolean} expanded
@@ -131,30 +130,31 @@ import foldersView from "./folders.js";
  * @property {boolean} [uninstallAsk]
  * @property {string | null} [uninstallError]
  */
-/** @typedef {typeof wallpaperView & import("./wallpaper.js").WallpaperState & typeof reviveView & import("./revive.js").ReviveState & typeof agentsView & typeof modsView & import("./mods.js").ModsState & typeof browsersView & import("./browsers.js").BrowsersState & typeof claudeView & import("./claude.js").ClaudeState & typeof foldersView & HerdState} Mixins */
+/** @typedef {typeof wallpaperView & import("./wallpaper.js").WallpaperState & typeof reviveView & import("./revive.js").ReviveState & typeof agentsView & typeof modsView & import("./mods.js").ModsState & typeof browsersView & import("./browsers.js").BrowsersState & typeof claudeView & import("./claude.js").ClaudeState & typeof foldersView & typeof welcomeView & import("./welcome.js").WelcomeState & HerdState} Mixins */
 
 // The base's type carries the mixed-in methods and fields; at run time it is View itself.
 const MixedView = /** @type {abstract new (props?: import("gpui-shell").Props) => View & Mixins} */ (View);
 
 // The window of the shared setup, in sections along a sidebar: Overview (what is left to do, then what is in place),
 // Agents, Connections (GitHub, calendars, sensors), Browsers (this machine's default and exceptions by folder), Claude accounts (accounts and rules by folder, per machine), Appearance (wallpaper, islands opacity), Revive, Mods (catalogue and
-// install), Machines (remote machines), Backup (the config from before the setup). Opened from the rail (marked while
-// something is left to do), from Mises à jour, and in small at the first launch of a space on a remote machine
-// (props.remote) to choose the agents installed there. props.page opens it on a section.
+// install), Machines (the remote machines and their agents, read-only), Backup (the config from before the setup). Opened
+// from the rail (marked while something is left to do) and from Mises à jour. props.page opens it on a section;
+// "welcome" is the one-screen welcome (welcome.js) the rail opens once after a first install. props.follow
+// ({ mods, at }) follows a run the welcome started.
 export default class VolchanHerd extends MixedView {
   /** @param {import("gpui-shell").Props} _p @param {import("gpui-kit").AsyncContext} cx @returns {void} */
   init(_p, cx) {
     this.keys = cx.focus_handle(); this.fxKeys = cx.focus_handle(); this.fxScroll = ScrollHandle.new();
     if (!checking()) { cx.spawn(async (cx) => { await loadStrings(); cx.notify(); }); this.keys.focus(); markDialog(); }
-    this.remote = props()?.remote ?? null;
     this.section = SECTIONS[/** @type {Section} */ (props()?.page)] ? props().page : "overview";
+    this.welcome = props()?.page === "welcome";
     this.local = null; this.catalogue = []; this.defs = {}; this.origins = {}; this.doctor = null; this.calendars = null; this.gh = null;
-    this.known = /** @type {Record<string, KnownAgent[]> | null} */ (shared(KNOWN))?.[this.remote ?? ""] ?? null; this.agentsChecking = true;
-    this.accounts = null; this.accountPick = null;
+    this.known = /** @type {Record<string, KnownAgent[]> | null} */ (shared(KNOWN))?.[""] ?? null; this.agentsChecking = true; this.machineFound = {};
+    this.accounts = null;
     this.pick = null; this.main = null; this.expanded = false; this.editing = false; this.applying = false; this.applyError = null;
     this.choice = {}; this.queue = []; this.results = {}; this.fresh = new Set(); this.busy = null;
     this.rvPending = {};
-    if (!this.remote) { this.initWallpaper(); this.initRevive(); this.initBrowsers(); this.initClaude(); }
+    this.initWallpaper(); this.initRevive(); this.initBrowsers(); this.initClaude(); this.initWelcome();
     if (checking()) return;
     this.start(cx);
   }
@@ -182,27 +182,31 @@ export default class VolchanHerd extends MixedView {
 
   /** @param {import("gpui-kit").AsyncContext} cx @returns {void} */
   start(cx) {
-    if (!this.remote) this.loadRevive(cx);
-    if (!this.remote) { if (this.section === "browsers") this.loadBrowsers(cx); else this.readBrowsers(cx); }
-    if (!this.remote) { this.loadClaude(cx, null); if (this.ca.machine) this.loadClaude(cx, this.ca.machine); }
+    this.loadRevive(cx);
+    if (this.section === "browsers") this.loadBrowsers(cx); else this.readBrowsers(cx);
+    this.loadClaude(cx, null); if (this.ca.machine) this.loadClaude(cx, this.ca.machine);
+    if (this.section === "machines") this.checkMachines(cx);
     cx.spawn(async (cx) => {
       const d = await this.readLocal();
       // The last statuses (agents, mods, GitHub) stay in memory: the window shows them at once, whole, and
       // only redraws if the fresh check finds something different. The first open waits for the check (up to 4 s).
-      const key = this.remote ?? "", cached = /** @type {Record<string, HerdStatus> | null} */ (shared(STATUS))?.[key];
+      const cached = /** @type {Record<string, HerdStatus> | null} */ (shared(STATUS))?.[""];
       const agents = this.fetchAgents();
-      const rest = this.remote ? null : this.readDoctor(d.local).then(async (doctor) => /** @type {DoctorStatus} */ ([doctor, await this.githubOk(doctor, d.local)]));
+      const rest = this.readDoctor(d.local).then(async (doctor) => /** @type {DoctorStatus} */ ([doctor, await this.githubOk(doctor, d.local)]));
       const all = /** @type {Promise<HerdStatus>} */ (Promise.all([agents, rest]));
       const first = cached ?? await Promise.race([all, cx.sleep(4000).then(() => /** @type {null} */ (null))]);
       Object.assign(this, d);
       if (first) this.settle(first);
       // A run started before a reload (or one whose end nobody saw yet): shown again, followed to its end.
-      const run = /** @type {SetupRun | null} */ (this.remote ? null : await readJson(runFile()));
+      const run = /** @type {SetupRun | null} */ (await readJson(runFile()));
       if (run && (run.state === "running" || !run.seen)) {
         this.follow(run, cx);
         if (!props()?.page) this.section = "mods";
         if (this.run.state !== "running") this.finish(cx);
       }
+      // The welcome's run: followed from its start, until its file says where it is (poll).
+      const follow = /** @type {{ mods: string[], at: number } | undefined} */ (props()?.follow);
+      if (follow && !((this.run?.started ?? 0) >= follow.at - 5)) this.follow({ mods: follow.mods, state: "running", step: "start", at: follow.at }, cx);
       this.ready = true;
       cx.notify();
       const fresh = await all;
@@ -210,24 +214,34 @@ export default class VolchanHerd extends MixedView {
       this.remember();
     });
     // The rail's button marks what is left here; the wallpaper needs its previews.
-    if (!this.remote) {
-      this.measure(cx);
-      cx.timer.every(1000, (cx) => { this.publishTodo(); this.poll(cx); this.measure(cx); });
-    }
+    this.measure(cx);
+    cx.timer.every(1000, (cx) => { this.publishTodo(); this.poll(cx); this.measure(cx); this.seeMods(cx); });
   }
 
-  /** The agents Herdr finds on this window's machine, kept shared; null when the check failed. @returns {Promise<KnownAgent[] | null>} */
+  /** The agents Herdr finds on this machine, kept shared; null when the check failed. @returns {Promise<KnownAgent[] | null>} */
   async fetchAgents() {
     /** @type {KnownAgent[] | null} */
     let list = null;
-    try { list = await knownAgents({ on: this.remote }); } catch {}
-    if (list) setShared(KNOWN, { .../** @type {Record<string, KnownAgent[]> | null} */ (shared(KNOWN) ?? {}), [this.remote ?? ""]: list });
+    try { list = await knownAgents(); } catch {}
+    if (list) setShared(KNOWN, { .../** @type {Record<string, KnownAgent[]> | null} */ (shared(KNOWN) ?? {}), "": list });
     return list;
+  }
+
+  // Machines asks each remote machine for its agents when it opens; the + menu's last list shows meanwhile.
+  /** @param {Context} cx @returns {void} */
+  checkMachines(cx) {
+    for (const name of machines().map((x) => x.name).filter(Boolean)) {
+      delete this.machineFound[name];
+      cx.spawn(async (cx) => {
+        this.machineFound[name] = await knownAgents({ on: name }).catch(() => /** @type {null} */ (null));
+        cx.notify();
+      });
+    }
   }
 
   /** @returns {void} */
   remember() {
-    setShared(STATUS, { .../** @type {Record<string, HerdStatus> | null} */ (shared(STATUS) ?? {}), [this.remote ?? ""]: [this.known, this.remote ? null : [this.doctor, this.gh]] });
+    setShared(STATUS, { .../** @type {Record<string, HerdStatus> | null} */ (shared(STATUS) ?? {}), "": [this.known, [this.doctor, this.gh]] });
   }
 
   /** @param {HerdStatus} status @returns {void} */
@@ -265,6 +279,7 @@ export default class VolchanHerd extends MixedView {
   todo() {
     /** @type {TodoRow[]} */
     const rows = [];
+    if (this.local?.cloneMissing) rows.push({ id: "clone", icon: "folder", title: t("row.cloneMissing"), text: this.local.answers?.source ?? "", action: t("row.cloneHow"), go: (cx) => this.openSection("backup", cx) });
     const fresh = (/** @type {string} */ id) => this.fresh.has(id);
     if (this.doctor?.tools?.gh && (this.has("pull-requests") || this.has("gh-project")) && this.gh !== null) {
       rows.push(this.gh
@@ -273,10 +288,11 @@ export default class VolchanHerd extends MixedView {
           isNew: fresh("pull-requests") || fresh("gh-project"), cmd: ["terminal.open", { argv: GH_LOGIN, place: "down", name: "GitHub" }] });
     }
     if (this.has("calendar-day")) {
-      const open = /** @type {TodoRow["cmd"]} */ (["calendar-day.setup"]);
+      /** @param {Context} cx */
+      const open = (cx) => this.openSettings("calendar-day", cx);
       rows.push(this.calendars
-        ? { id: "calendars", icon: "calendar", done: true, title: t("row.calendarsActive", { n: this.calendars }), text: t("row.calendarsActiveText"), action: t("row.change"), cmd: open }
-        : { id: "calendars", icon: "calendar", title: t("row.chooseCalendars"), text: t("row.chooseCalendarsText"), action: t("row.choose"), primary: t("row.chooseCalendars"), isNew: fresh("calendar-day"), cmd: open });
+        ? { id: "calendars", icon: "calendar", done: true, title: t("row.calendarsActive", { n: this.calendars }), text: t("row.calendarsActiveText"), action: t("row.change"), go: open }
+        : { id: "calendars", icon: "calendar", title: t("row.chooseCalendars"), text: t("row.chooseCalendarsText"), action: t("row.choose"), primary: t("row.chooseCalendars"), isNew: fresh("calendar-day"), go: open });
     }
     const os = window()?.platform, info = /** @type {{ local?: { tools?: string[] } } | null} */ (shared("stats.info"))?.local;
     const missingTools = info ? (SENSOR_TOOLS[os] ?? []).filter((x) => !info.tools?.includes(x)) : [];
@@ -285,9 +301,6 @@ export default class VolchanHerd extends MixedView {
       rows.push(/** @type {{ local?: string } | null} */ (shared("stats.sensors"))?.local === "never"
         ? { id: "sensors", icon: "cpu", optional: true, quiet: true, title: t("row.sensorsSkipped"), text: t("row.sensorsSkippedText"), action: t("row.install"), cmd: open }
         : { id: "sensors", icon: "cpu", optional: true, title: t("row.installSensors"), text: t("row.installSensorsText"), action: t("row.install"), cmd: open });
-    }
-    for (const [machine, c] of Object.entries(/** @type {Record<string, AgentChoice | null> | null} */ (shared("herd.machines")) ?? {})) {
-      if (c?.later) rows.push({ id: `machine-${machine}`, icon: "server", title: t("remote.laterRow", { machine }), text: t("remote.laterRowText"), action: t("row.choose"), primary: t("row.choose"), go: (cx) => this.openRemote(machine, cx) });
     }
     // Revive, when installed: one thing to do while its setup is incomplete (its section has Install).
     const rv = this.reviveState();
@@ -302,11 +315,12 @@ export default class VolchanHerd extends MixedView {
 
   /** @param {Section} section @param {Context} cx @returns {void} */
   openSection(section, cx) {
-    if (this.section === "mods" && section !== "mods" && !this.busy) this.queue = [];
+    if (this.section === "mods" && section !== "mods" && !this.busy) { this.queue = []; this.removing = null; this.removeAsk = null; }
     this.section = section; this.wpError = null;
     if (section === "revive") { this.rvError = null; this.rvNote = null; this.loadRevive(cx); }
     if (section === "browsers") { this.br.drop = null; this.loadBrowsers(cx); }
     if (section === "claude") { this.br.drop = null; this.loadClaude(cx, this.ca.machine); }
+    if (section === "machines") this.checkMachines(cx);
     cx.notify();
   }
 
@@ -318,13 +332,10 @@ export default class VolchanHerd extends MixedView {
   /** @param {string} [error] @returns {import("./revive.js").ReviveError} */
   notSaved(error) { return { title: t("rv.notSaved"), text: t("rv.notSavedText"), detail: error }; }
 
-  /** @param {string} machine @param {Context} cx @returns {void} */
-  openRemote(machine, cx) { this.flushThen(cx, () => openDialog(640, 480, { remote: machine, width: 640 })); }
-
   // Whether something is left to do here, for the rail's button (islands-workspace-chrome adds the mods to decide).
   /** @returns {void} */
   publishTodo() {
-    if (!this.ready || this.remote) return;
+    if (!this.ready) return;
     const todo = this.todo().some((r) => !r.done && !r.quiet && !r.optional) || (!this.chosen() && this.agentLists().installed.length > 0);
     if (shared("herd.todo") !== todo) setShared("herd.todo", todo);
   }
@@ -363,15 +374,14 @@ export default class VolchanHerd extends MixedView {
   render() {
     const th = /** @type {Theme} */ (theme());
     this.ui = this.kit(th);
-    if (this.remote) return this.renderRemote(th);
     // herdr-app check draws only what render returns: every section goes along.
-    if (checking()) return div().children(/** @type {Section[]} */ (Object.keys(SECTIONS)).map((s) => this.renderSection(th, s)));
-    return this.renderSection(th, this.section);
+    if (checking()) return div().children([...(/** @type {Section[]} */ (Object.keys(SECTIONS)).map((s) => this.renderSection(th, s))), this.welcomeView(th)]);
+    return this.welcome ? this.welcomeView(th) : this.renderSection(th, this.section);
   }
 
   // The width this dialog was opened at (props.width, given by its openers), else the full one.
   /** @returns {number} */
-  winW() { return props()?.width ?? HERD_W; }
+  winW() { return props()?.width ?? (this.welcome ? WELCOME_W : HERD_W); }
 
   /** @returns {number} */
   sidebarW() { return this.winW() < NARROW_W ? SIDEBAR_NARROW : SIDEBAR_W; }
@@ -379,7 +389,7 @@ export default class VolchanHerd extends MixedView {
   // The design system's pieces, for this render: the shared kit (dialog.js) and this window's own header and frame.
   /** @param {Theme} th @returns {UI} */
   kit(th) {
-    const k = dialogKit(th, { close: (cx) => this.dismiss(cx), esc: t("footer.esc"), toClose: t("footer.toClose"), closeTip: t("window.close") });
+    const k = dialogKit(th, { close: (cx) => this.dismiss(cx), esc: t("footer.esc"), toClose: t("footer.toClose"), closeTip: t("window.close"), detail: t("dialog.detail") });
     const { MONO: mono, icon } = k;
     /** @type {Record<string, Color>} */
     const TONE = { success: th.ansi2, failed: th.ansi1, warning: th.ansi3, working: th.working, refreshing: th.working, refresh: th.accent, queued: th.dim, none: th.dim, info: th.accent };
@@ -400,7 +410,7 @@ export default class VolchanHerd extends MixedView {
     /** @type {HerdKit["head"]} */
     const head = (tileIcon, state, tone, right, stateMark, title) => k.head({ title: title ?? HERD, state, tone, stateMark, tile: title ? null : tileIcon, right: [...right, title ? null : langSwitch()] });
     /** @type {HerdKit["frame"]} */
-    const frame = (header, body, foot, side) => k.frame("volchan-herd", { header, body, foot, side, fixed: true })
+    const frame = (header, body, foot, side, width) => k.frame("volchan-herd", { header, body, foot, side, fixed: !width, width })
       .track_focus(this.keys).on_key_down((e, cx) => {
         if (e.key !== "escape") return;
         cx.stop_propagation();
@@ -419,11 +429,9 @@ export default class VolchanHerd extends MixedView {
   /** @param {Context} cx @returns {void} */
   dismiss(cx) { this.flushThen(cx, () => closeDialog()); }
 
-  // However it closes (Esc, a click beside it, a button): the remote dialog closed without a choice puts it off (the
-  // main window lists it under "À configurer"); a Revive message still being typed is saved.
+  // However it closes (Esc, a click beside it, a button): a Revive message still being typed is saved.
   /** @returns {Promise<void>} */
   async close() {
-    if (this.remote && !this.chosen()) setShared("herd.machines", { .../** @type {Record<string, AgentChoice> | null} */ (shared("herd.machines") ?? {}), [this.remote]: { later: true } });
     if (this.rvPending?.pre || this.rvPending?.post || this.rvQueued) await this.rvQueue(() => this.rvWrite()).catch(() => /** @type {null} */ (null));
     unmarkDialog();
   }
@@ -471,13 +479,12 @@ export default class VolchanHerd extends MixedView {
     const noAgent = ready && this.known !== null && !installed.length && !chosen;
     const all = ready ? this.mods() : [];
     const out = all.filter((m) => !m.installed), inMods = all.filter((m) => m.installed);
-    const toAdd = out.filter((m) => m.choice === "add" && !m.missing.length);
+    const toAdd = out.filter((m) => m.checked);
     const undecided = all.filter((m) => m.pending).length;
     const failed = this.queue.find((id) => this.results[id] && !this.results[id].ok);
     const allIn = !this.busy && this.queue.length > 0 && this.queue.every((id) => this.results[id]?.ok);
     const conn = todo.filter((r) => CONNECTIONS.includes(r.id)), connTodo = conn.filter((r) => !r.done && !r.optional && !r.quiet);
-    const later = todo.filter((r) => r.id.startsWith("machine-"));
-    const machines = Object.entries(/** @type {Record<string, AgentChoice | null> | null} */ (shared("herd.machines")) ?? {}).filter(([, c]) => !c?.later);
+    const remotes = machines().map((x) => x.name).filter(Boolean);
     const rv = this.reviveState();
 
     // Overview's to-do list: the agents to choose, the settings left, the mods to decide, each leading to its section.
@@ -488,7 +495,7 @@ export default class VolchanHerd extends MixedView {
         text: this.foundText(installed) });
     }
     rows.push(...todo.filter((r) => !r.done && !r.quiet));
-    if (undecided) rows.push({ id: "mods", icon: "package", title: t("ov.mods", { n: undecided }), text: t("ov.modsText"), action: t("ov.seeMods"), go: (cx) => this.openSection("mods", cx) });
+    if (undecided) rows.push({ id: "mods", icon: "package", title: t("ov.newMods", { n: undecided }), text: t("ov.newModsText"), action: t("ov.seeMods"), go: (cx) => this.openSection("mods", cx) });
     const open = rows.filter((r) => !r.optional);
 
     /** @type {Model["marks"]} */
@@ -498,12 +505,11 @@ export default class VolchanHerd extends MixedView {
       connections: connTodo.length ? { dot: true } : conn.some((r) => r.done) ? { state: "success" } : null,
       revive: rv.todo ? { state: "warning" } : rv.failed ? { state: "failed" } : rv.s ? { state: "success" } : null,
       mods: this.busy ? { state: "working" } : failed ? { state: "failed" } : undecided ? { count: undecided } : null,
-      machines: later.length ? { dot: true } : null,
       browsers: this.brMark?.() ?? null,
       claude: this.caMark?.() ?? null,
     };
-    const shown = /** @type {Section[]} */ (Object.keys(SECTIONS)).filter((s) => (s !== "revive" || this.rv?.version != null || this.section === "revive") && (s !== "backup" || Boolean(this.local?.backup)));
-    return { ready, source, installed, chosen, agentsTodo, noAgent, all, out, inMods, toAdd, undecided, failed, allIn, conn, connTodo, later, machines, rv, rows, open, marks, shown };
+    const shown = /** @type {Section[]} */ (Object.keys(SECTIONS)).filter((s) => (s !== "revive" || this.rv?.version != null || this.section === "revive") && (s !== "backup" || Boolean(this.local?.backup) || Boolean(this.local?.cloneMissing)) && (s !== "claude" || this.claudeMachines().length > 0 || this.section === "claude"));
+    return { ready, source, installed, chosen, agentsTodo, noAgent, all, out, inMods, toAdd, undecided, failed, allIn, conn, connTodo, machines: remotes, rv, rows, open, marks, shown };
   }
 
   /** @param {Theme} th @param {Section} section @returns {Element} */
@@ -583,9 +589,15 @@ export default class VolchanHerd extends MixedView {
       .when(Boolean(line), (el) => el.child(sub(line).text_size(11).pl(18).truncate()));
   }
 
-  // The install's state for a header (Overview, Mods): under way, all installed, failed; null without one.
+  // The run's state for a header (Overview, Mods): an install or a removal under way, done, failed; null without one.
   /** @param {Theme} th @param {Model} m @returns {HeadState | null} */
   runState(th, m) {
+    if (this.removing) {
+      const mod = this.modLabels(this.removing);
+      if (this.busy) return { state: t("progress.removing", { mod }), tone: th.working, mark: "working" };
+      if (this.run?.state === "failed") return { state: t("state.removeFailed", { mod }), tone: th.ansi1, mark: "failed" };
+      return { state: t("state.removed", { mod }), tone: th.ansi2, mark: "success" };
+    }
     if (this.busy) return { state: t("state.installing", { n: this.queue.length }), tone: th.working, mark: "working" };
     if (m.allIn) return { state: t("state.installed", { n: this.queue.length }), tone: th.ansi2, mark: "success" };
     if (m.failed) return { state: t("state.failed", { mod: m.all.find((x) => x.id === m.failed)?.label ?? m.failed }), tone: th.ansi1, mark: "failed" };
@@ -626,7 +638,7 @@ export default class VolchanHerd extends MixedView {
   // One line of words per section, for Overview's list.
   /** @param {Model} m @returns {Partial<Record<Section, string | null>>} */
   summaries(m) {
-    const c = wallpaper(), never = m.out.filter((x) => x.choice === "never").length;
+    const c = wallpaper();
     const conn = m.conn.filter((r) => r.done || r.quiet).map((r) => r.title).join(". ");
     return {
       agents: m.chosen?.agents?.length ? this.agentNames(m.chosen) : m.noAgent ? t("st.noAgent") : null,
@@ -635,8 +647,8 @@ export default class VolchanHerd extends MixedView {
       claude: this.caSummary?.() ?? null,
       appearance: t("sum.appearance", { wallpaper: c ? t(`row.wallpaperFit.${c.fit === "contain" ? "contain" : "cover"}`) : t("row.wallpaperTheme"), n: /** @type {number} */ (this.opacity.value()) }),
       revive: m.rv.s ? m.rv.line : null,
-      mods: m.all.length ? [t("sum.mods", { n: m.inMods.length }), never ? t("sum.never", { n: never }) : null].filter(Boolean).join(", ") : null,
-      machines: m.machines.length ? m.machines.map(([k, v]) => t("sum.machine", { machine: k, agents: v?.agents?.length ? this.agentNames(v) : t("sum.noAgent") })).join(" · ") : t("machines.none"),
+      mods: m.all.length ? t("sum.mods", { n: m.inMods.length }) : null,
+      machines: m.machines.length ? m.machines.map((k) => this.machineLine(k).summary).join(" · ") : t("machines.none"),
       backup: t("sum.backup"),
     };
   }
@@ -652,36 +664,74 @@ export default class VolchanHerd extends MixedView {
     return { state, tone, mark, body: m.conn.length ? m.conn.map((r) => this.todoRow(r)) : [sub(t("conn.empty")).whitespace_normal()] };
   }
 
+  // The machines where the Claude part shows (null: this one): Claude Code installed, a rules file, or asked from a space's menu.
+  /** @returns {(string | null)[]} */
+  claudeMachines() {
+    const known = /** @type {Record<string, KnownAgent[]> | null} */ (shared(KNOWN)), page = props()?.page === "claude" ? props()?.prefill?.machine ?? null : undefined;
+    return [null, ...new Set((machines() ?? []).map((x) => x.name).filter(Boolean))].filter((m) => claudeHere({
+      agents: m ? this.machineFound[m] ?? known?.[m] : this.known, raw: this.ca?.by[m ?? ""]?.raw, asked: page !== undefined && page === m }));
+  }
+
+  // A remote machine's agents in words: its row's line, Overview's summary, and whether the list is an old one.
+  /** @param {string} name @returns {{ line: string, summary: string, stale: boolean }} */
+  machineLine(name) {
+    const cached = /** @type {Record<string, KnownAgent[]> | null} */ (shared(KNOWN))?.[name];
+    const { names, stale } = machineAgents(this.machineFound[name], cached);
+    let line = t("state.checking");
+    if (names?.length) line = t("machines.agents", { n: names.length, agents: names.join(", ") });
+    else if (names) line = t("machines.noAgent");
+    else if (stale) line = t("machines.unreachable");
+    return { line, summary: t("sum.machine", { machine: name, agents: names?.length ? names.join(", ") : t("sum.noAgent") }), stale: stale && Boolean(names) };
+  }
+
   /** @param {Theme} th @param {Model} m @returns {SectionView} */
   machinesView(th, m) {
-    const { sub, button, tile } = this.ui;
-    const machineRow = (/** @type {[string, AgentChoice | null]} */ [k, c]) => h_flex().id(`vh-machine-${k}`).flex_none().gap(12).items_center().px(12).py(10).rounded(10).border_1().border_color(`${th.foreground}14`)
-      .child(tile("server", 28, th.dim))
-      .child(v_flex().flex_1().min_w(0).gap(1).child(div().font_family(this.ui.mono).text_size(12.5).font_semibold().child(k))
-        .child(sub(c?.agents?.length ? t("remote.machineDone", { agents: this.agentNames(c) }) : t("remote.machineNone"))))
-      .child(button(`vh-machine-go-${k}`, c?.agents?.length ? t("agents.change") : t("agents.checkAgain"), (cx) => this.openRemote(k, cx), { sm: true }));
-    let state = t("machines.none"), tone = th.dim;
-    if (m.later.length) { state = t("machines.toChoose", { n: m.later.length }); tone = th.accent; }
-    else if (m.machines.length) { state = t("machines.count", { n: m.machines.length }); tone = th.muted; }
-    const body = [...m.later.map((r) => this.todoRow(r)), ...m.machines.map(machineRow), sub(t("machines.hint")).whitespace_normal()];
-    return { state, tone, body };
+    const { sub, tile } = this.ui;
+    const machineRow = (/** @type {string} */ k) => {
+      const { line, stale } = this.machineLine(k);
+      return h_flex().id(`vh-machine-${k}`).flex_none().gap(12).items_center().px(12).py(10).rounded(10).border_1().border_color(`${th.foreground}14`)
+        .child(tile("server", 28, th.dim))
+        .child(v_flex().flex_1().min_w(0).gap(1).child(div().font_family(this.ui.mono).text_size(12.5).font_semibold().child(k))
+          .child(sub(line).whitespace_normal())
+          .when(stale, (el) => el.child(sub(t("machines.unreachable"), th.ansi3))));
+    };
+    const state = m.machines.length ? t("machines.count", { n: m.machines.length }) : t("machines.none");
+    return { state, tone: m.machines.length ? th.muted : th.dim, body: [...m.machines.map(machineRow), sub(t("machines.hint")).whitespace_normal()] };
+  }
+
+  // The setup folder gone (moved or deleted): where it was expected and the command that puts it back (from the clone's
+  // address setup.json keeps), with Copy.
+  /** @param {Theme} th @returns {Element} */
+  cloneMissingCard(th) {
+    const { button, message, mono } = this.ui, repo = this.local.answers?.repo, cmd = repo ? `git clone ${repo} "${this.local.answers?.source ?? ""}"` : null;
+    /** @param {Context} cx */
+    const copy = (cx) => {
+      cx.write_to_clipboard(cmd);
+      this.needCopied = "clone"; cx.notify();
+      cx.spawn(async (cx) => { await cx.sleep(2000); if (this.needCopied === "clone") { this.needCopied = null; cx.notify(); } });
+    };
+    return message(th.ansi1, "failed", t("clone.missingTitle"), t("clone.missingText", { path: this.local.answers?.source ?? "" }), { extra: !cmd ? [] : [h_flex().gap(6).items_center()
+      .child(div().flex_1().min_w(0).truncate().font_family(mono).text_size(10.5).text_color(th.muted).child(cmd))
+      .child(button("vh-clone-copy", this.needCopied === "clone" ? t("need.copied") : t("need.copy"), copy, { kind: "ghost", sm: true, icon: "copy" }))] });
   }
 
   /** @param {Theme} th @returns {SectionView} */
   backupView(th) {
     const { sub, button } = this.ui;
     const body = [
-      h_flex().flex_none().gap(12).items_center()
+      this.local.cloneMissing ? this.cloneMissingCard(th) : null,
+      !this.local.backup ? null : h_flex().flex_none().gap(12).items_center()
         .child(v_flex().flex_1().min_w(0).gap(2).child(div().font_family(this.ui.mono).text_size(12).truncate().child(this.local.backup.replace(/^\/(Users|home)\/[^/]+/, "~"))).child(sub(t("base.backupText")).whitespace_normal()))
         .child(button("vh-backup-open", t("base.openFolder"), (cx) => cx.spawn(async () => {
           const os = window()?.platform;
           await exec(os === "macos" ? "open" : os === "windows" ? "explorer" : "xdg-open", [this.local.backup]).catch(() => /** @type {null} */ (null));
         }), { sm: true, icon: "folder-open" })),
-      this.uninstallRow(),
+      this.local.cloneMissing ? null : this.uninstallRow(),
     ];
+    if (this.local.cloneMissing) return { state: t("clone.missingTitle"), tone: th.ansi1, mark: "failed", body };
     return { state: t("sum.backup"), tone: th.ansi2, mark: "success", body };
   }
 
 }
 
-Object.assign(VolchanHerd.prototype, wallpaperView, reviveView, agentsView, modsView, browsersView, claudeView, foldersView);
+Object.assign(VolchanHerd.prototype, wallpaperView, reviveView, agentsView, modsView, browsersView, claudeView, foldersView, welcomeView);

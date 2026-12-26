@@ -4,7 +4,7 @@ import { shared, setShared, theme, run, exec, hc, checking, window, layout, prop
 import { activeMachine, readStats, readPublicIp, METRICS } from "./stats.js";
 import { dragPress, dragOver } from "./drag.js";
 import { t, loadStrings, lang } from "./i18n.js";
-import { dialogKit, APPLIED_MS, openDialog, closeDialog, markDialog, unmarkDialog } from "./dialog.js";
+import { dialogKit, APPLIED_MS, openDialog, closeDialog, markDialog, unmarkDialog, openHerd } from "./dialog.js";
 import { sshTarget } from "./ssh.js";
 
 /** @typedef {import("gpui-kit").Element} Element */
@@ -63,9 +63,6 @@ const islandFill = (c) => {
 // "Cette machine": CPU, RAM and disk of the active space's machine. The block fits its height.
 const BLOCK = "stats-row";
 
-// The install dialog opens by itself once a day per machine while a sensor tool is missing.
-/** @returns {string} YYYY-MM-DD */
-const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 const MOD = "stats-panel", MONO = "JetBrainsMono Nerd Font";
 const SPAN = 300000, POINTS = 300, DRAWN = 80, PUBLIC_IP_MS = 600000, GIB = 1048576;
 // A curve as DRAWN points at most: each keeps its slice's peak, the last one stays the latest reading.
@@ -117,7 +114,7 @@ const TOOK = {};
 const infos = () => /** @type {Record<string, Info> | null} */ (shared("stats.info"));
 /** @returns {Record<string, Install> | null} shared "stats.install" */
 const installs = () => /** @type {Record<string, Install> | null} */ (shared("stats.install"));
-/** @returns {Record<string, string> | null} shared "stats.sensors": machine -> the day the sensors dialog was offered, or "never" */
+/** @returns {Record<string, string> | null} shared "stats.sensors": machine -> "never" when its sensors row is hidden from Volchan's Herd's Overview (older values: a day, ignored) */
 const sensorChoices = () => /** @type {Record<string, string> | null} */ (shared("stats.sensors"));
 /** @param {string} key @returns {number} */
 const rateOf = (key) => { const r = /** @type {number} */ (savedMetrics()?.[key]?.rate ?? 2000); return RATES.reduce((a, b) => (Math.abs(b - r) < Math.abs(a - r) ? b : a)); };
@@ -405,8 +402,6 @@ export default class StatsPanel extends View {
     this.m = new Map();
     /** @type {string | null | undefined} the machine shown, undefined before the first render */
     this.machine = undefined;
-    /** @type {Set<string>} "machine:day" the sensors dialog was offered */
-    this.asked = new Set();
     const p = /** @type {StatsProps} */ (props() ?? {});
     this.logScroll = ScrollHandle.new();
     if (p.settings || p.sensors) { this.keys = cx.focus_handle(); this.keys.focus(); markDialog(); }
@@ -489,7 +484,6 @@ export default class StatsPanel extends View {
     const info = { fanUnread: on.includes("fans") ? Boolean(stats.fanUnread) : prev?.fanUnread ?? false, label: machine ?? localLabel(), os: stats.os, osv: stats.osv, arch: stats.arch ?? prev?.arch ?? null, virt: stats.virt ?? prev?.virt ?? null, tools: stats.tools, pm: stats.pm, gpu: stats.gpu?.name || prev?.gpu || "",
       hw: { temp: hw("temp", stats.temp !== null), fans: hw("fans", stats.fan !== null), gpu: hw("gpu", Boolean(stats.gpu)), batt: hw("batt", Boolean(stats.batt)) } };
     if (JSON.stringify(info) !== JSON.stringify(prev)) setShared("stats.info", { ...all, [key]: info });
-    this.offerSensors(key, info);
   }
 
   // Volchan's Herd's Mod settings row says it in one line, checked every second (machine, metrics, rate, language): only
@@ -500,19 +494,6 @@ export default class StatsPanel extends View {
     if (!t("summary.text", { n: 2 })) return;
     const summary = t("summary.text", { machine: machine ?? t("card.thisMachine"), n: activeCount(info, metricsOf(key)), total: METRICS.length, s: fr(rateOf(key) / 1000).replace(/[.,]0$/, "") });
     if (/** @type {{ text?: string } | null} */ (shared("stats-panel.summary"))?.text !== summary) setShared("stats-panel.summary", { text: summary });
-  }
-
-  // Once a day per machine, when a tool can be installed. Without Homebrew it comes back at the next start.
-  /** @param {string} key @param {Info} info */
-  offerSensors(key, info) {
-    const rows = sensorRows(info, null), asked = sensorChoices() ?? {}, brewless = rows.some((r) => r.state === "req");
-    if (!brewless && !rows.some((r) => r.state === "miss" && r.cmd)) return;
-    const day = today(), seen = `${key}:${day}`;
-    if (this.asked.has(seen) || asked[key] === "never" || asked[key] === day || window()?.visible === false) return;
-    this.asked.add(seen);
-    // Shown once a day while a tool is missing (closed without a choice); Don't ask again stops it.
-    if (!brewless) setShared("stats.sensors", { ...asked, [key]: day });
-    this.openSensors(key);
   }
 
   /** @param {string} key */
@@ -744,7 +725,7 @@ export default class StatsPanel extends View {
   // The shared dialog pieces for this render (dialog.js).
   /** @param {Theme} th @returns {Kit} */
   kit(th) {
-    return dialogKit(th, { close: () => closeDialog(), esc: t("footer.esc"), toClose: t("footer.toClose"), closeTip: t("common.close") });
+    return dialogKit(th, { close: () => closeDialog(), esc: t("footer.esc"), toClose: t("footer.toClose"), closeTip: t("common.close"), detail: t("dialog.detail") });
   }
 
   // Which metrics show, machine by machine: what the card's gear opens.
@@ -776,9 +757,11 @@ export default class StatsPanel extends View {
     };
     const column = (/** @type {[string, string, string][]} */ rows) => k.list(rows.map(row)).flex_1().min_w(0);
     const applied = Date.now() - (this.appliedAt ?? 0) < APPLIED_MS;
-    const header = k.head({ title: t("settings.title"), meta: [label, ...system(info)].filter(Boolean).join(" · "),
+    // Opened from Volchan's Herd's Mods: the way back to it.
+    const back = /** @type {{ from?: string }} */ (props())?.from === "volchan-herd" ? { label: t("dialog.backHerd"), go: () => openHerd("mods") } : null;
+    const header = k.head({ title: t("settings.title"), meta: [label, ...system(info)].filter(Boolean).join(" · "), back,
       ...(applied ? { state: t("settings.applied"), tone: th.ansi2, stateMark: "success" } : { state: t("settings.active", { n: active, total: METRICS.length }) }) });
-    const inst = this.install(), out = this.console(th, info, inst);
+    const inst = this.install(), out = info ? this.console(th, info, inst) : null;
     return k.frame("stats-settings", { width: 760, header,
       body: [
         k.section(t("settings.metrics"), h_flex().flex_none().gap(12).items_start()

@@ -59,7 +59,7 @@ index 0000000000000000000000000000000000000000..dedb45fb8ad7a9a47adac4329d6e05af
 +}
 diff --git a/i18n/en.json b/i18n/en.json
 new file mode 100644
-index 0000000000000000000000000000000000000000..3f85af61f4dd29de528edf1e323463b020c1c42c
+index 0000000000000000000000000000000000000000..be0c01b80d6eb123a11f2e1533095ea823702353
 --- /dev/null
 +++ b/i18n/en.json
 @@ -0,0 +1,21 @@
@@ -71,7 +71,7 @@ index 0000000000000000000000000000000000000000..3f85af61f4dd29de528edf1e323463b0
 +  "header.title": "Spaces",
 +  "loading": "Loading…",
 +  "space.newThere": "New space there",
-+  "machine.local": "This computer",
++  "machine.local": "This machine",
 +  "machine.connect": "Connect",
 +  "machine.connecting": "Connecting…",
 +  "machine.connectFailed": "Couldn't connect.",
@@ -86,7 +86,7 @@ index 0000000000000000000000000000000000000000..3f85af61f4dd29de528edf1e323463b0
 +}
 diff --git a/i18n/fr.json b/i18n/fr.json
 new file mode 100644
-index 0000000000000000000000000000000000000000..b781cec7723a12e1aa9dde31522255e6de6989a4
+index 0000000000000000000000000000000000000000..675f9530337ad75a142a359194b957d16073f757
 --- /dev/null
 +++ b/i18n/fr.json
 @@ -0,0 +1,21 @@
@@ -94,11 +94,11 @@ index 0000000000000000000000000000000000000000..b781cec7723a12e1aa9dde31522255e6
 +  "agent.working": "agent en cours",
 +  "agent.done": "agent terminé",
 +  "agent.blocked": "agent bloqué",
-+  "space.new": "Nouveau space",
-+  "header.title": "Spaces",
++  "space.new": "Nouvel espace",
++  "header.title": "Espaces",
 +  "loading": "Chargement…",
-+  "space.newThere": "Nouveau space ici",
-+  "machine.local": "Ce poste",
++  "space.newThere": "Nouvel espace ici",
++  "machine.local": "Cette machine",
 +  "machine.connect": "Connecter",
 +  "machine.connecting": "Connexion…",
 +  "machine.connectFailed": "Connexion impossible.",

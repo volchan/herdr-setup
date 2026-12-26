@@ -23,7 +23,12 @@ assert.equal(workHours("9", "?"), null);
 // The setup read back: defaults filled in, a kind turned off kept off, unreadable hours replaced.
 const cfg = normalize({ sources: [{ id: "macos", type: "macos", enabled: true }], alerts: { sound: false, kinds: { overlap: false } }, hours: { start: "18:00", end: "09:00" } });
 assert.deepEqual(cfg, { sources: [{ id: "macos", type: "macos", enabled: true }], hidden: [],
-  alerts: { enabled: true, sound: false, kinds: { 10: true, 1: true, now: true, overlap: false } }, hours: { start: "09:00", end: "18:00" } });
+  alerts: { enabled: true, sound: false, kinds: { 10: true, 1: true, now: true, overlap: false } }, hours: { start: "09:00", end: "18:00" }, morning: false });
+// The programme of the day: off by default, on for a calendar whose programme already showed, an explicit value kept.
+assert.equal(normalize({}).morning, false);
+assert.equal(normalize({}, true).morning, true);
+assert.equal(normalize({ morning: false }, true).morning, false);
+assert.equal(normalize({ morning: true }).morning, true);
 assert.deepEqual(normalize(null).hours, { start: "09:00", end: "18:00" });
 assert.deepEqual(normalize({ hours: { start: "8", end: "17h" } }).hours, { start: "8", end: "17h" }, "readable hours are kept as typed");
 
@@ -34,5 +39,15 @@ assert.equal(masked("not an address"), "err.address/…");
 
 // -EncodedCommand is base64 of UTF-16LE.
 for (const s of ["", "a", "ab", "abc", "Get-Date; 'é€'"]) assert.equal(utf16Base64(s), Buffer.from(s, "utf16le").toString("base64"));
+
+// The first setup: the macOS Calendar on a Mac, classic Outlook on a PC that has it, nothing on Linux or without Outlook.
+const first = async (os, outlook) => new Function("platform", "outlookInstalled", "normalize", "readTextFile", "appHome", "readSource",
+  `${pick(/export async function firstConfig[\s\S]*?\n}\n/).replace(/^export /, "")}; return firstConfig;`)(
+  () => os, async () => os === "windows" && outlook, normalize, async () => null, () => "/Users/me/.config/herdr-app", async () => ({}))(null);
+assert.deepEqual((await first("macos", false)).cfg.sources, [{ id: "macos", type: "macos", enabled: true }]);
+assert.deepEqual((await first("windows", true)).cfg.sources, [{ id: "outlook", type: "outlook", enabled: true }]);
+assert.deepEqual((await first("windows", false)).cfg.sources, []);
+assert.deepEqual((await first("linux", false)).cfg.sources, []);
+assert.equal((await first("windows", true)).migrated, false);
 
 console.log("sources check: ok");

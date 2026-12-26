@@ -12,8 +12,8 @@ question « Langue / Language » et attend une réponse.
 
 ## 1. Le dépôt
 
-S'il n'est pas déjà cloné : `git clone <url> ~/herdr-setup`, avec l'adresse du dépôt (celle de sa page GitHub, ou donnée
-par la personne). Le dépôt est public : aucun compte GitHub n'est nécessaire.
+S'il n'est pas déjà cloné : `git clone https://github.com/volchan/volchan-herd.git ~/herdr-setup`. Le dépôt est public : aucun compte
+GitHub n'est nécessaire.
 Travailler ensuite depuis la racine du clone, et le garder : les mises à jour passent par lui.
 
 ## 2. État de départ
@@ -46,7 +46,7 @@ Ils se choisissent dans Herdr, qui les propose après l'installation. Ne pas les
 Si la personne en demande explicitement : `<install> --list` pour les ids, `--doctor` pour ce qui manque à chacun
 (ex. pull-requests sans `gh` ni `az`), puis `python3 setup/configure.py --add <ids séparés par des virgules>`
 (sur Windows : `python`). `<install> --mods <ids>` ou `--all` à la première installation fonctionnent aussi (`--all` laisse de côté timesheet et
-les mods dont un prérequis manque sur la machine).
+les mods dont un prérequis manque sur la machine). `python3 setup/configure.py --remove <ids>` en retire, réglages gardés.
 
 ## 5. Vérifier
 
@@ -81,7 +81,8 @@ Ne pas modifier le clone à la main.
 Same procedure, for an agent installing Volchan's Herd: run `<install> --lang en` (or `--lang fr`, the language the
 person uses: without it an interactive terminal asks “Langue / Language”). Exit code 2 ends with an `ACTION:` line for
 the person: once it is done, run the same command again; code 1 is a failure to report. `<install> --doctor` shows what is there,
-`--list` the optional mods, `python3 setup/configure.py --add <ids>` installs the ones the person asks for (they are
+`--list` the optional mods, `python3 setup/configure.py --add <ids>` installs the ones the person asks for (`--remove <ids>`
+takes some out, settings kept; they are
 otherwise offered in Herdr; `--all` leaves out timesheet and the mods whose requirements are missing). It needs
 Python 3.9 or later and Herdr `min_herdr` (`setup/mods.json`) or later: `--doctor` lists what blocks in `problems`. Check with `--doctor` and `herdr-app check ~/.config/herdr-app/mods/<id>`. The first backup
 is `~/.config/herdr-app.backup-before-volchan-herd`; tell the person where it is.

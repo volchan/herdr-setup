@@ -25,6 +25,7 @@ import { lang } from "./i18n.js";
  * @property {string | null} version
  * @property {SetupAnswers | null} answers
  * @property {CatalogueMod[]} catalogue
+ * @property {boolean} cloneMissing setup.json names a clone whose configure.py can't be read (moved or deleted)
  */
 
 // The setup's name: never translated.
@@ -66,7 +67,8 @@ export async function readSetup() {
   const clone = answers?.source ?? publish;
   const catalogue = clone ? await readJson(`${clone}/setup/mods.json`) : null;
   const version = answers?.version ?? (clone ? ((await readTextFile(`${clone}/VERSION`).catch(() => /** @type {null} */ (null))) ?? "").trim() : null);
-  return { role: answers ? "install" : publish ? "source" : null, clone, version, answers, catalogue: catalogue?.optional ?? [] };
+  const cloneMissing = Boolean(answers?.source) && !(await readTextFile(`${answers.source}/setup/configure.py`).catch(() => /** @type {null} */ (null)));
+  return { role: answers ? "install" : publish ? "source" : null, clone, version, answers, catalogue: catalogue?.optional ?? [], cloneMissing };
 }
 
 /**

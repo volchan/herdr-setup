@@ -39,9 +39,8 @@ vide. **Échap**, le bouton **x** ou un clic sur la zone assombrie la ferme.
 ## Prérequis
 
 - Le setup installé avec son installeur (un clone du dépôt du setup), Python 3.9 ou plus récent et git.
-- Une connexion réseau : le dépôt du setup et les dépôts d'origine des mods externes sont récupérés sur GitHub. Le dépôt du setup
-  est privé : cette machine a donc besoin d'une connexion GitHub pour git (`gh auth login`, puis
-  `gh auth setup-git`).
+- Une connexion réseau : le dépôt du setup et les dépôts d'origine des mods externes sont récupérés sur GitHub. Tous
+  sont publics : aucun compte GitHub n'est nécessaire.
 - Résoudre un conflit avec un agent demande l'un des agents de code choisis dans la
   [fenêtre Volchan's Herd](volchan-herd.fr.md).
 - macOS, Linux ou Windows.
@@ -58,7 +57,7 @@ vide. **Échap**, le bouton **x** ou un clic sur la zone assombrie la ferme.
 ### En-tête
 
 - Le titre **Mises à jour** (avec la pastille **Publieur** et son icône de clé sur l'ordinateur qui publie ; infobulle :
-  « Cet ordinateur signe Volchan's Herd : il publie le setup, il ne le met pas à jour ») et une phrase colorée selon
+  « Cette machine signe Volchan's Herd : elle publie le setup, elle ne le met pas à jour ») et une phrase colorée selon
   l'état, par exemple **Tout est à jour**, **La version 2026.12.21.1 est disponible**, **1 conflit à fusionner avant la
   mise à jour**, **3 mises à jour disponibles, 1 vérification impossible**, **1 conflit, 2 mises à jour prêtes**,
   **Claude Code résout kanban**, **Setup appliqué, déjà actif**, **La vérification a échoué**.
@@ -78,15 +77,15 @@ principal est dans le pied de fenêtre.
 - **Ce qui change** : le journal des modifications de chaque version intermédiaire, dans la langue du setup. Une note
   qui commence par un domaine (« Docker : … ») affiche ce domaine comme une petite étiquette.
 - **Nouveau avec cette version** / **Mods proposés** : les mods optionnels proposés, chacun avec ce qu'il fait. Ils
-  s'installent, se remettent à plus tard ou se refusent dans la section Mods de la
-  [fenêtre Volchan's Herd](volchan-herd.fr.md) ; une mise à jour les laisse proposés. Quand il n'y a pas de nouvelle version mais des mods
+  se cochent et s'installent dans la section Mods de la [fenêtre Volchan's Herd](volchan-herd.fr.md), où chacun est
+  nouveau tant que cette liste n'a pas été affichée. Quand il n'y a pas de nouvelle version mais des mods
   proposés, le bouton principal est **Choisir dans Volchan's Herd**.
 - **Modifications d'ici** : les fichiers du setup modifiés localement, mods externes compris, affichés même avant la
   sortie d'une nouvelle version (et pendant la vérification, d'après la dernière). Ils sont gardés et fusionnés avec la
   nouvelle version.
-- Pied de fenêtre : **Mettre à jour vers {latest}** (« Sauvegarde d'abord, rien ne redémarre »), et **Ouvrir le
-  catalogue**, qui ouvre la [fenêtre Volchan's Herd](volchan-herd.fr.md). Quand tout est à jour, le bouton devient
-  **Fermer** et une ligne « Les N autres mods du setup sont dans le catalogue. » ouvre aussi le catalogue.
+- Pied de fenêtre : **Mettre à jour vers {latest}** (« Sauvegarde d'abord, rien ne redémarre »), et **Ouvrir
+  Mods**, qui ouvre la [fenêtre Volchan's Herd](volchan-herd.fr.md) sur Mods. Quand tout est à jour, le bouton devient
+  **Fermer** et une ligne « Les N autres mods du setup sont dans Mods. » ouvre aussi Mods.
 - **Mise à jour…** : « Sauvegarde, puis application. Rien ne redémarre ». **Appliqué** : « Appliqué, déjà actif, sans
   redémarrer Herdr. Sauvegarde conservée », les mods ajoutés par cette version sous **Ajouté par cette version**, et
   les fichiers modifiés ici qui ont été gardés et fusionnés.
@@ -174,7 +173,7 @@ Quand l'origine et les modifications du setup ont touché les mêmes lignes d'un
 - État ambre **Conflit sur {fichiers}. Rien ne sera appliqué pour ce mod**. Les autres mods peuvent toujours être mis
   à jour.
 - **Fusionner {mod} avec {agent}** (l'agent principal) : l'agent travaille en arrière-plan, dans un terminal à lui
-  (sans fenêtre), sur l'ordinateur où tourne Herdr (jamais la machine du space à l'écran), dans le dossier du setup.
+  (sans fenêtre), sur l'ordinateur où tourne Herdr (jamais la machine de l'espace à l'écran), dans le dossier du setup.
   Il ne reçoit que ce mod : son nom, les fichiers en conflit, son origine (dépôt et chemin), le commit copié et le
   nouveau, les commits amont (sujet et hash), et la **note de fusion** du mod (plus bas). Claude Code et Codex
   reçoivent cette consigne en premier argument ; un autre agent la reçoit tapée dès qu'il est prêt.
@@ -228,11 +227,12 @@ Aucun dans la fenêtre. Les choix pour les mods proposés sont stockés avec les
 
 ## Dépannage
 
-- **« Impossible de vérifier le setup »** avec « Accès au dépôt du setup refusé » : le dépôt est privé et cette machine
-  n'a pas de connexion GitHub pour git. Lancer `gh auth login`, puis `gh auth setup-git`, puis **Vérifier à nouveau**.
-- **« L'origine de ce mod ne répond pas »** (carte rouge, **Vérification impossible**) : le dépôt d'origine du mod n'a
-  pas répondu en 30 secondes. Le dernier état connu est conservé et les autres mods ne sont pas touchés. Cliquer sur
-  **Réessayer** dans un moment. Le détail de l'erreur sous la carte peut être en français, quelle que soit la langue du setup.
+- **« Impossible de vérifier le setup »** avec « GitHub ne répond pas » : GitHub ou le réseau n'a pas répondu. La
+  vérification repart d'elle-même 2 minutes plus tard ; **Vérifier à nouveau** essaie tout de suite.
+- **« L'origine de ce mod ne répond pas »** (carte rouge, **Vérification impossible**) : « {repo} n'a pas répondu »
+  en 30 secondes. Le dernier état connu est conservé et les autres mods ne sont pas touchés. Cliquer sur **Réessayer**
+  dans un moment. Le message de git est sous **Détail technique** sur la carte ; il peut être en français, quelle que soit
+  la langue du setup.
 - **Tout mettre à jour reste désactivé** : ouvrir chaque mod marqué **À relire** pour que son code s'affiche une fois.
 - **« Conflit sur … »** et aucun agent : installer l'un des agents pris en charge, le choisir dans la
   [fenêtre Volchan's Herd](volchan-herd.fr.md), puis revenir ; ou fusionner les fichiers à la main.
@@ -242,7 +242,7 @@ Aucun dans la fenêtre. Les choix pour les mods proposés sont stockés avec les
   corrompue. Relancer l'installeur depuis le clone.
 
 <!-- IMAGES:
-mod-updates-setup.png: install view, whole window (1200x799, app 1500x940), English: Volchan's Herd 2026.12.20.22 -> 2026.12.21.1, "2 versions, 1 mod offered", What changes with notes for two versions (area labels), New with this version: port-forward listed, with the note to choose in Volchan's Herd's Mods section, Changes made here listing one file; footer "Backup first, nothing restarts", Open the catalogue, Update to 2026.12.21.1.
+mod-updates-setup.png: install view, whole window (1200x799, app 1500x940), English: Volchan's Herd 2026.12.20.22 -> 2026.12.21.1, "2 versions, 1 mod offered", What changes with notes for two versions (area labels), New with this version: port-forward listed, with the note to choose in Volchan's Herd's Mods section, Changes made here listing one file; footer "Backup first, nothing restarts", Open Mods, Update to 2026.12.21.1.
 mod-updates-install-conflict.png: install view with a local conflict: header "1 conflict to merge before updating", "1 file to merge first", the amber conflict card first (file, Resolve with Claude Code), What changes below; footer "Merge the file changed here first" and Update to ... disabled.
 mod-updates-review.png: publisher view, whole window: Publisher chip, "1 conflict, 1 update ready", list To handle (2): kanban (conflict in main.js), notes (Reviewed), Up to date (9) with every mod listed; notes selected: origin line acme-tools/herdr-notes, commits | files side by side, the diff marked Reviewed; footer "kanban is set aside, the rest can go ahead", "Update all (1)".
 mod-updates-diff.png: the detail pane of notes (publisher view): subtitle "3 files changed at the origin, 2 setup changes kept, 1 touched on both sides", Update, origin line, What changes (3 commits) | Files icons/pin.svg new / main.js merged / search.js new, the coloured diff with the Reviewed eye mark.

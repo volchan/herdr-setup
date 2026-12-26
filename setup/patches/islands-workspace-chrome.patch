@@ -74,10 +74,10 @@ index 8803baf2c93bed2edb8de9c92ad69a7913435dba..00000000000000000000000000000000
 -</svg>
 diff --git a/chrome.check.mjs b/chrome.check.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..2ea18974f470e33d9d6c602e0509519fb23ddc15
+index 0000000000000000000000000000000000000000..ccb9ed3ac7499ae25989e1f2c47b5c6bf40a4772
 --- /dev/null
 +++ b/chrome.check.mjs
-@@ -0,0 +1,52 @@
+@@ -0,0 +1,63 @@
 +// Self-check of the setup's code in main.js (layout fills, foot height, container version compare): node mods/islands-workspace-chrome/chrome.check.mjs
 +// @ts-nocheck: a Node script (fs, assert, import.meta.url), not Herdr runtime code: the mod's jsconfig has no Node types.
 +import fs from "fs"; import assert from "assert";
@@ -128,6 +128,17 @@ index 0000000000000000000000000000000000000000..2ea18974f470e33d9d6c602e0509519f
 +assert.equal(newer("1.2.1", "1.2"), true);
 +assert.equal(newer("1.0.0", ""), false);
 +assert.equal(newer("1.0.0", undefined), false);
++
++// No window for a remote space: nothing opens Volchan's Herd with a remote, nothing reads herd.machines.
++assert.ok(!/remote:/.test(src));
++assert.ok(!/herd\.machines/.test(src));
++
++// The welcome opens once: only while setup.json has no "welcomed", once the window shows and no dialog is open.
++const herd = pick(/ {2}watchHerd\(cx\) \{[\s\S]*?\n {2}\}\n/);
++assert.match(herd, /if \(!setup \|\| setup\.welcomed\) return;\n\s*while \(!window\(\)\?\.visible \|\| shared\("ui\.modal"\)\) await cx\.sleep\(\d+\);\n\s*openOverlay\(\{ mod: "volchan-herd", kind: "dialog", width: 720, props: \{ page: "welcome", width: 720 \} \}\);/);
++// A setup folder gone is published (not a silent return) and marks Volchan's Herd's button.
++assert.match(src, /setShared\("setup\.update", \{ missing: setup\.source \}\)/);
++assert.match(src, /const herdTodo = .*\?\.missing\)/);
 +
 +console.log("chrome check: ok");
 diff --git a/circle-check.svg b/circle-check.svg
@@ -450,7 +461,7 @@ index 5eaf658e72a0dda6d69ccdcac36b45b5333dbec3..00000000000000000000000000000000
 -  <path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17" />
 -</svg>
 diff --git a/main.js b/main.js
-index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..6296d1bcd3e7925602ac6378338bf979bfad59ae 100644
+index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..b926c4f17fc67246282797bc56c49d9afaf42e86 100644
 --- a/main.js
 +++ b/main.js
 @@ -1,43 +1,131 @@
@@ -468,8 +479,8 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..6296d1bcd3e7925602ac6378338bf979
 +/** @typedef {import("gpui-kit").AsyncContext} AsyncContext */
 +/** @typedef {import("gpui-kit").Element} Element */
 +/** @typedef {Record<string, any>} LayoutNode a node of the layout JSON (the host types layout() as unknown) */
-+/** @typedef {{ update?: boolean, new?: number, role?: string, latest?: string, current?: string, offer?: { id: string }[] } | null} SetupUpdate configure.py --check, shared as "setup.update" */
-+/** @typedef {{ source?: string, never?: string[], agents?: unknown, agents_found?: string[] }} SetupJson the installer's setup.json */
++/** @typedef {{ update?: boolean, new?: number, role?: string, latest?: string, current?: string, offer?: { id: string }[], missing?: string } | null} SetupUpdate configure.py --check, shared as "setup.update"; { missing: <folder> } when the setup folder is gone */
++/** @typedef {{ source?: string, never?: string[], known?: string[], agents?: unknown, agents_found?: string[], welcomed?: boolean }} SetupJson the installer's setup.json */
 +/** @returns {ReviewItem[]} the waiting reviews (lib/reviews-queue.js) */
 +const reviews = () => /** @type {ReviewItem[]} */ (shared("reviews.queue") ?? []);
 +/**
@@ -612,7 +623,7 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..6296d1bcd3e7925602ac6378338bf979
  }
  
  function find(node, id) {
-@@ -49,98 +137,442 @@ function find(node, id) {
+@@ -49,98 +137,447 @@ function find(node, id) {
    return null;
  }
  
@@ -753,7 +764,12 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..6296d1bcd3e7925602ac6378338bf979
 +      try {
 +        const r = await exec(py(), ["-X", "utf8", `${setup.source}/setup/configure.py`, "--check", "--home", appHome()], { timeout: 120000 });
 +        state = JSON.parse(r.stdout);
-+      } catch { return; }
++      } catch {
++        // The setup folder moved or deleted: say so (Volchan's Herd's mark), instead of checking nothing in silence.
++        const gone = (await readTextFile(`${setup.source}/setup/configure.py`).catch(() => /** @type {null} */ (null))) === null;
++        if (gone && /** @type {SetupUpdate} */ (shared("setup.update"))?.missing !== setup.source) { setShared("setup.update", { missing: setup.source }); cx.notify(); }
++        return;
++      }
 +      fetched = Date.now();
 +      if (state.update && this.notified !== state.latest) {
 +        this.notified = state.latest;
@@ -827,28 +843,35 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..6296d1bcd3e7925602ac6378338bf979
 +    const PAGES = { wallpaper: "appearance", "revive-settings": "revive" };
 +    cx.spawn(async () => { for (;;) { const page = PAGES[await nextCommand()]; if (page) openHerd({ page }); } });
 +  }
-+  // Volchan's Herd never opens by itself at launch: what is left to do marks its rail button. Only an install it started,
-+  // still running after a reload, brings it back to follow it. Its compact dialog opens at the first launch of a space on a
-+  // remote machine whose agents aren't chosen yet.
++  // The one spontaneous opening of the setup (DESIGN.md §1): Volchan's Herd's welcome, at the first launch after a first
++  // install (setup.json without "welcomed"), once the window shows and no dialog is open. Volchan's Herd writes "welcomed"
++  // as the welcome shows, so it never comes back. Otherwise only an install it started, still running after a reload,
++  // brings Volchan's Herd back to follow it; what is left to do marks its rail button.
 +  /** @param {Context} cx */
 +  watchHerd(cx) {
 +    if (checking()) return;
-+    cx.spawn(async () => {
++    cx.spawn(async (/** @type {AsyncContext} */ cx) => {
 +      // Shared state outlives a quit: a dialog still marked open at launch is gone.
 +      if (shared("ui.modal")) setShared("ui.modal", null);
 +      let install = null;
 +      try { install = JSON.parse(await readTextFile(`${appHome()}/.setup-run.json`)); } catch {}
 +      // A run that stopped writing for 15 min died with its process (Volchan's Herd's own rule).
-+      if (install?.state === "running" && Date.now() / 1000 - (install.at ?? 0) <= 900) openHerd();
++      if (install?.state === "running" && Date.now() / 1000 - (install.at ?? 0) <= 900) return openHerd();
++      /** @type {SetupJson | null} */
++      let setup = null;
++      try { setup = JSON.parse(await readTextFile(`${appHome()}/setup.json`)); } catch {}
++      if (!setup || setup.welcomed) return;
++      while (!window()?.visible || shared("ui.modal")) await cx.sleep(2000);
++      openOverlay({ mod: "volchan-herd", kind: "dialog", width: 720, props: { page: "welcome", width: 720 } });
 +    });
 +    /** @param {string} id */
 +    const has = async (id) => (await readTextFile(`${appHome()}/mods/${id}/mod.json`).catch(() => /** @type {null} */ (null))) !== null;
 +    // The optional mods the setup's last check offers (configure.py --check, shared as "setup.update" by the check
-+    // above and by Mod updates), less those installed or refused since.
++    // above and by Mod updates: new ones, never shown), less those installed, refused or shown in Volchan's Herd since.
 +    /** @param {SetupJson | null} setup @returns {Promise<number>} */
 +    const offers = async (setup) => {
 +      let n = 0;
-+      for (const m of /** @type {SetupUpdate} */ (shared("setup.update"))?.offer ?? []) if (!(setup?.never ?? []).includes(m.id) && !(await has(m.id))) n++;
++      for (const m of /** @type {SetupUpdate} */ (shared("setup.update"))?.offer ?? []) if (![...(setup?.never ?? []), ...(setup?.known ?? [])].includes(m.id) && !(await has(m.id))) n++;
 +      return n;
 +    };
 +    // Agents found by the installer but none chosen yet: Volchan's Herd's "choose the agents" row, before its window opens.
@@ -868,16 +891,9 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..6296d1bcd3e7925602ac6378338bf979
 +    };
 +    cx.spawn((/** @type {AsyncContext} */ cx) => look(cx));
 +    cx.timer.every(30000, (/** @type {AsyncContext} */ cx) => cx.spawn((cx) => look(cx)));
-+    // A space opened on a machine never seen: a small window asks which of its agents the setup uses.
-+    const asked = new Set();
 +    cx.timer.every(2000, () => {
 +      const v = viewport(), was = /** @type {{ width: number, height: number } | null} */ (shared("app.viewport"));
 +      if (v.width !== was?.width || v.height !== was?.height) setShared("app.viewport", { width: v.width, height: v.height });
-+      const m = spaces().find((s) => s.active)?.machine;
-+      if (!m || asked.has(m) || /** @type {Record<string, unknown>} */ (shared("herd.machines") ?? {})[m] || window()?.visible === false) return;
-+      if (/** @type {{ modal?: string } | null} */ (shared("ui.modal"))?.modal) return;
-+      asked.add(m);
-+      openOverlay({ mod: "volchan-herd", kind: "dialog", width: 640, height: 480, props: { remote: m, width: 640 } });
 +    });
 +  }
 +  // Container engine updates, hourly and when the active space's machine changes: OrbStack against its update feed
@@ -944,7 +960,7 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..6296d1bcd3e7925602ac6378338bf979
 +    };
 +    cx.spawn((/** @type {AsyncContext} */ cx) => tick(cx));
 +    cx.timer.every(5000, (/** @type {AsyncContext} */ cx) => cx.spawn((cx) => tick(cx)));
-   }
++  }
 +  // The Plannotator reviews waiting on every machine ("reviews.queue", lib/reviews-queue.js): the foot is always shown.
 +  /**
 +   * @param {Context} cx
@@ -952,7 +968,7 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..6296d1bcd3e7925602ac6378338bf979
 +   */
 +  watchReviews(cx) {
 +    if (!checking()) startReviewQueue(cx);
-+  }
+   }
 +  /** @param {Context} cx */
 +  watchPending(cx) {
 +    /** @type {string[]} mods with an upstream update */
@@ -1045,7 +1061,7 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..6296d1bcd3e7925602ac6378338bf979
 +      const n = (this.pending?.length ?? 0) + ((/** @type {SetupUpdate} */ (shared("setup.update"))?.update || /** @type {SetupUpdate} */ (shared("setup.update"))?.new > 0) && /** @type {SetupUpdate} */ (shared("setup.update"))?.role !== "source" ? 1 : 0);
 +      const inset = Math.round((railW() - 2) / 2 - 22);
 +      // Volchan's Herd: a mark while something still needs setting up (agents, GitHub, calendars…).
-+      const herdTodo = shared("herd.todo") === true || this.herdOffers > 0 || this.agentsTodo;
++      const herdTodo = shared("herd.todo") === true || this.herdOffers > 0 || this.agentsTodo || Boolean(/** @type {SetupUpdate} */ (shared("setup.update"))?.missing);
 +      // A count on a button (Reviews, Updates), in the button's colour.
 +      const countPill = (/** @type {number} */ n, /** @type {`#${string}`} */ color) => div().absolute().top(1).right(4).min_w(15).h(15).px(3).rounded(8).bg(color)
 +        .text_color(/** @type {Color} */ (t.background)).text_size(10).font_bold().flex().items_center().justify_center().child(String(n));

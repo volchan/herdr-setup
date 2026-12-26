@@ -7,6 +7,7 @@ Values come from the mods as they are (calendar-day, stats-panel, timesheet, pul
 
 - **Quiet by default, loud when it matters.** Nothing moves, blinks or shouts when all is well. What needs the person comes first and in colour; the rest is dim.
 - **One obvious action.** A card, a dialog or a step has one primary button. Secondary actions are soft or ghost.
+- **One spontaneous opening in the whole setup**: the welcome at the first launch after a first install. Everything else opens on a click, or chained right after a click (one window, once). A daily or recurring window is a setting, off unless the person turns it on.
 - **Never lose what was shown.** A failed refresh (network, GitHub rate limit) keeps the last data and says so (amber counter, message). Only a real answer changes what is shown or whether a block is visible. No folding, no flashing empty.
 - **Live, no restart.** Mods hot-reload, bin scripts run fresh: never ask to restart Herdr. Say "Appliqué, déjà actif" / "Applied, already active".
 - **Plain words, in French and English.** Short, concrete, no jargon, for anyone who uses the shared setup (see 9).
@@ -83,6 +84,7 @@ Line height for wrapped text: `line_height("16px")` at 11.5–12. Truncate singl
 - One at a time: `openDialog` from one of the mod's dialogs opens the next one, then closes the first (the app stays dimmed). Openers in other mods call `openOverlay` the same way (e.g. Volchan's Herd: `{ mod: "volchan-herd", kind: "dialog", width, height, props: { page, width } }`, 960 x 720 clamped to `shared("app.viewport")` less 40).
 - The open dialog marks itself in `init` with `markDialog()` and clears it in `close` with `unmarkDialog()`: `shared("ui.modal")` = `{ mod, modal }` (the overlay id), read with `dialogOpen()` by what waits until no dialog is open.
 - `t.popover` background, padding 20. Header (`head`): optional icon tile, title 18 bold, one-line state summary under it (coloured by state), close "x" button top right.
+- Opened from Volchan's Herd (a mod's Settings in Mods, `props.from === "volchan-herd"`): the header gets `back: { label: t("dialog.backHerd"), go: () => openHerd("mods") }`, a ghost "Volchan's Herd" link before the "x" that reopens Mods (`openHerd(page)` in `lib/dialog.js`, this dialog making way).
 - Body in a scroll area (`overflow_y_scrollbar()`, content wrapped in `v_flex().flex_none()`), sections with UPPERCASE 11 labels.
 - Footer (`footer`, 55 high): "Échap pour fermer" hint left (key in a small bordered box), actions right, primary last.
 - List + detail (two panes) when items have long details (diffs, notes): list left with selection (`t.accent + "1f"`), detail right, arrow keys move the selection.
@@ -131,6 +133,7 @@ Only `.transition` on value changes (widths, colours) and short slides of a bloc
 - Say what happened and what to do: "GitHub limite les requêtes : nouvel essai dans 2 min" / "GitHub is limiting requests: next try in 2 min", not "Error 403".
 - Times relative in meta ("il y a 3 min" / "3 min ago"), absolute in tooltips ("Mis à jour à 14:32" / "Updated at 14:32").
 - In French, no English UI word when a French one exists; product names (Docker, GitHub, Claude Code) stay as they are. No technical IDs in titles (put them in tooltips), no real people's names or personal data in demos.
+- **One word per thing (French).** The machine: "ce Mac" / "ce PC" / "cette machine" (Linux), never "ce poste" or "cet ordinateur" (`machineWord()` in volchan-herd gives the key suffix `.mac` / `.pc` / `.linux`). A part of a window: "section", not "volet". A Herdr space: "espace", not "space". The optional mods' list: "Mods", not "catalogue". The machine the setup is published from: "machine éditrice" ("publishing machine"), not "Mac source". Browser and Claude account per folder: "Règles par dossier" ("Rules by folder"), a "règle" ("rule"), not "exception". Reading something again: "Actualiser".
 
 ## 10. Technical rules that shape the UI
 

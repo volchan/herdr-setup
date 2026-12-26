@@ -74,7 +74,8 @@ connectée à Herdr, redirige chacun par ssh et les liste : un clic ouvre le po
 
 - Une page de relecture de l'outil Plannotator s'ouvre toute seule dans le navigateur quand elle apparaît. Elle est
   reconnue à son programme, quel que soit son port (chaque relecture en prend un libre). Quand ce port est déjà utilisé
-  sur cet ordinateur, la page s'ouvre sur le suivant qui est libre (jusqu'à 8 plus loin) et sa pastille montre les deux,
+  sur cet ordinateur, la page s'ouvre sur le suivant qui est libre (jusqu'à 8 plus loin, puis un port libre entre 20000 et 29999 : Windows
+  réserve des plages entières de ports hauts pour Hyper-V et WSL) et sa pastille montre les deux,
   `:52114 → :52115`.
 - Un programme qui a quitté son terminal (le serveur de Plannotator, un agent en arrière-plan) est quand même trouvé sous
   Linux et macOS, grâce au terminal d'où il vient. Sur une machine Windows, seuls les programmes encore sous le core de
@@ -90,7 +91,7 @@ Aucun.
 
 ## Dépannage
 
-- **Aucune machine distante** : aucune machine n'est connectée dans Herdr. Ouvrir un space sur une machine distante (ou
+- **Aucune machine distante** : aucune machine n'est connectée dans Herdr. Ouvrir un espace sur une machine distante (ou
   démarrer son workspace DevPod).
 - **Aucun port ouvert** : rien n'écoute sur la machine, ou seulement sur des ports sous 1024, sur une autre adresse que
   `127.0.0.1`, ou pour un autre utilisateur. Un serveur de développement lié à une adresse du réseau de la machine (par

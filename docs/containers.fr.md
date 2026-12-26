@@ -2,10 +2,10 @@
 
 [English](containers.md)
 
-La fenêtre Conteneurs gère les conteneurs de la machine du space courant, que ce soit cet ordinateur ou une machine
+La fenêtre Conteneurs gère les conteneurs de la machine de l'espace courant, que ce soit cet ordinateur ou une machine
 distante, quel que soit ce qui les fait tourner : OrbStack, Docker Desktop ou un moteur Docker. Conteneurs groupés par
 projet Compose, leurs logs et détails, images, volumes, réseaux, utilisation du disque et le moteur lui-même. Les
-terminaux et les logs s'ouvrent comme des panes Herdr dans le space courant, sur la même machine. Elle fait partie du
+terminaux et les logs s'ouvrent comme des panes Herdr dans l'espace courant, sur la même machine. Elle fait partie du
 setup de base (elle s'appelait Docker avant de gérer OrbStack ; une mise à jour la renomme sur place).
 
 ![La fenêtre Conteneurs, onglet Conteneurs, avec des projets Compose et leurs conteneurs](images/containers-containers.png)
@@ -14,8 +14,8 @@ setup de base (elle s'appelait Docker avant de gérer OrbStack ; une mise à jo
 
 - **Bouton du rail** : en bas du rail, avec l'icône du moteur : une orbite pour OrbStack, la marque Docker sinon. Son
   libellé nomme le moteur et sa version : « OrbStack 2.2.5 », « Docker Desktop 4.37.1 » ou « Docker Engine 29.1.2 ».
-  Il n'apparaît que si la machine du space affiché a la commande `docker` (ou, pour un devcontainer sans Docker, si cet
-  ordinateur l'a). Il suit le space affiché : après un passage sur un space d'une autre machine, le bouton suit cette
+  Il n'apparaît que si la machine de l'espace affiché a la commande `docker` (ou, pour un devcontainer sans Docker, si cet
+  ordinateur l'a). Il suit l'espace affiché : après un passage sur un espace d'une autre machine, le bouton suit cette
   machine.
 - Quand une mise à jour du moteur est disponible pour cette machine, le bouton porte un point d'accent et son
   libellé indique « {moteur} {version} disponible », par exemple « OrbStack 2.2.5 disponible ».
@@ -37,7 +37,7 @@ fenêtre. Un clic sur la zone assombrie la ferme aussi.
 
 ## Prérequis
 
-- La CLI Docker sur la machine du space : OrbStack ou Docker Desktop sous macOS, Docker Desktop sous Windows, Docker
+- La CLI Docker sur la machine de l'espace : OrbStack ou Docker Desktop sous macOS, Docker Desktop sous Windows, Docker
   Engine sous Linux.
 - Facultatif, pour les fonctionnalités correspondantes : Docker Compose, `buildx` (builds), Docker Model Runner
   (modèles), la commande `docker desktop` (redémarrage, arrêt et mises à jour de Docker Desktop), la commande `orb`
@@ -61,7 +61,7 @@ fenêtre. Un clic sur la zone assombrie la ferme aussi.
   **Réseaux**, **Système**. Elles sont grisées tant que le moteur ne tourne pas.
 - Pied de fenêtre : **En direct** (point vert), « 12 conteneurs · 5 en cours », CPU total. À droite, le résultat de la dernière
   action pendant 6 secondes (vert, ou rouge pour une erreur), ou l'indication **Terminal et logs : nouveau pane Herdr
-  sur la machine du space**.
+  sur la machine de l'espace**.
 - Les actions destructrices demandent une confirmation dans une petite boîte de dialogue (**Annuler** et un
   bouton rouge **Supprimer**, **Down**, **Nettoyer** ou **Arrêter**). **Échap** ou un clic à l'extérieur annule.
 
@@ -193,17 +193,17 @@ les cas.
 ![La fenêtre quand le moteur est arrêté](images/containers-stopped.png)
 
 Un devcontainer sans Docker utilise le Docker de la machine qui l'héberge (pastille « hôte du devcontainer »). Les
-panes ne peuvent pas s'y ouvrir : « Indisponible : ce space est un devcontainer sans Docker, son terminal ne peut pas
+panes ne peuvent pas s'y ouvrir : « Indisponible : cet espace est un devcontainer sans Docker, son terminal ne peut pas
 joindre l'hôte. »
 
 ## Réglages
 
-Aucun. La fenêtre suit la machine du space affiché, son moteur et le contexte Docker courant.
+Aucun. La fenêtre suit la machine de l'espace affiché, son moteur et le contexte Docker courant.
 
 ## Dépannage
 
-- **Pas de bouton Conteneurs dans le rail** : la machine du space affiché n'a pas de commande `docker` dans son `PATH`.
-  Installer OrbStack, Docker Desktop ou Docker Engine, puis changer de space ou attendre une minute.
+- **Pas de bouton Conteneurs dans le rail** : la machine de l'espace affiché n'a pas de commande `docker` dans son `PATH`.
+  Installer OrbStack, Docker Desktop ou Docker Engine, puis changer d'espace ou attendre une minute.
 - **Le bouton montre le mauvais moteur** (OrbStack et Docker Desktop installés tous les deux) : le contexte Docker
   courant décide. `docker context use orbstack` ou `docker context use desktop-linux`, puis attendre une minute.
 - **« OrbStack est arrêté »** : **Démarrer OrbStack**, puis attendre (la fenêtre revérifie au bout de 8 secondes).
@@ -214,7 +214,7 @@ Aucun. La fenêtre suit la machine du space affiché, son moteur et le contexte 
   puis se reconnecter à la machine. **Autoriser sudo docker sans mot de passe** fonctionne aussi, mais donne à cet
   utilisateur un accès root sans mot de passe sur cette machine ; Docker rootless est la seule option isolée.
 - **« Machine injoignable »** : la machine distante n'a pas répondu (en veille, hors ligne ou en attente d'une connexion). La
-  vérifier dans la liste des spaces du rail, puis **Vérifier à nouveau**.
+  vérifier dans la liste des espaces du rail, puis **Vérifier à nouveau**.
 - **« Docker n'est pas installé »** sur une machine distante : **Installer Docker** exécute le script d'installation de
   Docker dans un pane sur cette machine. Se reconnecter ensuite à la machine pour que le groupe `docker` s'applique.
 - **Une action échoue** : le pied affiche « docker {commande} a échoué » (ou « orb {commande} a échoué ») et le message en rouge.

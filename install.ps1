@@ -5,7 +5,8 @@
 #   --lang fr|en                  the language (messages, mods); without it a first install in a terminal asks it,
 #                                 with the system's preselected; otherwise the installed one, else the system's.
 # Asks nothing else, and nothing when not run from a terminal.
-# Exit codes: 0 done; 2 a person must do something first, said on a last line starting with "ACTION:"; 1 failure.
+# Exit codes: 0 done; 2 a person must do something first, said on a last line starting with "ACTION:" when the output
+# is redirected (agents, scripts), as a sentence and the command to run again in a terminal; 1 failure.
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
 
@@ -13,7 +14,14 @@ function Have($name) { [bool](Get-Command $name -ErrorAction SilentlyContinue) }
 function Refresh-Path {
     $env:Path = [Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [Environment]::GetEnvironmentVariable("Path", "User")
 }
-function Action($text) { Write-Host "ACTION: $text"; exit 2 }
+# A step only a person can do: ps.stop.<what> in a terminal, ps.action.<what> on an ACTION: line otherwise.
+function Action($what, $id) {
+    if ([Console]::IsOutputRedirected) { Write-Host "ACTION: $(Msg "ps.action.$what" $id)"; exit 2 }
+    Write-Host ""
+    Write-Host (Msg "ps.stop.$what" $id)
+    Write-Host (Msg "sh.runAgain").Replace("{cmd}", (@(".\install.ps1") + $args0) -join " ")
+    exit 2
+}
 # A message of setup/i18n/<lang>.json, {id} filled in.
 function Msg($key, $id) { $m = $strings.$key; if ($id) { $m = $m.Replace("{id}", $id) }; $m }
 # The real Python, 3.9 or later, not the Microsoft Store shortcut that only opens the Store.
@@ -21,7 +29,7 @@ function Msg($key, $id) { $m = $strings.$key; if ($id) { $m = $m.Replace("{id}",
 function Have-Python { if (-not (Have python)) { return $false }; try { (& python -c "import sys; print(int(sys.version_info >= (3, 9)))" 2>$null) -eq "1" } catch { $false } }
 # Not named Winget: PowerShell names are case-insensitive, the function would call itself instead of winget.exe.
 function Install-Package($id, $scope) {
-    if (-not (Have winget)) { Action (Msg "ps.action.manual" $id) }
+    if (-not (Have winget)) { Action "manual" $id }
     $extra = if ($scope) { @("--scope", $scope) } else { @() }
     winget install --id $id -e --silent --disable-interactivity --accept-package-agreements --accept-source-agreements @extra | Out-Host
     Refresh-Path
@@ -29,6 +37,7 @@ function Install-Package($id, $scope) {
 
 # PowerShell turns "--mods a,b" into an array: hand it back as "a,b".
 $pass = @($args | ForEach-Object { if ($_ -is [array]) { $_ -join "," } else { "$_" } })
+$args0 = $pass
 
 # Language: --lang, else the installed one, else the system's (asked on a first install from a terminal).
 $i = [array]::IndexOf($pass, "--lang")
@@ -39,7 +48,7 @@ if ($lang -notin @("fr", "en")) {
     $setupJson = Join-Path $home_ "setup.json"
     $lang = if (Test-Path $setupJson) { try { (Get-Content $setupJson -Raw -Encoding UTF8 | ConvertFrom-Json).lang } catch { $null } } else { $null }
     if ($lang -notin @("fr", "en")) {
-        $lang = if ((Get-Culture).TwoLetterISOLanguageName -eq "fr" -or -not (Get-Culture).Name) { "fr" } else { "en" }
+        $lang = if ((Get-Culture).TwoLetterISOLanguageName -eq "fr") { "fr" } else { "en" }
         $ask = -not ($pass -contains "--list" -or $pass -contains "--doctor")
     }
 }
@@ -71,13 +80,13 @@ $pass = @($pass) + @("--lang", $lang)
 
 # --list and --doctor only look: they never install anything.
 $look = $pass -contains "--list" -or $pass -contains "--doctor"
-if ($look -and -not ((Have git) -and (Have-Python))) { Action (Msg "ps.action.lookPrereqs") }
+if ($look -and -not ((Have git) -and (Have-Python))) { Action "lookPrereqs" }
 
 # Git for Windows brings sh, bash and the usual tools the mods run; Python runs the setup's scripts.
 if (-not (Have git)) { Install-Package "Git.Git" $null }
-if (-not (Have git)) { Action (Msg "ps.action.git") }
+if (-not (Have git)) { Action "git" }
 if (-not (Have-Python)) { Install-Package "Python.Python.3.12" "user" }
-if (-not (Have-Python)) { Action (Msg "ps.action.python") }
+if (-not (Have-Python)) { Action "python" }
 
 if ($pass -contains "--list" -or $pass -contains "--doctor") { python setup/configure.py @pass; exit $LASTEXITCODE }
 
@@ -103,5 +112,9 @@ $switched = $false
 # Windows PowerShell 5.1 (and PowerShell 7 in Legacy mode) drop unescaped quotes handed to a program; PowerShell 7.3+ keeps them.
 $json = if ($PSNativeCommandArgumentPassing -and $PSNativeCommandArgumentPassing -ne "Legacy") { '{"name":"islands"}' } else { '{\"name\":\"islands\"}' }
 try { & herdr-app do layout.switch $json 2>$null | Out-Null; $switched = $LASTEXITCODE -eq 0 } catch {}
-if (-not $switched) { Write-Host (Msg "sh.openLayout") }
+if (-not $switched) { Write-Host (Msg "sh.openLayout.other") }
 Write-Host (Msg "ps.doneNewTerminal")
+Write-Host ""
+Write-Host (Msg "sh.done").Replace("{version}", "$(Get-Content (Join-Path $PSScriptRoot "VERSION") -Raw -ErrorAction SilentlyContinue)".Trim())
+Write-Host (Msg "sh.next")
+Write-Host (Msg "sh.back")

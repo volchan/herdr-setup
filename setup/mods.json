@@ -3,7 +3,7 @@
   "min_herdr": "0.1.21",
   "optional": [
     {
-      "id": "filetree",
+      "id": "filetree", "recommend": true,
       "label": "Arborescence de fichiers",
       "desc": "panneau Files : arbre du dossier du terminal actif, git status, recherche",
       "label_en": "File tree",
@@ -13,7 +13,7 @@
       ]
     },
     {
-      "id": "git-graph",
+      "id": "git-graph", "recommend": true,
       "label": "Graphe git",
       "desc": "panneau Git : historique en graphe, branches, actions git",
       "label_en": "Git graph",
@@ -23,7 +23,7 @@
       ]
     },
     {
-      "id": "stats-panel",
+      "id": "stats-panel", "recommend": true,
       "label": "Stats machine",
       "desc": "carte Cette machine : CPU, RAM, disque de la machine du space",
       "label_en": "Machine stats",
@@ -34,7 +34,7 @@
       ]
     },
     {
-      "id": "session-bar",
+      "id": "session-bar", "recommend": true,
       "label": "Barre de session Claude Code",
       "desc": "barre sous le terminal : modèle, contexte, branche, quotas",
       "label_en": "Claude Code session bar",
@@ -49,11 +49,11 @@
       ]
     },
     {
-      "id": "pull-requests",
+      "id": "pull-requests", "recommend": true,
       "label": "Pull requests",
-      "desc": "PR GitHub ou Azure DevOps du dépôt actif, CI, votes, merge (gh ou az requis)",
+      "desc": "PR GitHub ou Azure DevOps du dépôt actif, CI, votes, merge",
       "label_en": "Pull requests",
-      "desc_en": "GitHub or Azure DevOps PRs of the active repository, CI, votes, merge (gh or az required)",
+      "desc_en": "GitHub or Azure DevOps PRs of the active repository, CI, votes, merge",
       "blocks": [
         "pull-requests"
       ],
@@ -70,9 +70,9 @@
     {
       "id": "gh-project",
       "label": "Projet GitHub",
-      "desc": "projet GitHub (Projects) lié au dépôt actif : phase, avancement, bloqués, en cours (gh avec le droit read:project)",
+      "desc": "projet GitHub (Projects) lié au dépôt actif : phase, avancement, bloqués, en cours",
       "label_en": "GitHub project",
-      "desc_en": "GitHub project (Projects) linked to the active repository: phase, progress, blocked, in progress (gh with the read:project scope)",
+      "desc_en": "GitHub project (Projects) linked to the active repository: phase, progress, blocked, in progress",
       "blocks": [
         "gh-project"
       ],
@@ -88,9 +88,9 @@
     {
       "id": "devpod-controls", "os": ["macos"],
       "label": "Contrôles DevPod",
-      "desc": "démarrer, arrêter, reconstruire les workspaces DevPod (DevPod requis)",
+      "desc": "démarrer, arrêter, reconstruire les workspaces DevPod",
       "label_en": "DevPod controls",
-      "desc_en": "start, stop, rebuild DevPod workspaces (DevPod required)",
+      "desc_en": "start, stop, rebuild DevPod workspaces",
       "blocks": [
         "devpod"
       ],
@@ -106,9 +106,9 @@
     {
       "id": "port-forward",
       "label": "Ports redirigés",
-      "desc": "redirige les ports ouverts des machines distantes vers ce poste (ssh requis)",
+      "desc": "redirige les ports ouverts des machines distantes vers cette machine",
       "label_en": "Forwarded ports",
-      "desc_en": "forwards the open ports of remote machines to this computer (ssh required)",
+      "desc_en": "forwards the open ports of remote machines to this machine",
       "blocks": [
         "ports"
       ],
@@ -119,11 +119,11 @@
       ]
     },
     {
-      "id": "calendar-day",
+      "id": "calendar-day", "recommend": true,
       "label": "Calendrier du jour",
-      "desc": "événements du jour : Google Agenda, Outlook, iCloud ou toute adresse iCal, Calendrier macOS",
+      "desc": "événements du jour : Google Agenda, Outlook, iCloud",
       "label_en": "Today's calendar",
-      "desc_en": "today's events: Google Calendar, Outlook, iCloud or any iCal address, macOS Calendar",
+      "desc_en": "today's events: Google Calendar, Outlook, iCloud",
       "blocks": [
         "calendar",
         "top-calendar"
@@ -148,7 +148,7 @@
       ]
     },
     {
-      "id": "auto-title",
+      "id": "auto-title", "recommend": true,
       "label": "Titres automatiques",
       "desc": "nomme les onglets d'après la tâche de l'agent",
       "label_en": "Automatic titles",
@@ -156,7 +156,7 @@
       "blocks": []
     },
     {
-      "id": "revive",
+      "id": "revive", "recommend": true,
       "label": "Revive",
       "desc": "rouvre les sessions d'agents (Claude Code, Pi…) après un redémarrage",
       "label_en": "Revive",

@@ -1,13 +1,13 @@
 // Settings dialog: every change is written to config.json at once and shared with the panel.
 import { div } from "gpui-kit";
 import { v_flex, h_flex, InputState } from "gpui-base";
-import { theme, setShared, spaces, home } from "herdr";
+import { theme, setShared, spaces, home, props } from "herdr";
 import {
   CONFIG, setConfigLocal, loadConfig, saveConfig, hhmm, shiftTime, parseTime, dataOf, linkOf, modeOf, linkedTo, linkPlace, placeOf,
   AGENTS, installedAgents, claudeAccounts, chosenAccount, signIn, readChecks, checkAtimeus, openConnectors, tint,
 } from "./data.js";
 import { dropdown, menuList } from "./ui.js";
-import { dialogKit, APPLIED_MS } from "./dialog.js";
+import { dialogKit, APPLIED_MS, openHerd } from "./dialog.js";
 import { t as tr } from "./i18n.js";
 
 /** @typedef {import("./main.js").default} Timesheet */
@@ -235,7 +235,7 @@ export const SETTINGS = {
   /** @this {Timesheet} @returns {Element} */
   renderSettings() {
     const th = /** @type {Theme} */ (theme()), projects = (dataOf()?.tasks ?? []).filter((x) => x.kind === "project");
-    const k = dialogKit(th, { close: () => this.closeSettings(), esc: tr("editor.esc"), toClose: tr("settings.toClose"), closeTip: tr("settings.close") });
+    const k = dialogKit(th, { close: () => this.closeSettings(), esc: tr("editor.esc"), toClose: tr("settings.toClose"), closeTip: tr("settings.close"), detail: tr("dialog.detail") });
     /** @param {"refresh" | "askToday"} key @param {string} name the icon @param {number} minutes @returns {Element} */
     const step = (key, name, minutes) => k.iconButton(`${key}-${name}`, name, tr(name === "minus" ? "settings.earlier" : "settings.later"), (/** @type {Context} */ cx) => {
       this.setConfig({ [key]: shiftTime(CONFIG[key], minutes) }, cx); this.times[key].set_value(hhmm(CONFIG[key]));
@@ -263,7 +263,7 @@ export const SETTINGS = {
         projects.length ? projects.map((p) => this.linkCard(th, k, p, projects)) : [k.help(tr("settings.noProject"))]),
     ];
     // dialog.js reads width only when not fixed: its inferred type still asks for one.
-    return k.frame("timesheet-settings", /** @type {Parameters<Kit["frame"]>[1]} */ ({ fixed: true, header: k.head({ title: tr("panel.title"), ...head }), body, foot: k.footer() }))
+    return k.frame("timesheet-settings", /** @type {Parameters<Kit["frame"]>[1]} */ ({ fixed: true, header: k.head({ title: tr("panel.title"), ...head, back: props()?.from === "volchan-herd" ? { label: tr("dialog.backHerd"), go: () => openHerd("mods") } : null }), body, foot: k.footer() }))
       .track_focus(this.focus).on_key_down((e, cx) => {
         if (e.key !== "escape") return;
         if (this.openDrop) { this.openDrop = null; cx.notify(); } else this.closeSettings();

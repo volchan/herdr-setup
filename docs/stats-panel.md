@@ -13,10 +13,10 @@ fans are missing, it offers to install them.
 
 - **The stats bar**: an island at the top of the left column of the islands layout, above the Files island.
 - **The hover card**: hover over the bar; the card drops down under it.
-- **Shown metrics**: the gear in the hover card's header, or **Volchan's Herd › Mods › Mod settings › Machine stats**
-  (it opens on the active space's machine).
-- **Install the sensors**: opens by itself once a day when a sensor tool is missing on the machine. It also opens
-  from the **Install** buttons in Shown metrics and from **Install sensors** in the Volchan's Herd window.
+- **Shown metrics**: the gear in the hover card's header, or **Settings** on Machine stats in **Volchan's Herd › Mods**
+  (this machine's settings, even when the stats block is hidden; the header's **Volchan's Herd** link goes back).
+- **Install the sensors**: never opens by itself. It opens from the **Install** buttons in Shown metrics and from
+  **Install sensors** in the Volchan's Herd window (Overview and Connections, while a sensor tool is missing).
 
 The bar follows the active space: switch to a space on another machine and it reads that machine immediately.
 
@@ -127,7 +127,7 @@ a few seconds after a change. Every change is saved immediately.
 
 ### Install the sensors
 
-Opens by itself at most once a day per machine while a sensor tool is missing and can be installed. The line under
+Opens only on a click (see above), never by itself. The line under
 the title gives the status ("2 tools missing", "installing", "everything is installed", "nothing to install",
 "Homebrew required", "1 failed"); the machine, its system and its architecture ("VM" or "container" when it is one)
 are on the right of the title.
@@ -138,12 +138,12 @@ are on the right of the title.
 - Virtual machine or container: a single **Virtual machine** (or **Container**) card, "No hardware sensors to read
   here: no tool to install", and no install button.
 - macOS without Homebrew: a **Homebrew** card says it is needed and links to brew.sh; the main button becomes
-  **Open brew.sh**. Herdr does not install Homebrew itself; the window comes back at the next launch.
+  **Open brew.sh**. Herdr does not install Homebrew itself.
 - A note per system under the cards. Linux: the terminal opens on the machine and sudo asks for the password; on a
   virtual server, sensors are often missing even after the install. Windows: after the install, start
   LibreHardwareMonitor as administrator and leave it running.
-- Buttons: **Don't ask again** (the window never opens by itself again for this machine) and **Install** (main).
-  During the install: **Installing…**. **Esc** or the × closes the window: it comes back the next day.
+- Buttons: **Hide from Overview** (the **Install sensors** row of Volchan's Herd turns into a quiet line for this
+  machine) and **Install** (main). During the install: **Installing…**. **Esc** or the × closes the window.
 - **Output**, the install console, shows under the tools: one tab per tool with its state, the number of lines, **Copy**
   (then **Copied**), and the coloured output, which follows the end unless scrolled up. A result line closes each
   run ("macmon installed", "iSMC failed (code 1)").
@@ -166,7 +166,7 @@ are on the right of the title.
 |---------|-------|---------|
 | Metrics shown | Shown metrics, per machine | all on except **Public IP** |
 | Reading frequency | Shown metrics, per machine | 2 s |
-| Sensor window | **Don't ask again** in Install the sensors | opens once a day while a tool is missing |
+| Sensors row in Volchan's Herd | **Hide from Overview** in Install the sensors | shown while a tool is missing |
 
 Settings are kept in Herdr's shared state (`~/.config/herdr-app/shared.json`, keys `stats.metrics` and
 `stats.sensors`).
@@ -183,8 +183,6 @@ Settings are kept in Herdr's shared state (`~/.config/herdr-app/shared.json`, ke
   machine.
 - **Install failed**: open the tool's console tab and read the output; **Copy** puts it on the clipboard.
   Fix the cause (network, package manager lock, password) and click **Retry**.
-- **The sensor window keeps opening**: close it with **Esc** (it comes back once a day) or click **Don't ask again**. With Homebrew missing on
-  macOS, it comes back at each launch until Homebrew is installed.
 - **Public IP missing**: the metric is off by default; turn **Public IP** on. It needs `curl` and access to
   api.ipify.org.
 
