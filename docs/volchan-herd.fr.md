@@ -286,27 +286,40 @@ Les agents déjà choisis et toujours installés sont cochés ; s'il n'y en a a
 Un seul tableau pour tout ce qui se choisit selon le dossier : le navigateur qui ouvre les liens de Herdr et le compte
 Claude Code sur lequel un agent démarre (voir [Compte par dossier](../README.fr.md#compte-par-dossier)). Il remplace les
 anciennes sections **Navigateurs** et **Comptes Claude** ; leurs règles sont lues dans les mêmes fichiers, rien n'est à
-refaire. Chaque machine garde ses propres règles (`~/.local/state/herdr/browsers.json` et `claude-accounts.json`, hors du
-dossier du setup) : une barre en haut passe de ce Mac (ou ce PC) aux machines distantes de Herdr (macOS et Linux ; une
-machine sans `sh` le signale).
+refaire. Chaque règle s'affiche sur la machine qui la garde (hors du dossier du setup), et une barre en haut passe de ce
+Mac (ou ce PC) aux machines distantes de Herdr qui ont Claude Code (macOS et Linux ; une machine sans `sh` le signale) :
+
+- **Les règles de navigateur** vivent sur la machine qui affiche Herdr (`~/.local/state/herdr/browsers.json`) : un lien
+  venu du terminal d'un espace distant s'ouvre sur ce Mac, dans le navigateur choisi pour cette machine et ce dossier.
+  Elles s'affichent toutes dans **Ce Mac**, dossiers distants compris. Les règles de navigateur propres à une machine
+  distante ne valent que devant elle et ne s'affichent pas.
+- **Les règles de compte Claude Code** vivent sur la machine où tourne Claude Code (son `claude-accounts.json`) : celles
+  de ce Mac dans **Ce Mac**, celles d'une machine distante dans son onglet. Les modifier là écrit le fichier de cette
+  machine.
 
 - **Par défaut sur ce Mac** : le **Navigateur** (**Navigateur du système**, le choix du système, ou l'un des navigateurs
   trouvés sur cette machine avec chacun de ses profils : famille Chromium, Firefox ; les flèches circulaires les
   cherchent à nouveau après en avoir installé un) et le **Compte Claude Code** qui lance chaque agent qu'aucune règle ne
   couvre (affiché là où Claude Code est installé). Sur une machine distante, seul son compte s'affiche : les liens sont
   ouverts par le Mac ou le PC qui fait tourner Herdr.
-- **Dossiers avec une règle** : une ligne par dossier, avec son navigateur (et les liens qu'il couvre quand ce ne sont
-  pas tous : **Liens Claude**, **Plannotator**, **Ports transférés**) et son compte, **par défaut** là où le dossier n'en
-  a pas. Le crayon modifie la ligne, la corbeille la retire. Les sous-dossiers sont compris ; le dossier le plus profond
-  gagne, puis le réglage par défaut de la machine.
+- **Navigateur des liens ouverts sur ce Mac** (Ce Mac) : une ligne par dossier, avec son navigateur (et les liens qu'il
+  couvre quand ce ne sont pas tous : **Liens Claude**, **Plannotator**, **Ports transférés**) et son compte, **par
+  défaut** là où le dossier n'en a pas. La ligne d'un dossier distant nomme d'abord sa machine (`build-box › ~/code`) et
+  n'a pas de compte : les comptes de cette machine sont dans son onglet. Le crayon modifie la ligne, la corbeille la
+  retire. Les sous-dossiers sont compris ; le dossier le plus profond gagne, puis le réglage par défaut de la machine.
+- **Dossiers avec une règle** (onglet d'une machine distante) : une ligne par dossier avec son **Compte Claude Code**,
+  sans navigateur. Sous le tableau, une ligne discrète indique « Les liens venant de build-box s'ouvrent sur ce Mac.
+  Leur navigateur se choisit dans Ce Mac », avec un lien vers cet onglet.
   - **Navigateur absent** : le navigateur d'une règle qui n'est plus installé est barré, et une carte rouge indique
     « {navigateur} n'est plus installé sur ce Mac », avec **Choisir un autre** ; en attendant, ses liens suivent la
     règle au-dessus, sinon le défaut. L'en-tête affiche « 1 règle vise un navigateur absent » et l'entrée de la barre
     latérale un point.
   - **Compte non connecté** : carte ambre « {compte} n'est pas connecté sur {machine} », « Les agents lancés dans
     {dossier} demanderont d'abord la connexion », avec **Se connecter**.
-- **Essayer un dossier** (le champ à l'éprouvette, au-dessus du tableau) : un dossier donne le navigateur et le compte
-  qu'il obtient, et pourquoi ; la ligne qui l'emporte est mise en avant.
+- **Essayer un dossier** (le champ à l'éprouvette, sous le tableau) : un dossier donne le navigateur et le compte
+  qu'il obtient, et pourquoi ; la ligne qui l'emporte est mise en avant. Dans Ce Mac, un choix de machine à côté du
+  champ essaie un dossier distant : il donne le navigateur où s'ouvrent ses liens. Dans l'onglet d'une machine
+  distante, il donne le compte.
 - **Le dossier d'un lien** : celui du programme qui l'ouvre (Claude Code, Plannotator), sinon celui de l'espace actif
   (ports transférés, mods). Un lien ouvert sur une machine distante porte le dossier de cette machine. Les liens cliqués
   dans un terminal restent hors de portée : Herdr les ouvre dans le navigateur du système. Les règles de compte
@@ -316,25 +329,31 @@ machine sans `sh` le signale).
 
 ![Un nouveau dossier prérempli depuis le menu d'un espace](images/volchan-herd-rules-add.png)
 
-**Ajouter un dossier** (pied de fenêtre) ou le crayon d'une ligne ouvre un seul formulaire au-dessus du tableau, pour les
-deux cases :
+**Ajouter un dossier** (pied de fenêtre) ou le crayon d'une ligne ouvre un seul formulaire au-dessus du tableau, avec les
+champs de l'onglet où il s'ouvre :
 
-- **Dossier** : saisi (`~` est le dossier personnel de la machine choisie dessous) ou choisi avec **Parcourir…** ;
+- **Dossier** : saisi (`~` est le dossier personnel de la machine du dossier) ou choisi avec **Parcourir…** ;
   **Sous-dossiers compris** dessous.
-- **Machine où vit le dossier** : ce Mac ou l'une des machines distantes de Herdr.
-- **Navigateur** : **par défaut** ou un navigateur et son profil, puis les liens qu'il couvre : **Tous les liens**,
-  **Liens Claude**, **Plannotator** ou **Ports transférés** (ce Mac seulement).
-- **Compte Claude Code** : **par défaut**, un compte de cette machine, ou un nouveau (là où Claude Code est installé).
-- **Ajouter le dossier** (ou **Enregistrer** en modification) écrit les deux fichiers d'un coup, plus les fichiers
+- **Machine où vit le dossier** (Ce Mac) : ce Mac ou l'une des machines distantes de Herdr, pour une règle de
+  navigateur sur un dossier distant.
+- **Navigateur** (Ce Mac) : **par défaut** ou un navigateur et son profil, puis les liens qu'il couvre : **Tous les
+  liens**, **Liens Claude**, **Plannotator** ou **Ports transférés**.
+- **Compte Claude Code** : **par défaut**, un compte de la machine de l'onglet, ou un nouveau (là où Claude Code est
+  installé). Dans Ce Mac, il ne s'affiche que pour un dossier de ce Mac : une ligne ne mêle jamais le navigateur de ce
+  Mac et un compte distant ; dans l'onglet d'une machine distante, le formulaire n'a que le dossier et le compte.
+- **Ajouter le dossier** (ou **Enregistrer** en modification) écrit chaque partie dans son propre fichier, plus les fichiers
   shell dont les règles de compte ont besoin (voir le README) et les réglages du setup pour un compte qui ne les a pas
   (`--claude-on` ; sur une machine distante sans le setup, une ligne le signale). Une case remise sur **par défaut**
   retire sa règle. Avec les deux cases sur par défaut, le bouton reste désactivé (« Choisir un navigateur ou un
   compte »). Un dossier qui n'existe pas sur cette machine est refusé. **Annuler** laisse tout tel quel.
 - **Depuis un espace** : **Navigateur…** et **Compte Claude…** dans le [menu d'un espace](islands.fr.md#menus-du-clic-droit)
   ouvrent ce formulaire prérempli avec le dossier, la machine et le nom de l'espace (sur la ligne du dossier quand il en
-  a une).
+  a une). **Navigateur…** l'ouvre dans Ce Mac, la machine d'un espace distant choisie comme machine du dossier ;
+  **Compte Claude…** dans l'onglet de la machine de l'espace.
 
-**Parcourir…** déplie un explorateur de dossiers sous le champ, sur la machine choisie (ce Mac ou une machine distante,
+![L'onglet d'une machine distante : ses seules règles de compte Claude Code](images/volchan-herd-rules-remote.png)
+
+**Parcourir…** déplie un explorateur de dossiers sous le champ, sur la machine du dossier (ce Mac ou une machine distante,
 Windows compris) : le chemin en étapes cliquables (`build-box › ~ › code`), les dossiers des espaces ouverts sur cette
 machine en raccourcis, puis les sous-dossiers (un clic entre dans un dossier, `..` remonte ; **Afficher les cachés**
 ajoute les dossiers cachés). Il s'ouvre sur le dossier déjà saisi, sinon sur le dossier personnel. **Utiliser

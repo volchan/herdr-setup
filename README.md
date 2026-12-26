@@ -111,8 +111,9 @@ The window stays available afterwards: it is where to change agents, add a skipp
 See [docs/volchan-herd.md](docs/volchan-herd.md).
 
 Its **Rules by folder** section picks, by folder and machine, the browser that opens Herdr's links (Claude Code and
-Plannotator pages, forwarded ports, links from the mods) and the Claude Code account an agent starts on; each machine
-keeps its own rules.
+Plannotator pages, forwarded ports, links from the mods) and the Claude Code account an agent starts on. Browser rules
+live on the machine that shows Herdr, remote folders included (a remote space's links open there); account rules live
+on the machine where Claude Code runs.
 Links Cmd-clicked (Ctrl-clicked) in a terminal are not covered: they open in the system browser.
 
 ## Updates

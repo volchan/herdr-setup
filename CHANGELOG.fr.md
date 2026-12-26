@@ -1,5 +1,9 @@
 # Journal des modifications
 
+## 2026.12.26.3
+- Règles par dossier : chaque règle s'affiche sur la machine qui la garde. L'onglet d'une machine distante ne montre que ses comptes Claude ; les navigateurs des liens, dossiers distants compris, se règlent dans l'onglet de cette machine
+Règles par dossier : une règle peut désormais choisir le compte ~/.claude d'une machine (il était confondu avec « Par défaut »)
+
 ## 2026.12.26.2
 - Une seule fenêtre : Volchan's Herd passe à 7 sections (Aperçu, Mods, Agents, Règles par dossier, Apparence, Mises à jour, Général), Mises à jour intégrée avec une pastille sur le rail, Navigateurs et Comptes Claude réunis dans Règles par dossier, Désinstaller toujours accessible dans Général
 Aperçu : ce qui reste à faire, puis l'état du setup en 4 lignes (version, agents, connexions, Revive)

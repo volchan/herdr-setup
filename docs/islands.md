@@ -212,10 +212,11 @@ A small menu opens at the pointer. Each item shows its keyboard shortcut when it
 - **Space menu** (right-click a space tile or row): **Rename**; when the space's folder is in a git repository, **New
   worktree** and **Open a worktree**; when it is a linked worktree, **Remove the worktree**; in a git repository,
   **Clean up branches…** (opens the [branch clean-up](branch-cleanup.md) dialog); then **Browser…** (opens
-  [Volchan's Herd › Rules by folder](volchan-herd.md#rules-by-folder) on the space's folder); **Claude account…**
+  [Volchan's Herd › Rules by folder](volchan-herd.md#rules-by-folder) on this machine's tab, where links open, with the
+  space's folder and machine filled in); **Claude account…**
   when the space's machine has Claude Code (or Claude account rules by folder), with the account new agents there get
   on the right once its rules are read (amber "{account}, not signed in" when it has no login; opens
-  [Volchan's Herd › Rules by folder](volchan-herd.md#rules-by-folder) on the space's folder); then **Close space**
+  [Volchan's Herd › Rules by folder](volchan-herd.md#rules-by-folder) on the space's machine tab and folder); then **Close space**
   (red, Herdr asks for confirmation). The worktree items open Herdr's worktree dialog. They and Clean up branches…
   appear a moment after the menu opens, once git has answered.
 

@@ -226,8 +226,8 @@ export default {
   },
 
   // The account picker: signed-in accounts first, the default marked, then "Sign in to another account…" (onPick(null)).
-  // none: a first line for "no account of its own" (onPick(""), current "" then).
-  /** @this {VolchanHerd} @param {string} key @param {string | null} machine @param {string | null} current @param {(dir: string | null, cx: Context) => void} onPick @param {{ create?: boolean, none?: string | null }} [opts] @returns {Element} */
+  // none: a first line for "no account of its own" (onPick(undefined), current null then): "" stays the ~/.claude account.
+  /** @this {VolchanHerd} @param {string} key @param {string | null} machine @param {string | null} current @param {(dir: string | null | undefined, cx: Context) => void} onPick @param {{ create?: boolean, none?: string | null }} [opts] @returns {Element} */
   caPicker(key, machine, current, onPick, { create = true, none = null } = {}) {
     const th = /** @type {Theme} */ (theme()), { mono } = this.ui, m = this.ca.by[keyM(machine)];
     const list = [...(m?.accounts ?? [])].sort((a, b) => Number(b.logged) - Number(a.logged));
@@ -243,16 +243,16 @@ export default {
       .hover((s) => s.bg(th.hover)).on_click((_e, cx) => { this.br.drop = null; onPick(null, cx); cx.notify(); })
       .child(this.ui.icon("plus", 12, th.dim)).child(div().text_color(th.muted).child(t("ca.signInOtherMenu")))] : [];
     const first = none === null ? [] : [h_flex().id(`ca-opt-${key}-none`).h(30).px(8).gap(8).items_center().rounded(6).text_size(12).cursor_pointer()
-      .when(current === "", (el) => el.bg(`${th.accent}1f`)).hover((s) => s.bg(th.hover)).on_click((_e, cx) => { this.br.drop = null; onPick("", cx); cx.notify(); })
-      .child(div().flex_1().text_color(th.dim).child(none)).when(current === "", (el) => el.child(this.ui.icon("check", 12, th.accent)))];
+      .when(current === null, (el) => el.bg(`${th.accent}1f`)).hover((s) => s.bg(th.hover)).on_click((_e, cx) => { this.br.drop = null; onPick(undefined, cx); cx.notify(); })
+      .child(div().flex_1().text_color(th.dim).child(none)).when(current === null, (el) => el.child(this.ui.icon("check", 12, th.accent)))];
     return this.brMenu(300).children([...first, ...rows, ...more]);
   },
 
   /** @this {VolchanHerd} @param {string} key @param {string | null} machine @param {string | null} dir @param {(dir: string | null, cx: Context) => void} onPick @param {{ create?: boolean, w?: number, none?: string | null }} [opts] @returns {Element} */
   caDrop(key, machine, dir, onPick, { create = true, w = 220, none = null } = {}) {
-    const th = /** @type {Theme} */ (theme()), unset = dir === null || (none !== null && dir === "");
+    const th = /** @type {Theme} */ (theme()), unset = dir === null;
     const label = unset ? null : this.caLabel(machine, dir), out = !unset && this.caOut(machine, dir);
-    const trigger = this.brTrigger(`ca-${key}`, this.br.drop === `ca-${key}`, unset ? [div().child(dir === null ? t("ca.chooseAccount") : none)]
+    const trigger = this.brTrigger(`ca-${key}`, this.br.drop === `ca-${key}`, unset ? [div().child(none ?? t("ca.chooseAccount"))]
       : [this.caLetter(label, 16, out), div().flex_1().min_w(0).truncate().child(label)], { w, muted: unset });
     return h_flex().gap(8).items_center().child(this.brDrop(`ca-${key}`, trigger, this.caPicker(key, machine, dir, onPick, { create, none })))
       .when(out, (el) => el.child(div().flex_none().text_size(11).text_color(th.ansi3).child(t("accounts.signedOut"))));

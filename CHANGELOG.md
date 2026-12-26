@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026.12.26.3
+- Rules by folder: each rule shows on the machine that keeps it. A remote machine's tab shows only its Claude accounts; link browsers, remote folders included, are set in this machine's tab
+Rules by folder: a rule can now pick a machine's ~/.claude account (it was taken for "By default")
+
 ## 2026.12.26.2
 - One window: Volchan's Herd has 7 sections (Overview, Mods, Agents, Rules by folder, Appearance, Updates, General), Updates built in with a badge on the rail, Browsers and Claude accounts together in Rules by folder, Uninstall always in General
 Overview: what is left to do, then the setup's state in 4 rows (version, agents, connections, Revive)

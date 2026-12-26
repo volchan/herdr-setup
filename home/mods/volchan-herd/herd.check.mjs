@@ -44,21 +44,27 @@ const cfg = br.parseCfg(JSON.stringify({ default: { browser: "helium", profile: 
 assert.deepEqual(cfg.default, { browser: "helium", profile: null });
 assert.deepEqual(cfg.rules.map((r) => r.folder), ["/w", "/y"]);
 
-// Rules by folder: browser rules (by machine) and one machine's Claude rules joined by folder; Try marks the winners.
+// Rules by folder: this machine's tab joins every browser rule (remote folders included, after its own) with its Claude
+// rules; a remote tab shows only that machine's Claude rules. Try marks the winning rows (machine + folder).
 const rules = await imp("rules.js");
 const bRules = [{ folder: "/Users/me/work/acme/", kind: "plannotator", browser: "helium" }, { folder: "/Users/me/work/acme", kind: "all", browser: "chrome" },
-  { folder: "/Users/me/perso", kind: "all", browser: "firefox" }, { folder: "/home/me/acme", machine: "build-box", kind: "all", browser: "chrome" }];
+  { folder: "/Users/me/perso", kind: "all", browser: "firefox" }, { folder: "/home/me/acme", machine: "build-box", kind: "all", browser: "chrome" },
+  { folder: "/Users/me/oss", machine: "build-box", kind: "all", browser: "chrome" }];
 const cRules = [{ folder: "/Users/me/work/acme", dir: "/Users/me/.claude-acme", label: "Acme" }, { folder: "/Users/me/oss", dir: "/Users/me/.claude", label: "Me" }];
 const mac = rules.joinRules(bRules, cRules, null);
-assert.deepEqual(mac.map((r) => r.key), ["/Users/me/oss", "/Users/me/perso", "/Users/me/work/acme"]);
+assert.deepEqual(mac.map((r) => [r.machine, r.key]), [[null, "/Users/me/oss"], [null, "/Users/me/perso"], [null, "/Users/me/work/acme"], ["build-box", "/home/me/acme"], ["build-box", "/Users/me/oss"]]);
 assert.deepEqual(mac[2].browsers.map((r) => r.kind), ["all", "plannotator"]);
 assert.equal(mac[2].claude.label, "Acme");
 assert.ok(mac[0].browsers.length === 0 && mac[0].claude.label === "Me");
 assert.ok(mac[1].claude === null && mac[1].browsers[0].browser === "firefox");
-const boxRows = rules.joinRules(bRules, [], "build-box");
-assert.deepEqual(boxRows.map((r) => [r.key, r.browsers.length, r.claude]), [["/home/me/acme", 1, null]]);
-assert.deepEqual([...rules.tryWinners({ level: "rule", rule: bRules[1] }, { level: "rule", rule: cRules[0], dir: "/Users/me/.claude-acme" })], ["/Users/me/work/acme"]);
-assert.deepEqual([...rules.tryWinners({ level: "default" }, { level: "rule", rule: cRules[1], dir: "/Users/me/.claude" })], ["/Users/me/oss"]);
+assert.ok(mac[4].claude === null && mac[4].browsers.length === 1, "a remote folder's row never takes this machine's account");
+const boxClaude = [{ folder: "/home/me/acme", dir: "/home/me/.claude-acme", label: "Acme" }];
+const boxRows = rules.joinRules(bRules, boxClaude, "build-box");
+assert.deepEqual(boxRows.map((r) => [r.machine, r.key, r.browsers.length, r.claude.label]), [["build-box", "/home/me/acme", 0, "Acme"]]);
+assert.deepEqual(rules.joinRules(bRules, [], "build-box"), []);
+assert.deepEqual([...rules.tryWinners({ level: "rule", rule: bRules[1] }, { level: "rule", rule: cRules[0], dir: "/Users/me/.claude-acme" })], [rules.rowId(null, "/Users/me/work/acme")]);
+assert.deepEqual([...rules.tryWinners({ level: "default" }, { level: "rule", rule: cRules[1], dir: "/Users/me/.claude" })], [rules.rowId(null, "/Users/me/oss")]);
+assert.deepEqual([...rules.tryWinners({ level: "rule", rule: bRules[4] }, null, "build-box")], [mac[4].id]);
 assert.equal(rules.tryWinners({ bad: true }, { bad: true }).size, 0);
 
 // Updates: a release note's area, the new mods checked at first (recommended, never refused), configure.py's arguments.

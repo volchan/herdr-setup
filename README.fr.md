@@ -115,7 +115,8 @@ la première sauvegarde et que se fait la désinstallation. Voir [docs/volchan-h
 
 Sa section **Règles par dossier** choisit, selon le dossier et la machine, le navigateur qui ouvre les liens de Herdr
 (pages de Claude Code et de Plannotator, ports transférés, liens des mods) et le compte Claude Code sur lequel un agent
-démarre ; chaque machine garde ses propres règles. Les liens ouverts par Cmd-clic (Ctrl-clic) dans un terminal ne sont pas couverts : ils
+démarre. Les règles de navigateur vivent sur la machine qui affiche Herdr, dossiers distants compris (les liens d'un
+espace distant s'y ouvrent) ; les règles de compte vivent sur la machine où tourne Claude Code. Les liens ouverts par Cmd-clic (Ctrl-clic) dans un terminal ne sont pas couverts : ils
 s'ouvrent dans le navigateur du système.
 
 ## Mises à jour

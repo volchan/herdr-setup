@@ -110,6 +110,8 @@ export default {
       this.br.cfg = parseCfg(this.br.raw);
       this.rlApplyPrefill();
       cx.notify();
+      // Remote folders show with ~ for their machine's home.
+      const homes = Promise.all([...new Set(this.br.cfg.rules.map((r) => r.machine).filter((m) => m && !this.br.homes[m]))].map((m) => this.brExpand("~", m)));
       if (this.br.detecting) {
         const r = await openUrlTool(["--detect"], 60000).catch(() => /** @type {null} */ (null));
         /** @type {unknown} */
@@ -120,6 +122,7 @@ export default {
         if (Array.isArray(list)) setShared(DETECTED, list);
         this.br.detecting = false;
       }
+      await homes;
       cx.notify();
       this.brTryNow(cx);
     });

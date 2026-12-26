@@ -230,10 +230,10 @@ ou **↑** / **↓** pour se déplacer, **Entrée** pour exécuter et **Échap**
   dans un dépôt git, **Nouveau worktree** et **Ouvrir un worktree** ; quand c'est un worktree lié, **Retirer le
   worktree** ; dans un dépôt git, **Nettoyer les branches…** (ouvre la fenêtre de
   [nettoyage des branches](branch-cleanup.fr.md)) ; **Navigateur…** (ouvre
-  [Volchan's Herd › Règles par dossier](volchan-herd.fr.md#règles-par-dossier) sur le dossier
-  de l'espace) ; **Compte Claude…** quand la machine de l'espace a Claude Code (ou des règles de compte Claude
+  [Volchan's Herd › Règles par dossier](volchan-herd.fr.md#règles-par-dossier) dans l'onglet de cette machine, où
+  s'ouvrent les liens, avec le dossier et la machine de l'espace préremplis) ; **Compte Claude…** quand la machine de l'espace a Claude Code (ou des règles de compte Claude
   par dossier), avec à droite le compte des nouveaux agents une fois ses règles lues (en ambre « {compte}, non connecté » quand il n'a pas de connexion ;
-  ouvre [Volchan's Herd › Règles par dossier](volchan-herd.fr.md#règles-par-dossier) sur le dossier de l'espace) ; puis
+  ouvre [Volchan's Herd › Règles par dossier](volchan-herd.fr.md#règles-par-dossier) dans l'onglet de la machine de l'espace, sur son dossier) ; puis
   **Fermer l'espace** (rouge, Herdr demande une confirmation). Les entrées worktree
   ouvrent le dialogue worktree de Herdr. Elles et Nettoyer les branches… apparaissent un instant après l'ouverture du
   menu, une fois que git a répondu.
