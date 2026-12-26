@@ -198,9 +198,21 @@ export default {
     return list.map((m) => /** @type {[string, Element]} */ ([keyM(m), h_flex().gap(6).items_center().child(icon(m ? "server" : "laptop", 12, th.dim)).child(m ?? t(`ca.thisMachine.${machineWord()}`))]));
   },
 
+  // A choice of machine: segments up to 4, else a list under a trigger.
+  /** @this {VolchanHerd} @param {string} key @param {(string | null)[]} list @param {string | null} value @param {(v: string, cx: Context) => void} onPick @returns {Element} */
+  rlMachinePick(key, list, value, onPick) {
+    if (list.length <= 4) return this.ui.segmented(key, this.rlMachineItems(list), keyM(value), onPick);
+    const th = /** @type {Theme} */ (theme()), items = this.rlMachineItems(list), cur = this.rlMachineItems([list.includes(value) ? value : list[0]])[0];
+    const rows = items.map(([k, el], i) => h_flex().id(`${key}-opt-${i}`).h(30).px(8).gap(8).items_center().rounded(6).text_size(12).cursor_pointer()
+      .when(k === keyM(value), (e) => e.bg(`${th.accent}1f`)).hover((st) => st.bg(th.hover))
+      .on_click((_e, cx) => { this.br.drop = null; onPick(k, cx); cx.notify(); })
+      .child(div().flex_1().min_w(0).child(el)).when(k === keyM(value), (e) => e.child(this.ui.icon("check", 12, th.accent))));
+    return this.brDrop(key, this.brTrigger(`${key}-trigger`, this.br.drop === key, [cur[1]], { w: 200 }), this.brMenu(220).children(rows));
+  },
+
   /** @this {VolchanHerd} @returns {Element} */
   rlMachineBar() {
-    return h_flex().flex_none().child(this.ui.segmented("rl-machine", this.rlMachineItems(this.rlMachines()), keyM(this.ca.machine), (v, cx) => this.rlShowMachine(v || null, cx)));
+    return h_flex().flex_none().child(this.rlMachinePick("rl-machine", this.rlMachines(), this.ca.machine, (v, cx) => this.rlShowMachine(v || null, cx)));
   },
 
   // A remote tab's foot: its links open here, their browser is this machine's tab.
@@ -257,7 +269,7 @@ export default {
   // The table: one row per folder; "Try a folder" under it marks the rows that win.
   /** @this {VolchanHerd} @param {string | null} m @param {boolean} dim under the form @returns {Element[]} the section, then its messages */
   rlTable(m, dim) {
-    const th = /** @type {Theme} */ (theme()), { label, field, sub, mono, iconButton, icon, button, list, message, segmented } = this.ui, claude = this.rlClaude(m), rows = this.rlRows(m), browsers = !m;
+    const th = /** @type {Theme} */ (theme()), { label, field, sub, mono, iconButton, icon, button, list, message } = this.ui, claude = this.rlClaude(m), rows = this.rlRows(m), browsers = !m;
     const wins = tryWinners(browsers ? this.br.tryRes : null, claude && this.br.tryMachine === m ? this.ca.tryRes : null, this.br.tryMachine, m);
     const cols = (/** @type {Element} */ folder, /** @type {Element | null} */ b, /** @type {Element | null} */ c, /** @type {Element | null} */ act) => h_flex().gap(10).items_center()
       .child(div().flex_1().min_w(0).child(folder)).when(browsers, (el) => el.child(div().w(190).flex_none().min_w(0).children([b].filter(Boolean))))
@@ -276,15 +288,18 @@ export default {
       return cols(folder, browsers ? this.rlBrowserCell(r) : null, claude && r.machine === m ? this.rlClaudeCell(r, m) : null, act).id(`rl-row-${i}`).min_h(38).px(12)
         .when(wins.has(r.id), (el) => el.bg(`${th.accent}1a`));
     };
-    // This machine's tab tries a folder on any machine (the browser); a remote tab, on its machine (the account).
-    const tryOn = browsers && this.brMachines().length > 1
-      ? segmented("rl-try-machine", this.rlMachineItems(this.brMachines()), keyM(this.br.tryMachine), (v, cx) => { this.br.tryMachine = v || null; this.rlTryNow(cx); }) : null;
-    const tryField = h_flex().flex_none().gap(8).items_center().child(icon("flask-conical", 12, th.dim)).child(field("br-try", this.brTry, 240)).children([tryOn].filter(Boolean));
+    // This machine's tab tries a folder here or on a machine its browser rules name (elsewhere only the default plays); a remote tab, on its machine (the account).
+    const tryMachines = [...new Set([null, ...(this.br.cfg?.rules ?? []).map((r) => r.machine ?? null), this.br.tryMachine])];
+    const tryOn = browsers && tryMachines.length > 1
+      ? this.rlMachinePick("rl-try-machine", tryMachines, this.br.tryMachine, (v, cx) => { this.br.tryMachine = v || null; this.rlTryNow(cx); }) : null;
+    const tryField = v_flex().flex_none().gap(6).pt(6)
+      .child(v_flex().gap(2).child(label(t("rules.tryTitle"))).child(sub(m ? t("rules.tryTextOn", { machine: m }) : t("rules.tryText")).whitespace_normal()))
+      .child(h_flex().gap(8).items_center().child(icon("flask-conical", 12, th.dim)).child(field("br-try", this.brTry, 240)).children([tryOn].filter(Boolean)));
     const top = v_flex().flex_none().gap(2).child(label(browsers ? t(`rules.browserTitle.${machineWord()}`) : t("rules.folders")))
       .when(browsers, (el) => el.child(sub(t(`rules.browserText.${machineWord()}`)).whitespace_normal()));
     const table = rows.length ? list(head, ...rows.map(line)) : sub(t("rules.empty")).py(4);
     const out = [v_flex().flex_none().gap(8).when(dim, (el) => el.opacity(0.6)).child(top).child(table)
-      .when(!dim, (el) => el.children([tryField, this.rlTryLine(m), m ? this.rlLinksHere(m) : null].filter(Boolean)))];
+      .when(!dim, (el) => el.children([rows.length ? tryField : null, rows.length ? this.rlTryLine(m) : null, m ? this.rlLinksHere(m) : null].filter(Boolean)))];
     if (dim) return out;
     rows.forEach((r, i) => {
       const shown = this.rlRowFolder(r), gone = r.browsers.find((b) => this.brGone(b));
@@ -343,7 +358,7 @@ export default {
           this.brFolder.set_value(this.rlShow(norm(path), f.machine)); f.error = null; f.fx = null; this.keys.focus(); cx.notify();
         }, (cx) => { f.fx = null; this.keys.focus(); cx.notify(); }) : null,
         f.error ? sub(f.error, th.ansi1) : h_flex().gap(5).items_center().child(icon("check", 11, th.ansi2)).child(div().text_size(11).text_color(th.dim).child(t("br.subfolders")))))
-      .when(browsers && this.brMachines().length > 1, (el) => el.child(fieldOf(t("br.fieldMachine"), h_flex().child(segmented("rl-form-machine", this.rlMachineItems(this.brMachines()), keyM(f.machine), (v, cx) => {
+      .when(browsers && this.brMachines().length > 1, (el) => el.child(fieldOf(t("br.fieldMachine"), h_flex().child(this.rlMachinePick("rl-form-machine", this.brMachines(), f.machine, (v, cx) => {
         f.machine = v || null; f.dir = null; f.error = null;
         if (f.fx) f.fx = this.fxOpen(f.machine, this.brFolder.value(), cx);
         cx.notify();

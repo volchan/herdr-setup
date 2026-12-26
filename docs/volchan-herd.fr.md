@@ -316,10 +316,11 @@ Mac (ou ce PC) aux machines distantes de Herdr qui ont Claude Code (macOS et Lin
     latérale un point.
   - **Compte non connecté** : carte ambre « {compte} n'est pas connecté sur {machine} », « Les agents lancés dans
     {dossier} demanderont d'abord la connexion », avec **Se connecter**.
-- **Essayer un dossier** (le champ à l'éprouvette, sous le tableau) : un dossier donne le navigateur et le compte
+- **Tester un dossier** (le champ à l'éprouvette, sous le tableau, dès que l'onglet a une règle) : un dossier donne le navigateur et le compte
   qu'il obtient, et pourquoi ; la ligne qui l'emporte est mise en avant. Dans Ce Mac, un choix de machine à côté du
-  champ essaie un dossier distant : il donne le navigateur où s'ouvrent ses liens. Dans l'onglet d'une machine
-  distante, il donne le compte.
+  champ (les machines qu'une règle de navigateur nomme) essaie un dossier distant : il donne le navigateur où
+  s'ouvrent ses liens. Dans l'onglet d'une machine distante, il donne le compte. Au-delà de 4 machines, les onglets
+  et les choix de machine deviennent une liste.
 - **Le dossier d'un lien** : celui du programme qui l'ouvre (Claude Code, Plannotator), sinon celui de l'espace actif
   (ports transférés, mods). Un lien ouvert sur une machine distante porte le dossier de cette machine. Les liens cliqués
   dans un terminal restent hors de portée : Herdr les ouvre dans le navigateur du système. Les règles de compte

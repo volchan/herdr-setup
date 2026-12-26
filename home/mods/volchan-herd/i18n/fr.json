@@ -395,7 +395,7 @@
   "rules.colBrowser": "Navigateur",
   "rules.colClaude": "Compte Claude Code",
   "rules.byDefault": "par défaut",
-  "rules.try": "Essayer un dossier",
+  "rules.try": "Chemin d'un dossier",
   "rules.add": "Ajouter un dossier",
   "rules.save": "Ajouter le dossier",
   "rules.pickOne": "Choisir un navigateur ou un compte",
@@ -536,5 +536,8 @@
   "welcome.hint": "Rien d'autre ne s'installe. Chaque mod se retire ensuite dans Mods, ses réglages sont gardés",
   "welcome.like": "Même sélection que sur {machine}",
   "welcome.later": "Plus tard",
-  "welcome.noneChecked": "Aucun mod coché"
+  "welcome.noneChecked": "Aucun mod coché",
+  "rules.tryTitle": "Tester un dossier",
+  "rules.tryText": "Montre le navigateur et le compte qu'obtient un dossier, et la règle qui l'emporte",
+  "rules.tryTextOn": "Montre le compte qu'obtient un dossier de {machine}, et la règle qui l'emporte"
 }

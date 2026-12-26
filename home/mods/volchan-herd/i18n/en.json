@@ -395,7 +395,7 @@
   "rules.colBrowser": "Browser",
   "rules.colClaude": "Claude Code account",
   "rules.byDefault": "default",
-  "rules.try": "Try a folder",
+  "rules.try": "A folder's path",
   "rules.add": "Add a folder",
   "rules.save": "Add the folder",
   "rules.pickOne": "Choose a browser or an account",
@@ -536,5 +536,8 @@
   "welcome.hint": "Nothing else installs. Each mod can be removed later in Mods; its settings are kept",
   "welcome.like": "Same selection as {machine}",
   "welcome.later": "Later",
-  "welcome.noneChecked": "No mod checked"
+  "welcome.noneChecked": "No mod checked",
+  "rules.tryTitle": "Test a folder",
+  "rules.tryText": "Shows the browser and the account a folder gets, and the rule that wins",
+  "rules.tryTextOn": "Shows the account a folder on {machine} gets, and the rule that wins"
 }

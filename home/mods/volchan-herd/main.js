@@ -186,7 +186,7 @@ export default class VolchanHerd extends MixedView {
     this.loadRevive(cx);
     if (this.section === "rules") this.loadBrowsers(cx); else this.readBrowsers(cx);
     this.loadClaude(cx, null); if (this.ca.machine) this.loadClaude(cx, this.ca.machine);
-    if (this.section === "general") this.checkMachines(cx);
+    if (this.section === "general" || this.section === "rules") this.checkMachines(cx);
     cx.spawn(async (cx) => {
       const d = await this.readLocal();
       // The last statuses (agents, mods, GitHub) stay in memory: the window shows them at once, whole, and
@@ -321,7 +321,7 @@ export default class VolchanHerd extends MixedView {
     this.section = section; this.wpError = null;
     if (section === "revive") { this.rvError = null; this.rvNote = null; this.loadRevive(cx); }
     if (section === "rules") { this.br.drop = null; this.loadBrowsers(cx); this.loadClaude(cx, this.ca.machine); }
-    if (section === "general") this.checkMachines(cx);
+    if (section === "general" || section === "rules") this.checkMachines(cx);
     if (section === "updates") this.checkUpdates(cx);
     cx.notify();
   }

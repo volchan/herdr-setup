@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026.12.26.4
+- Rules by folder: the tabs list every machine with Claude Code as soon as the section opens; past 4 machines, machine choices become a dropdown
+Rules by folder: "Test a folder" has a title and an explanation, offers only the machines a rule names, and hides when the tab has no rule
+
 ## 2026.12.26.3
 - Rules by folder: each rule shows on the machine that keeps it. A remote machine's tab shows only its Claude accounts; link browsers, remote folders included, are set in this machine's tab
 Rules by folder: a rule can now pick a machine's ~/.claude account (it was taken for "By default")

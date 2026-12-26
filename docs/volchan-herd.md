@@ -288,10 +288,11 @@ Herdr's remote machines that have Claude Code (macOS and Linux; a machine withou
     default. The header says "1 rule points to a missing browser" and the sidebar entry gets a dot.
   - **Account not signed in**: amber card "{account} isn't signed in on {machine}", "Agents started in {folder} will
     ask to sign in first", with **Sign in**.
-- **Try a folder** (the field with the flask, under the table): a folder gives the browser and the account it gets,
+- **Test a folder** (the field with the flask, under the table, once the tab has a rule): a folder gives the browser and the account it gets,
   and why ("No rule and no default: the system browser · From the rule ~/code/docs-site"); the row that wins is
-  highlighted. On This Mac, a choice of machine next to the field tries a remote folder: it gives the browser its links
-  open in. On a remote machine's tab, it gives the account.
+  highlighted. On This Mac, a choice of machine next to the field (the machines a browser rule names) tries a remote
+  folder: it gives the browser its links open in. On a remote machine's tab, it gives the account. Past 4 machines,
+  the tabs and the machine choices become a list.
 - **The folder of a link**: the folder of the program that opens it (Claude Code, Plannotator), else the active space's
   folder (forwarded ports, mods). A link opened on a remote machine carries that machine's folder. Links clicked in a
   terminal are out of reach: Herdr opens them in the system browser. Account rules apply when an agent starts:
@@ -481,10 +482,10 @@ volchan-herd-install.png: the Mods section during an install of 3 mods (File tre
 volchan-herd-revive.png: the Revive section: "Ready, already active", v0.20.0; AGENTS AND SHELL (Claude Code, Codex, OpenCode, zsh, all in place); AFTER A REBOOT (switch on, text); BEFORE A REBOOT (text, "Sent from the Revive window: Warn the agents"); footer with the Esc hint only.
 
 volchan-herd-overview.png: the whole window on Overview with one thing to do ("1 new mod", Mods with a count of 1), then SETUP HEALTH: Version (2026.12.20.22, 2026.12.21.1 available), Agents, Connections, Revive, each with a chevron.
-volchan-herd-rules.png: Rules by folder on this Mac: tabs (This Mac, build-box); defaults (System browser, Acme); BROWSER FOR LINKS OPENED ON THIS MAC with its subtext; the table (acme-shop Cobalt Personal Claude links, acme-shop/legacy Orbit struck through, docs-site and infra on Personal, ~/work Cobalt Work, build-box › ~/code Vesper dev Plannotator, staging › /workspaces Lumen Forwarded ports, no account on the remote rows); Try a folder under the table on ~/code/docs-site/blog with This Mac chosen and the docs-site row highlighted; footer Add a folder.
+volchan-herd-rules.png: Rules by folder on this Mac: tabs (This Mac, build-box); defaults (System browser, Acme); BROWSER FOR LINKS OPENED ON THIS MAC with its subtext; the table (acme-shop Cobalt Personal Claude links, acme-shop/legacy Orbit struck through, docs-site and infra on Personal, ~/work Cobalt Work, build-box › ~/code Vesper dev Plannotator, staging › /workspaces Lumen Forwarded ports, no account on the remote rows); Test a folder under the table on ~/code/docs-site/blog with This Mac chosen and the docs-site row highlighted; footer Add a folder.
 volchan-herd-rules-add.png: the form filled in from the docs-site space: ~/code/docs-site/blog, This Mac, Cobalt Work and All links, account Personal, Cancel and Add the folder; the table dimmed below.
 volchan-herd-rules-browse.png: the form on This Mac for a folder on build-box, Browse… unfolded: build-box > ~ > code, the build-box spaces as chips, infra highlighted, Use ~/code/infra.
-volchan-herd-rules-remote.png: build-box's tab: Default on build-box (Claude Code account Personal), FOLDERS WITH A RULE with Folder | Claude Code account (~/code/acme-shop Acme), Try a folder, the dim line "Links from build-box open on this Mac. Their browser is chosen under This Mac" with the link, Accounts on build-box (Personal default, Acme).
+volchan-herd-rules-remote.png: build-box's tab: Default on build-box (Claude Code account Personal), FOLDERS WITH A RULE with Folder | Claude Code account (~/code/acme-shop Acme), Test a folder, the dim line "Links from build-box open on this Mac. Their browser is chosen under This Mac" with the link, Accounts on build-box (Personal default, Acme).
 volchan-herd-claude-accounts-in-place.png: Rules by folder with no rule: the defaults, the empty table line, Accounts on this Mac (Acme default, Personal), the Already in place card (direnv in 2 folders, the amber shell-only line, Copy its 2 folders into the rules).
 volchan-herd-updates.png: the Updates section: 2026.12.20.22 -> 2026.12.21.1, What changes for two versions with area labels, New with this version: Port forward checked (installed with the update), the line on 1 file changed on this Mac; footer Backup first, nothing restarts and Update to 2026.12.21.1.
 volchan-herd-updates-conflict.png: Updates with 1 conflict: amber card with mods/islands-workspace-chrome/settings.json and Resolve with Claude Code, What changes below, Update disabled; the sidebar's Updates entry with an amber mark.

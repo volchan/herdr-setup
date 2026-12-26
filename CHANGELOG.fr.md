@@ -1,5 +1,9 @@
 # Journal des modifications
 
+## 2026.12.26.4
+- Règles par dossier : les onglets listent toutes les machines qui ont Claude Code dès l'ouverture ; au-delà de 4 machines, les choix de machine deviennent une liste déroulante
+Règles par dossier : « Tester un dossier » a un titre et une explication, ne propose que les machines qu'une règle nomme, et disparaît quand l'onglet n'a aucune règle
+
 ## 2026.12.26.3
 - Règles par dossier : chaque règle s'affiche sur la machine qui la garde. L'onglet d'une machine distante ne montre que ses comptes Claude ; les navigateurs des liens, dossiers distants compris, se règlent dans l'onglet de cette machine
 Règles par dossier : une règle peut désormais choisir le compte ~/.claude d'une machine (il était confondu avec « Par défaut »)
