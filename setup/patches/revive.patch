@@ -85,7 +85,7 @@ index 0000000000000000000000000000000000000000..9aee89b983175bfc900f0a309454823a
 +console.log("engine-fr check: ok");
 diff --git a/engine-fr.js b/engine-fr.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..168f8ea3d5e407a0d45764880f9a6ae592d33238
+index 0000000000000000000000000000000000000000..93ba7e67e3eee9a210522b2626a867349172f124
 --- /dev/null
 +++ b/engine-fr.js
 @@ -0,0 +1,145 @@
@@ -150,7 +150,7 @@ index 0000000000000000000000000000000000000000..168f8ea3d5e407a0d45764880f9a6ae5
 +  ["it has no message yet, so there is nothing to resume", "elle n'a encore aucun message, il n'y a rien à reprendre"],
 +  ["its transcript doesn't say which folder it started in", "sa transcription n'indique pas son dossier de départ"],
 +  ["hc label failed: {error}", "échec de hc label : {error}"],
-+  ["{terminal} is not a live terminal on this computer.", "{terminal} n'est pas un terminal actif de cet ordinateur."],
++  ["{terminal} is not a live terminal on this machine.", "{terminal} n'est pas un terminal actif de cette machine."],
 +  ["{terminal} already has a remembered session.", "{terminal} a déjà une session retenue."],
 +  ["No agent session in {terminal}.", "Aucune session d'agent dans {terminal}."],
 +  ["Won't remember {agent} in {terminal}: {why}.", "{agent} n'est pas retenu dans {terminal} : {why}."],
@@ -295,7 +295,7 @@ index 0000000000000000000000000000000000000000..d57fa4413a1af309f14f6f92db097744
 +}
 diff --git a/i18n/en.json b/i18n/en.json
 new file mode 100644
-index 0000000000000000000000000000000000000000..85becbc30bbfefbcbbca40de2f84c1fd7a9c113f
+index 0000000000000000000000000000000000000000..c6bc132b02dcfce839146233508c36f61c859dc8
 --- /dev/null
 +++ b/i18n/en.json
 @@ -0,0 +1,230 @@
@@ -314,7 +314,7 @@ index 0000000000000000000000000000000000000000..85becbc30bbfefbcbbca40de2f84c1fd
 +  "cameBack.dismiss": "Dismiss",
 +  "copied": "Copied",
 +  "focus.remoteTitle": "The focused terminal is on another machine",
-+  "focus.remoteText": "Revive works on this computer for now.",
++  "focus.remoteText": "Revive works on this machine for now.",
 +  "focus.looking": "Looking…",
 +  "focus.noneTitle": "No agent in this terminal",
 +  "focus.noneText": "Start one here and Revive remembers it from its first message.",
@@ -428,7 +428,7 @@ index 0000000000000000000000000000000000000000..85becbc30bbfefbcbbca40de2f84c1fd
 +  "snapshot.noneText": "Save a snapshot before switching tasks: the sessions reopen from it later.",
 +  "snapshot.damaged": "Damaged snapshot",
 +  "snapshot.noneAvailable": "Start or remember a local session to save a snapshot.",
-+  "snapshot.savedHere": "Saved on this computer",
++  "snapshot.savedHere": "Saved on this machine",
 +  "snapshot.saveHint": "Revive checks sessions again on save. Conversation text stays with each agent.",
 +  "snapshot.save": "Save snapshot",
 +  "snapshot.saving": "Saving…",
@@ -521,7 +521,7 @@ index 0000000000000000000000000000000000000000..85becbc30bbfefbcbbca40de2f84c1fd
 +  "warn.loading": "Reading the before-reboot message…",
 +  "warn.title.one": "Send this message to {n} running agent?",
 +  "warn.title.other": "Send this message to {n} running agents?",
-+  "warn.none": "No agent is running on this computer",
++  "warn.none": "No agent is running on this machine",
 +  "warn.empty": "The before-reboot message is empty: write it in Revive settings (M)",
 +  "warn.item": "{agent} in {where}",
 +  "warn.quote": "“{text}”",
@@ -531,7 +531,7 @@ index 0000000000000000000000000000000000000000..85becbc30bbfefbcbbca40de2f84c1fd
 +}
 diff --git a/i18n/fr.json b/i18n/fr.json
 new file mode 100644
-index 0000000000000000000000000000000000000000..724c9953439f6e680195c59e73cd797f5d746cca
+index 0000000000000000000000000000000000000000..414c3a0ab2998c5874460b469585f34bcff2284d
 --- /dev/null
 +++ b/i18n/fr.json
 @@ -0,0 +1,230 @@
@@ -550,7 +550,7 @@ index 0000000000000000000000000000000000000000..724c9953439f6e680195c59e73cd797f
 +  "cameBack.dismiss": "Masquer",
 +  "copied": "Copié",
 +  "focus.remoteTitle": "Le terminal actif est sur une autre machine",
-+  "focus.remoteText": "Revive ne fonctionne que sur cet ordinateur pour le moment.",
++  "focus.remoteText": "Revive ne fonctionne que sur cette machine pour le moment.",
 +  "focus.looking": "Recherche…",
 +  "focus.noneTitle": "Aucun agent dans ce terminal",
 +  "focus.noneText": "En lancer un ici : Revive le retient dès son premier message.",
@@ -618,7 +618,7 @@ index 0000000000000000000000000000000000000000..724c9953439f6e680195c59e73cd797f
 +  "note.nativeSnapshots": "Identifiée par Herdr Core. Dériver et reprendre utilisent les réglages par défaut de Codex, car les options de lancement d'origine sont inconnues. Les instantanés incluent la session active de ce terminal.",
 +  "note.restoreOn": "omp poursuivra son tour inachevé au retour de cette session, et pourra relancer ses outils.",
 +  "fork.stopped": "Dériver ouvre une conversation séparée dans le même dossier. Les modifications de fichiers sont partagées.",
-+  "fork.unverified": "Revive n'a pas pu vérifier cette conversation sur cet ordinateur : impossible de la dériver.",
++  "fork.unverified": "Revive n'a pas pu vérifier cette conversation sur cette machine : impossible de la dériver.",
 +  "fork.noFolder": "Pour dériver, il faut un dossier de travail enregistré.",
 +  "fork.changed": "Session modifiée ou indisponible. Actualiser et réessayer.",
 +  "fork.nativeChanged": "Session modifiée. Actualiser et réessayer.",
@@ -664,7 +664,7 @@ index 0000000000000000000000000000000000000000..724c9953439f6e680195c59e73cd797f
 +  "snapshot.noneText": "Enregistrer un instantané avant de changer de tâche pour retrouver ses sessions.",
 +  "snapshot.damaged": "Instantané abîmé",
 +  "snapshot.noneAvailable": "Lancer ou retenir une session locale pour enregistrer un instantané.",
-+  "snapshot.savedHere": "Enregistrés sur cet ordinateur",
++  "snapshot.savedHere": "Enregistrés sur cette machine",
 +  "snapshot.saveHint": "Revive revérifie les sessions à l'enregistrement. Le texte des conversations reste chez chaque agent.",
 +  "snapshot.save": "Enregistrer l'instantané",
 +  "snapshot.saving": "Enregistrement…",
@@ -757,7 +757,7 @@ index 0000000000000000000000000000000000000000..724c9953439f6e680195c59e73cd797f
 +  "warn.loading": "Lecture du message d'avant redémarrage…",
 +  "warn.title.one": "Envoyer ce message à {n} agent en cours ?",
 +  "warn.title.other": "Envoyer ce message à {n} agents en cours ?",
-+  "warn.none": "Aucun agent en cours sur cet ordinateur",
++  "warn.none": "Aucun agent en cours sur cette machine",
 +  "warn.empty": "Le message d'avant redémarrage est vide : l'écrire dans les réglages de Revive (M)",
 +  "warn.item": "{agent} dans {where}",
 +  "warn.quote": "« {text} »",

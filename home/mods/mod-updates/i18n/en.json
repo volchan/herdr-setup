@@ -124,7 +124,7 @@
   "mod.mergeFootnote": "Merged with the setup's changes after a backup. The mod reloads by itself.",
   "error.cannotReadState": "The mods' state can't be read",
   "error.upstreamUnreadable": "upstream.json can't be read",
-  "resolve.text": "The setup's changes and the origin changed the same lines. {agent} merges in the background, on this computer, with both versions, in a terminal of its own (Open the terminal shows it). Once done, it ends its session and Mod updates checks again.",
+  "resolve.text": "The setup's changes and the origin changed the same lines. {agent} merges in the background, on this machine, with both versions, in a terminal of its own (Open the terminal shows it). Once done, it ends its session and Mod updates checks again.",
   "resolve.otherAgent": "Resolve with another agent",
   "resolve.startFailed": "Could not start {agent}",
   "resolve.noAgentWhy": "No coding agent installed: the merge is done by hand",

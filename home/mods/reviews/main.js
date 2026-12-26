@@ -3,10 +3,11 @@
 // port the Ports block forwards here); its terminal button goes to the agent that waits.
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { props, closeOverlay, theme, shared, run, checking } from "herdr";
+import { theme, shared, run, checking } from "herdr";
 import { t, loadStrings } from "./i18n.js";
 import { reviewTitle, age } from "./reviews-queue.js";
 import { openLink } from "./open-url.js";
+import { dialogKit, closeDialog, markDialog, unmarkDialog } from "./dialog.js";
 
 /** @typedef {import("./reviews-queue.js").ReviewItem} ReviewItem */
 /** @typedef {import("gpui-kit").Color} Color */
@@ -54,6 +55,7 @@ export default class Reviews extends View {
     this.ages = "";
     this.handle = cx.focus_handle();
     this.handle.focus();
+    markDialog();
     if (checking()) return;
     cx.spawn(async (cx) => { await loadStrings(); cx.notify(); });
     cx.timer.every(30000, (cx) => {
@@ -72,7 +74,7 @@ export default class Reviews extends View {
     if (!url) return;
     cx.spawn(async (cx) => {
       await openLink(url, { kind: "plannotator", folder: item.projectRoot, machine: item.machine }, () => cx.open_url(url));
-      closeOverlay(props().overlay);
+      closeDialog();
     });
   }
 
@@ -83,8 +85,11 @@ export default class Reviews extends View {
   focus(item) {
     if (!item.terminal) return;
     run("agent.focus", { terminal: item.terminal });
-    closeOverlay(props().overlay);
+    closeDialog();
   }
+
+  /** @returns {void} */
+  close() { unmarkDialog(); }
 
   /** @param {Context} cx @returns {Element} */
   render(cx) {
@@ -144,23 +149,18 @@ export default class Reviews extends View {
         .child(right);
     };
 
-    return v_flex().id("reviews").track_focus(this.handle).size_full().p(10).gap(2).bg(th.popover).text_color(th.foreground)
+    const k = dialogKit(th, { close: () => closeDialog(), esc: t("footer.esc"), toClose: t("footer.toClose"), closeTip: t("footer.closeTip") });
+    const header = k.head({ title: t("header.title"), state: list.length ? t("footer.hint") : t("empty"), tile: "clipboard-check",
+      right: [list.length > 0 ? chip(String(list.length), true) : null] });
+    const body = list.length === 0 ? [] : [v_flex().flex_none().gap(2).children(list.map(row))];
+    const foot = k.footer(div().flex_none().font_family(MONO).text_size(10.5).text_color(th.dim).child(t("footer.keys")));
+    return k.frame("reviews", { width: 560, header, body, foot }).track_focus(this.handle)
       .on_key_down((e, cx) => {
         if (e.key === "down" && list.length) this.at = (this.at + 1) % list.length;
         else if (e.key === "up" && list.length) this.at = (this.at + list.length - 1) % list.length;
         else if (e.key === "enter") this.open(list[this.at], cx);
-        else if (e.key === "escape") closeOverlay(props().overlay);
         else return;
         cx.notify();
-      })
-      .child(h_flex().flex_none().gap(8).items_center().px(4).pt(2).pb(8)
-        .child(div().text_size(13).font_bold().child(t("header.title")))
-        .when(list.length > 0, (el) => el.child(chip(String(list.length), true))))
-      .child(list.length === 0
-        ? div().px(4).py(6).text_size(11.5).text_color(th.dim).child(t("empty"))
-        : v_flex().id("rv-list").flex_1().min_h(0).overflow_y_scrollbar().child(v_flex().flex_none().gap(2).children(list.map(row))))
-      .child(h_flex().flex_none().gap(6).items_center().mt(4).px(4).pt(8).pb(2).border_t_1().border_color(`${th.foreground}1a`)
-        .child(div().flex_1().min_w(0).truncate().text_size(11).text_color(th.dim).child(t("footer.hint")))
-        .child(div().flex_none().font_family(MONO).text_size(10.5).text_color(th.dim).child(t("footer.keys"))));
+      });
   }
 }

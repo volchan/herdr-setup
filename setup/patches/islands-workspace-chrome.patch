@@ -469,7 +469,7 @@ index 5eaf658e72a0dda6d69ccdcac36b45b5333dbec3..00000000000000000000000000000000
 -  <path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17" />
 -</svg>
 diff --git a/main.js b/main.js
-index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..e88a7301694c23b9adfa25d14aec174ea3cbcde4 100644
+index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..b1ea66a98a52bf3bfb32e55179e99d6f08c480ac 100644
 --- a/main.js
 +++ b/main.js
 @@ -1,43 +1,134 @@
@@ -1083,7 +1083,7 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..e88a7301694c23b9adfa25d14aec174e
 +      const rev = reviews(), revColor = /** @type {`#${string}`} */ (rev.length && rev.every((r) => r.stale) ? t.ansi3 : t.accent);
 +      const revTip = rev.length === 1 ? [reviewTitle(rev[0], tr), rev[0].spaceName, age(rev[0].startedAt, tr)].filter(Boolean).join(", ")
 +        : tr("rail.reviews", { n: rev.length });
-+      const openReviews = () => openOverlay({ mod: "reviews", kind: "popup", width: 460, height: Math.min(84 + 66 * rev.length, 440) });
++      const openReviews = () => openOverlay({ mod: "reviews", kind: "dialog", width: 560 });
 +      /**
 +       * @param {string} id @param {string} icon @param {string} tip
 +       * @param {(e: import("gpui-kit").ClickEvent, cx: Context) => void} action
@@ -1327,17 +1327,17 @@ index 0000000000000000000000000000000000000000..8154f0fcad89a4641548bc907cb8d481
 +</svg>
 diff --git a/reviews-queue.js b/reviews-queue.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..88b31a5b5fc4a12165c387ca7f6155d696735a57
+index 0000000000000000000000000000000000000000..5f381d9d8502448aa1cdc386af6e89ec1747e0c1
 --- /dev/null
 +++ b/reviews-queue.js
-@@ -0,0 +1,358 @@
+@@ -0,0 +1,389 @@
 +// The Plannotator reviews waiting on every machine, shared as "reviews.queue" (the rail's Reviews button, the reviews
 +// popup, the violet mark on space tiles). The same file in every mod that uses it (mods can't import each other):
 +// edit lib/reviews-queue.js, then run bin/herdr-sync-helpers.
 +// A waiting review is a ~/.plannotator/sessions/<pid>.json file of a live process. Each new one is read once more:
 +// its command line (--gate), the terminal it was started from (HC_TERMINAL_ID, from its environment: Linux and macOS
 +// only), its folder and its plan (GET <url>/api/plan: first heading, gate, agent).
-+import { exec, home, machines, panes, agents, spaces, setShared, window, watchFolder } from "herdr";
++import { exec, home, machines, panes, agents, spaces, shared as readShared, setShared, window, watchFolder } from "herdr";
 +
 +/**
 + * @typedef {object} SessionFile what Plannotator writes in ~/.plannotator/sessions/<pid>.json
@@ -1398,13 +1398,17 @@ index 0000000000000000000000000000000000000000..88b31a5b5fc4a12165c387ca7f6155d6
 +const AGENT_NAMES = { "claude-code": "Claude Code", codex: "Codex", opencode: "OpenCode", pi: "Pi", "gemini-cli": "Gemini CLI", droid: "Droid", amp: "Amp" };
 +
 +// On Windows (no other process's environment there): the command line and the plan only. KNOWN: pids already read.
++// A pid that started after its session is another process (pids come back after a reboot): left out.
 +const SESSIONS_PS = String.raw`$known = ' @KNOWN@ '
 +$base = if ($env:PLANNOTATOR_DATA_DIR) { $env:PLANNOTATOR_DATA_DIR } else { Join-Path $HOME '.plannotator' }
 +Get-ChildItem -Path (Join-Path $base 'sessions') -Filter '*.json' -ErrorAction SilentlyContinue | ForEach-Object {
 +  $p = $_.BaseName
-+  if ($p -notmatch '^\d+$' -or -not (Get-Process -Id ([int]$p) -ErrorAction SilentlyContinue)) { return }
++  if ($p -notmatch '^\d+$') { return }
++  $proc = Get-Process -Id ([int]$p) -ErrorAction SilentlyContinue
++  if (-not $proc) { return }
 +  $raw = Get-Content -Raw -LiteralPath $_.FullName
 +  if ($raw -match '"mode":\s*"archive"') { return }
++  try { if ($proc.StartTime.ToUniversalTime() -gt ([datetime]($raw | ConvertFrom-Json).startedAt).ToUniversalTime().AddMinutes(1)) { return } } catch {}
 +  "@@ $p"; $raw
 +  if ($known.Contains(" $p ")) { return }
 +  "@@args"; (Get-CimInstance Win32_Process -Filter "ProcessId=$p").CommandLine
@@ -1414,7 +1418,7 @@ index 0000000000000000000000000000000000000000..88b31a5b5fc4a12165c387ca7f6155d6
 +}`;
 +
 +// Linux and macOS (and Git's sh on Windows, which hands over to SESSIONS_PS). Steady state: the session files only.
-+// An archive (Plannotator's browser of past plans) waits for nobody: left out.
++// An archive (Plannotator's browser of past plans) waits for nobody: left out; so is a pid that isn't Plannotator's (reused).
 +const SESSIONS_SH = String.raw`known=" @KNOWN@ "
 +case "$(uname -s 2>/dev/null)" in MINGW*|MSYS*|CYGWIN*) exec powershell.exe -NoProfile -NonInteractive -Command - <<'PS'
 +@PS@
@@ -1426,6 +1430,7 @@ index 0000000000000000000000000000000000000000..88b31a5b5fc4a12165c387ca7f6155d6
 +  p=$(basename "$f" .json)
 +  case "$p" in ''|*[!0-9]*) continue;; esac
 +  kill -0 "$p" 2>/dev/null || continue
++  ps -o args= -p "$p" 2>/dev/null | grep -qi plannotator || continue
 +  grep -q '"mode": *"archive"' "$f" && continue
 +  echo "@@ $p"; cat "$f"; echo
 +  case "$known" in *" $p "*) continue;; esac
@@ -1600,6 +1605,18 @@ index 0000000000000000000000000000000000000000..88b31a5b5fc4a12165c387ca7f6155d6
 +}
 +
 +/**
++ * Whether this collector may publish: one collector at a time (each rail foot starts one, and each keeps its own
++ * view of unreachable machines, so two would overwrite each other's queue). A lease not renewed for 3 polls is free.
++ * @param {{ id: string, at: number } | null | undefined} lease shared("reviews.collector")
++ * @param {string} id this collector
++ * @param {number} now
++ * @returns {boolean}
++ */
++export function holdsLease(lease, id, now) {
++  return !lease || lease.id === id || now - lease.at > 3 * POLL_MS;
++}
++
++/**
 + * Starts collecting (the rail's foot, always shown): this computer when its sessions folder changes and every 10 s,
 + * each ready remote machine every 10 s through its core (every 60 s while the window is hidden). Shares the queue
 + * only when it changed.
@@ -1614,6 +1631,10 @@ index 0000000000000000000000000000000000000000..88b31a5b5fc4a12165c387ca7f6155d6
 +  /** @type {Map<string, number>} machine -> when it last answered */
 +  const okAt = new Map();
 +  let busy = false, again = false, lastFull = 0, shared = "";
++  const id = `${Date.now()}-${Math.random()}`;
++  /** @returns {boolean} this collector publishes */
++  const holds = () => holdsLease(/** @type {{ id: string, at: number } | null} */ (readShared("reviews.collector")), id, Date.now());
++  let owner = false;
 +
 +  /**
 +   * @param {string | null} machine
@@ -1648,6 +1669,7 @@ index 0000000000000000000000000000000000000000..88b31a5b5fc4a12165c387ca7f6155d6
 +   */
 +  const poll = async (remote) => {
 +    if (busy) { again = true; return; }
++    if (!holds()) return;
 +    busy = true;
 +    try {
 +      const list = machines().filter((m) => m.name !== null);
@@ -1671,12 +1693,21 @@ index 0000000000000000000000000000000000000000..88b31a5b5fc4a12165c387ca7f6155d6
 +    if (again) { again = false; await poll(false); }
 +  };
 +
-+  cx.spawn(async () => { lastFull = Date.now(); await poll(true); });
-+  cx.timer.every(POLL_MS, () => {
-+    if (window()?.visible === false && Date.now() - lastFull < HIDDEN_MS) return;
++  /**
++   * Renews the lease every tick (even while hidden); a collector that just took it over asks every machine at once.
++   * @returns {void}
++   */
++  const tick = () => {
++    const was = owner;
++    owner = holds();
++    if (!owner) return;
++    setShared("reviews.collector", { id, at: Date.now() });
++    if (was && window()?.visible === false && Date.now() - lastFull < HIDDEN_MS) return;
 +    lastFull = Date.now();
 +    cx.spawn(() => poll(true));
-+  });
++  };
++  tick();
++  cx.timer.every(POLL_MS, tick);
 +  const dir = `${home()}/.plannotator/sessions`;
 +  // No sessions folder yet (Plannotator never ran here): the 10 s poll covers it until one appears.
 +  cx.spawn(async (cx) => {

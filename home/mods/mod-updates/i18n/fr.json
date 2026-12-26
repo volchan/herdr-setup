@@ -124,7 +124,7 @@
   "mod.mergeFootnote": "Fusionné avec les modifications du setup après une sauvegarde. Le mod se recharge tout seul.",
   "error.cannotReadState": "Impossible de lire l'état des mods",
   "error.upstreamUnreadable": "upstream.json est illisible",
-  "resolve.text": "Les modifications du setup et l'origine ont changé les mêmes lignes. {agent} fusionne en arrière-plan, sur cet ordinateur, avec les deux versions, dans un terminal à lui (Ouvrir le terminal l'affiche). Une fois fini, il ferme sa session et Mises à jour des mods revérifie.",
+  "resolve.text": "Les modifications du setup et l'origine ont changé les mêmes lignes. {agent} fusionne en arrière-plan, sur cette machine, avec les deux versions, dans un terminal à lui (Ouvrir le terminal l'affiche). Une fois fini, il ferme sa session et Mises à jour des mods revérifie.",
   "resolve.otherAgent": "Résoudre avec un autre agent",
   "resolve.startFailed": "Impossible de lancer {agent}",
   "resolve.noAgentWhy": "Aucun agent de code installé : la fusion se fait à la main",

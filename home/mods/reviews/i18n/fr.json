@@ -20,5 +20,8 @@
   "age.h": "{n} h",
   "footer.hint": "Cliquer sur une relecture pour l'ouvrir, dans le navigateur choisi pour son dossier",
   "empty": "Aucune relecture en attente",
-  "footer.keys": "↑↓ Entrée"
+  "footer.keys": "↑↓ Entrée",
+  "footer.esc": "Échap",
+  "footer.toClose": "pour fermer",
+  "footer.closeTip": "Fermer"
 }

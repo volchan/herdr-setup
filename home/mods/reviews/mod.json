@@ -1,1 +1,1 @@
-{ "place": "none", "title": "Reviews", "overlay": { "kind": "popup", "width": 460, "height": 300 } }
+{ "place": "none", "title": "Reviews", "overlay": { "kind": "dialog", "width": 560 } }

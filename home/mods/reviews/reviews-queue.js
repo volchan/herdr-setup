@@ -4,7 +4,7 @@
 // A waiting review is a ~/.plannotator/sessions/<pid>.json file of a live process. Each new one is read once more:
 // its command line (--gate), the terminal it was started from (HC_TERMINAL_ID, from its environment: Linux and macOS
 // only), its folder and its plan (GET <url>/api/plan: first heading, gate, agent).
-import { exec, home, machines, panes, agents, spaces, setShared, window, watchFolder } from "herdr";
+import { exec, home, machines, panes, agents, spaces, shared as readShared, setShared, window, watchFolder } from "herdr";
 
 /**
  * @typedef {object} SessionFile what Plannotator writes in ~/.plannotator/sessions/<pid>.json
@@ -65,13 +65,17 @@ const POLL_MS = 10000, HIDDEN_MS = 60000;
 const AGENT_NAMES = { "claude-code": "Claude Code", codex: "Codex", opencode: "OpenCode", pi: "Pi", "gemini-cli": "Gemini CLI", droid: "Droid", amp: "Amp" };
 
 // On Windows (no other process's environment there): the command line and the plan only. KNOWN: pids already read.
+// A pid that started after its session is another process (pids come back after a reboot): left out.
 const SESSIONS_PS = String.raw`$known = ' @KNOWN@ '
 $base = if ($env:PLANNOTATOR_DATA_DIR) { $env:PLANNOTATOR_DATA_DIR } else { Join-Path $HOME '.plannotator' }
 Get-ChildItem -Path (Join-Path $base 'sessions') -Filter '*.json' -ErrorAction SilentlyContinue | ForEach-Object {
   $p = $_.BaseName
-  if ($p -notmatch '^\d+$' -or -not (Get-Process -Id ([int]$p) -ErrorAction SilentlyContinue)) { return }
+  if ($p -notmatch '^\d+$') { return }
+  $proc = Get-Process -Id ([int]$p) -ErrorAction SilentlyContinue
+  if (-not $proc) { return }
   $raw = Get-Content -Raw -LiteralPath $_.FullName
   if ($raw -match '"mode":\s*"archive"') { return }
+  try { if ($proc.StartTime.ToUniversalTime() -gt ([datetime]($raw | ConvertFrom-Json).startedAt).ToUniversalTime().AddMinutes(1)) { return } } catch {}
   "@@ $p"; $raw
   if ($known.Contains(" $p ")) { return }
   "@@args"; (Get-CimInstance Win32_Process -Filter "ProcessId=$p").CommandLine
@@ -81,7 +85,7 @@ Get-ChildItem -Path (Join-Path $base 'sessions') -Filter '*.json' -ErrorAction S
 }`;
 
 // Linux and macOS (and Git's sh on Windows, which hands over to SESSIONS_PS). Steady state: the session files only.
-// An archive (Plannotator's browser of past plans) waits for nobody: left out.
+// An archive (Plannotator's browser of past plans) waits for nobody: left out; so is a pid that isn't Plannotator's (reused).
 const SESSIONS_SH = String.raw`known=" @KNOWN@ "
 case "$(uname -s 2>/dev/null)" in MINGW*|MSYS*|CYGWIN*) exec powershell.exe -NoProfile -NonInteractive -Command - <<'PS'
 @PS@
@@ -93,6 +97,7 @@ for f in "$d"/sessions/*.json; do
   p=$(basename "$f" .json)
   case "$p" in ''|*[!0-9]*) continue;; esac
   kill -0 "$p" 2>/dev/null || continue
+  ps -o args= -p "$p" 2>/dev/null | grep -qi plannotator || continue
   grep -q '"mode": *"archive"' "$f" && continue
   echo "@@ $p"; cat "$f"; echo
   case "$known" in *" $p "*) continue;; esac
@@ -267,6 +272,18 @@ export function age(since, t, now = Date.now()) {
 }
 
 /**
+ * Whether this collector may publish: one collector at a time (each rail foot starts one, and each keeps its own
+ * view of unreachable machines, so two would overwrite each other's queue). A lease not renewed for 3 polls is free.
+ * @param {{ id: string, at: number } | null | undefined} lease shared("reviews.collector")
+ * @param {string} id this collector
+ * @param {number} now
+ * @returns {boolean}
+ */
+export function holdsLease(lease, id, now) {
+  return !lease || lease.id === id || now - lease.at > 3 * POLL_MS;
+}
+
+/**
  * Starts collecting (the rail's foot, always shown): this computer when its sessions folder changes and every 10 s,
  * each ready remote machine every 10 s through its core (every 60 s while the window is hidden). Shares the queue
  * only when it changed.
@@ -281,6 +298,10 @@ export function startReviewQueue(cx) {
   /** @type {Map<string, number>} machine -> when it last answered */
   const okAt = new Map();
   let busy = false, again = false, lastFull = 0, shared = "";
+  const id = `${Date.now()}-${Math.random()}`;
+  /** @returns {boolean} this collector publishes */
+  const holds = () => holdsLease(/** @type {{ id: string, at: number } | null} */ (readShared("reviews.collector")), id, Date.now());
+  let owner = false;
 
   /**
    * @param {string | null} machine
@@ -315,6 +336,7 @@ export function startReviewQueue(cx) {
    */
   const poll = async (remote) => {
     if (busy) { again = true; return; }
+    if (!holds()) return;
     busy = true;
     try {
       const list = machines().filter((m) => m.name !== null);
@@ -338,12 +360,21 @@ export function startReviewQueue(cx) {
     if (again) { again = false; await poll(false); }
   };
 
-  cx.spawn(async () => { lastFull = Date.now(); await poll(true); });
-  cx.timer.every(POLL_MS, () => {
-    if (window()?.visible === false && Date.now() - lastFull < HIDDEN_MS) return;
+  /**
+   * Renews the lease every tick (even while hidden); a collector that just took it over asks every machine at once.
+   * @returns {void}
+   */
+  const tick = () => {
+    const was = owner;
+    owner = holds();
+    if (!owner) return;
+    setShared("reviews.collector", { id, at: Date.now() });
+    if (was && window()?.visible === false && Date.now() - lastFull < HIDDEN_MS) return;
     lastFull = Date.now();
     cx.spawn(() => poll(true));
-  });
+  };
+  tick();
+  cx.timer.every(POLL_MS, tick);
   const dir = `${home()}/.plannotator/sessions`;
   // No sessions folder yet (Plannotator never ran here): the 10 s poll covers it until one appears.
   cx.spawn(async (cx) => {

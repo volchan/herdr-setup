@@ -20,5 +20,8 @@
   "age.h": "{n} h",
   "footer.hint": "Click a review to open it, in the browser chosen for its folder",
   "empty": "No review waiting",
-  "footer.keys": "↑↓ Enter"
+  "footer.keys": "↑↓ Enter",
+  "footer.esc": "Esc",
+  "footer.toClose": "to close",
+  "footer.closeTip": "Close"
 }

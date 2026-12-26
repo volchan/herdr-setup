@@ -1,5 +1,8 @@
 # Journal des modifications
 
+## 2026.12.26.6
+- Les relectures en attente s'ouvrent dans une fenêtre au centre de l'application. Une relecture fantôme n'apparaît plus après un redémarrage (numéro de processus réutilisé). Les machines injoignables ne clignotent plus dans la liste. « cette machine » partout à la place de « cet ordinateur ».
+
 ## 2026.12.26.5
 - Mise en page : une mise à jour (--update, --add, --remove) ne déplace plus jamais un bloc déjà en place ; elle ajoute seulement les nouveaux blocs et retire ceux des mods supprimés
 Docs : captures remises à jour sur l'interface actuelle (Revive, suivi des temps, DevPod, Reviews, conteneurs, calendrier, vue d'ensemble, fond d'écran)

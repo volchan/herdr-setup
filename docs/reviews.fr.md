@@ -21,7 +21,7 @@ Il fait partie de la base : rien à installer à part [Plannotator](https://git
   la carte de l'espace, à la place de la marque d'activité de l'agent, tant qu'une relecture attend dans cet espace ; la
   ligne indique **relecture en attente**. Un agent bloqué (marque rouge) reste prioritaire.
 
-Un clic sur le bouton ouvre la liste. Rien ne s'affiche quand aucune relecture n'attend.
+Un clic sur le bouton ouvre la liste dans une fenêtre au-dessus de l'application. Rien ne s'affiche quand aucune relecture n'attend.
 
 ## La liste
 
@@ -45,7 +45,7 @@ Cliquer sur une ligne (ou la choisir avec les flèches puis **Entrée**) ouvre l
 pour son dossier dans [Volchan's Herd › Règles par dossier](volchan-herd.fr.md#règles-par-dossier), pour le type **Plannotator**. Une
 relecture sur une machine distante s'ouvre par le port que le bloc [Ports redirigés](port-forward.fr.md) redirige
 ici ; tant que ce port n'est pas redirigé, la ligne est grisée, avec « Port 52114 de nas pas encore redirigé ici : voir
-Ports ». **Échap** ou un clic à côté de la liste la ferme.
+Ports ». **Échap** ou le bouton de fermeture (en haut à droite) la ferme.
 
 ### Machines qui ne répondent plus
 
@@ -58,6 +58,8 @@ ne répond pas.
 - Une relecture en attente est un fichier dans `~/.plannotator/sessions` (un par processus Plannotator encore en
   cours). Le setup lit ce dossier sur cet ordinateur dès qu'il change, et sur chaque machine distante connectée
   toutes les 10 secondes par la connexion de Herdr (toutes les 60 secondes quand la fenêtre est cachée).
+- Un fichier de session dont le processus est terminé, ou dont le numéro de processus appartient désormais à un autre
+  programme (les numéros reviennent après un redémarrage), est ignoré.
 - Chaque nouvelle relecture est lue une fois de plus : sa ligne de commande (`--gate`), le terminal d'où elle a été
   lancée, son dossier et le premier titre du plan (depuis la page de Plannotator). La consultation des archives
   (`plannotator archive`) n'est pas une relecture et n'est pas listée.

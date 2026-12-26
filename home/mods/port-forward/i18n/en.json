@@ -7,6 +7,6 @@
   "machine.tunnelDown": "{name} · tunnel down",
   "machine.listFailed": "{name} · ports could not be listed (ss, netstat or lsof missing)",
   "port.taken": "Port {port} is already forwarded here from {other}: this one follows once it is free",
-  "port.busy": "Port {port} is already used on this computer: forwarded once it is free",
+  "port.busy": "Port {port} is already used on this machine: forwarded once it is free",
   "port.moved": "Plannotator: port {port} of {machine}, opened here on port {local}"
 }

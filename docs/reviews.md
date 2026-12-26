@@ -20,7 +20,7 @@ It is part of the base: nothing to install besides [Plannotator](https://github.
   agent's working mark, while a review waits in that space; the row reads **review waiting**. An agent that is
   blocked (red mark) stays first.
 
-A click on the button opens the list. Nothing shows when no review waits.
+A click on the button opens the list in a dialog over the window. Nothing shows when no review waits.
 
 ## The list
 
@@ -42,8 +42,8 @@ One row per review, the one waiting longest first (rows of machines that stopped
 Click a row (or select it with the arrow keys and press **Enter**) to open the review in the browser chosen for its
 folder in [Volchan's Herd › Rules by folder](volchan-herd.md#rules-by-folder), under the **Plannotator** kind. A review on a remote
 machine opens through the port the [Forwarded ports](port-forward.md) block forwards here; until that port is
-forwarded the row is greyed, with "Port 52114 of nas not forwarded here yet: see Ports". **Esc** or a click beside the
-list closes it.
+forwarded the row is greyed, with "Port 52114 of nas not forwarded here yet: see Ports". **Esc** or the close
+button (top right) closes it.
 
 ### Machines that stop answering
 
@@ -55,6 +55,8 @@ answer and asks again every 10 seconds. They can't be opened until the machine a
 - A review that waits is a file in `~/.plannotator/sessions` (one per Plannotator process still running). The
   setup reads that folder on this computer as soon as it changes, and on each connected remote machine every
   10 seconds through Herdr's own connection (every 60 seconds while the window is hidden).
+- A session file whose process has ended, or whose process number now belongs to another program (numbers come back
+  after a reboot), is left out.
 - Each new review is read once more: its command line (`--gate`), the terminal it was started from, its folder, and
   the plan's first heading (from Plannotator's own page). Archive browsing (`plannotator archive`) is not a review and
   is left out.
