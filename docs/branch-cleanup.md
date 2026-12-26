@@ -13,7 +13,7 @@ and remote branches are never touched. It is part of the base setup.
 
 Right-click a space in the rail or the spaces list: **Clean up branches…** is in the
 [space menu](islands.md#right-click-menus), after the worktree items, when the space's folder is in a git repository.
-The dialog works on that space's repository, on its machine (this computer or a remote one).
+The dialog works on that space's repository, on its machine (this machine or a remote one).
 
 ## Requirements
 

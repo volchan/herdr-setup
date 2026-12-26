@@ -73,7 +73,7 @@ Shown only when the focused pane runs Claude Code.
   A meter turns amber at 80% and red at 95%. On a narrow bar only ctx is shown.
 - **Router chip**: only when the third-party Claude Code plugin cc-model-router is installed: "Router on", "off" or
   "disabled", with a tooltip explaining the state.
-- **Account chip**: with several Claude Code accounts on this computer (see
+- **Account chip**: with several Claude Code accounts on this machine (see
   [Several Claude Code accounts](../README.md#several-claude-code-accounts)), the account the session runs under, named
   after its organisation, with the tooltip "Claude account: {name} ({folder})". The plugin writes the session's
   config folder; the chip stays hidden with a single account. With

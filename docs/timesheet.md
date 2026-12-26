@@ -21,27 +21,27 @@ to Atiméüs through Claude Code and the claude.ai **Atimeus** connector: nothin
 
 ## Requirements
 
-- **Claude Code** (`claude`), signed in, on this computer: Atiméüs is called from here.
+- **Claude Code** (`claude`), signed in, on this machine: Atiméüs is called from here.
 - The claude.ai **Atimeus** connector, connected to the user's Atiméüs account: on claude.ai, open
   **Settings › Connectors**, find Atimeus and connect it. Claude Code uses the connectors of the claude.ai account it
-  is signed in with; with several accounts on this computer, the one to use is picked in the settings (**Agent**).
-- **Python 3** on this computer (`python3`, or `python` on Windows).
+  is signed in with; with several accounts on this machine, the one to use is picked in the settings (**Agent**).
+- **Python 3** on this machine (`python3`, or `python` on Windows).
 - **git** and **Claude Code** (signed in) on the machines of the spaces linked to projects, for the comments drafted
   from commits. Without them, only the suggested comments are missing.
-- macOS only: the setup offers it on macOS once Claude Code is on this computer. `--all`
+- macOS only: the setup offers it on macOS once Claude Code is on this machine. `--all`
   leaves it out: it is installed only when asked for (`--add timesheet`).
 
 ### Installing the Atiméüs connector
 
-The mod comes with the setup (pick it in the Volchan's Herd window). Its backend, `temps.py`, runs on this computer
+The mod comes with the setup (pick it in the Volchan's Herd window). Its backend, `temps.py`, runs on this machine
 straight from the mod folder: there is nothing to copy. The steps below follow `mods/timesheet/INSTALL.md`, which a
 coding agent can also carry out ("install the timesheet mod following mods/timesheet/INSTALL.md").
 
 1. **Connect the connector.** On claude.ai, open **Settings › Connectors** and connect Atimeus, with the claude.ai
-   account Claude Code is signed in with on this computer.
+   account Claude Code is signed in with on this machine.
 
 2. **Pick the account.** Open the settings (gear in the panel's header): the **Agent** section checks the Claude
-   Code accounts of this computer. With several accounts, pick the one whose organisation has the connector. The
+   Code accounts of this machine. With several accounts, pick the one whose organisation has the connector. The
    chosen account's row must say **Atiméüs ready**. Without a choice, the first account that reaches Atiméüs is kept.
 
    To check by hand, ask Claude which Atimeus tools it sees (it must list some):
@@ -62,7 +62,7 @@ coding agent can also carry out ("install the timesheet mod following mods/times
    ```
 
 4. **Check.** The panel says **Reading Atiméüs…**, then shows the month (one to two minutes the first time).
-   `~/.local/state/herdr/atimeus-YYYY-MM.json` appears on this computer.
+   `~/.local/state/herdr/atimeus-YYYY-MM.json` appears on this machine.
 
 5. **Link projects to spaces**: open the settings (gear) and link each project to the Herdr space of its
    repository, or switch it to manual entry. See [Settings](#settings).
@@ -183,13 +183,13 @@ notification for 15 seconds: **Time to enter**, "2 days to declare in Atiméüs"
 ### When the panel reads Atiméüs
 
 - At launch, if there is no data for today, and every day at the **Automatic update** time (one try per day).
-- Each computer reads Atiméüs itself and keeps its own cache in `~/.local/state/herdr/`, read again every 10
+- Each machine reads Atiméüs itself and keeps its own cache in `~/.local/state/herdr/`, read again every 10
   minutes.
 - On **Refresh**, and after each save.
 - Before each read, the panel collects the user's commits (author = the git `user.name`) in the linked spaces, from a
   week before the start of the month. Commit messages are only sent to Claude to write comments.
 - The suggested comments are written on the machine of the space linked to each project, in that space's folder, by
-  its `claude` (Haiku model, no tool, no MCP server); a space on this computer uses the account picked in the
+  its `claude` (Haiku model, no tool, no MCP server); a space on this machine uses the account picked in the
   settings. If that machine is unreachable or its `claude` is signed out, only the suggestion is missing: reading and
   saving Atiméüs never depend on it.
 - Old data stays on screen while it reads.
@@ -204,7 +204,7 @@ there is no Close button.
 
 | Setting | What it does | Default |
 |---------|--------------|---------|
-| **Agent** | "Calls Atiméüs from this computer": the agent and, with several, the Claude Code account. | Claude Code, the first account that reaches Atiméüs |
+| **Agent** | "Calls Atiméüs from this machine": the agent and, with several, the Claude Code account. | Claude Code, the first account that reaches Atiméüs |
 | **Automatic update** | "Every day at this time, the panel reads Atiméüs again." Use − / + (15 min steps) or type 17:30, 17h30 or 1730. | 17:15 |
 | **Ask for the current day** | "Before this time, today isn't counted as a day to enter." | 17:15 |
 | **Reminder notification** | "After the automatic update, when days are left to enter." | on |
@@ -212,7 +212,7 @@ there is no Close button.
 
 **Agent**, the Claude Code account that calls Atiméüs:
 
-- **Agent**: the agents installed on this computer (Claude Code, OpenCode, Codex, Gemini CLI). Only Claude Code can
+- **Agent**: the agents installed on this machine (Claude Code, OpenCode, Codex, Gemini CLI). Only Claude Code can
   be picked, since Atimeus is a claude.ai connector; the others are dimmed, with the tooltip "Atiméüs not available for
   this agent".
 - One row per Claude Code account, under the agent: `~/.claude` (marked **default**), each `~/.claude-*` folder that
@@ -226,7 +226,7 @@ there is no Close button.
   every account follows in a fraction of a second, and only the chosen account's connector is asked (`claude mcp
   list`, up to ten seconds), skipped when Atiméüs answered within the hour (a successful read counts). The section's
   header says "checking…" or "checked 3 min ago"; the circular arrow (**Check again**) asks again. Without Claude
-  Code: "Claude Code not found on this computer: install it, then check again".
+  Code: "Claude Code not found on this machine: install it, then check again".
 - The choice is saved in `~/.config/herdr-app/mods/timesheet/config.json` as
   `"agent": { "id": "claude", "configDir": "<folder>" }` (no `configDir` for the default account). Without a choice,
   the first account that reaches Atiméüs is kept automatically.
@@ -252,7 +252,7 @@ there is no Close button.
   be in French whatever the language of the setup. Common ones:
   - nothing printed, or the connector is refused: reconnect **Atimeus** on claude.ai (Settings › Connectors). A
     connector added twice in the organisation is refused too: keep one.
-  - `claude` not found: install Claude Code on this computer, sign in, then check again in **Settings › Agent**.
+  - `claude` not found: install Claude Code on this machine, sign in, then check again in **Settings › Agent**.
 - **Claude login expired** (`Connexion Claude expirée`, with a **Sign in again** chip): the chip opens a terminal
   running `claude auth login` for the account picked in the settings. Sign in, then click **Refresh**.
 - **No Atiméüs for this account** (Settings › Agent): the account's organisation has no Atimeus connector. Pick the
@@ -267,7 +267,7 @@ there is no Close button.
   `claude auth login` in one of its terminals.
 - **The Leave shortcut does nothing**: it needs a paid-leave activity in the Atiméüs projects.
 - **A day cannot be edited**: its month is completed, validated or closed in Atiméüs (lock icon).
-- Files on this computer, in `~/.local/state/herdr/`: `atimeus-YYYY-MM.json` (the month's cache), `tasks.json` (the
+- Files on this machine, in `~/.local/state/herdr/`: `atimeus-YYYY-MM.json` (the month's cache), `tasks.json` (the
   Atiméüs projects), `temps-drafts.json` (days prefilled but not saved yet), `temps-journal.jsonl` (every change Claude
   made), `temps-backup-<day>.json` (the day's entries before a save), `temps-propositions-projets.json` (the suggested
   comments).

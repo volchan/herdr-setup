@@ -19,7 +19,7 @@ pane actif d'un espace à l'autre et d'une machine distante à l'autre.
 ## Prérequis
 
 - Rien à configurer. git sert aux couleurs et aux compteurs git quand le dossier est un dépôt.
-- herdr-core (`hc`, installé avec Herdr) pour créer, supprimer et déposer des fichiers sur cet ordinateur.
+- herdr-core (`hc`, installé avec Herdr) pour créer, supprimer et déposer des fichiers sur cette machine.
 - `scp` avec une connexion SSH par clé pour déposer des fichiers sur une machine distante.
 - Facultatif : Neovim, si l'on choisit d'y ouvrir les fichiers (le mod propose de l'installer).
 - Facultatif : Bun et un hook Claude Code, pour les couleurs d'activité et la liste Récents (voir
@@ -36,9 +36,9 @@ applique les modifications du setup :
 - un double-clic ou **Entrée** ouvre le fichier dans un pane de [visionneuse de fichiers](file-viewer.fr.md) à côté du
   terminal (au lieu de l'application par défaut), avec une option pour l'ouvrir plutôt dans Neovim ; les images vont
   toujours dans la visionneuse ;
-- création de fichiers et de dossiers, et suppression (vers la corbeille sur cet ordinateur), depuis le menu ou au
+- création de fichiers et de dossiers, et suppression (vers la corbeille sur cette machine), depuis le menu ou au
   clavier ;
-- dépôt de fichiers depuis le Finder ou l'Explorateur dans un dossier de l'arbre, sur cet ordinateur ou une machine
+- dépôt de fichiers depuis le Finder ou l'Explorateur dans un dossier de l'arbre, sur cette machine ou une machine
   distante ; glisser des lignes vers d'autres applications ;
 - un aspect compact pour l'îlot : le filtre d'abord, un résumé de branche d'une ligne, des icônes dans le menu, des
   boîtes de dialogue déplaçables ;
@@ -115,16 +115,16 @@ Sur un fichier ou un dossier : **Aperçu formaté** (fichiers Markdown, dans un
 Neovim**, **Aperçu** (dans le panneau), **Ouvrir avec l'app par défaut**, **Afficher dans le Finder** (**Afficher dans
 le dossier** ailleurs que sous macOS), **Copier le chemin relatif**, **Copier le chemin absolu**, **Envoyer à
 l'agent** ; puis **Nouveau fichier…**, **Nouveau dossier…** ; puis **Supprimer…** (en rouge). Un fichier d'un
-espace distant s'ouvre avec l'application par défaut de cet ordinateur : il est d'abord copié dans
+espace distant s'ouvre avec l'application par défaut de cette machine : il est d'abord copié dans
 `~/.cache/herdr-filetree/<machine>/` (sur macOS, il est marqué comme téléchargé : Gatekeeper le vérifie avant que quoi
-que ce soit ne l'exécute). Une page web (`.html`) s'ouvre plutôt dans le navigateur de cet ordinateur, par un tunnel
+que ce soit ne l'exécute). Une page web (`.html`) s'ouvre plutôt dans le navigateur de cette machine, par un tunnel
 SSH vers un petit serveur web sur la machine (Python 3.7 ou plus récent) : les styles, scripts et images posés à côté
 se chargent aussi. Le serveur ne sert que le dossier de la page et ce qu'il contient (un lien comme `../style.css` ne
 se charge pas), à une adresse qui contient un jeton aléatoire de 128 bits (ni les autres utilisateurs de la machine ni
 une page web ne peuvent la deviner) ; il n'écoute que sur `127.0.0.1` de la machine et s'arrête au bout de 4 heures,
-sur tous les systèmes. L'affichage dans le Finder n'est proposé que sur cet ordinateur.
+sur tous les systèmes. L'affichage dans le Finder n'est proposé que sur cette machine.
 
-**Modifier avec Neovim** est proposé sur tous les fichiers sauf les images, sur cet ordinateur comme sur une machine
+**Modifier avec Neovim** est proposé sur tous les fichiers sauf les images, sur cette machine comme sur une machine
 distante, quel que soit le réglage `open` : le fichier s'ouvre dans Neovim, dans un nouveau pane à droite du pane
 actif. Neovim est aussi trouvé sur Windows (dans le `PATH`, ou là où la boîte de dialogue d'installation l'a mis) ;
 quand il manque, la même boîte de dialogue d'installation s'affiche.
@@ -136,7 +136,7 @@ l'extérieur les ferme).
 
 - **Nouveau fichier** / **Nouveau dossier** (menu, ou **n** / **N**) : demande un nom et crée l'élément dans le dossier
   sélectionné. Erreurs : « Un nom ne peut pas être vide ni contenir / », « {name} existe déjà ».
-- **Supprimer** (menu, ou **Suppr** / **Retour arrière**) : demande d'abord. Sur cet ordinateur, le fichier part à la
+- **Supprimer** (menu, ou **Suppr** / **Retour arrière**) : demande d'abord. Sur cette machine, le fichier part à la
   corbeille ; un dossier part avec tout son contenu. Sur une machine distante, il n'y a pas de
   corbeille : la boîte de dialogue prévient en rouge que c'est définitif. Une notification indique ensuite « Mis à la
   corbeille » ou « Supprimé ».
@@ -224,12 +224,12 @@ réglages exacts du hook.
   `config.json`.
 - **Récents reste vide** : le hook Claude Code n'est pas installé (voir [Réglages](#réglages)).
 - **Un glisser-déposer vers une machine distante échoue** : `scp` a besoin d'une connexion SSH par clé vers cette machine.
-- **Une page web distante ne s'ouvre pas** : la machine a besoin de `python3` (3.7 ou plus récent), et cet ordinateur
+- **Une page web distante ne s'ouvre pas** : la machine a besoin de `python3` (3.7 ou plus récent), et cette machine
   de `curl` ou `wget`.
 
 <!-- IMAGES:
 filetree-tree.png: the Files island on the tree of a demo repo on branch feat/auth-refactor: branch summary line, folders with ?:/M:/D: chips, a deleted file struck through, date column, footer with the selected path.
 filetree-search.png: the filter field with "cart" typed and two results, one selected.
-filetree-menu.png: the right-click menu open on a Markdown file (all items, delete in red), and next to it the delete dialog for a file on this computer ("goes to the Trash" text, Cancel and red Delete).
+filetree-menu.png: the right-click menu open on a Markdown file (all items, delete in red), and next to it the delete dialog for a file on this machine ("goes to the Trash" text, Cancel and red Delete).
 filetree-activity.png: two states: the tree with files coloured for read, written and committed, footer showing a "committed 3f9a2c1" chip; and the Recent view with 4 rows (R, W, C pills, ages).
 -->

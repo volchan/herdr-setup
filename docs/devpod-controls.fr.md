@@ -2,7 +2,7 @@
 
 [English](devpod-controls.md)
 
-Contrôles DevPod liste les workspaces DevPod (conteneurs de développement) de cet ordinateur avec leur état, et
+Contrôles DevPod liste les workspaces DevPod (conteneurs de développement) de cette machine avec leur état, et
 permet de démarrer, arrêter, redémarrer, reconstruire, supprimer ou créer un workspace sans quitter Herdr. Chaque
 opération s'exécute en arrière-plan avec son propre journal, et Herdr envoie une notification quand elle est terminée. Le mod empêche
 aussi ssh, et donc Herdr, de réveiller sans prévenir un workspace arrêté.

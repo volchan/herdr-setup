@@ -3,7 +3,7 @@
 [English](stats-panel.md)
 
 Stats machine affiche en direct l'utilisation du CPU, de la mémoire et du disque de la machine sur laquelle tourne
-l'espace actif, cet ordinateur ou une machine distante, sous forme de trois petites jauges en haut de la fenêtre. Le
+l'espace actif, cette machine ou une machine distante, sous forme de trois petites jauges en haut de la fenêtre. Le
 survol ouvre une carte détaillée : température, ventilateurs, GPU, réseau, batterie et processus les plus gourmands,
 avec une courbe CPU sur 5 minutes. Quand les outils qui lisent les températures et les ventilateurs manquent, le mod
 propose de les installer.
@@ -70,7 +70,7 @@ machine virtuelle ou un conteneur, puis :
 
 ### La carte de survol
 
-- **En-tête** : icône de serveur (machines distantes), le nom de la machine (**Cette machine** pour cet ordinateur), son système
+- **En-tête** : icône de serveur (machines distantes), le nom de la machine (**Cette machine** pour celle où tourne Herdr), son système
   (« mac · macOS 15.2 », « Ubuntu 24.04 »), la durée d'activité (« actif 2 j 9 h ») et un engrenage (**Métriques
   affichées**).
 - **CPU** : nombre de cœurs et charge (« 12 cœurs · charge 2,29 »), température CPU (« 52 °C », ambre à partir de

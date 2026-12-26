@@ -4,8 +4,8 @@
 
 Plannotator est un outil de relecture pour les agents de code : un agent lui envoie un plan, un diff ou un document,
 et attend dans son terminal qu'une personne approuve, refuse ou commente dans le navigateur. Avec plusieurs agents et
-plusieurs machines, ces relectures passent facilement inaperçues. Le setup liste chaque relecture en attente, sur cet
-ordinateur et sur chaque machine distante à laquelle Herdr est connecté, et marque l'espace auquel elle appartient.
+plusieurs machines, ces relectures passent facilement inaperçues. Le setup liste chaque relecture en attente, sur cette
+machine et sur chaque machine distante à laquelle Herdr est connecté, et marque l'espace auquel elle appartient.
 
 Il fait partie de la base : rien à installer à part [Plannotator](https://github.com/backnotprop/plannotator) lui-même.
 
@@ -56,7 +56,7 @@ ne répond pas.
 ## Fonctionnement
 
 - Une relecture en attente est un fichier dans `~/.plannotator/sessions` (un par processus Plannotator encore en
-  cours). Le setup lit ce dossier sur cet ordinateur dès qu'il change, et sur chaque machine distante connectée
+  cours). Le setup lit ce dossier sur cette machine dès qu'il change, et sur chaque machine distante connectée
   toutes les 10 secondes par la connexion de Herdr (toutes les 60 secondes quand la fenêtre est cachée).
 - Un fichier de session dont le processus est terminé, ou dont le numéro de processus appartient désormais à un autre
   programme (les numéros reviennent après un redémarrage), est ignoré.

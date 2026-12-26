@@ -21,7 +21,7 @@ dans le cas contraire.
 
 ## Prérequis
 
-- **git** sur la machine de l'espace, et **Python 3** sur cet ordinateur (`python3` ; `python` sous Windows).
+- **git** sur la machine de l'espace, et **Python 3** sur cette machine (`python3` ; `python` sous Windows).
 - Le remote `origin` du dépôt sur github.com.
 - La CLI GitHub connectée **avec la portée `read:project`** :
 

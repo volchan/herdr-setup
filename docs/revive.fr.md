@@ -41,7 +41,7 @@ précédente, ou ferme la fenêtre.
 
   Tous les agents sauf Claude Code sont indiqués comme expérimentaux par le projet d'origine. Muse n'est pas pris en
   charge sous Windows. Gemini n'est pas pris en charge.
-- Cet ordinateur uniquement : les sessions des espaces distants ne sont pas encore gérées.
+- Cette machine uniquement : les sessions des espaces distants ne sont pas encore gérées.
 
 ## Origine et modifications du setup
 
@@ -59,7 +59,7 @@ les agents**, qui demande maintenant une confirmation montrant le message et les
 « nouvelle version » de Revive, dont la consigne faisait remplacer tout le dossier par un agent (et effaçait les
 modifications du setup), est retiré : les nouvelles versions de Revive arrivent avec les
 [mises à jour](volchan-herd.fr.md#mises-à-jour) du setup comme les autres mods externes, fusionnées avec les
-modifications du setup sur l'ordinateur qui publie ([Mises à jour des mods](mod-updates.fr.md)).
+modifications du setup sur la machine qui publie ([Mises à jour des mods](mod-updates.fr.md)).
 
 ## Fonctionnalités
 
@@ -101,7 +101,7 @@ l'identifiant court de la session, le dossier, les options reprises sous forme d
 | État | Signification | Boutons |
 |------|---------------|---------|
 | **En cours** (vert) | La session tourne ici | **Dériver à droite** (**F**), **En dessous** (**D**), **Nouvel onglet** (**T**) : un nouveau terminal démarre une dérivation de cette session, dans le même dossier. Pour Codex, aussi **Dériver dans un worktree** (**W**) |
-| **Perdue au redémarrage** (ambre) | Le terminal est revenu sans sa session | **Reprendre** (**Entrée**), et les boutons de dérivation quand Revive peut vérifier la conversation sur cet ordinateur |
+| **Perdue au redémarrage** (ambre) | Le terminal est revenu sans sa session | **Reprendre** (**Entrée**), et les boutons de dérivation quand Revive peut vérifier la conversation sur cette machine |
 | **Interrompue** (ambre) | La session s'est arrêtée sans se terminer | Comme ci-dessus |
 | **Échec de la reprise** (rouge) | La reprise automatique n'a pas fonctionné | Comme ci-dessus |
 
@@ -126,7 +126,7 @@ l'identifiant court de la session, le dossier, les options reprises sous forme d
 - Une session dont le dossier est absent, appartient à un autre compte ou est modifiable par d'autres n'est pas
   reprise (la carte dit pourquoi).
 - Autres cartes : **Aucun agent dans ce terminal** (« En lancer un ici : Revive le retient dès son premier
-  message. »), **Le terminal actif est sur une autre machine** (« Revive ne fonctionne que sur cet ordinateur pour
+  message. »), **Le terminal actif est sur une autre machine** (« Revive ne fonctionne que sur cette machine pour
   le moment. »), **Recherche…**.
 
 ### À reprendre, Autres sessions
@@ -144,7 +144,7 @@ l'identifiant court de la session, le dossier, les options reprises sous forme d
 
 ### Reprise
 
-**Reprise** dans l'en-tête ouvre le tableau de reprise : toutes les sessions retenues sur cet ordinateur, par groupe,
+**Reprise** dans l'en-tête ouvre le tableau de reprise : toutes les sessions retenues sur cette machine, par groupe,
 avec un bouton de filtre par groupe et son compteur (**Toutes**, **À reprendre**, **En échec**, **Introuvables**,
 **En cours**, **Enregistrées**).
 
@@ -164,8 +164,8 @@ avec un bouton de filtre par groupe et son compteur (**Toutes**, **À reprendre*
 ### Instantanés
 
 **Instantanés** dans l'en-tête garde un groupe de sessions sous un nom, pour les rouvrir plus tard dans de nouveaux
-onglets, par exemple avant de fermer des terminaux ou de changer de tâche. Les instantanés sont enregistrés sur cet
-ordinateur uniquement ; les conversations restent chez chaque agent.
+onglets, par exemple avant de fermer des terminaux ou de changer de tâche. Les instantanés sont enregistrés sur cette
+machine uniquement ; les conversations restent chez chaque agent.
 
 ![La liste des instantanés](images/revive-snapshots.png)
 
@@ -205,7 +205,7 @@ d'origine. Revive vérifie d'abord la version de Codex ; les autres agents ne l
 ### Prévenir les agents
 
 **Prévenir les agents** (**P**, dans le pied de la fenêtre) saisit le message d'avant redémarrage dans chaque agent en
-cours sur cet ordinateur, comme au clavier. Une confirmation au-dessus du pied le montre d'abord : « Envoyer ce
+cours sur cette machine, comme au clavier. Une confirmation au-dessus du pied le montre d'abord : « Envoyer ce
 message à 3 agents en cours ? », le message tel qu'il sera saisi et les agents touchés (« Claude Code dans acme-web ·
 wishlist, … »), avec **Annuler** (**Échap**) et **Envoyer** ; ouvrir **Instantanés** ou **Reprise** la ferme aussi.
 Les agents en attente d'une réponse sont ignorés. Le résultat liste les agents atteints, et ceux qui ne l'ont pas été
@@ -261,9 +261,9 @@ de Revive (dans Volchan's Herd). La fenêtre s'actualise toutes les 4 secondes t
   **Reprendre** dans la fenêtre ou dans **Reprise**.
 - **« Échec de la reprise »** : ouvrir la fenêtre et essayer **Reprendre**, ou **Réessayer** dans **Reprise** une fois
   le terminal prêt.
-- **Boutons de dérivation désactivés sur une session arrêtée** : Revive n'a pas pu vérifier la conversation sur cet
-  ordinateur (dossier déplacé, données de session absentes). Vérifier le dossier, puis **Actualiser**.
-- **Rien pour un espace distant** : Revive ne fonctionne que sur cet ordinateur pour le moment.
+- **Boutons de dérivation désactivés sur une session arrêtée** : Revive n'a pas pu vérifier la conversation sur cette
+  machine (dossier déplacé, données de session absentes). Vérifier le dossier, puis **Actualiser**.
+- **Rien pour un espace distant** : Revive ne fonctionne que sur cette machine pour le moment.
 
 <!-- IMAGES:
 revive-window.png: the window with the green "2 sessions came back" strip, a focused Claude Code session Running (chips --model opus, buttons Fork right / Below / New tab), NEEDS ATTENTION with 2 sessions (Codex lost, Claude Code interrupted, Resume buttons), OTHER SESSIONS with 2 rows and Auto switches, footer "Ready 3 agents · zsh" with Warn the agents and Refresh, settings button in the header. Neutral folder and space names.

@@ -5,7 +5,7 @@
 The Pull requests panel lists the open pull requests of the current repository: the user's own, with their CI,
 reviews and merge state, and those awaiting the user's review. Hovering over a pull request shows the details:
 checks, reviewers, comments, and buttons to approve, reject, merge or turn on auto-merge. It works with GitHub (through
-`gh`) and Azure DevOps (through `az`), on this computer or on a remote machine.
+`gh`) and Azure DevOps (through `az`), on this machine or on a remote machine.
 
 ![The Pull requests panel](images/pull-requests-panel.png)
 
@@ -19,7 +19,7 @@ checks, reviewers, comments, and buttons to approve, reject, merge or turn on au
 
 ## Requirements
 
-- **git** on the space's machine, and **Python 3** on this computer (`python3`; `python` on Windows).
+- **git** on the space's machine, and **Python 3** on this machine (`python3`; `python` on Windows).
 - The repository's `origin` remote on GitHub or Azure DevOps.
 
 **GitHub**: the GitHub CLI, signed in.

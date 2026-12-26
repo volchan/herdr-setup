@@ -383,7 +383,7 @@ the setup repository every 10 minutes (2 minutes after a failed check); opening 
 - **Up to date**: the version and "Checked 5 min ago", with **Check again**.
 - **The setup can't be checked**: a red card with the error and **Check again**. A failed update shows **Failed,
   nothing was applied**, the error and **Retry**.
-- On the computer that publishes the setup: "This machine publishes the setup: it always runs the published version",
+- On the machine that publishes the setup: "This machine publishes the setup: it always runs the published version",
   with **Open Mod updates** (the [Mod updates](mod-updates.md) window, for the external mods).
 
 #### Local conflicts

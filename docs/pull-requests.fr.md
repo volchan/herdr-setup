@@ -5,7 +5,7 @@
 Le panneau Pull requests liste les pull requests ouvertes du dépôt courant : celles de l'utilisateur, avec leur
 CI, leurs relectures et leur état de fusion, et celles qui attendent sa relecture. Le survol d'une pull request en
 affiche le détail : checks, relecteurs, commentaires, et des boutons pour approuver, refuser, fusionner ou activer l'auto-merge.
-Il fonctionne avec GitHub (via `gh`) et Azure DevOps (via `az`), sur cet ordinateur ou sur une machine distante.
+Il fonctionne avec GitHub (via `gh`) et Azure DevOps (via `az`), sur cette machine ou sur une machine distante.
 
 ![Le panneau Pull requests](images/pull-requests-panel.png)
 
@@ -19,7 +19,7 @@ Il fonctionne avec GitHub (via `gh`) et Azure DevOps (via `az`), sur cet ordinat
 
 ## Prérequis
 
-- **git** sur la machine de l'espace, et **Python 3** sur cet ordinateur (`python3` ; `python` sous Windows).
+- **git** sur la machine de l'espace, et **Python 3** sur cette machine (`python3` ; `python` sous Windows).
 - Le remote `origin` du dépôt sur GitHub ou Azure DevOps.
 
 **GitHub** : la CLI GitHub, connectée.

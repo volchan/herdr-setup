@@ -417,7 +417,7 @@ vérifie à nouveau.
 - **À jour** : la version et « Vérifié il y a 5 min », avec **Vérifier à nouveau**.
 - **Impossible de vérifier le setup** : une carte rouge avec l'erreur et **Vérifier à nouveau**. Une mise à jour en
   échec affiche **Échec, rien n'a été appliqué**, l'erreur et **Réessayer**.
-- Sur l'ordinateur qui publie le setup : « Cette machine publie le setup : elle a toujours la version publiée », avec
+- Sur la machine qui publie le setup : « Cette machine publie le setup : elle a toujours la version publiée », avec
   **Ouvrir Mises à jour des mods** (la fenêtre [Mises à jour des mods](mod-updates.fr.md), pour les mods externes).
 
 #### Conflits locaux

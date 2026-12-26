@@ -12,7 +12,7 @@ connus. Pour l'installation elle-même, voir [Installation](install.fr.md) : pr
 | Page | Ce qu'elle couvre |
 |------|-------------------|
 | [Fenêtre Volchan's Herd](volchan-herd.fr.md) | Aperçu et connexions, mods optionnels et leur installation, réglages de Revive, agents, règles par dossier, Apparence (fond d'écran), mises à jour, langue, machines, sauvegarde, désinstallation |
-| [Mises à jour des mods](mod-updates.fr.md) | Les mods externes que le setup suit, sur l'ordinateur qui le publie |
+| [Mises à jour des mods](mod-updates.fr.md) | Les mods externes que le setup suit, sur la machine qui le publie |
 | [Relectures](reviews.fr.md) | Les relectures Plannotator en attente sur chaque machine : bouton du rail, liste, marque sur l'espace |
 | [Fond d'écran](wallpaper.fr.md) | L'image de fond de la fenêtre et l'opacité des îlots |
 | [Islands](islands.fr.md) | La disposition : rail, espaces, barre du haut, onglets, en-têtes de pane, îlot Fichiers / Modifications / Git, menus, notifications, déplacement des blocs latéraux |

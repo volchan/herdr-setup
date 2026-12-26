@@ -2,7 +2,7 @@
 
 [Français](stats-panel.fr.md)
 
-Machine stats shows live CPU, memory and disk usage of the machine the active space runs on (this computer or a
+Machine stats shows live CPU, memory and disk usage of the machine the active space runs on (this machine or a
 remote one) as three small meters at the top of the window. Hovering over it shows a detailed card: temperature, fans, GPU,
 network, battery and the busiest processes, with a 5-minute CPU curve. When the tools that read temperatures and
 fans are missing, it offers to install them.
@@ -64,7 +64,7 @@ machine or a container once, then:
 
 ### The hover card
 
-- **Header**: a server icon (remote machines), the machine's name (**This machine** for this computer), its system ("mac ·
+- **Header**: a server icon (remote machines), the machine's name (**This machine** for the one Herdr runs on), its system ("mac ·
   macOS 15.2", "Ubuntu 24.04"), uptime ("up 2 d 9 h") and a gear (**Shown metrics**).
 - **CPU**: number of cores and load ("12 cores · load 2.29"), CPU temperature ("52 °C", amber from 80 °C, red from
   95 °C), fan speed in RPM, the percentage, and a curve of the last 5 minutes.

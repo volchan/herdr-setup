@@ -39,7 +39,7 @@ window.
 
   Every agent but Claude Code is marked experimental upstream. Muse is not supported on Windows. Gemini is not
   supported.
-- This computer only: sessions in remote spaces are not handled yet.
+- This machine only: sessions in remote spaces are not handled yet.
 
 ## Origin and what the setup changes
 
@@ -56,7 +56,7 @@ install check and **Install**, the after-reboot and before-reboot messages, and 
 agents**, which now asks for a confirmation that shows the message and the agents it reaches. Revive's own
 "new release" strip, whose prompt had an agent replace the whole folder (and lose the setup's changes), is removed:
 new Revive releases come with the setup's [updates](volchan-herd.md#updates) like the other external mods, merged
-with the setup's changes on the publishing computer ([Mod updates](mod-updates.md)).
+with the setup's changes on the publishing machine ([Mod updates](mod-updates.md)).
 
 ## Features
 
@@ -94,7 +94,7 @@ folder, carried options as small chips (for example `--model opus`), and a state
 | State | Meaning | Buttons |
 |-------|---------|---------|
 | **Running** (green) | The session runs here | **Fork right** (**F**), **Below** (**D**), **New tab** (**T**): a new terminal starts a fork of this session, in the same folder. For Codex, also **Fork into Worktree** (**W**) |
-| **Lost to a restart** (amber) | The terminal came back without its session | **Resume** (**Enter**), and the fork buttons when Revive can check the conversation on this computer |
+| **Lost to a restart** (amber) | The terminal came back without its session | **Resume** (**Enter**), and the fork buttons when Revive can check the conversation on this machine |
 | **Interrupted** (amber) | The session stopped without ending | Same as above |
 | **Resume failed** (red) | The automatic resume did not work | Same as above |
 
@@ -116,7 +116,7 @@ folder, carried options as small chips (for example `--model opus`), and a state
   the command for it.
 - A session whose folder is missing, owned by another user, or writable by others is not resumed (the card says why).
 - Other cards: **No agent in this terminal** ("Start one here and Revive remembers it from its first message."),
-  **The focused terminal is on another machine** ("Revive works on this computer for now."), **Looking…**.
+  **The focused terminal is on another machine** ("Revive works on this machine for now."), **Looking…**.
 
 ### Needs attention, Other sessions
 
@@ -131,7 +131,7 @@ folder, carried options as small chips (for example `--model opus`), and a state
 
 ### Recovery
 
-**Recovery** in the header opens the recovery board: every session remembered on this computer, in groups, with a
+**Recovery** in the header opens the recovery board: every session remembered on this machine, in groups, with a
 filter button per group and its count (**All**, **Recoverable**, **Failed**, **Missing**, **Running**, **Saved**).
 
 ![The recovery board](images/revive-recovery.png)
@@ -148,7 +148,7 @@ filter button per group and its count (**All**, **Recoverable**, **Failed**, **M
 ### Snapshots
 
 **Snapshots** in the header keeps a group of sessions under a name, to reopen them later in new tabs, for example
-before closing terminals or switching tasks. Snapshots are saved on this computer only; the conversations stay with
+before closing terminals or switching tasks. Snapshots are saved on this machine only; the conversations stay with
 each agent.
 
 ![The snapshot list](images/revive-snapshots.png)
@@ -185,7 +185,7 @@ don't offer it yet.
 
 ### Warn the agents
 
-**Warn the agents** (**P**, in the footer) types the before-reboot message into every agent running on this computer,
+**Warn the agents** (**P**, in the footer) types the before-reboot message into every agent running on this machine,
 as if it were typed by hand. A confirmation above the footer shows it first: "Send this message to 3 running agents?",
 the message as it will be typed, and the agents it reaches ("Claude Code in acme-web · wishlist, …"), with **Cancel**
 (**Esc**) and **Send**; opening **Snapshots** or **Recovery** closes it too. Agents waiting on a question are skipped.
@@ -241,9 +241,9 @@ refreshes every 4 seconds while open.
   shell block must be installed (footer **Ready**), and **Auto** must be on for that terminal. Use **Resume** in the
   window or in **Recovery**.
 - **"Resume failed"**: open the window and try **Resume**, or **Retry** in **Recovery** once the terminal is ready.
-- **Fork buttons disabled on a stopped session**: Revive could not check the conversation on this computer (folder
+- **Fork buttons disabled on a stopped session**: Revive could not check the conversation on this machine (folder
   moved, session data missing). Check the folder, then **Refresh**.
-- **Nothing for a remote space**: Revive works on this computer only for now.
+- **Nothing for a remote space**: Revive works on this machine only for now.
 
 <!-- IMAGES:
 revive-window.png: the window with the green "2 sessions came back" strip, a focused Claude Code session Running (chips --model opus, buttons Fork right / Below / New tab), NEEDS ATTENTION with 2 sessions (Codex lost, Claude Code interrupted, Resume buttons), OTHER SESSIONS with 2 rows and Auto switches, footer "Ready 3 agents · zsh" with Warn the agents and Refresh, settings button in the header. Neutral folder and space names.

@@ -2,8 +2,8 @@
 
 [English](port-forward.md)
 
-Ports redirigés rend les serveurs web et autres ports ouverts sur les machines distantes accessibles sur cet
-ordinateur, à `localhost`, sans aucune commande. Il repère les ports que les programmes de l'utilisateur ouvrent sur chaque machine
+Ports redirigés rend les serveurs web et autres ports ouverts sur les machines distantes accessibles sur cette
+machine, à `localhost`, sans aucune commande. Il repère les ports que les programmes de l'utilisateur ouvrent sur chaque machine
 connectée à Herdr, redirige chacun par ssh et les liste : un clic ouvre le port dans le navigateur.
 
 ![La carte Ports avec deux machines, sous la carte DevPod](images/port-forward-card.png)
@@ -16,7 +16,7 @@ connectée à Herdr, redirige chacun par ssh et les liste : un clic ouvre le po
 
 ## Prérequis
 
-- **ssh** sur cet ordinateur, dans `/usr/bin/ssh`, avec les connexions de contrôle (OpenSSH sous macOS et Linux ; sous
+- **ssh** sur cette machine, dans `/usr/bin/ssh`, avec les connexions de contrôle (OpenSSH sous macOS et Linux ; sous
   Windows, le ssh de Git for Windows, pas l'OpenSSH de Windows).
 - Des machines distantes ajoutées à Herdr (un workspace DevPod, un serveur…) et joignables avec une clé, sans demande
   de mot de passe : la redirection tourne en arrière-plan et ne peut pas en réclamer un. Tester avec :
@@ -46,7 +46,7 @@ connectée à Herdr, redirige chacun par ssh et les liste : un clic ouvre le po
   tourner Herdr) et du proxy ssh de DevPod aussi.
 - Un serveur lancé autrement (une base de données démarrée par `docker compose`, un service système) n'est pas
   redirigé : le lancer depuis un terminal Herdr, ou le rediriger à la main avec `ssh -L`.
-- Chaque port gardé est redirigé vers le même port sur cet ordinateur : `localhost:5173` atteint le port 5173 de la
+- Chaque port gardé est redirigé vers le même port sur cette machine : `localhost:5173` atteint le port 5173 de la
   machine. Un port qui se ferme sur la machine est libéré ici.
 - Une seule connexion ssh par machine transporte tous ses ports. Elle est vérifiée chaque minute (et après une redirection en
   échec) et relancée quand elle est tombée. Elle est fermée quand la machine quitte Herdr.
@@ -62,8 +62,8 @@ connectée à Herdr, redirige chacun par ssh et les liste : un clic ouvre le po
   La carte continue d'essayer.
 - **Ports impossibles à lister** : le nom de la machine devient rouge avec la marque d'échec (un rond plein barré d'une croix), et son infobulle indique
   « {nom} · impossible de lister les ports (ss, netstat ou lsof absent) ». Les ports déjà redirigés restent.
-- **Port déjà pris** : une pastille rouge avec la marque d'échec (`:3000`) quand ce port est déjà utilisé sur cet
-  ordinateur, souvent par le même port redirigé depuis une autre machine ; son infobulle la nomme (« Port 3000 déjà redirigé
+- **Port déjà pris** : une pastille rouge avec la marque d'échec (`:3000`) quand ce port est déjà utilisé sur cette
+  machine, souvent par le même port redirigé depuis une autre machine ; son infobulle la nomme (« Port 3000 déjà redirigé
   ici depuis build-box : celui-ci suivra dès qu'il sera libre »). La carte réessaie à chaque relevé.
 - États vides : **Aucune machine distante** (aucune machine connectée), **Aucun port ouvert** (des machines sont
   connectées, aucune n'a de port à rediriger).
@@ -74,16 +74,16 @@ connectée à Herdr, redirige chacun par ssh et les liste : un clic ouvre le po
 
 - Une page de relecture de l'outil Plannotator s'ouvre toute seule dans le navigateur quand elle apparaît. Elle est
   reconnue à son programme, quel que soit son port (chaque relecture en prend un libre). Quand ce port est déjà utilisé
-  sur cet ordinateur, la page s'ouvre sur le suivant qui est libre (jusqu'à 8 plus loin, puis un port libre entre 20000 et 29999 : Windows
+  sur cette machine, la page s'ouvre sur le suivant qui est libre (jusqu'à 8 plus loin, puis un port libre entre 20000 et 29999 : Windows
   réserve des plages entières de ports hauts pour Hyper-V et WSL) et sa pastille montre les deux,
   `:52114 → :52115`.
 - Un programme qui a quitté son terminal (le serveur de Plannotator, un agent en arrière-plan) est quand même trouvé sous
   Linux et macOS, grâce au terminal d'où il vient. Sur une machine Windows, seuls les programmes encore sous le core de
   Herdr sont trouvés.
-- Une machine distante peut demander à cet ordinateur d'ouvrir une page claude.ai ou console.anthropic.com : écrire
+- Une machine distante peut demander à cette machine d'ouvrir une page claude.ai ou console.anthropic.com : écrire
   l'adresse seule sur sa ligne dans `~/.local/state/herdr/open-urls` sur cette machine. La carte lit le fichier toutes les 5
   secondes, ouvre chaque adresse une fois, puis le vide. Le setup s'en sert pour que les liens que Claude Code affiche
-  sur une machine distante s'ouvrent dans le navigateur de cet ordinateur. Les autres adresses sont ignorées.
+  sur une machine distante s'ouvrent dans le navigateur de cette machine. Les autres adresses sont ignorées.
 
 ## Réglages
 
@@ -97,9 +97,9 @@ Aucun.
   `127.0.0.1`, ou pour un autre utilisateur. Un serveur de développement lié à une adresse du réseau de la machine (par
   exemple `10.0.0.5`) est aussi ignoré : le démarrer sur `0.0.0.0` ou `127.0.0.1`.
 - **Une machine en rouge, tunnel coupé** : la connexion ssh a échoué. Lancer `ssh -o BatchMode=yes <target> true` dans
-  un terminal de cet ordinateur ; la commande doit réussir sans rien demander. Un workspace DevPod arrêté est injoignable : le
+  un terminal de cette machine ; la commande doit réussir sans rien demander. Un workspace DevPod arrêté est injoignable : le
   démarrer.
-- **Une pastille de port rouge** : ce port est déjà utilisé sur cet ordinateur, par un autre programme ou par le
+- **Une pastille de port rouge** : ce port est déjà utilisé sur cette machine, par un autre programme ou par le
   même port redirigé depuis une autre machine (son info-bulle la nomme). La carte réessaie à chaque relevé et le
   redirige dès qu'il se libère ; sinon arrêter le programme local, ou démarrer le serveur distant sur un autre port.
 - **Une machine en rouge, ports impossibles à lister** : installer `ss` (`iproute2`) ou `netstat` (`net-tools`) sur

@@ -2,7 +2,7 @@
 
 [Français](devpod-controls.fr.md)
 
-DevPod controls lists the DevPod workspaces (development containers) on this computer with their state, and can
+DevPod controls lists the DevPod workspaces (development containers) on this machine with their state, and can
 start, stop, restart, rebuild, delete or create one without leaving Herdr. Each operation runs in the background
 with its own log, and Herdr sends a notification when it is done. It also stops ssh, and therefore Herdr, from
 silently waking up a stopped workspace.

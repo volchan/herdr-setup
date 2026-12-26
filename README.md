@@ -34,7 +34,7 @@ for git, pull requests, calendars, machines, containers and more. It runs on mac
 | Mod | What it does |
 |-----|--------------|
 | [Volchan's Herd](docs/volchan-herd.md) | The setup's home: optional mods, agents, rules by folder (browser and Claude Code account), appearance, updates, language, machines, backup and uninstall |
-| [Mod updates](docs/mod-updates.md) | On the computer that publishes the setup: every external mod the setup follows, with what changed |
+| [Mod updates](docs/mod-updates.md) | On the machine that publishes the setup: every external mod the setup follows, with what changed |
 | [Reviews](docs/reviews.md) | Plannotator reviews waiting on every machine, in a rail button, with a violet mark on their space |
 | [Wallpaper](docs/wallpaper.md) | The window's background image, how it fits, and the islands' opacity |
 | [Islands](docs/islands.md) | The islands look: sidebar, rail, tabs, spaces, agents list, panes, menus, toasts |
@@ -167,7 +167,7 @@ To return to the setup, run the install command again.
 ## Several Claude Code accounts
 
 Claude Code keeps an account in a config folder: `~/.claude` by default, another one when it runs with
-`CLAUDE_CONFIG_DIR` set (for example a work account in `~/.claude-work`). The setup finds the accounts of this computer
+`CLAUDE_CONFIG_DIR` set (for example a work account in `~/.claude-work`). The setup finds the accounts of this machine
 the same way everywhere:
 
 - `~/.claude`, the default account;

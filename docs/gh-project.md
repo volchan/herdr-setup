@@ -21,7 +21,7 @@ otherwise.
 
 ## Requirements
 
-- **git** on the space's machine, and **Python 3** on this computer (`python3`; `python` on Windows).
+- **git** on the space's machine, and **Python 3** on this machine (`python3`; `python` on Windows).
 - The repository's `origin` remote on github.com.
 - The GitHub CLI signed in **with the `read:project` scope**:
 

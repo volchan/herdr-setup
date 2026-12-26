@@ -1,5 +1,8 @@
 # Journal des modifications
 
+## 2026.12.26.7
+- La documentation dit « cette machine » partout, comme l'interface.
+
 ## 2026.12.26.6
 - Les relectures en attente s'ouvrent dans une fenêtre au centre de l'application. Une relecture fantôme n'apparaît plus après un redémarrage (numéro de processus réutilisé). Les machines injoignables ne clignotent plus dans la liste. « cette machine » partout à la place de « cet ordinateur ».
 

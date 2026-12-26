@@ -62,7 +62,7 @@ A small card with a coloured dot, **Auto Title**, **Esc**, one status line and a
 
 ![The popup with an update](images/auto-title-update.png)
 
-**Install**, **Update to** or **Reinstall** opens a terminal tab named "Auto Title install" (on this computer, even
+**Install**, **Update to** or **Reinstall** opens a terminal tab named "Auto Title install" (on this machine, even
 when a remote space is shown). It prints "Downloading Auto Title {version}" with a progress bar, checks the download,
 installs the service, then closes its tab. Meanwhile, the popup says "Installing {version} in a new tab…". On failure,
 the tab shows the reason and "Press Enter to close.", and the popup shows the error above its button, for example

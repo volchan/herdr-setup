@@ -2,12 +2,12 @@
 
 [Français](mod-updates.fr.md)
 
-The Mod updates window keeps the external mods the setup uses up to date, on the computer that publishes the setup. It
+The Mod updates window keeps the external mods the setup uses up to date, on the machine that publishes the setup. It
 lists every external mod the setup follows with what changed at its origin, shows the incoming code before it is merged
 with the setup's own changes, and hands conflicts to a coding agent. Every update is applied without restarting Herdr,
 after a backup.
 
-The publishing computer is recognised by the key its versions are signed with: the private key
+The publishing machine is recognised by the key its versions are signed with: the private key
 `~/.ssh/herdr-setup-signing` is there, and its public half (`herdr-setup-signing.pub` beside it, or the key loaded in
 ssh-agent) is one the setup trusts. The private key itself is never read, so it can have a passphrase. Every other copy
 gets the external mods with the setup's updates, in Volchan's Herd › [Updates](volchan-herd.md#updates): there, opening
@@ -15,7 +15,7 @@ Mod updates (from the palette or an old notification) goes straight to that sect
 
 ## Where to find it
 
-- **Rail button**: **Mod updates** (circular arrows icon), at the bottom of the rail, only on the publishing computer.
+- **Rail button**: **Mod updates** (circular arrows icon), at the bottom of the rail, only on the publishing machine.
   When external mods have an update, the icon turns the accent colour and shows a **number badge** with their count.
 
 It opens as a window over the dimmed app, 80 % of the app window wide and 85 % high, so it grows with
@@ -106,7 +106,7 @@ When the origin and the setup's changes touched the same lines of a mod:
 
 - Amber state **Conflict in {files}. Nothing will be applied for this mod**. The other mods can still be updated.
 - **Merge {mod} with {agent}** (the main agent): the agent runs in the background, in a terminal of its own (no
-  window), on the computer where Herdr runs (never the machine of the space on screen), in the setup's folder. It
+  window), on the machine where Herdr runs (never the machine of the space on screen), in the setup's folder. It
   gets this mod only: its name, the files in conflict, its origin (repository and path), the copied commit and the
   new one, the upstream commits (subject and hash), and the mod's **merge note** (below). Claude Code and Codex get
   this prompt as their first argument; another agent gets it typed in once it is ready.
@@ -137,7 +137,7 @@ Each external mod has a short note in `~/.config/herdr-app/merge-notes/<mod>.md`
 islands layout): what the setup changed in it and why (English and French texts, theme and glass fixes, icons,
 behaviour changes), and what must never be taken from the origin as is. The agent gets it with the conflict so it
 keeps those changes, and updates it at the end when the merge changed what the setup's patch does (it writes one when
-a mod has none). The notes stay on the publishing computers: they are not part of the published setup.
+a mod has none). The notes stay on the publishing machines: they are not part of the published setup.
 
 ### Update all
 

@@ -4,7 +4,7 @@
 
 Plannotator is a review tool for coding agents: an agent sends it a plan, a diff or a document, and waits in its
 terminal until a person approves, denies or comments in the browser. With several agents and several machines, these
-reviews are easy to miss. The setup lists every review that waits, on this computer and on every remote machine Herdr
+reviews are easy to miss. The setup lists every review that waits, on this machine and on every remote machine Herdr
 is connected to, and marks the space it belongs to.
 
 It is part of the base: nothing to install besides [Plannotator](https://github.com/backnotprop/plannotator) itself.
@@ -53,7 +53,7 @@ answer and asks again every 10 seconds. They can't be opened until the machine a
 ## How it works
 
 - A review that waits is a file in `~/.plannotator/sessions` (one per Plannotator process still running). The
-  setup reads that folder on this computer as soon as it changes, and on each connected remote machine every
+  setup reads that folder on this machine as soon as it changes, and on each connected remote machine every
   10 seconds through Herdr's own connection (every 60 seconds while the window is hidden).
 - A session file whose process has ended, or whose process number now belongs to another program (numbers come back
   after a reboot), is left out.

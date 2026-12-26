@@ -2,7 +2,7 @@
 
 [English](containers.md)
 
-La fenêtre Conteneurs gère les conteneurs de la machine de l'espace courant, que ce soit cet ordinateur ou une machine
+La fenêtre Conteneurs gère les conteneurs de la machine de l'espace courant, que ce soit cette machine ou une machine
 distante, quel que soit ce qui les fait tourner : OrbStack, Docker Desktop ou un moteur Docker. Conteneurs groupés par
 projet Compose, leurs logs et détails, images, volumes, réseaux, utilisation du disque et le moteur lui-même. Les
 terminaux et les logs s'ouvrent comme des panes Herdr dans l'espace courant, sur la même machine. Elle fait partie du
@@ -14,8 +14,8 @@ setup de base (elle s'appelait Docker avant de gérer OrbStack ; une mise à jo
 
 - **Bouton du rail** : en bas du rail, avec l'icône du moteur : une orbite pour OrbStack, la marque Docker sinon. Son
   libellé nomme le moteur et sa version : « OrbStack 2.2.5 », « Docker Desktop 4.37.1 » ou « Docker Engine 29.1.2 ».
-  Il n'apparaît que si la machine de l'espace affiché a la commande `docker` (ou, pour un devcontainer sans Docker, si cet
-  ordinateur l'a). Il suit l'espace affiché : après un passage sur un espace d'une autre machine, le bouton suit cette
+  Il n'apparaît que si la machine de l'espace affiché a la commande `docker` (ou, pour un devcontainer sans Docker, si cette
+  machine l'a). Il suit l'espace affiché : après un passage sur un espace d'une autre machine, le bouton suit cette
   machine.
 - Quand une mise à jour du moteur est disponible pour cette machine, le bouton porte un point d'accent et son
   libellé indique « {moteur} {version} disponible », par exemple « OrbStack 2.2.5 disponible ».
@@ -87,7 +87,7 @@ pendant l'exécution).
 
 Le rail cherche les mises à jour au plus une fois par heure et par machine.
 
-![OrbStack sur cet ordinateur : l'icône d'orbite dans le rail et l'en-tête, « OrbStack 2.2.1 » et sa barre de mise à jour](images/containers-orbstack.png)
+![OrbStack sur cette machine : l'icône d'orbite dans le rail et l'en-tête, « OrbStack 2.2.1 » et sa barre de mise à jour](images/containers-orbstack.png)
 
 ### Conteneurs
 
@@ -166,7 +166,7 @@ Cliquer sur le nom d'un conteneur ou sur son icône de logs.
 - **Moteur** : les contextes Docker sous forme de pastilles (le contexte courant est mis en avant ; cliquer sur un
   autre pour y passer), le résumé du moteur (CPU, mémoire, nom), et l'utilisation du **Disque** par les images, les
   conteneurs, les volumes et le cache de build, chacun avec ce qui est récupérable et un bouton **Nettoyer**. Docker
-  Desktop sur cet ordinateur : **Redémarrer** et **Arrêter** (qui demande confirmation). OrbStack sur cet ordinateur :
+  Desktop sur cette machine : **Redémarrer** et **Arrêter** (qui demande confirmation). OrbStack sur cette machine :
   **Redémarrer** (`orb restart docker`) et **Arrêter** (`orb stop`, avec confirmation). Ailleurs : **Redémarrer** ouvre
   un pane qui exécute `sudo systemctl restart docker`.
 - **Builds** : les 6 derniers builds avec leur état et un bouton pour leurs logs dans un pane, ou « buildx history
@@ -187,7 +187,7 @@ les cas.
 | Recherche | **Recherche du moteur de conteneurs…** | |
 | Absent | **Docker n'est pas installé** : l'installation se fait dans un pane Herdr sur la machine ; le mot de passe sudo y est demandé, jamais stocké | **Installer Docker** (machines distantes) |
 | Accès refusé | **Accès refusé au moteur** : Docker tourne mais l'utilisateur n'y a pas accès | **Rejoindre le groupe docker** (ouvre un pane ; se reconnecter ensuite), **Autoriser sudo docker sans mot de passe** (explique d'abord le risque, puis ouvre un pane qui installe la règle) |
-| Arrêté | **Le moteur Docker est arrêté**, ou **OrbStack est arrêté** | **Démarrer OrbStack** (`orb start`) ou **Démarrer Docker Desktop** (macOS, cet ordinateur), **Démarrer Docker** (machines distantes, `sudo systemctl enable --now docker`) |
+| Arrêté | **Le moteur Docker est arrêté**, ou **OrbStack est arrêté** | **Démarrer OrbStack** (`orb start`) ou **Démarrer Docker Desktop** (macOS, cette machine), **Démarrer Docker** (machines distantes, `sudo systemctl enable --now docker`) |
 | Injoignable | **Machine injoignable** : pas de réponse de la machine | |
 
 ![La fenêtre quand le moteur est arrêté](images/containers-stopped.png)
@@ -208,7 +208,7 @@ Aucun. La fenêtre suit la machine de l'espace affiché, son moteur et le contex
   courant décide. `docker context use orbstack` ou `docker context use desktop-linux`, puis attendre une minute.
 - **« OrbStack est arrêté »** : **Démarrer OrbStack**, puis attendre (la fenêtre revérifie au bout de 8 secondes).
 - **« Le moteur Docker est arrêté »** : sous macOS, **Démarrer Docker Desktop**, puis attendre (la fenêtre revérifie
-  au bout de 8 secondes). Sous Windows et Linux sur cet ordinateur, démarrer Docker Desktop ou le service `docker` à la main,
+  au bout de 8 secondes). Sous Windows et Linux sur cette machine, démarrer Docker Desktop ou le service `docker` à la main,
   puis **Vérifier à nouveau**. Sur une machine distante, **Démarrer Docker**.
 - **« Accès refusé au moteur »** : l'utilisateur ne peut pas utiliser le socket Docker. **Rejoindre le groupe docker**,
   puis se reconnecter à la machine. **Autoriser sudo docker sans mot de passe** fonctionne aussi, mais donne à cet
@@ -220,7 +220,7 @@ Aucun. La fenêtre suit la machine de l'espace affiché, son moteur et le contex
 - **Une action échoue** : le pied affiche « docker {commande} a échoué » (ou « orb {commande} a échoué ») et le message en rouge.
 
 <!-- IMAGES:
-containers-containers.png: Containers tab, engine running on this computer (chip "mac", "local"), two Compose projects "shop" (web, db, cache; db healthy, port chips 8080 and 5432) and "blog" (1 container) folded, plus a loose container "old-worker" exited with an error (red mark); CPU and memory filled; footer "Live · 5 containers · 3 running".
+containers-containers.png: Containers tab, engine running on this machine (chip "mac", "local"), two Compose projects "shop" (web, db, cache; db healthy, port chips 8080 and 5432) and "blog" (1 container) folded, plus a loose container "old-worker" exited with an error (red mark); CPU and memory filled; footer "Live · 5 containers · 3 running".
 containers-details.png: details of "shop-web-1": Logs tab with Follow on, a red error line and an amber warning line, side cards Resources, Ports (localhost:8080 open), Mounts, Configuration with Health healthy.
 containers-system.png: System tab: two contexts (desktop-linux highlighted), Docker Desktop engine summary, Disk rows with reclaimable sizes and Clean up, Builds with 3 entries (one failed), Models with one model and Chat, Docker Hub results for "postgres" with the Official chip.
 containers-stopped.png: the window on a stopped Docker Desktop: pill "Stopped", the message "The Docker engine is stopped" with "Start Docker Desktop" and "Check again", left sections greyed out.

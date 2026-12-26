@@ -24,27 +24,27 @@ Claude rédige à partir des commits git du jour. Le panneau parle à Atiméüs 
 
 ## Prérequis
 
-- **Claude Code** (`claude`), connecté, sur cet ordinateur : Atiméüs est appelé d'ici.
+- **Claude Code** (`claude`), connecté, sur cette machine : Atiméüs est appelé d'ici.
 - Le connecteur **Atimeus** de claude.ai, relié au compte Atiméüs : sur claude.ai, **Paramètres › Connecteurs**,
   trouver Atimeus et le connecter. Claude Code utilise les connecteurs du compte claude.ai avec lequel il est connecté ;
-  avec plusieurs comptes sur cet ordinateur, celui à utiliser se choisit dans les réglages (**Agent**).
-- **Python 3** sur cet ordinateur (`python3`, ou `python` sous Windows).
+  avec plusieurs comptes sur cette machine, celui à utiliser se choisit dans les réglages (**Agent**).
+- **Python 3** sur cette machine (`python3`, ou `python` sous Windows).
 - **git** et **Claude Code** (connecté) sur les machines des espaces liés aux projets, pour les commentaires rédigés à
   partir des commits. Sans eux, seuls les commentaires proposés manquent.
-- macOS uniquement : le setup le propose sous macOS une fois Claude Code présent sur cet
-  ordinateur. `--all` ne l'installe pas : seulement sur demande (`--add timesheet`).
+- macOS uniquement : le setup le propose sous macOS une fois Claude Code présent sur cette
+  machine. `--all` ne l'installe pas : seulement sur demande (`--add timesheet`).
 
 ### Installer le connecteur Atiméüs
 
-Le mod vient avec le setup (à choisir dans la fenêtre Volchan's Herd). Son backend, `temps.py`, s'exécute sur cet
-ordinateur directement depuis le dossier du mod : rien à copier. Les étapes ci-dessous suivent `mods/timesheet/INSTALL.md`,
+Le mod vient avec le setup (à choisir dans la fenêtre Volchan's Herd). Son backend, `temps.py`, s'exécute sur cette
+machine directement depuis le dossier du mod : rien à copier. Les étapes ci-dessous suivent `mods/timesheet/INSTALL.md`,
 qu'un agent de code peut aussi exécuter (« installer le mod timesheet en suivant mods/timesheet/INSTALL.md »).
 
 1. **Connecter le connecteur.** Sur claude.ai, ouvrir **Paramètres › Connecteurs** et connecter Atimeus, avec le compte
-   claude.ai sous lequel Claude Code est connecté sur cet ordinateur.
+   claude.ai sous lequel Claude Code est connecté sur cette machine.
 
 2. **Choisir le compte.** Ouvrir les réglages (engrenage de l'en-tête du panneau) : la section **Agent** vérifie les
-   comptes Claude Code de cet ordinateur. Avec plusieurs comptes, choisir celui dont l'organisation a le connecteur. La
+   comptes Claude Code de cette machine. Avec plusieurs comptes, choisir celui dont l'organisation a le connecteur. La
    rangée du compte choisi doit dire **Atiméüs prêt**. Sans choix, le premier compte qui atteint Atiméüs est gardé.
 
    Pour vérifier à la main, demander à Claude quels outils Atimeus il voit (il doit en lister) :
@@ -65,7 +65,7 @@ qu'un agent de code peut aussi exécuter (« installer le mod timesheet en suiv
    ```
 
 4. **Vérifier.** Le panneau affiche **Lecture d'Atiméüs…**, puis le mois (une à deux minutes la première fois).
-   `~/.local/state/herdr/atimeus-YYYY-MM.json` apparaît sur cet ordinateur.
+   `~/.local/state/herdr/atimeus-YYYY-MM.json` apparaît sur cette machine.
 
 5. **Lier les projets aux espaces** : ouvrir les réglages (engrenage) et lier chaque projet à l'espace Herdr de son
    dépôt, ou le passer en saisie manuelle. Voir [Réglages](#réglages).
@@ -198,14 +198,14 @@ une notification pendant 15 secondes : **Temps à saisir**, « 2 jours à déc
 
 - Au démarrage, s'il n'y a pas de données pour aujourd'hui, et chaque jour à l'heure de la **Mise à jour automatique**
   (un essai par jour).
-- Chaque ordinateur lit Atiméüs lui-même et garde son propre cache dans `~/.local/state/herdr/`, relu toutes les 10
+- Chaque machine lit Atiméüs elle-même et garde son propre cache dans `~/.local/state/herdr/`, relu toutes les 10
   minutes.
 - Au clic sur **Actualiser**, et après chaque enregistrement.
 - Avant chaque lecture, le panneau collecte les commits dont l'auteur est le `user.name` de git dans les espaces liés,
   à partir d'une semaine avant le début du mois. Les messages de commit ne sont envoyés à Claude que pour rédiger les
   commentaires.
 - Les commentaires proposés sont rédigés sur la machine de l'espace lié à chaque projet, dans le dossier de cet espace, par
-  son `claude` (modèle Haiku, sans outil ni serveur MCP) ; un espace sur cet ordinateur utilise le compte choisi dans les
+  son `claude` (modèle Haiku, sans outil ni serveur MCP) ; un espace sur cette machine utilise le compte choisi dans les
   réglages. Si cette machine est injoignable ou que son `claude` est déconnecté, seule la proposition manque : lire et
   enregistrer Atiméüs n'en dépendent jamais.
 - Les anciennes données restent affichées pendant la lecture.
@@ -220,7 +220,7 @@ ou le × ferme la fenêtre ; il n'y a pas de bouton Fermer.
 
 | Réglage | Effet | Par défaut |
 |---------|-------|------------|
-| **Agent** | « Appelle Atiméüs depuis cet ordinateur » : l'agent et, s'il y en a plusieurs, le compte Claude Code. | Claude Code, le premier compte qui atteint Atiméüs |
+| **Agent** | « Appelle Atiméüs depuis cette machine » : l'agent et, s'il y en a plusieurs, le compte Claude Code. | Claude Code, le premier compte qui atteint Atiméüs |
 | **Mise à jour automatique** | « Chaque jour à cette heure, le panneau relit Atiméüs. » Utiliser − / + (par pas de 15 min) ou taper 17:30, 17h30 ou 1730. | 17:15 |
 | **Demander la journée en cours** | « Avant cette heure, aujourd'hui n'est pas compté comme à saisir. » | 17:15 |
 | **Notification de rappel** | « Après la mise à jour automatique, s'il reste des jours à saisir. » | activée |
@@ -228,7 +228,7 @@ ou le × ferme la fenêtre ; il n'y a pas de bouton Fermer.
 
 **Agent**, le compte Claude Code qui appelle Atiméüs :
 
-- **Agent** : les agents installés sur cet ordinateur (Claude Code, OpenCode, Codex, Gemini CLI). Seul Claude Code peut
+- **Agent** : les agents installés sur cette machine (Claude Code, OpenCode, Codex, Gemini CLI). Seul Claude Code peut
   être choisi, puisque Atimeus est un connecteur claude.ai ; les autres sont grisés, avec l'infobulle « Atiméüs non
   disponible pour cet agent ».
 - Une rangée par compte Claude Code, sous l'agent : `~/.claude` (marqué **par défaut**), chaque dossier `~/.claude-*`
@@ -242,7 +242,7 @@ ou le × ferme la fenêtre ; il n'y a pas de bouton Fermer.
   l'état de connexion de chaque compte suit en une fraction de seconde, et seul le connecteur du compte choisi est
   interrogé (`claude mcp list`, jusqu'à une dizaine de secondes), sauf si Atiméüs a répondu dans l'heure (un relevé
   réussi compte). L'en-tête de la section dit « vérification… » ou « vérifié il y a 3 min » ; la flèche circulaire
-  (**Vérifier à nouveau**) relance la vérification. Sans Claude Code : « Claude Code introuvable sur cet ordinateur :
+  (**Vérifier à nouveau**) relance la vérification. Sans Claude Code : « Claude Code introuvable sur cette machine :
   l'installer, puis vérifier à nouveau ».
 - Le choix est enregistré dans `~/.config/herdr-app/mods/timesheet/config.json` sous la forme
   `"agent": { "id": "claude", "configDir": "<dossier>" }` (sans `configDir` pour le compte par défaut). Sans choix, le
@@ -269,7 +269,7 @@ ou le × ferme la fenêtre ; il n'y a pas de bouton Fermer.
   du backend peuvent être en français quelle que soit la langue du setup. Cas courants :
   - rien ne s'affiche, ou le connecteur est refusé : reconnecter **Atimeus** sur claude.ai (Paramètres › Connecteurs). Un
     connecteur ajouté deux fois dans l'organisation est aussi refusé : en garder un.
-  - `claude` introuvable : installer Claude Code sur cet ordinateur, s'y connecter, puis vérifier à nouveau dans
+  - `claude` introuvable : installer Claude Code sur cette machine, s'y connecter, puis vérifier à nouveau dans
     **Réglages › Agent**.
 - **Connexion Claude expirée** (avec une pastille **Se reconnecter**) : la pastille ouvre un terminal lançant
   `claude auth login` pour le compte choisi dans les réglages. Se connecter, puis cliquer sur **Actualiser**.
@@ -285,7 +285,7 @@ ou le × ferme la fenêtre ; il n'y a pas de bouton Fermer.
   S'y reconnecter avec `claude auth login` dans un de ses terminaux.
 - **Le raccourci Congé ne fait rien** : il faut une activité de congé payé dans les projets Atiméüs.
 - **Un jour ne peut pas être modifié** : son mois est complété, validé ou clôturé dans Atiméüs (icône de cadenas).
-- Fichiers sur cet ordinateur, dans `~/.local/state/herdr/` : `atimeus-YYYY-MM.json` (le cache du mois), `tasks.json`
+- Fichiers sur cette machine, dans `~/.local/state/herdr/` : `atimeus-YYYY-MM.json` (le cache du mois), `tasks.json`
   (les projets Atiméüs), `temps-drafts.json` (les jours préremplis pas encore enregistrés), `temps-journal.jsonl` (chaque
   modification faite par Claude), `temps-backup-<jour>.json` (les saisies du jour avant un enregistrement),
   `temps-propositions-projets.json` (les commentaires proposés).

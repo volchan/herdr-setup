@@ -34,7 +34,7 @@ sur macOS (Apple silicon), Linux (x86_64, arm64) et Windows (x86_64), en anglais
 | Mod | Ce qu'il fait |
 |-----|---------------|
 | [Volchan's Herd](docs/volchan-herd.fr.md) | L'accueil du setup : mods optionnels, agents, règles par dossier (navigateur et compte Claude Code), apparence, mises à jour, langue, machines, sauvegarde et désinstallation |
-| [Mises à jour des mods](docs/mod-updates.fr.md) | Sur l'ordinateur qui publie le setup : chaque mod externe qu'il suit, avec ce qui a changé |
+| [Mises à jour des mods](docs/mod-updates.fr.md) | Sur la machine qui publie le setup : chaque mod externe qu'elle suit, avec ce qui a changé |
 | [Relectures](docs/reviews.fr.md) | Les relectures Plannotator en attente sur chaque machine, dans un bouton du rail, avec une marque violette sur leur espace |
 | [Fond d'écran](docs/wallpaper.fr.md) | L'image de fond de la fenêtre, son ajustement et l'opacité des îlots |
 | [Islands](docs/islands.fr.md) | L'apparence en îlots : barre latérale, rail, onglets, espaces, liste des agents, panes, menus, notifications |

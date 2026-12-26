@@ -67,7 +67,7 @@ Folded (the default), the rail shows one tile per space:
 - click to show the space, right-click for the [space menu](#right-click-menus);
 - a dashed **+** tile at the end (tooltip **New space**) creates a space in the home folder;
 - with remote machines, tiles are grouped by machine under a small label ("mac", "pc" or "local" for this
-  computer, the machine name otherwise); click the label to collapse or expand that machine's tiles.
+  machine, the machine name otherwise); click the label to collapse or expand that machine's tiles.
 
 **Drawer**: rest the pointer on the rail (a space tile or a foot button) for a moment and it slides open to show the
 full list; a quick pass toward the window edge doesn't open it. It folds back when the pointer leaves. The drawer
@@ -102,7 +102,7 @@ drawer, the name appears next to the icon. Resting on them unfolds the drawer, t
 | **Containers** (orbit icon for OrbStack, Docker mark otherwise; labelled with the runtime and its version, e.g. "OrbStack 2.2.5") | The [Containers window](containers.md) for the shown space's machine. Only shown when that machine has Docker. | Accent dot and "{runtime} {version} available" when an OrbStack, Docker Desktop or Docker Engine update is out |
 | **Revive** | The [Revive window](revive.md). Only shown when Revive is installed. | |
 | **Volchan's Herd** | The [Volchan's Herd window](volchan-herd.md); its Appearance section holds the [wallpaper](wallpaper.md) settings. With a new setup version, it opens on [Updates](volchan-herd.md#updates) | A number pill when a new setup version is out; otherwise an accent icon and a small mark while something is left: settings to do, optional mods a new version added and not shown yet, the setup folder gone, even if the window was never opened. It opens by itself once, on its welcome, at the first launch after a first install |
-| **Mod updates** | The [Mod updates window](mod-updates.md). Only on the computer that publishes the setup. | Accent icon and a number badge when external mods have updates |
+| **Mod updates** | The [Mod updates window](mod-updates.md). Only on the machine that publishes the setup. | Accent icon and a number badge when external mods have updates |
 | **Add a machine** | Herdr's dialog to add a remote machine over SSH | |
 | **Herdr settings** | Herdr's settings (also **Cmd+,**) | Accent dot when a Herdr update is ready |
 

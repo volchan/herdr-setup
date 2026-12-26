@@ -17,7 +17,7 @@ machines.
 ## Requirements
 
 - Nothing to set up. git is used for the git colours and counts when the folder is a repository.
-- herdr-core (`hc`, installed with Herdr) for creating, deleting and dropping files on this computer.
+- herdr-core (`hc`, installed with Herdr) for creating, deleting and dropping files on this machine.
 - `scp` with key-based SSH login to drop files onto a remote machine.
 - Optional: Neovim, to open files in it (the mod offers to install it).
 - Optional: Bun and a Claude Code hook, for the activity colours and the Recent list (see [Settings](#settings)).
@@ -32,8 +32,8 @@ the setup's changes:
 
 - double-click or **Enter** opens the file in a [file viewer](file-viewer.md) pane next to the terminal (instead of
   the default app), with an option to open it in Neovim instead; pictures always go to the viewer;
-- create files and folders, and delete them (to the Trash on this computer), from the menu or the keyboard;
-- drop files from Finder or Explorer into a folder of the tree, on this computer or a remote machine; drag rows out
+- create files and folders, and delete them (to the Trash on this machine), from the menu or the keyboard;
+- drop files from Finder or Explorer into a folder of the tree, on this machine or a remote machine; drag rows out
   to other apps;
 - a compact look for the island: filter first, a one-line branch summary, icons in the menu, movable dialogs;
 - remote folders work (one round trip per refresh), lighter refreshes, no work while the window is hidden;
@@ -105,15 +105,15 @@ spaces open here instead.
 On a file or folder: **Formatted preview** (Markdown files, in a file viewer pane), **Edit with Neovim**, **Preview**
 (in the panel), **Open with the default app**, **Show in Finder** (**Show in folder** elsewhere), **Copy relative
 path**, **Copy absolute path**, **Send to the agent**; then **New file…**, **New folder…**; then **Delete…** (red).
-A file of a remote space opens with this computer's default app: it is copied first into
+A file of a remote space opens with this machine's default app: it is copied first into
 `~/.cache/herdr-filetree/<machine>/` (on macOS it is marked as downloaded, so Gatekeeper checks it before anything
-runs it). A web page (`.html`) opens in this computer's browser instead, through an SSH tunnel to a small web server
+runs it). A web page (`.html`) opens in this machine's browser instead, through an SSH tunnel to a small web server
 on the machine (Python 3.7 or later), so the styles, scripts and pictures beside it load too. The server serves only
 the page's own folder and what is under it (a link like `../style.css` does not load), at an address that holds a
 random 128-bit token (other users of the machine and web pages can't guess it); it listens only on the machine's
-`127.0.0.1` and stops after 4 hours, on every system. Showing in Finder is only offered on this computer.
+`127.0.0.1` and stops after 4 hours, on every system. Showing in Finder is only offered on this machine.
 
-**Edit with Neovim** is offered on every file but pictures, on this computer or a remote machine, whatever the
+**Edit with Neovim** is offered on every file but pictures, on this machine or a remote machine, whatever the
 `open` setting: it opens the file in Neovim, in a new pane to the right of the focused one. Neovim is found on
 Windows too (on the `PATH`, or where the install dialog put it); when it is missing, the same install dialog shows.
 
@@ -123,7 +123,7 @@ These open as small movable windows over the dimmed app (**Esc** or a click outs
 
 - **New file** / **New folder** (menu, or **n** / **N**): asks for a name and creates it in the selected folder. Errors:
   "A name can't be empty or contain /", "{name} already exists".
-- **Delete** (menu, or **Delete** / **Backspace**): asks first. On this computer the file goes to the Trash (Recycle
+- **Delete** (menu, or **Delete** / **Backspace**): asks first. On this machine the file goes to the Trash (Recycle
   Bin on Windows); a folder goes with everything inside. On a remote machine there is no Trash: the dialog warns in
   red that it is permanent. A notification then says "Moved to the Trash" or "Deleted".
 - **Drop files** from Finder or Explorer onto the tree: a window lists the dropped files and shows a folder tree to
@@ -202,12 +202,12 @@ submission and on file and Bash tool use. See the original project's README for 
 - **Files open in the default app instead of a pane** (or the other way round): check `open` in `config.json`.
 - **Recent stays empty**: the Claude Code hook is not installed (see [Settings](#settings)).
 - **A remote drop fails**: `scp` needs a key-based SSH login to that machine.
-- **A remote web page does not open**: the machine needs `python3` (3.7 or later), and this computer `curl` or
+- **A remote web page does not open**: the machine needs `python3` (3.7 or later), and this machine `curl` or
   `wget`.
 
 <!-- IMAGES:
 filetree-tree.png: the Files island on the tree of a demo repo on branch feat/auth-refactor: branch summary line, folders with ?:/M:/D: chips, a deleted file struck through, date column, footer with the selected path.
 filetree-search.png: the filter field with "cart" typed and two results, one selected.
-filetree-menu.png: the right-click menu open on a Markdown file (all items, delete in red), and next to it the delete dialog for a file on this computer ("goes to the Trash" text, Cancel and red Delete).
+filetree-menu.png: the right-click menu open on a Markdown file (all items, delete in red), and next to it the delete dialog for a file on this machine ("goes to the Trash" text, Cancel and red Delete).
 filetree-activity.png: two states: the tree with files coloured for read, written and committed, footer showing a "committed 3f9a2c1" chip; and the Recent view with 4 rows (R, W, C pills, ages).
 -->

@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026.12.26.7
+- The documentation says "this machine" everywhere, like the interface.
+
 ## 2026.12.26.6
 - Waiting reviews open in a dialog in the middle of the app. A ghost review no longer shows after a reboot (reused process number). Unreachable machines no longer flicker in the list. "this machine" everywhere instead of "this computer".
 

@@ -2,7 +2,7 @@
 
 [Français](containers.fr.md)
 
-The Containers window manages the containers of the current space's machine, whether this computer or a remote one,
+The Containers window manages the containers of the current space's machine, whether this machine or a remote one,
 whatever runs them there: OrbStack, Docker Desktop or a Docker engine. Containers grouped by Compose project, their
 logs and details, images, volumes, networks, disk use and the engine itself. Terminals and logs open as Herdr panes in
 the current space, on the same machine. It is part of the base setup (it was called Docker before it handled OrbStack;
@@ -15,7 +15,7 @@ an update renames it in place).
 - **Rail button**: at the bottom of the rail, with the runtime's icon: an orbit for OrbStack, the Docker mark
   otherwise. Its label names the runtime and its version: "OrbStack 2.2.5", "Docker Desktop 4.37.1" or
   "Docker Engine 29.1.2". It only appears when the shown space's machine has the `docker` command (or, for a
-  devcontainer without Docker, when this computer has it). It follows the shown space: switch to a space on another
+  devcontainer without Docker, when this machine has it). It follows the shown space: switch to a space on another
   machine and the button follows that machine.
 - When an update of the runtime is available for that machine, the button carries an accent dot and its label reads
   "{runtime} {version} available", for example "OrbStack 2.2.5 available".
@@ -82,7 +82,7 @@ available." or "Docker {version} is available (apt)." with an **Update** button 
 
 The rail checks for updates at most once an hour per machine.
 
-![OrbStack on this computer: the orbit icon in the rail and in the header, "OrbStack 2.2.1" and its update bar](images/containers-orbstack.png)
+![OrbStack on this machine: the orbit icon in the rail and in the header, "OrbStack 2.2.1" and its update bar](images/containers-orbstack.png)
 
 ### Containers
 
@@ -153,8 +153,8 @@ Click a container's name or its logs icon.
   cache; volumes stay).
 - **Engine**: Docker contexts as chips (the current one highlighted; click another to switch), the engine summary
   (CPUs, memory, name), and the **Disk** use of images, containers, volumes and build cache, each with what can be
-  reclaimed and a **Clean up** button. Docker Desktop on this computer: **Restart** and **Stop** (which asks first).
-  OrbStack on this computer: **Restart** (`orb restart docker`) and **Stop** (`orb stop`, asks first). Elsewhere: **Restart** opens a pane running `sudo systemctl restart docker`.
+  reclaimed and a **Clean up** button. Docker Desktop on this machine: **Restart** and **Stop** (which asks first).
+  OrbStack on this machine: **Restart** (`orb restart docker`) and **Stop** (`orb stop`, asks first). Elsewhere: **Restart** opens a pane running `sudo systemctl restart docker`.
 - **Builds**: the last 6 builds with their state and a button for their logs in a pane, or
   "buildx history isn't available here."
 - **Models** (Docker Model Runner): models with their size and **Chat** (opens a pane to talk to the model);
@@ -171,7 +171,7 @@ When the engine is not running, the window shows what is wrong and what to do, w
 | Searching | **Looking for the container engine…** | |
 | Missing | **Docker isn't installed**: it installs in a Herdr pane on the machine; the sudo password is asked there, never stored | **Install Docker** (remote machines) |
 | Access denied | **Access to the engine denied**: Docker runs but the current user cannot reach it | **Join the docker group** (opens a pane; sign in again afterwards), **Allow sudo docker without a password** (explains the risk first, then opens a pane that installs the rule) |
-| Stopped | **The Docker engine is stopped**, or **OrbStack is stopped** | **Start OrbStack** (`orb start`) or **Start Docker Desktop** (macOS, this computer), **Start Docker** (remote machines, `sudo systemctl enable --now docker`) |
+| Stopped | **The Docker engine is stopped**, or **OrbStack is stopped** | **Start OrbStack** (`orb start`) or **Start Docker Desktop** (macOS, this machine), **Start Docker** (remote machines, `sudo systemctl enable --now docker`) |
 | Unreachable | **Machine unreachable**: no response from the machine | |
 
 ![The window when the engine is stopped](images/containers-stopped.png)
@@ -191,7 +191,7 @@ None. The window follows the shown space's machine, its runtime and the current 
   decides. `docker context use orbstack` or `docker context use desktop-linux`, then wait a minute.
 - **"OrbStack is stopped"**: **Start OrbStack**, then wait for it (the window checks again after 8 seconds).
 - **"The Docker engine is stopped"**: on macOS, **Start Docker Desktop**, then wait for it (the window checks again
-  after 8 seconds). On Windows and Linux on this computer, start Docker Desktop or the `docker` service manually,
+  after 8 seconds). On Windows and Linux on this machine, start Docker Desktop or the `docker` service manually,
   then **Check again**. On a remote machine, **Start Docker**.
 - **"Access to the engine denied"**: the current user cannot use the Docker socket. **Join the docker group**, then sign in
   to the machine again. **Allow sudo docker without a password** also works, but gives this user root access without
@@ -203,7 +203,7 @@ None. The window follows the shown space's machine, its runtime and the current 
 - **An action fails**: the footer shows "docker {command} failed" (or "orb {command} failed") and the message in red.
 
 <!-- IMAGES:
-containers-containers.png: Containers tab, engine running on this computer (chip "mac", "local"), two Compose projects "shop" (web, db, cache; db healthy, port chips 8080 and 5432) and "blog" (1 container) folded, plus a loose container "old-worker" exited with an error (red mark); CPU and memory filled; footer "Live · 5 containers · 3 running".
+containers-containers.png: Containers tab, engine running on this machine (chip "mac", "local"), two Compose projects "shop" (web, db, cache; db healthy, port chips 8080 and 5432) and "blog" (1 container) folded, plus a loose container "old-worker" exited with an error (red mark); CPU and memory filled; footer "Live · 5 containers · 3 running".
 containers-details.png: details of "shop-web-1": Logs tab with Follow on, a red error line and an amber warning line, side cards Resources, Ports (localhost:8080 open), Mounts, Configuration with Health healthy.
 containers-system.png: System tab: two contexts (desktop-linux highlighted), Docker Desktop engine summary, Disk rows with reclaimable sizes and Clean up, Builds with 3 entries (one failed), Models with one model and Chat, Docker Hub results for "postgres" with the Official chip.
 containers-stopped.png: the window on a stopped Docker Desktop: pill "Stopped", the message "The Docker engine is stopped" with "Start Docker Desktop" and "Check again", left sections greyed out.

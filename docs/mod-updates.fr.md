@@ -2,12 +2,12 @@
 
 [English](mod-updates.md)
 
-La fenêtre Mises à jour des mods garde à jour les mods externes qu'utilise le setup, sur l'ordinateur qui publie le
+La fenêtre Mises à jour des mods garde à jour les mods externes qu'utilise le setup, sur la machine qui publie le
 setup. Elle liste chaque mod externe suivi par le setup avec ce qui a changé à son origine, permet de relire le code
 entrant avant sa fusion avec les modifications du setup, et confie les conflits à un agent de code. Chaque mise à jour
 est appliquée sans redémarrer Herdr, après une sauvegarde.
 
-L'ordinateur qui publie est reconnu à la clé qui signe ses versions : la clé privée `~/.ssh/herdr-setup-signing` est
+La machine qui publie est reconnue à la clé qui signe ses versions : la clé privée `~/.ssh/herdr-setup-signing` est
 là, et sa moitié publique (`herdr-setup-signing.pub` à côté, ou la clé chargée dans ssh-agent) fait partie de celles
 que le setup reconnaît. La clé privée n'est jamais lue : elle peut donc avoir une phrase de passe. Toutes les autres
 copies reçoivent les mods externes avec les mises à jour du setup, dans Volchan's Herd ›
@@ -17,7 +17,7 @@ notification) mène directement à cette section.
 ## Où la trouver
 
 - **Bouton du rail** : **Mises à jour des mods** (icône de flèches circulaires), en bas du rail, seulement sur
-  l'ordinateur qui publie. Quand des mods externes ont une mise à jour, l'icône prend la couleur d'accent et affiche un
+  la machine qui publie. Quand des mods externes ont une mise à jour, l'icône prend la couleur d'accent et affiche un
   **badge numérique** avec leur nombre.
 
 Elle s'ouvre comme une fenêtre au-dessus de l'application assombrie, sur 80 % de la largeur et 85 % de la
@@ -115,7 +115,7 @@ Quand l'origine et les modifications du setup ont touché les mêmes lignes d'un
 - État ambre **Conflit sur {fichiers}. Rien ne sera appliqué pour ce mod**. Les autres mods peuvent toujours être mis
   à jour.
 - **Fusionner {mod} avec {agent}** (l'agent principal) : l'agent travaille en arrière-plan, dans un terminal à lui
-  (sans fenêtre), sur l'ordinateur où tourne Herdr (jamais la machine de l'espace à l'écran), dans le dossier du setup.
+  (sans fenêtre), sur la machine où tourne Herdr (jamais la machine de l'espace à l'écran), dans le dossier du setup.
   Il ne reçoit que ce mod : son nom, les fichiers en conflit, son origine (dépôt et chemin), le commit copié et le
   nouveau, les commits amont (sujet et hash), et la **note de fusion** du mod (plus bas). Claude Code et Codex
   reçoivent cette consigne en premier argument ; un autre agent la reçoit tapée dès qu'il est prêt.
@@ -147,7 +147,7 @@ Chaque mod externe a une courte note dans `~/.config/herdr-app/merge-notes/<mod>
 layout islands) : ce que le setup y a changé et pourquoi (textes en français et en anglais, corrections de thème et
 de verre, icônes, changements de comportement), et ce qu'il ne faut jamais reprendre tel quel de l'origine. L'agent la
 reçoit avec le conflit pour garder ces changements, et la met à jour à la fin quand la fusion a changé ce que fait le
-correctif du setup (il en écrit une quand un mod n'en a pas). Les notes restent sur les ordinateurs qui publient : elles
+correctif du setup (il en écrit une quand un mod n'en a pas). Les notes restent sur les machines qui publient : elles
 ne font pas partie du setup publié.
 
 ### Tout mettre à jour

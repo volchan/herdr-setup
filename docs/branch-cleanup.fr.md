@@ -14,7 +14,7 @@ base du setup.
 
 Clic droit sur un espace dans le rail ou la liste des espaces : **Nettoyer les branches…** se trouve dans le
 [menu de l'espace](islands.fr.md#menus-du-clic-droit), après les entrées worktree, quand le dossier de l'espace est dans un
-dépôt git. La fenêtre travaille sur le dépôt de cet espace, sur sa machine (cet ordinateur ou une machine distante).
+dépôt git. La fenêtre travaille sur le dépôt de cet espace, sur sa machine (cette machine ou une machine distante).
 
 ## Prérequis
 
